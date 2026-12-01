@@ -1647,7 +1647,10 @@ class AgentExecutor:
         for c in reversed(memory_context or []):
             if not c.get("summary"):
                 continue
-            line = f"- [{(c.get('ts') or '')[:10]}] {topic_slug(c['summary'])}"
+            # The topic the compactor filed it under; entries archived before
+            # it recorded one fall back to the derived label.
+            subject = c.get("topic") or topic_slug(c["summary"])
+            line = f"- [{(c.get('ts') or '')[:10]}] {subject}"
             if budget is not None:
                 budget -= self._estimate_text_tokens(line)
                 if budget < 0:

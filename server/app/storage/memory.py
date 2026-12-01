@@ -129,6 +129,40 @@ def topic_slug(text: str, fallback: str = "generale") -> str:
     # A subject is a LABEL, not the sentence: an unbroken 400-char token would
     # otherwise become the entry's title (and the largest thing in the prompt).
     return "/".join(w[:16] for w in words[:2])[:40]
+def _clean_topic(topic: str) -> str:
+    """A topic as it may stand in a line. An em dash is the line's own
+    separator: inside the topic it would split the entry in the wrong place on
+    the next read."""
+    return " ".join((topic or "").replace("—", "-").split())[:60] or "generale"
+
+
+def _topic_entries(lines: list[str]) -> list[re.Match]:
+    """The topic lines of memory.md's ``## Topics`` section, in file order
+    (newest first). Lines elsewhere are never topics, whatever they look like:
+    a ``## Notes`` index line matches the topic shape too."""
+    found, section = [], None
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("## "):
+            section = stripped
+        elif section == TOPICS_HEADER and (m := _TOPIC_LINE.match(stripped)):
+            found.append(m)
+    return found
+
+
+def _overlap(key_a: str, key_b: str) -> float:
+    """Share of words two topic keys have in common (Jaccard)."""
+    a, b = set(key_a.split()), set(key_b.split())
+    return len(a & b) / len(a | b) if a and b else 0.0
+
+
+# Above this overlap a new topic is taken for an existing one — strictly above
+# half, so the overlap must be a majority: `backup server nas` → `server/backup`
+# (2/3) yes, `backup` → `server/backup` (1/2) no, only suggested.
+_SAME_SUBJECT = 0.5
+_MAX_SUGGESTIONS = 3
+
+
 _VALID_CHUNK_ID = re.compile(r"^(?:\d{14}|\d{12})(-\d+)?$")
 
 
@@ -354,6 +388,60 @@ class MemoryStore:
                 out[topic_key(alias)] = canonical
         return out
 
+    def _register_alias(self, agent_id: str, alias: str, canonical: str) -> None:
+        """Pin a match decision in aliases.json, so it holds when a second
+        similar topic later makes the overlap ambiguous, or after the
+        canonical line ages out. Entries already there are kept as written; a
+        broken file is left alone rather than overwritten — it is a human's."""
+        path = self._aliases_path(agent_id)
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            data = {}
+        except (OSError, ValueError):
+            return
+        if not isinstance(data, dict):
+            return
+        data[alias] = canonical
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _write_text_atomic(path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+
+    def topics(self, agent_id: str) -> list[str]:
+        """The subjects in memory.md's ``## Topics``, as written, newest first
+        — what the compactor shows the model so it files a summary under an
+        existing subject instead of inventing a near-duplicate."""
+        try:
+            lines = self._md_path(agent_id).read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return []
+        return [m.group("topic") for m in _topic_entries(lines)]
+
+    def _match_topic(self, agent_id: str, topic: str,
+                     existing: list[str]) -> tuple[str, list[str]]:
+        """Which subject a NAMED topic is: (topic to file under, similar ones).
+
+        Cheapest first, the first that answers wins: an alias; the same key as
+        an existing subject; a majority overlap (_SAME_SUBJECT) with exactly
+        ONE existing subject — recorded as an alias; else it is new. Two
+        candidates above the bar are not a match: guessing between them is
+        what this must never do. "Similar" are the existing subjects sharing a
+        word, for a new topic only — memory_note hands them to the model,
+        which can tell whether they are the same subject."""
+        key = topic_key(topic)
+        canonical = self.aliases(agent_id).get(key)
+        if canonical:
+            return canonical, []
+        same = next((t for t in existing if topic_key(t) == key), None)
+        if same:
+            return same, []      # the form the line is written in
+        scored = sorted(((_overlap(key, topic_key(t)), t) for t in existing),
+                        key=lambda s: -s[0])
+        above = [t for score, t in scored if score > _SAME_SUBJECT]
+        if len(above) == 1:
+            self._register_alias(agent_id, topic, above[0])
+            return above[0], []
+        return topic, [t for score, t in scored if score > 0][:_MAX_SUGGESTIONS]
+
     def read_chunk(self, agent_id: str, chunk_id: str) -> dict | None:
         """{"id", "meta": {frontmatter}, "body": str} or None. The id regex
         doubles as the path-traversal guard."""
@@ -526,7 +614,8 @@ class MemoryStore:
         self._md_cache.pop(agent_id, None)
 
     def add_topic(self, agent_id: str, topic: str, summary: str,
-                  verified: str | None = None, replace: bool = True) -> None:
+                  verified: str | None = None,
+                  replace: bool = True) -> tuple[str, list[str]]:
         """One subject, one line: a new fact REPLACES the one on that subject.
 
         The store's whole reason to exist. `## Recent` queued a line per
@@ -543,19 +632,19 @@ class MemoryStore:
         compactor's crash retry re-runs this). The wrong-supersession failure
         hides a valid fact; the extra line only ages out through the cap.
 
-        Subjects are compared by topic_key(), and a NAMED topic is first
-        looked up in the agent's aliases.json. A replaced line keeps the form
-        its topic was first written in.
+        Subjects are compared by topic_key(); a NAMED topic is first matched
+        against the existing ones (_match_topic: alias, same key, a majority
+        overlap with exactly one). A replaced line keeps the form its topic
+        was first written in.
+
+        Returns (the topic the fact was filed under, similar existing topics
+        when it opened a new one) — memory_note tells the model both.
 
         Caller must hold lock(agent_id)."""
-        if replace:
-            topic = self.aliases(agent_id).get(topic_key(topic), topic)
-        # An em dash is the line's own separator: inside the topic it would
-        # split the entry in the wrong place on the next read.
-        topic = " ".join((topic or "").replace("—", "-").split())[:60] or "generale"
+        topic = _clean_topic(topic)
         text = " ".join((summary or "").split())
         if not text:
-            return
+            return topic, []
         stamp = (verified or now_iso())[:10]
         path = self._md_path(agent_id)
         try:
@@ -565,17 +654,16 @@ class MemoryStore:
         if not raw.strip():
             raw = _template(agent_id)
         lines = raw.splitlines()
-        present, section = [], None
-        for line in lines:
-            stripped = line.strip()
-            if stripped.startswith("## "):
-                section = stripped
-            elif section == TOPICS_HEADER and (m := _TOPIC_LINE.match(stripped)):
-                present.append(m)
+        present = _topic_entries(lines)
         taken = {topic_key(m.group("topic")) for m in present}
-        if not replace:
+        similar: list[str] = []
+        if replace:
+            topic, similar = self._match_topic(
+                agent_id, topic, [m.group("topic") for m in present])
+            topic = _clean_topic(topic)
+        else:
             if any(m.group("text") == text for m in present):
-                return
+                return topic, []
             base, n = topic[:56], 1
             while topic_key(topic) in taken:
                 n += 1
@@ -614,6 +702,13 @@ class MemoryStore:
                         replaced = True
                         kept += 1
                     continue
+                if replace and m.group("text") == text:
+                    # The same fact under another subject: the model filed it
+                    # under a new topic, was told a similar one exists, and
+                    # filed it again there. One fact, one line — and the
+                    # abandoned name becomes an alias of the chosen one.
+                    self._register_alias(agent_id, m.group("topic"), topic)
+                    continue
                 kept += 1
                 if kept > limit:
                     continue
@@ -626,12 +721,14 @@ class MemoryStore:
         path.parent.mkdir(parents=True, exist_ok=True)
         _write_text_atomic(path, "\n".join(out).rstrip() + "\n")
         self._md_cache.pop(agent_id, None)
+        return topic, similar
 
     def add_note(self, agent_id: str, text: str, keywords: list[str] | None = None,
-                 topic: str | None = None) -> str:
-        """Store an explicit fact (memory_note): full text in the chunk, index
-        line in ## Notes — immediately visible in the injected memory.md, no
-        LLM involved. Caller must hold the lock."""
+                 topic: str | None = None) -> tuple[str, str, list[str]]:
+        """Store an explicit fact (memory_note): full text in a chunk, one line
+        in ## Topics — immediately visible in the injected memory.md, no LLM
+        involved. Returns (chunk id, topic filed under, similar topics; see
+        add_topic). Caller must hold the lock."""
         body = (text or "").strip()
         chunk_id = self.write_chunk(
             agent_id, body=body, kind="note", source="tool:memory_note",
@@ -642,10 +739,11 @@ class MemoryStore:
         # could not express that. Only a subject the model NAMED supersedes;
         # without one the derived label is just a label (see topic_slug).
         if topic:
-            self.add_topic(agent_id, topic, body)
+            filed, similar = self.add_topic(agent_id, topic, body)
         else:
-            self.add_topic(agent_id, topic_slug(body), body, replace=False)
-        return chunk_id
+            filed, similar = self.add_topic(agent_id, topic_slug(body), body,
+                                            replace=False)
+        return chunk_id, filed, similar
 
     # ------------------------------------------------------------------ utils
     @staticmethod

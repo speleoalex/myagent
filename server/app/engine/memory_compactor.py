@@ -12,7 +12,7 @@ the scaffolding predicate and the rewind endpoint keep working unchanged:
 
     session["memory"] = {
         "archived_user_turns": N,      # real user turns spliced out so far
-        "context": [{"node", "ts", "summary"}, ...]   # FIFO, newest last
+        "context": [{"node", "ts", "summary", "topic"}, ...]   # FIFO, newest last
     }
 
 Crash-safe write order: select head → summarize (NO lock held — an LLM call
@@ -349,6 +349,72 @@ async def summarize(model_config: ModelConfig, cleaned: list[dict],
         await provider.close()
 
 
+_TOPIC_ANSWER_MAX_WORDS = 6
+_TOPIC_PREFIX = re.compile(r"^(?:[-*>#\s]+|(?:topic|subject|argomento)\s*:\s*)+", re.I)
+
+
+def _topic_answer(text: str | None) -> str | None:
+    """The subject out of the model's answer, or None when the answer is not
+    one: the first non-empty line, list markers, labels and quotes stripped;
+    a sentence is not a subject."""
+    for line in strip_reasoning(text or "").splitlines():
+        line = _TOPIC_PREFIX.sub("", line).strip().strip("`'\"*").strip()
+        if not line:
+            continue
+        if len(line) > 60 or len(line.split()) > _TOPIC_ANSWER_MAX_WORDS:
+            return None
+        return line
+    return None
+
+
+async def name_topic(model_config: ModelConfig, summary: str,
+                     existing: list[str]) -> str | None:
+    """The subject a summary is about, preferably one the store already has —
+    or None, and the caller falls back to a derived label, which never
+    supersedes anything.
+
+    A call of its own, after the summary, rather than a last line inside it:
+    the summary may take several calls (pieces, a corrective one) and is
+    stored and injected as prose, so a label line would have to be carried and
+    stripped through all of them. This one is small — the summary plus at most
+    TOPICS_CAP short names — and when even that does not fit half the model's
+    room, the list is dropped and only a fresh name is asked for."""
+    provider = LLMProvider(model_config)
+    provider.trace_label = "memory topic"
+    provider.reasoning = False
+    try:
+        fit = (await provider.context_state([], None))["fit"]
+        listed = "\n".join(f"- {t}" for t in existing)
+        if listed and provider.estimate_payload_tokens(
+                [{"content": summary + listed}]) > fit // 2:
+            listed = ""
+        instruction = ("Name the main subject of this summary in two or three "
+                       "words, like 'server/backup' or 'salute/visita'. "
+                       "Answer with the subject only.")
+        if listed:
+            instruction += (" If it is the same subject as one of these existing "
+                            "topics, answer with that topic exactly as written:\n"
+                            + listed)
+        out = ""
+        async for chunk in provider.chat_completion_stream(
+            messages=[{"role": "system", "content": instruction},
+                      {"role": "user", "content": summary}],
+            tools=None,
+            temperature=_SUMMARY_TEMP,
+        ):
+            delta = chunk.get("choices", [{}])[0].get("delta", {})
+            if delta.get("content"):
+                out += delta["content"]
+        if OUTPUT_TRUNCATED in out:
+            return None
+        return _topic_answer(out)
+    except Exception as e:
+        log.warning("memory topic naming failed: %s", e)
+        return None
+    finally:
+        await provider.close()
+
+
 def _transcript(cleaned: list[dict]) -> str:
     return "\n".join(f"{m['role']}: {m['content']}" for m in cleaned if m.get("content"))
 
@@ -482,6 +548,7 @@ async def _compact_one(agent: Agent, model_config: ModelConfig,
     # the chunk write left it archived, reuse its summary without re-paying
     # the model.
     chunk_id = memory.find_chunk_by_hash(agent.id, session_id, chunk_hash)
+    topic = None
     if chunk_id:
         existing = memory.read_chunk(agent.id, chunk_id) or {}
         summary = existing.get("body") or "(archived conversation)"
@@ -490,6 +557,7 @@ async def _compact_one(agent: Agent, model_config: ModelConfig,
         summary, degraded = await summarize(model_config, head_clean, max_chars)
         if not summary:
             return  # model down, garbage or cut output: abort, retry next turn
+        topic = await name_topic(model_config, summary, memory.topics(agent.id))
 
     # Phase B — file writes under the lock (milliseconds). Re-check the hash:
     # a concurrent compaction may have won the race while we were summarizing;
@@ -508,12 +576,19 @@ async def _compact_one(agent: Agent, model_config: ModelConfig,
                 hash_=chunk_hash,
                 degraded=degraded,
             )
-        # Into the topic store, not the Recent log. The subject is DERIVED (no
-        # second LLM call), and summaries open alike — "L'utente ha chiesto…"
-        # is `utente/chiesto` for every one of them — so it must never
-        # supersede: each compaction would push the previous one out of the
-        # prompt. replace=False adds a line instead; same text again = no-op.
-        memory.add_topic(agent.id, topic_slug(summary), summary, replace=False)
+        # Into the topic store, not the Recent log. A subject the model NAMED
+        # supersedes, like memory_note's. Without one (model down, an answer
+        # that is not a subject, or the crash-retry path, which does not
+        # re-pay the model) the label is DERIVED, and derived labels never
+        # supersede: summaries open alike — "L'utente ha chiesto…" is
+        # `utente/chiesto` for every one of them — so each compaction would
+        # push the previous one out of the prompt. replace=False adds a line;
+        # the same text again is a no-op.
+        if topic:
+            topic, _ = memory.add_topic(agent.id, topic, summary)
+        else:
+            topic, _ = memory.add_topic(agent.id, topic_slug(summary), summary,
+                                        replace=False)
 
     # Phase C — only now touch the session: re-read it fresh and make sure the
     # head we archived is still exactly its beginning (a concurrent turn, a
@@ -521,14 +596,14 @@ async def _compact_one(agent: Agent, model_config: ModelConfig,
     if named is not None:
         async with named.lock(session_id):
             fresh = named.get(session_id)
-            if not _splice(fresh, head, archived_turns, chunk_id, summary):
+            if not _splice(fresh, head, archived_turns, chunk_id, summary, topic):
                 return
             await asyncio.to_thread(named.save, session_id, fresh)
     else:
         if live is not None and live.is_active(session_id):
             return
         fresh = session_store.get(session_id)
-        if not fresh or not _splice(fresh, head, archived_turns, chunk_id, summary):
+        if not fresh or not _splice(fresh, head, archived_turns, chunk_id, summary, topic):
             return
         await asyncio.to_thread(session_store.persist, fresh)
     log.info("memory: archived %d turn(s) of session '%s' as %s (agent '%s')",
@@ -536,7 +611,7 @@ async def _compact_one(agent: Agent, model_config: ModelConfig,
 
 
 def _splice(session: dict, head: list[dict], archived_turns: int,
-            chunk_id: str, summary: str) -> bool:
+            chunk_id: str, summary: str, topic: str = "") -> bool:
     conversation = session.get("conversation", [])
     if conversation[: len(head)] != head:
         return False
@@ -544,6 +619,7 @@ def _splice(session: dict, head: list[dict], archived_turns: int,
     mem = session.setdefault("memory", {})
     mem["archived_user_turns"] = mem.get("archived_user_turns", 0) + archived_turns
     ctx = mem.setdefault("context", [])
-    ctx.append({"node": chunk_id, "ts": now_iso(), "summary": summary})
+    ctx.append({"node": chunk_id, "ts": now_iso(), "summary": summary,
+                "topic": topic})
     del ctx[: max(0, len(ctx) - CONTEXT_CAP)]
     return True

@@ -111,7 +111,16 @@ async def memory_note_handler(content: str = "", keywords=None, topic: str = "",
         keywords = [k.strip() for k in keywords.split(",") if k.strip()]
     elif not isinstance(keywords, (list, tuple)):
         keywords = []
+    named = (topic or "").strip() or None
     async with memory.lock(agent_id):
-        chunk_id = memory.add_note(agent_id, content, list(keywords),
-                                   topic=(topic or "").strip() or None)
-    return f"Saved as {chunk_id}."
+        chunk_id, filed, similar = memory.add_note(agent_id, content,
+                                                   list(keywords), topic=named)
+    out = f"Saved as {chunk_id} under topic '{filed}'."
+    if similar:
+        # The store only merges a clear match; a near one is the model's call,
+        # and the model is already here — no extra request to ask it.
+        listed = ", ".join(f"'{t}'" for t in similar)
+        out += (f" It is a NEW topic. Similar existing topics: {listed}. If this "
+                "fact is about one of them, call memory_note again with that "
+                "exact topic so it replaces the old entry.")
+    return out
