@@ -91,10 +91,12 @@ def topic_slug(text: str, fallback: str = "generale") -> str:
     """Best-effort subject for a sentence: its first two content words, joined.
 
     Deliberately NOT a taxonomy and deliberately model-free — this is the
-    fallback for a summary nobody labelled. A wrong subject costs one extra
-    line that ages out; a missing one costs the supersession that makes this
-    store worth having, so a rough guess is the better failure. The reliable
-    path is the caller naming the topic (memory_note's `topic` argument)."""
+    fallback for a summary nobody labelled, so it is a LABEL and never an
+    identity: summaries open alike ("L'utente ha chiesto…" → `utente/chiesto`
+    for the NAS backup and the shopping list alike), and letting this slug
+    supersede would drop an unrelated fact from the prompt. Callers pass it to
+    add_topic with ``replace=False``. Supersession is for subjects somebody
+    NAMED (memory_note's `topic` argument)."""
     words = [w for w in re.findall(r"[0-9A-Za-zÀ-ÿ]{4,}", (text or "").lower())
              if w not in _TOPIC_STOP]
     if not words:
@@ -465,7 +467,7 @@ class MemoryStore:
         self._md_cache.pop(agent_id, None)
 
     def add_topic(self, agent_id: str, topic: str, summary: str,
-                  verified: str | None = None, ) -> None:
+                  verified: str | None = None, replace: bool = True) -> None:
         """One subject, one line: a new fact REPLACES the one on that subject.
 
         The store's whole reason to exist. `## Recent` queued a line per
@@ -474,11 +476,13 @@ class MemoryStore:
         the superseded sentence survives in its chunk where `memory_search` can
         reach it.
 
-        `topic` is expected to be stable for a subject (the caller's business:
-        `memory_note` takes it from the model, the compactor derives it). A
-        near-miss topic costs one line that ages out through the cap — the
-        failure that matters, losing a fact, cannot happen: nothing is deleted
-        from disk.
+        ``replace`` is True only when somebody NAMED the subject (the model in
+        `memory_note`, a human). A topic DERIVED by topic_slug is a label that
+        unrelated facts share, so with ``replace=False`` the entry never
+        supersedes: a clashing label gets a ``-2``/``-3`` suffix and the fact
+        becomes a line of its own, and the same text again is a no-op (the
+        compactor's crash retry re-runs this). The wrong-supersession failure
+        hides a valid fact; the extra line only ages out through the cap.
 
         Caller must hold lock(agent_id)."""
         topic = " ".join((topic or "").split())[:60] or "generale"
@@ -494,6 +498,21 @@ class MemoryStore:
         if not raw.strip():
             raw = _template(agent_id)
         lines = raw.splitlines()
+        if not replace:
+            present, section = [], None
+            for line in lines:
+                stripped = line.strip()
+                if stripped.startswith("## "):
+                    section = stripped
+                elif section == TOPICS_HEADER and (m := _TOPIC_LINE.match(stripped)):
+                    present.append(m)
+            if any(m.group("text") == text for m in present):
+                return
+            taken = {m.group("topic").casefold() for m in present}
+            base, n = topic[:56], 1
+            while topic.casefold() in taken:
+                n += 1
+                topic = f"{base}-{n}"
         if not any(l.strip() == TOPICS_HEADER for l in lines):
             # First topic: put the section above the legacy notes so the file
             # keeps its order (Profile, Topics, Notes, Recent).
@@ -522,9 +541,12 @@ class MemoryStore:
             m = _TOPIC_LINE.match(stripped) if section == TOPICS_HEADER else None
             if m:
                 if m.group("topic").casefold() == topic.casefold():
-                    out.append(entry)        # supersede, in place
-                    replaced = True
-                    kept += 1
+                    # Supersede in place. A hand-edited file may hold the same
+                    # subject twice: both lines collapse into this one entry.
+                    if not replaced:
+                        out.append(entry)
+                        replaced = True
+                        kept += 1
                     continue
                 kept += 1
                 if kept > limit:
@@ -551,8 +573,12 @@ class MemoryStore:
         )
         # Into the topic store, not the note log: an explicit "remember this"
         # is exactly the kind of fact that gets superseded later, and the log
-        # could not express that. The model names the subject when it can.
-        self.add_topic(agent_id, topic or topic_slug(body), body)
+        # could not express that. Only a subject the model NAMED supersedes;
+        # without one the derived label is just a label (see topic_slug).
+        if topic:
+            self.add_topic(agent_id, topic, body)
+        else:
+            self.add_topic(agent_id, topic_slug(body), body, replace=False)
         return chunk_id
 
     # ------------------------------------------------------------------ utils

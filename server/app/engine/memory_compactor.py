@@ -508,11 +508,12 @@ async def _compact_one(agent: Agent, model_config: ModelConfig,
                 hash_=chunk_hash,
                 degraded=degraded,
             )
-        # Into the topic store, not the Recent log: the log could only append,
-        # so a fact that changed three times stood in the prompt three times.
-        # The subject here is derived (no second LLM call): a near-miss costs a
-        # line that ages out, which is the cheap failure.
-        memory.add_topic(agent.id, topic_slug(summary), summary)  # idempotent
+        # Into the topic store, not the Recent log. The subject is DERIVED (no
+        # second LLM call), and summaries open alike — "L'utente ha chiesto…"
+        # is `utente/chiesto` for every one of them — so it must never
+        # supersede: each compaction would push the previous one out of the
+        # prompt. replace=False adds a line instead; same text again = no-op.
+        memory.add_topic(agent.id, topic_slug(summary), summary, replace=False)
 
     # Phase C — only now touch the session: re-read it fresh and make sure the
     # head we archived is still exactly its beginning (a concurrent turn, a

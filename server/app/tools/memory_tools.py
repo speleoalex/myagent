@@ -100,7 +100,8 @@ async def memory_note_handler(content: str = "", keywords=None, topic: str = "",
     store of memory.md — visible to every future session without any tool call,
     and one entry per SUBJECT: the same topic again replaces the previous fact
     instead of queueing behind it, which is what keeps a changed fact from
-    looking current. Omit `topic` and the server derives one from the text."""
+    looking current. Omit `topic` and the server derives a label from the
+    text, which never replaces another entry (see MemoryStore.add_topic)."""
     memory, agent_id, err = _gate(executor)
     if err:
         return err

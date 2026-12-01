@@ -18,7 +18,7 @@
       },
       "topic": {
         "type": "string",
-        "description": "Short subject this fact belongs to, e.g. 'salute/spermiogramma' or 'server/backup'. Reuse the exact wording you used before for the same subject: replacing the entry is how a changed fact stops looking current. Omit to let the server derive one."
+        "description": "Short subject this fact belongs to, e.g. 'salute/spermiogramma' or 'server/backup'. Reuse the exact wording you used before for the same subject: replacing the entry is how a changed fact stops looking current. If omitted, the fact is stored as a new entry that never replaces an earlier one."
       }
     },
     "required": [
