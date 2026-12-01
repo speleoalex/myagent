@@ -51,6 +51,7 @@ import json
 import logging
 import os
 import re
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 
@@ -84,7 +85,31 @@ _TOPIC_LINE = re.compile(r"^- (?P<topic>[^—]{1,60}?) — (?P<text>.+?)"
                          r"(?:\s*\(verified: (?P<date>\d{4}-\d{2}-\d{2})\))?\s*$")
 _TOPIC_STOP = {"the", "and", "for", "with", "che", "con", "per", "del", "della",
                "dei", "degli", "una", "uno", "gli", "sono", "come", "anche",
-               "questo", "questa", "loro", "suo", "sua", "dal", "dallo"}
+               "questo", "questa", "loro", "suo", "sua", "dal", "dallo",
+               # Short ones only matter to topic_key: topic_slug skips words
+               # under four letters anyway.
+               "a", "e", "i", "o", "il", "lo", "la", "le", "un", "di", "da",
+               "in", "su", "al", "ai", "nel", "sul", "of", "to", "an", "on",
+               "at", "or"}
+
+
+def topic_key(topic: str) -> str:
+    """The identity of a subject: two topics with the same key ARE the same
+    subject, and add_topic compares keys, never the written form.
+
+    Without it supersession hung on the exact spelling: `server/backup` once
+    and `Backup server` the next time left the stale fact in the prompt next to
+    the new one. So: accents stripped (combining marks only — non-Latin
+    letters survive), case folded, any punctuation is a separator, function
+    words dropped, and the words SORTED, which makes `backup del server` and
+    `server/backup` one subject. The line in memory.md keeps the form it was
+    first written in; the key is never shown."""
+    flat = "".join(c for c in unicodedata.normalize("NFKD", topic or "")
+                   if not unicodedata.combining(c)).casefold()
+    words = re.findall(r"[^\W_]+", flat)
+    # A topic made only of function words still needs a key of its own.
+    content = [w for w in words if w not in _TOPIC_STOP] or words
+    return " ".join(sorted(set(content)))
 
 
 def topic_slug(text: str, fallback: str = "generale") -> str:
@@ -141,7 +166,10 @@ def _template(agent_id: str) -> str:
         "<!-- One entry per subject: \"- <argomento> — <sintesi> (verified: YYYY-MM-DD)\".\n"
         "A new fact on the same subject REPLACES the entry; the old sentence stays\n"
         "in its chunk and is still reachable with memory_search. \"verified\" is the\n"
-        "date somebody last confirmed it, which is what matters when reading it. -->\n\n"
+        "date somebody last confirmed it, which is what matters when reading it.\n"
+        "Case, accents, punctuation and word order do not make a new subject; other\n"
+        "names for one go in aliases.json next to this file:\n"
+        "{\"backup notturno\": \"server/backup\"}. -->\n\n"
         f"{NOTES_HEADER}\n\n"
         f"{RECENT_HEADER}\n"
     )
@@ -196,6 +224,9 @@ class MemoryStore:
 
     def _md_path(self, agent_id: str) -> Path:
         return self._agent_dir(agent_id) / "memory.md"
+
+    def _aliases_path(self, agent_id: str) -> Path:
+        return self._agent_dir(agent_id) / "aliases.json"
 
     def _chunks_dir(self, agent_id: str) -> Path:
         return self._agent_dir(agent_id) / "chunks"
@@ -294,6 +325,34 @@ class MemoryStore:
             if recent:
                 out += [RECENT_HEADER, ""] + recent + [""]
         return "\n".join(out).strip()
+
+    def aliases(self, agent_id: str) -> dict[str, str]:
+        """``aliases.json`` as {topic_key(alias): canonical topic}.
+
+        The file maps other names of a subject to the topic it is filed under,
+        ``{"nas backup notturno": "server/backup"}``, for the spellings that
+        topic_key cannot fold (synonyms, other languages). Keys may be written
+        in any form: they are folded here. One hop only, no chains. Optional
+        and hand-editable, so a missing or broken file means "no aliases" —
+        a typo there must never stop a fact from being stored."""
+        path = self._aliases_path(agent_id)
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError) as e:
+            log.warning("aliases.json of agent '%s' ignored: %s", agent_id, e)
+            return {}
+        if not isinstance(data, dict):
+            log.warning("aliases.json of agent '%s' ignored: not an object", agent_id)
+            return {}
+        out: dict[str, str] = {}
+        for alias, canonical in data.items():
+            if not isinstance(alias, str) or not isinstance(canonical, str):
+                continue
+            if topic_key(alias) and canonical.strip():
+                out[topic_key(alias)] = canonical
+        return out
 
     def read_chunk(self, agent_id: str, chunk_id: str) -> dict | None:
         """{"id", "meta": {frontmatter}, "body": str} or None. The id regex
@@ -484,8 +543,16 @@ class MemoryStore:
         compactor's crash retry re-runs this). The wrong-supersession failure
         hides a valid fact; the extra line only ages out through the cap.
 
+        Subjects are compared by topic_key(), and a NAMED topic is first
+        looked up in the agent's aliases.json. A replaced line keeps the form
+        its topic was first written in.
+
         Caller must hold lock(agent_id)."""
-        topic = " ".join((topic or "").split())[:60] or "generale"
+        if replace:
+            topic = self.aliases(agent_id).get(topic_key(topic), topic)
+        # An em dash is the line's own separator: inside the topic it would
+        # split the entry in the wrong place on the next read.
+        topic = " ".join((topic or "").replace("—", "-").split())[:60] or "generale"
         text = " ".join((summary or "").split())
         if not text:
             return
@@ -498,21 +565,22 @@ class MemoryStore:
         if not raw.strip():
             raw = _template(agent_id)
         lines = raw.splitlines()
+        present, section = [], None
+        for line in lines:
+            stripped = line.strip()
+            if stripped.startswith("## "):
+                section = stripped
+            elif section == TOPICS_HEADER and (m := _TOPIC_LINE.match(stripped)):
+                present.append(m)
+        taken = {topic_key(m.group("topic")) for m in present}
         if not replace:
-            present, section = [], None
-            for line in lines:
-                stripped = line.strip()
-                if stripped.startswith("## "):
-                    section = stripped
-                elif section == TOPICS_HEADER and (m := _TOPIC_LINE.match(stripped)):
-                    present.append(m)
             if any(m.group("text") == text for m in present):
                 return
-            taken = {m.group("topic").casefold() for m in present}
             base, n = topic[:56], 1
-            while topic.casefold() in taken:
+            while topic_key(topic) in taken:
                 n += 1
                 topic = f"{base}-{n}"
+        key = topic_key(topic)
         if not any(l.strip() == TOPICS_HEADER for l in lines):
             # First topic: put the section above the legacy notes so the file
             # keeps its order (Profile, Topics, Notes, Recent).
@@ -520,14 +588,12 @@ class MemoryStore:
                        if l.strip() == NOTES_HEADER), len(lines))
             lines[at:at] = [TOPICS_HEADER, ""] if at < len(lines) else ["", TOPICS_HEADER, ""]
 
-        entry = f"- {topic} — {text} (verified: {stamp})"
-        replacing = any(
-            (m := _TOPIC_LINE.match(l.strip())) and
-            m.group("topic").casefold() == topic.casefold()
-            for l in lines)
+        def entry(subject: str) -> str:
+            return f"- {subject} — {text} (verified: {stamp})"
+
         # Replacing does not grow the section, so only an ADD has to leave a
         # slot for itself; the oldest entries live at the bottom.
-        limit = TOPICS_CAP if replacing else TOPICS_CAP - 1
+        limit = TOPICS_CAP if key in taken else TOPICS_CAP - 1
         out: list[str] = []
         section = None
         replaced = False
@@ -540,11 +606,11 @@ class MemoryStore:
                 continue
             m = _TOPIC_LINE.match(stripped) if section == TOPICS_HEADER else None
             if m:
-                if m.group("topic").casefold() == topic.casefold():
+                if topic_key(m.group("topic")) == key:
                     # Supersede in place. A hand-edited file may hold the same
                     # subject twice: both lines collapse into this one entry.
                     if not replaced:
-                        out.append(entry)
+                        out.append(entry(m.group("topic")))
                         replaced = True
                         kept += 1
                     continue
@@ -556,7 +622,7 @@ class MemoryStore:
             at = next(i for i, l in enumerate(out) if l.strip() == TOPICS_HEADER) + 1
             while at < len(out) and not out[at].strip():
                 at += 1
-            out[at:at] = [entry, ""]
+            out[at:at] = [entry(topic), ""]
         path.parent.mkdir(parents=True, exist_ok=True)
         _write_text_atomic(path, "\n".join(out).rstrip() + "\n")
         self._md_cache.pop(agent_id, None)
