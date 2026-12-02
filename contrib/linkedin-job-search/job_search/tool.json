@@ -40,6 +40,6 @@
     },
     "required": ["action"]
   },
-  "timeout": 300,
+  "timeout": 900,
   "max_output": 20000
 }

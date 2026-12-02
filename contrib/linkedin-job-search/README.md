@@ -71,5 +71,10 @@ echo '{"action":"daily","criteria_file":"/path/to/CRITERI.md"}' \
   | MYAGENT_STATE_DIR=/tmp/js-test ~/myagent/tools/job_search/run
 ```
 
-Twelve searches take about 100 seconds (pauses between searches and pages
-keep LinkedIn from answering 429; a 429 is retried after 5, 15 and 30 s).
+Twelve searches take 2.5 to 4 minutes on a normal day: there are pauses
+between searches and pages, and a 429 from LinkedIn is retried after 5, 15
+and 30 s. Some days LinkedIn answers 429 to half the requests and the same
+run takes much longer. So `daily` starts no new search after 13 minutes
+(`DAILY_BUDGET`) and reports the ones it skipped, still under the 15-minute
+`timeout` of `tool.json`. A run killed by the timeout would print nothing
+and lose every posting it had found.

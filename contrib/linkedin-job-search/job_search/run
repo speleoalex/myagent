@@ -39,6 +39,12 @@ SEEN_RETENTION_DAYS = 120
 RETRY_WAITS = (5, 15, 30, None)
 # Pause between two searches of a daily run: twelve back to back is a burst.
 PAUSE_BETWEEN_SEARCHES = 3
+# A daily run starts no new search after this many seconds. It must stay below
+# "timeout" in tool.json by more than one search can take: a run killed by the
+# registry prints nothing and saves nothing, so every posting found is lost
+# (2026-12-02: LinkedIn answered 429 to half the requests and two runs hit
+# the 300 s timeout). Stopping early still reports what was found.
+DAILY_BUDGET = 780
 # The text "Italia" alone is matched loosely (a remote search returned US
 # postings); the country geoId pins it.
 COUNTRY_GEO_IDS = {"italia": "103350119", "italy": "103350119"}
@@ -236,10 +242,15 @@ def daily(args):
 
     seen = load_seen()
     report, failed, new_jobs = [], 0, {}
+    deadline = time.monotonic() + DAILY_BUDGET
     for index, (keywords, location, remote) in enumerate(searches):
         if index:
             time.sleep(PAUSE_BETWEEN_SEARCHES)
         label = f"{keywords} @ {location}{' remote' if remote else ''}"
+        if time.monotonic() > deadline:
+            failed += 1
+            report.append(f"SKIPPED {label}: time budget used up (LinkedIn throttling)")
+            continue
         try:
             jobs = run_search(keywords, location, remote, days, max_results)
         except urllib.error.HTTPError as error:
