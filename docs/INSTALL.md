@@ -232,8 +232,12 @@ uncommitted edits to tracked files, **nothing is overwritten** — the script
 explains why and exits with code 2. `--check` reports what would happen
 without changing anything; `--no-deploy` updates the checkout only. After a
 reinstall it also refreshes the connectors plugin when it is installed under
-your own `~/myagent`; for a service account it prints the
-`sudo -u <account> bash connectors/install.sh` to run.
+your own `~/myagent`, or, run with sudo, under the service account's.
+
+Run it as the checkout's owner, or with sudo: `sudo ./update.sh` is the way
+for a service-account install whose checkout belongs to `myagent` — git then
+runs as the owner (so `.git` never gets root-owned files) and only the
+reinstall runs as root.
 
 The same is available from the UI, under *Settings → Server → Updates*:
 *Check for updates* runs `update.sh --check`, and *Install the update* runs
