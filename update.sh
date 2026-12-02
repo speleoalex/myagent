@@ -35,16 +35,20 @@ cd "$(cd "$(dirname "$0")" && pwd)"
 fail() { echo "ERROR: $*" >&2; exit 1; }
 skip() { echo ""; echo "NOT UPDATED: $*"; exit 2; }
 
+# git refuses a checkout owned by someone else ("dubious ownership"), and git
+# run as root there would leave root-owned files in .git. So git always runs as
+# the checkout's owner: under sudo (the service-account install, whose checkout
+# belongs to `myagent` while the reinstall needs root) every git call below goes
+# through `sudo -u <owner>`; any other user is told how to run it.
+OWNER="$(stat -c %U . 2>/dev/null || stat -f %Su .)"
+if [ "$(id -un)" != "$OWNER" ]; then
+    [ "${EUID:-$(id -u)}" = "0" ] \
+        || fail "$(pwd) belongs to '$OWNER': run it with sudo (git then runs as '$OWNER', the reinstall as root) or as '$OWNER'"
+    git() { sudo -u "$OWNER" -H git "$@"; }
+fi
+
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 \
     || fail "$(pwd) is not a git checkout — updates need a clone of the repo (git clone https://github.com/speleoalex/myagent.git)"
-
-# Running git as root inside another user's checkout leaves root-owned files
-# in .git and trips git's ownership check. sudo is used only for the reinstall
-# step, and only when the installed service is a system-wide one.
-OWNER="$(stat -c %U . 2>/dev/null || stat -f %Su .)"
-if [ "${EUID:-$(id -u)}" = "0" ] && [ "$OWNER" != "root" ]; then
-    fail "run this as '$OWNER' (the checkout's owner); the deploy step will use sudo by itself"
-fi
 
 BRANCH="$(git symbolic-ref --short -q HEAD)" \
     || fail "detached HEAD — check out a branch first (git checkout main)"
@@ -178,8 +182,18 @@ if [ -n "$DEPLOYED" ] && [ -f connectors/install.sh ]; then
         echo "Updating the connectors plugin in $PLUGIN_DIR..."
         bash connectors/install.sh
     elif [ -n "${UNIT_USER:-}" ] && [ "$UNIT_USER" != root ]; then
-        echo ""
-        echo "If the connectors plugin is installed for '$UNIT_USER', refresh it too:"
-        echo "    sudo -u $UNIT_USER bash $(pwd)/connectors/install.sh"
+        UNIT_PLUGIN_DIR="$(getent passwd "$UNIT_USER" | cut -d: -f6)/myagent/plugins/connectors"
+        if [ "${EUID:-$(id -u)}" = "0" ] && [ -d "$UNIT_PLUGIN_DIR" ]; then
+            # The plugin installer refuses root; the account has no sudo to
+            # restart the service with, so the restart is ours.
+            echo ""
+            echo "Updating the connectors plugin in $UNIT_PLUGIN_DIR..."
+            sudo -u "$UNIT_USER" -H bash connectors/install.sh
+            systemctl restart myagent
+        else
+            echo ""
+            echo "If the connectors plugin is installed for '$UNIT_USER', refresh it too:"
+            echo "    sudo -u $UNIT_USER bash $(pwd)/connectors/install.sh"
+        fi
     fi
 fi

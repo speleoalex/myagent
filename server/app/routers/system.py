@@ -464,6 +464,18 @@ def _in_user_unit() -> bool:
     return "/user@" in cgroup and cgroup.strip().endswith(".service")
 
 
+def _update_command() -> str:
+    """The command the page shows. The system-wide unit (service account or
+    root) is rewritten only by root, and update.sh under sudo runs git as the
+    checkout's owner, so there it is `sudo ./update.sh`."""
+    try:
+        in_system_unit = Path("/proc/self/cgroup").read_text().strip().endswith(
+            "/system.slice/myagent.service")
+    except OSError:
+        in_system_unit = False
+    return f"cd {config.SOURCE_DIR} && {'sudo ' if in_system_unit else ''}./update.sh"
+
+
 def _install_blocker() -> str:
     """Why "install" cannot be offered here, '' when it can.
 
@@ -517,7 +529,7 @@ async def update_check(check: bool = True):
     blocker = _install_blocker()
     result = {
         "source_dir": str(src),
-        "command": f"cd {src} && ./update.sh",
+        "command": _update_command(),
         "can_install": not blocker,
         "install_blocker": blocker,
         "output": "",
@@ -562,7 +574,7 @@ async def update_install():
     blocker = _install_blocker()
     if blocker:
         raise HTTPException(409, f"Updating from here is not possible ({blocker}); "
-                                 f"run: cd {config.SOURCE_DIR} && ./update.sh")
+                                 f"run: {_update_command()}")
     log = config.UPDATE_LOG_FILE
     log.parent.mkdir(parents=True, exist_ok=True)
     cmd = ["systemd-run", "--user", "--unit", UPDATE_UNIT, "--collect", "--quiet",
