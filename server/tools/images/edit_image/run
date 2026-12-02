@@ -267,8 +267,15 @@ def main():
         fail(f"could not write {name} into the workspace: {e}")
 
     kb = len(raw) // 1024
-    how = (f"ONLY inside the white area of {mask[0].name}, everything else is kept "
-           "unchanged" if mask else f"at strength {strength:.2f}, whole picture reworked")
+    # The OpenAI format has no strength: the instruction alone drove the edit
+    # (a reference-image model such as FLUX.2 Klein changes only what it asks).
+    if mask:
+        how = (f"ONLY inside the white area of {mask[0].name}, everything else is "
+               "kept unchanged")
+    elif fmt == "a1111":
+        how = f"at strength {strength:.2f}, whole picture reworked"
+    else:
+        how = "following the instruction"
     print(f"Image edited by {backend} in {elapsed:.0f}s ({how}) and saved as "
           f"{name} ({kb} KB); the original {src.name} is unchanged. "
           + _delivery_line("the result", "a further change"))
