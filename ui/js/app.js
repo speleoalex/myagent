@@ -104,6 +104,11 @@ const App = {
         if (appTitle) appTitle.content = label || 'MyAgent';
         const themeMeta = document.querySelector('meta[name="theme-color"]');
         if (themeMeta) themeMeta.content = color || '#212529';
+        // The server repaints the icon in the instance color; the query is
+        // only the cache key that makes a color change fetch it again (iOS
+        // reads this link, not the manifest).
+        const touchIcon = document.querySelector('link[rel="apple-touch-icon"]');
+        if (touchIcon) touchIcon.href = 'icons/apple-touch-icon.png' + (color ? `?c=${color.slice(1)}` : '');
         this._applyFavicon(label, color);
         this._applyAccent(color);
     },

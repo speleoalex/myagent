@@ -59,6 +59,7 @@ from app.tools.memory_tools import (
     memory_read_handler,
     memory_note_handler,
 )
+from app.icon_tint import icon_bytes
 from app.plugins import load_plugins, start_plugins, stop_plugins
 from app.routers import (agents, tools, llm_models, chat, mcp, system, sessions,
                          autonomy, files, index, plugins, tasks)
@@ -365,7 +366,11 @@ if STATIC_DIR.is_dir():
         from Settings, or the host name when none is set (the same fallback the
         navbar badge uses, so an unnamed server is still not anonymous), goes
         into `name`/`short_name`, and `instance_color` into `theme_color` (the
-        title bar of the installed app on Android). The instance name comes
+        title bar of the installed app on Android) and into the icon URLs as
+        `?c=rrggbb`: the icons themselves are repainted by the route below,
+        and a new URL is what makes a browser fetch them again — and what
+        Chrome compares to decide that an installed app's icon changed. The
+        instance name comes
         first: on a phone with two installs it is the part that differs.
         `short_name` is what the launcher prints under the icon, about twelve
         characters, so it is the name alone.
@@ -385,10 +390,33 @@ if STATIC_DIR.is_dir():
             data["short_name"] = name[:12]
             if color:
                 data["theme_color"] = color
+                icons = data.get("icons", []) + [
+                    icon for shortcut in data.get("shortcuts", [])
+                    for icon in shortcut.get("icons", [])]
+                for icon in icons:
+                    icon["src"] = f"{icon['src']}?c={color.lstrip('#')}"
             raw = json.dumps(data, ensure_ascii=False, indent=2)
         except ValueError:
             pass  # a hand-edited, broken manifest is served as it is
         return Response(raw, media_type="application/manifest+json",
+                        headers={"Cache-Control": "no-cache"})
+
+    ICONS_DIR = STATIC_DIR / "icons"
+
+    @app.get("/icons/{name}", include_in_schema=False)
+    async def icon(name: str):
+        """An app icon in THIS server's `instance_color` (app/icon_tint.py).
+
+        Painted with the color in Settings, never with the `?c=` of the URL:
+        that query is only a cache key (see manifest() above), and honoring it
+        would let anyone make the server repaint icons in arbitrary colors.
+        The set of names is the directory listing, so nothing outside it is
+        reachable."""
+        if name not in {p.name for p in ICONS_DIR.glob("*.png")}:
+            return Response(status_code=404)
+        color = (getattr(config.settings, "instance_color", "") or "").strip()
+        body = await asyncio.to_thread(icon_bytes, ICONS_DIR / name, color)
+        return Response(body, media_type="image/png",
                         headers={"Cache-Control": "no-cache"})
 
     app.mount("/", _ShellStaticFiles(directory=STATIC_DIR, html=True), name="static")
