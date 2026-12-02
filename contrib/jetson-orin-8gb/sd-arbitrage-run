@@ -7,7 +7,9 @@ the same id as the bundled tool makes it an overlay override, so the agents see
 the usual tool and this script runs instead. What it adds around the bundled
 script, unchanged and still the one doing the HTTP work:
 
-  1. clamps the parameters to what SD-Turbo does well on this board
+  1. clamps the parameters to what the board can hold (FLUX.2 Klein 4B): a
+     generate_image size, and for edit_image the SOURCE picture itself, which
+     the model reads as a reference image at whatever size it arrives
   2. stops the LLM unit, starts the sd-server unit, waits until it answers
   3. runs the BUNDLED tool with the same stdin/env (MYAGENT_IMAGE_* are set by
      the server from the model chosen in Settings, as always)
@@ -24,6 +26,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 
@@ -77,11 +80,59 @@ def wait_http(url, timeout):
     return False
 
 
-def clamp(params):
-    """SD-Turbo: multiples of 64 up to MAX_SIDE, at most MAX_STEPS steps.
+def shrink_sources(params, workdir):
+    """edit_image: copies of the source (and mask) at most MAX_SIDE on the long
+    side, both sides multiples of 16, in workdir; params point at the copies.
+    Returns (notes, "WxH" of the source as sent, or None).
 
-    edit_image takes its size from the source picture, so only steps apply.
+    Klein edits by REFERENCE and sd-server feeds the source to the model at
+    full size, so a 4000x3000 phone photo would need ~10x the tokens of a 768
+    picture on a board with ~6 GB to give. The size is returned because the
+    unit's -W/-H defaults would otherwise square every result. The copy keeps
+    the file name, so the result is still named after it. Without Pillow
+    (system python3) nothing is shrunk and that is logged.
     """
+    try:
+        from PIL import Image
+    except ImportError:
+        log("Pillow missing: edit_image source NOT shrunk")
+        return [], None
+    notes, size = [], None
+    for key in ("image", "mask"):
+        path = params.get(key)
+        if not path or not os.path.isfile(os.path.expanduser(path)):
+            continue   # the bundled tool reports a missing file in its own words
+        with Image.open(os.path.expanduser(path)) as img:
+            if size is None:
+                scale = min(1.0, MAX_SIDE / max(img.size))
+                size = tuple(max(16, int(side * scale) // 16 * 16) for side in img.size)
+            if img.size == size:
+                continue
+            copy = os.path.join(workdir, os.path.basename(path))
+            img.convert("RGB").resize(size, Image.LANCZOS).save(copy)
+            notes.append(f"{key} {img.size[0]}x{img.size[1]}->{size[0]}x{size[1]}")
+            params[key] = copy
+    return notes, (f"{size[0]}x{size[1]}" if size else None)
+
+
+def with_size(size):
+    """The tool's environment with `size` in MYAGENT_IMAGE_OPTIONS: the OpenAI
+    edit path of the bundled tool forwards that option and nothing else."""
+    env = dict(os.environ)
+    try:
+        options = json.loads(env.get("MYAGENT_IMAGE_OPTIONS") or "{}")
+    except ValueError:
+        options = {}
+    if not isinstance(options, dict):
+        options = {}
+    options["size"] = size
+    env["MYAGENT_IMAGE_OPTIONS"] = json.dumps(options)
+    return env
+
+
+def clamp(params):
+    """generate_image: multiples of 64 up to MAX_SIDE; steps at most MAX_STEPS
+    (the OpenAI wire format drops steps anyway, the server default applies)."""
     notes = []
     if TOOL_ID == "generate_image":
         for k in ("width", "height"):
@@ -135,9 +186,15 @@ def main():
     if not target:
         print(f"ERROR: bundled tool {TOOL_ID} not found under MYAGENT_APP_DIR/tools")
         return 1
-    notes = clamp(params)
+    workdir = tempfile.TemporaryDirectory(prefix="sd-arbitrage-")
+    notes, env = clamp(params), None
+    if TOOL_ID == "edit_image":
+        shrink_notes, size = shrink_sources(params, workdir.name)
+        notes += shrink_notes
+        if size:
+            env = with_size(size)
     if notes:
-        log("clamped for SD-Turbo: " + ", ".join(notes))
+        log("clamped for this board: " + ", ".join(notes))
 
     lock = acquire_lock()
     guardian = spawn_guardian()
@@ -156,7 +213,7 @@ def main():
             return 1
         log(f"{SD_UNIT} ready after {time.time() - t0:.0f}s, running {target}")
         proc = subprocess.run([target], input=json.dumps(params), text=True,
-                              capture_output=True, timeout=TOOL_TIMEOUT)
+                              capture_output=True, timeout=TOOL_TIMEOUT, env=env)
         out, rc = proc.stdout, proc.returncode
         if proc.stderr:
             sys.stderr.write(proc.stderr)
@@ -171,9 +228,10 @@ def main():
             log(f"WARNING: {LLM_UNIT} not healthy after {START_TIMEOUT} s")
         log(f"done in {time.time() - t0:.0f}s total")
         os.close(lock)
+        workdir.cleanup()
         sys.stdout.write(out)
         if notes and rc == 0:
-            print("\n(note: parameters clamped for SD-Turbo on this machine: "
+            print("\n(note: clamped to what this machine can hold: "
                   + ", ".join(notes) + ")")
     return rc
 

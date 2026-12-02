@@ -4,16 +4,20 @@
 # anywhere; re-run after a MyAgent update to refresh the tool.json copies.
 #
 # For each image tool it writes ~/myagent/tools/<tool>/run (the wrapper) and
-# tool.json = the bundled one with a sentence about SD-Turbo appended to the
-# description, so the model asks for sizes this board can deliver. The bundled
-# tools are left untouched; removing the two folders restores them.
+# tool.json = the bundled one with a sentence about this board's backend
+# (FLUX.2 Klein) appended to the description: the sizes it can deliver, and for
+# edit_image that it follows INSTRUCTIONS, unlike the img2img the bundled
+# description is written for. The bundled tools are left untouched; removing
+# the two folders restores them.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
 MYAGENT_HOME="${MYAGENT_HOME:-$HOME/myagent}"
 BUNDLED="$MYAGENT_HOME/bin/server/tools"
 USER_TOOLS="${MYAGENT_TOOLS:-$MYAGENT_HOME/tools}"
-NOTE=" ON THIS MACHINE the backend is SD-Turbo and shares the memory with the chat model: the call takes about a minute, only ONE image per turn is possible and the chat is unavailable meanwhile. Leave width/height/steps unset (defaults 512x512, 4 steps) or stay within 768 px and 8 steps - larger values are clamped anyway."
+SHARED=" ON THIS MACHINE the backend is FLUX.2 Klein and shares the memory with the chat model: the call takes about a minute, only ONE image per turn is possible and the chat is unavailable meanwhile."
+GENERATE_NOTE="$SHARED Leave width/height/steps unset (768x768, 4 steps); larger sizes are clamped to 768 px."
+EDIT_NOTE="$SHARED This model edits by INSTRUCTION: write the prompt as the change to make plus what must stay (e.g. 'make the cap a red climbing helmet, keep everything else the same'). strength, steps, seed and negative_prompt are ignored; the source is reduced to 768 px on the long side."
 
 [ -d "$BUNDLED" ] || { echo "bundled tools not found at $BUNDLED (is MyAgent installed per-user?)" >&2; exit 1; }
 
@@ -22,6 +26,7 @@ for tool in generate_image edit_image; do
     [ -n "$src" ] || { echo "bundled $tool not found under $BUNDLED — update MyAgent first" >&2; exit 1; }
     dst="$USER_TOOLS/$tool"
     mkdir -p "$dst"
+    if [ "$tool" = edit_image ]; then NOTE="$EDIT_NOTE"; else NOTE="$GENERATE_NOTE"; fi
     NOTE="$NOTE" python3 - "$src" "$dst/tool.json" <<'PY'
 import json, os, sys
 src, dst = sys.argv[1:3]

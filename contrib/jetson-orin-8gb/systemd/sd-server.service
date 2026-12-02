@@ -1,22 +1,32 @@
 # ~/.config/systemd/user/sd-server.service — stable-diffusion.cpp's sd-server,
-# SD-Turbo, localhost only (sd-server has no authentication).
+# FLUX.2 Klein 4B, localhost only (sd-server has no authentication here).
 #
-# Deliberately NOT enabled: on an 8 GB board it cannot run next to llama-server
-# (sd-server peaks at ~4.4 GB, llama-server at 16k context leaves ~1.4 GB free).
+# Deliberately NOT enabled: on an 8 GB board it cannot run next to llama-server.
 # The MyAgent wrapper in this folder starts it around each image and stops it
 # again; Conflicts= makes systemd stop the other one even if started by hand.
-# Adjust the two paths, then: systemctl --user daemon-reload
+#
+# --params-backend disk --max-vram 4.5 are REQUIRED on the Orin's unified
+# memory: without them sd.cpp keeps a RAM copy AND a "VRAM" copy of the weights
+# and from the third request on fails with HTTP 500 ("failed during weight
+# preparation"). --steps/--cfg-scale/-W/-H are the defaults of every request:
+# the OpenAI wire format MyAgent uses has no field for them.
+# Weights: leejet/FLUX.2-klein-4B-GGUF (Q4_0), unsloth/Qwen3-4B-GGUF (Q4_K_M),
+# black-forest-labs/FLUX.2-small-decoder (full_encoder_small_decoder).
+# Adjust the paths, then: systemctl --user daemon-reload
 [Unit]
-Description=stable-diffusion.cpp sd-server (SD-Turbo, port 7860, localhost only)
+Description=stable-diffusion.cpp sd-server (FLUX.2 Klein 4B, port 7860, localhost only)
 Conflicts=llama-server.service
 After=network.target
 
 [Service]
 Environment=LD_LIBRARY_PATH=/usr/local/cuda/lib64
-ExecStart=%h/src/stable-diffusion.cpp/build/bin/sd-server \
+ExecStart=%h/src/stable-diffusion.cpp-new/build/bin/sd-server \
   --listen-ip 127.0.0.1 --listen-port 7860 \
-  -m %h/models/sd/sd_turbo-f16-q8_0.gguf \
-  --taesd %h/models/sd/taesd.safetensors
+  --diffusion-model %h/models/sd/flux2-klein/flux-2-klein-4b-Q4_0.gguf \
+  --llm %h/models/sd/flux2-klein/Qwen3-4B-Q4_K_M.gguf \
+  --vae %h/models/sd/flux2-klein/full_encoder_small_decoder.safetensors \
+  --params-backend disk --max-vram 4.5 \
+  --steps 4 --cfg-scale 1 --sampling-method euler -W 768 -H 768
 Restart=no
 
 [Install]
