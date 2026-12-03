@@ -32,6 +32,12 @@ away halfway through a long job. It is paid at every iteration, which is why
 it is per agent and capped at ``MAX_PINNED_BYTES``. A pinned skill is not
 listed in the catalogue as well.
 
+Managed like the tools (routers/skills.py, the Skills page under Tools):
+editing a shipped skill first copies its folder into the user layer
+(copy-on-write) and writes there, reset deletes that copy, shipped skills
+cannot be deleted, only switched off. The helpers at the end of this module
+are the only code that writes skill folders.
+
 Two layers, like the tools: ``config.DEFAULT_SKILLS_DIR`` is bundled with the
 app, ``config.SKILLS_DIR`` belongs to the user and wins by folder id. Nothing is
 copied or seeded. The folders are scanned on every call: two ``iterdir`` and the
@@ -42,7 +48,9 @@ improve.
 from __future__ import annotations
 
 import logging
+import os
 import re
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -188,3 +196,172 @@ def pin_warnings(pinned: list[str], granted: set[str]) -> list[dict]:
             out.append({"id": sid, "reason": "tools",
                         "tools": sorted(set(skill.tools) - granted)})
     return out
+
+
+# --------------------------------------------------------------- management
+# Largest SKILL.md the editor accepts. Not the pinning cap: a skill read on
+# demand may be longer than one worth paying for at every turn.
+MAX_SKILL_BYTES = 64 * 1024
+
+
+def ensure_skills_dir() -> Path:
+    """Create the user layer. Nothing is seeded into it: shipped skills are
+    read in place, exactly like the tools."""
+    config.SKILLS_DIR.mkdir(parents=True, exist_ok=True)
+    return config.SKILLS_DIR
+
+
+def native_dir(sid: str) -> Path | None:
+    d = config.DEFAULT_SKILLS_DIR / sid
+    return d if is_skill_id(sid) and d.is_dir() else None
+
+
+def user_dir(sid: str) -> Path | None:
+    d = config.SKILLS_DIR / sid
+    return d if is_skill_id(sid) and d.is_dir() else None
+
+
+def _files(folder: Path) -> dict[str, Path]:
+    return {p.relative_to(folder).as_posix(): p
+            for p in sorted(folder.rglob("*")) if p.is_file() and not p.is_symlink()}
+
+
+def _same_tree(a: Path, b: Path) -> bool:
+    fa, fb = _files(a), _files(b)
+    return fa.keys() == fb.keys() and all(
+        fa[k].read_bytes() == fb[k].read_bytes() for k in fa)
+
+
+def inventory() -> list[dict]:
+    """Every skill folder of both layers, the user one winning, with the state
+    the Skills page and the agent form need. Unlike load_skills() it keeps
+    switched-off and broken skills: they are what the page is for."""
+    ids = set()
+    for root in (config.SKILLS_DIR, config.DEFAULT_SKILLS_DIR):
+        if root.is_dir():
+            ids |= {e.name for e in root.iterdir() if e.is_dir() and is_skill_id(e.name)}
+    out = []
+    for sid in sorted(ids):
+        native, user = native_dir(sid), user_dir(sid)
+        folder = user or native
+        file = folder / SKILL_FILE
+        try:
+            text = file.read_text(encoding="utf-8", errors="replace")
+            size = file.stat().st_size
+        except OSError:
+            text, size = "", 0
+        meta = parse_front_matter(text)
+        enabled = meta.get("enabled", "").lower() not in _OFF
+        out.append({
+            "id": sid,
+            "description": meta.get("description", ""),
+            "tools": [t for t in re.split(r"[,\s]+", meta.get("tools", "")) if t],
+            "origin": "native" if native else "custom",
+            "has_override": bool(native and user),
+            "modified": bool(native and user) and not _same_tree(native, user),
+            "enabled": enabled,
+            # A switched-off copy needs no description; anything else does.
+            "valid": bool(text) and (not enabled or bool(meta.get("description"))),
+            "size": size,
+            "pinnable": 0 < size <= MAX_PINNED_BYTES,
+            "files": sorted(_files(folder)),
+        })
+    return out
+
+
+def content_error(text: str) -> str | None:
+    """Why ``text`` cannot be saved as a SKILL.md, or None."""
+    if len(text.encode("utf-8")) > MAX_SKILL_BYTES:
+        return f"SKILL.md is larger than {MAX_SKILL_BYTES // 1024} KB"
+    meta = parse_front_matter(text)
+    if meta.get("enabled", "").lower() in _OFF:
+        return None
+    if not meta.get("description"):
+        return "the front matter needs a description: line"
+    return None
+
+
+def set_front_matter_key(text: str, key: str, value: str | None) -> str:
+    """``text`` with ``key: value`` set in its front matter (a block is added
+    when there is none), or the key removed when ``value`` is None."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return text if value is None else f"---\n{key}: {value}\n---\n{text}"
+    end = next((n for n, line in enumerate(lines[1:], start=1)
+                if line.strip() == "---"), len(lines))
+    head = [line for line in lines[1:end]
+            if line.partition(":")[0].strip().lower() != key]
+    if value is not None:
+        head.append(f"{key}: {value}")
+    rest = lines[end:]
+    return "\n".join(["---", *head, *rest]) + "\n"
+
+
+def _write(folder: Path, text: str) -> None:
+    """Atomic: a reader scanning at the wrong moment sees the old file or the
+    new one, never half of it."""
+    tmp = folder / f".{SKILL_FILE}.tmp"
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, folder / SKILL_FILE)
+
+
+def create_skill(sid: str, text: str) -> Path:
+    """A new user skill. FileExistsError when the id is taken in either layer:
+    ids are what agents pin, and shadowing a shipped skill with an unrelated
+    one is done by editing it, not by creating a namesake."""
+    if native_dir(sid) or user_dir(sid) or (config.SKILLS_DIR / sid).exists():
+        raise FileExistsError(sid)
+    folder = ensure_skills_dir() / sid
+    folder.mkdir()
+    _write(folder, text)
+    return folder
+
+
+def save_skill(sid: str, text: str) -> Path:
+    """Write SKILL.md of an existing skill. A shipped one gets a user copy of
+    its whole folder first (copy-on-write: the template comes along), and the
+    edit lands there; the shipped original is never touched."""
+    folder = user_dir(sid)
+    if folder is None:
+        native = native_dir(sid)
+        if native is None:
+            raise FileNotFoundError(sid)
+        folder = ensure_skills_dir() / sid
+        shutil.copytree(native, folder)
+    _write(folder, text)
+    return folder
+
+
+def read_skill(sid: str) -> str:
+    folder = user_dir(sid) or native_dir(sid)
+    if folder is None:
+        raise FileNotFoundError(sid)
+    try:
+        return (folder / SKILL_FILE).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def set_enabled(sid: str, enabled: bool) -> Path:
+    """Switch a skill on or off by its front matter. Off writes
+    ``enabled: false``; on removes the key, so a shipped skill switched back
+    on is byte-identical to the original again (and reset has nothing left
+    to discard)."""
+    text = set_front_matter_key(read_skill(sid), "enabled", None if enabled else "false")
+    folder = save_skill(sid, text)
+    native = native_dir(sid)
+    # Back on, a copy that no longer differs from the shipped skill, or that
+    # was only ever the "enabled: false" stub docs/SKILLS.md suggests, would
+    # shadow the original for nothing (the stub with an empty skill): drop it.
+    if enabled and native is not None and (
+            _same_tree(native, folder) or not parse_front_matter(text).get("description")):
+        shutil.rmtree(folder)
+        return native
+    return folder
+
+
+def remove_user_copy(sid: str) -> None:
+    folder = user_dir(sid)
+    if folder is None:
+        raise FileNotFoundError(sid)
+    shutil.rmtree(folder)

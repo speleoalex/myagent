@@ -17,7 +17,7 @@ touches your data:
 ├── connectors/  # channel bindings (bot tokens and device keys, 0600), grants, address book
 ├── plugins/     # installed plugins — code, replaceable (see PLUGINS.md)
 ├── tools/       # your tools: the ones you (or the AI) create, plus your edits to the built-in ones
-├── skills/      # your skills (SKILL.md folders), over the ones shipped with the app; created by you, not by the installer
+├── skills/      # your skills (SKILL.md folders) and your edits to the built-in ones
 ├── library/     # your offline knowledge: Wikipedia ZIM archives + notes/documents
 ├── workspace/   # working directory for agents' file operations (+ _attachments/ scratch, _resources/ files shown in chat)
 ├── sessions/    # chat state: current, history, connector channels

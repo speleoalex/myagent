@@ -2,16 +2,17 @@ const ToolsPage = {
     async render(params) {
         // Must come first: the catch-all below would treat 'mcp' as a tool id.
         if (params[0] === 'mcp') return McpPage.render(params.slice(1));
+        if (params[0] === 'skills') return SkillsPage.render(params.slice(1));
         if (params[0] === 'new') return this.renderForm();
         if (params[0]) return this.renderForm(params[0]);
         return this.renderList();
     },
 
-    /** Pill row shared by the tools list and the MCP views.
+    /** Pill row shared by the tools list, the MCP views and the skills views.
      *
      * Plain buttons, not .nav-link: App.updateActiveNav() toggles .active on
      * every .nav-link whose href prefixes the hash, which would light up both
-     * pills at once on #/tools/mcp. */
+     * pills at once on #/tools/mcp or #/tools/skills. */
     tabs(active) {
         const pill = (href, key, icon, id) =>
             `<a href="${href}" class="btn btn-sm ${active === id ? 'btn-primary' : 'btn-outline-secondary'}">
@@ -20,6 +21,7 @@ const ToolsPage = {
         return `<div class="d-flex flex-wrap gap-2 mb-3">
             ${pill('#/tools', 'tools.title', 'tools', 'tools')}
             ${pill('#/tools/mcp', 'mcp.title', 'plugin', 'mcp')}
+            ${pill('#/tools/skills', 'skills.title', 'journal-text', 'skills')}
         </div>`;
     },
 

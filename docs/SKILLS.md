@@ -19,12 +19,32 @@ that drops in unchanged. Keys MyAgent does not know are ignored.
 Skills come from two layers, like [tools](TOOLS.md), with no install step:
 
 - `server/skills/` in the repo is shipped with the app, read-only;
-- `~/myagent/skills/` (moved with `MYAGENT_SKILLS`) is yours. A folder there
-  with the same name as a shipped skill replaces it.
+- `~/myagent/skills/` (moved with `MYAGENT_SKILLS`, created at startup) is
+  yours. A folder there with the same name as a shipped skill replaces it.
 
-To change a shipped skill, copy its folder into `~/myagent/skills/` and edit
-the copy. Delete the copy to go back to the shipped one. There is no editor in
-the UI. Folders are read at every turn, so changes need no restart.
+Folders are read at every turn, so changes need no restart.
+
+## Managing them in the UI
+
+**Tools → Skills** (`#/tools/skills`) works like the tools page:
+
+- **Your skills** can be edited, switched off and deleted.
+- **Built-in skills** can be edited: saving copies the whole folder into
+  `~/myagent/skills/` first and writes there, so the shipped file is never
+  changed. *Reset to original* deletes the copy. They cannot be deleted, only
+  switched off.
+- *Switch off* writes `enabled: false` into the front matter (into a copy, for
+  a built-in skill). *Switch on* removes it again, and drops a copy that is
+  back to the original.
+- The editor changes `SKILL.md` only. Other files of a skill, such as a
+  template, are listed and are written with the file tools or an editor.
+- A skill marked *not valid* has no `SKILL.md`, or no `description`: agents do
+  not see it.
+
+The same operations are available as `GET|POST /api/skills`,
+`GET|PUT|DELETE /api/skills/{id}`, `PUT /api/skills/{id}/enabled` and
+`POST /api/skills/{id}/reset`. An agent with file tools can also write a skill
+folder in `~/myagent/skills/` directly.
 
 ## `SKILL.md`
 
@@ -90,8 +110,6 @@ of its instructions at every turn, together with the folder its files are in.
 Exporting an agent (*Agents → ⋯ → Export*) includes the pinned skills of your
 layer. Shipped skills are not included, since every install has them; one that
 the other install lacks is listed when the package is imported.
-
-`GET /api/skills` lists the skills of an install, read-only.
 
 ## Writing one
 

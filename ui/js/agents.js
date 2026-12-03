@@ -884,7 +884,8 @@ const AgentsPage = {
      * built from the unfiltered catalog, see the comment there. */
     /** The agent's pinned skills (Agent.skills) as checkboxes. A pinned id that
      * no longer resolves stays listed, checked, so saving does not drop it in
-     * silence and unticking it is how it goes away. A skill over the size cap
+     * silence and unticking it is how it goes away (also when it is only
+     * switched off). A skill over the size cap
      * cannot be newly pinned: the server would refuse to inject it. */
     skillPicker(list, pinned) {
         const row = (id, label, checked, extra, disabled) => `
@@ -894,10 +895,13 @@ const AgentsPage = {
                 <label class="form-check-label" for="skill-${App.escAttr(id)}">${label}</label>
                 ${extra}
             </div>`;
+        // The Skills page lists switched-off and broken skills too: only the
+        // usable ones can be pinned, the rest of the pinned ids are orphans.
+        list = list.filter(s => s.enabled && s.valid);
         const known = new Set(list.map(s => s.id));
         const rows = list.map(s => row(s.id,
             `<strong>${App.esc(s.id)}</strong>`
-                + (s.layer === 'user' ? ` <span class="badge text-bg-secondary">${i18n('agents.skillUser')}</span>` : '')
+                + (s.origin === 'custom' ? ` <span class="badge text-bg-secondary">${i18n('agents.skillUser')}</span>` : '')
                 + (s.pinnable ? '' : ` <span class="badge text-bg-warning">${i18n('agents.skillTooLarge')}</span>`),
             pinned.includes(s.id),
             `<div class="form-text mt-0">${App.esc(s.description)}`

@@ -39,6 +39,7 @@ from app.engine.index_service import IndexService
 from app.engine.executor import Stores
 from app.engine.live import LiveRunManager
 from app.mcp.manager import McpManager
+from app.skills import ensure_skills_dir
 from app.storage.store import JsonStore
 from app.storage.sessions import SessionStore
 from app.storage.channel_sessions import NamedSessionStore
@@ -211,6 +212,8 @@ log.info("Agent working directory: %s", config.workspace_dir())
 # overlaid by the user dir, which holds custom tools and copy-on-write
 # overrides of edited native tools — those survive redeploys.
 ensure_tools_dir()
+# The user layer of the skills, beside the tools' (app/skills.py): created, never seeded.
+ensure_skills_dir()
 log.info("Tools: user dir %s over bundled catalog %s", TOOLS_DIR, DEFAULT_TOOLS_DIR)
 tool_registry = ToolRegistry(TOOLS_DIR, workdir=config.workspace_dir, app_dir=APP_DIR,
                              bundled_dir=DEFAULT_TOOLS_DIR,
