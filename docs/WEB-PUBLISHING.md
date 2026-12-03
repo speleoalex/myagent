@@ -16,30 +16,37 @@ MyAgent behaves like a Unix user, so it publishes the way a Unix user does: into
 | service account (`sudo ./install.sh`) | `/home/myagent/public_html` |
 | as root | `/root/public_html`, not recommended |
 
-The instructions the agent follows are the `web-publishing` skill
-([SKILLS.md](SKILLS.md)), offered to agents that hold `file_read`, `file_write`
-and `list_dir`. MyAgent itself never serves `public_html`: how the folder is
-exposed (URL, HTTPS, PHP) is entirely the web server's business.
+The instructions the agent follows are in the `html-page` skill
+([SKILLS.md](SKILLS.md)), offered to agents that hold `file_write` and
+`make_dir` and `show_file`: a page the user wants online goes to
+`~/public_html/<page>/index.html`, and the agent shows its link. MyAgent itself never serves `public_html`:
+how the folder is exposed (URL, HTTPS, PHP) is entirely the web server's
+business.
 
 ## Turning it on
 
-Nothing happens until the folder exists. The skill tells the agent to check
-first and to stop if it is missing, so creating it is the switch:
+The agent creates `~/public_html` the first time it publishes, but nothing is
+reachable until the web server serves the folder. Create it yourself to set
+its permissions:
 
 ```bash
 mkdir -m 755 ~/public_html
 chmod o+x ~        # nginx must traverse the home to reach public_html; it cannot list it
 ```
 
-Then give the agent the public address, so it can hand out links. Copy the
-skill into your layer and edit its last line:
+The skill gives out links in the form `http://localhost/~<user>/<page>/`,
+the default of Apache's `mod_userdir`. If your server exposes the folder
+elsewhere, copy the skill into your layer and change the two lines with that
+URL:
 
 ```bash
 mkdir -p ~/myagent/skills
-cp -r <install dir>/server/skills/web-publishing ~/myagent/skills/
-# in ~/myagent/skills/web-publishing/SKILL.md:
-#   Public address: https://example.org/apps/
+cp -r <install dir>/server/skills/html-page ~/myagent/skills/
+# in ~/myagent/skills/html-page/SKILL.md, e.g.:
+#   show_file("https://example.org/apps/<page>/")
 ```
+
+Editing the skill in **Tools → Skills** makes the same copy for you.
 
 `<install dir>` is `~/myagent/bin` for a per-user install, or the checkout for
 `--dev` and macOS.
@@ -138,9 +145,9 @@ PHP source was never returned as text.
 
 ## Security
 
-- Everything in `public_html` is public. The skill tells the agent so and
-  forbids secrets there, but it is a model following instructions: review what
-  an agent publishes before sharing the link widely.
+- Everything in `public_html` is public. The skill only tells the agent where
+  to write, not what to leave out: review what an agent publishes before
+  sharing the link widely.
 - A model writes the PHP. The pool limits the damage a careless script can do;
   it does not make the script correct. Keep PHP off unless you need forms.
 - See also [SECURITY.md](SECURITY.md#published-web-apps).

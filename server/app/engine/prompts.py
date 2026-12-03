@@ -306,28 +306,18 @@ SECTION_VOICE = (
     "request, in the user's language, to repeat."
 )
 
-#: Catalogue of the skills this agent may use (app/skills.py): one line each,
-#: never the body. The body is read on demand with file_read, because a turn's
-#: cost is quadratic in the prompt and a skill can be long. "FIRST tool call"
-#: is load-bearing: with a softer "before you start, read it" a 4B model
-#: ignored the catalogue in two runs out of two. No home directory here on
-#: purpose: given one, the same model mixed it up with the skill's own folder
-#: or with an example; skills write `~/...` and the file tools expand it.
-SECTION_SKILLS = "\n\n## Skills\n"
-SKILLS_INTRO = (
-    "Some jobs have written instructions (skills), listed below. When the "
-    "user's request matches a skill's description, your FIRST tool call must "
-    "be file_read on that skill's SKILL.md path; then follow it step by step "
-    "instead of your usual approach."
-)
-SKILL_LINE = "- {id}: {description} ({path})"
-#: A pinned skill (Agent.skills): its body, whole, every turn. The folder line
-#: is there because a skill names its own files (a template) by name.
+#: A pinned skill (Agent.skills): its body, whole, every turn.
 SECTION_PINNED_SKILL = "\n\n## Skill: {id}\n"
 PINNED_SKILL_NOTE = (
-    "Follow these instructions whenever the request is this kind of job. "
-    "Files they mention are in {dir}.\n\n"
+    "Follow these instructions whenever the request is this kind of job.\n\n"
 )
+#: Appended to a skill loaded through the activate_tools gate: the model just
+#: asked for instructions, and has to know it may act on them at once.
+SKILL_TOOLS_NOTE = "\n\n[Ready to call now: {tools}.]"
+#: Appended to a skill's body (pinned or loaded) only when its
+#: folder holds other files. Never otherwise: given a directory it did not
+#: need, a 4B model mixed it up with the paths the skill tells it to write.
+SKILL_FILES_NOTE = "\n\nOther files of this skill are in {dir}: {files}."
 
 #: Turn-scoped statement of what day it is. Opt-in per agent
 #: (Agent.date_in_prompt), because a model that is never asked about "today"

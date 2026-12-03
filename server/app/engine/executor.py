@@ -444,6 +444,13 @@ class AgentExecutor:
         # start of every turn; _lazy_restore then switches back on the ones
         # the chat's last turns used, within Agent.sticky_tools_share.
         self._lazy_active: set[str] = set()
+        # Single tools switched on without their category: what a skill
+        # declares in its `tools` line (load_skill). Cleared with the above.
+        self._lazy_tools: set[str] = set()
+        # The skills this turn's gate offers (offered_skills), by id. Set even
+        # when lazy_tools is off: an eager agent with skills gets the gate too,
+        # listing only them.
+        self._turn_skills: dict[str, skills.Skill] = {}
         # An activation happened since the last rebuild, so the loop has to
         # recompute the payload before the next LLM call.
         self._lazy_dirty: bool = False
@@ -1010,8 +1017,10 @@ class AgentExecutor:
         itself is missing from the registry."""
         self._full_tool_defs = list(full_defs)
         self._lazy_active = set()
+        self._lazy_tools = set()
         self._lazy_catalogue = []
         self._lazy_dirty = False
+        self._turn_skills = self.offered_skills()
         if not getattr(self.agent, "lazy_tools", False) or not full_defs:
             return
         if self.tool_registry.get_definition(_ACTIVATE_TOOLS) is None:
@@ -1022,6 +1031,9 @@ class AgentExecutor:
         known = {d["id"] for d in full_defs}
         catalogue = []
         for entry in self.tool_registry.activation_catalogue(self.agent.tools):
+            # A skill named like a category would make one gate key mean two
+            # things: the category wins, and the skill is not offered.
+            self._turn_skills.pop(entry["key"], None)
             # A catalogue entry that promises a tool this turn cannot serve (an
             # MCP server that failed to connect, a disabled tool) would be a
             # dead switch, so it is dropped rather than advertised.
@@ -1049,7 +1061,7 @@ class AgentExecutor:
         each time that was a whole round with the prompt re-processed from the
         top, because the schemas sit before everything else in it.
 
-        The budget is a SHARE, so the rule scales by itself: on a 32k window
+        The budget is a SHARE, so the rule scales by itself: on a 20k window
         10 % holds `web` and `autonomy` but not the ten file tools, on 8k it
         holds one light category, on a large window all of them. Most recent
         first; a category that does not fit is skipped and an older, lighter
@@ -1095,7 +1107,8 @@ class AgentExecutor:
         would follow another agent into its turn."""
         remaining = [e for e in self._lazy_catalogue
                      if e["key"] not in self._lazy_active]
-        if not remaining:
+        offered = list(self._turn_skills.values())
+        if not remaining and not offered:
             return None
         base = self.tool_registry.get_definition(_ACTIVATE_TOOLS)
         if base is None:
@@ -1106,7 +1119,7 @@ class AgentExecutor:
         if not isinstance(prop, dict):
             prop = {"type": "string"}
             props["category"] = prop
-        prop["enum"] = [e["key"] for e in remaining]
+        prop["enum"] = [e["key"] for e in remaining] + [sk.id for sk in offered]
         # Each line leads with the tools it would switch on, and the group's
         # prose follows labelled as PURPOSE — not as a second member list. A
         # group's own description ("read, write, edit… files") tells a small
@@ -1120,18 +1133,32 @@ class AgentExecutor:
             + (f". For: {e['description']}" if e["description"] else "")
             for e in remaining
         ]
-        prop["description"] = ("The category to switch on. Pick by what you "
-                               "need to DO:\n" + "\n".join(lines))
+        parts = []
+        if lines:
+            parts.append("A category of tools, picked by what you need to DO:\n"
+                         + "\n".join(lines))
+        # Skills sit in the same enum, so there is ONE tool to learn. Their
+        # wording asks for a match, not for a first call: the dedicated
+        # use_skill tool said "call this FIRST" and Qwen3.5-4B loaded the
+        # web-page skill for a Python script in 4 runs out of 4 (2026-12-03).
+        if offered:
+            parts.append("Or a skill: the instructions for one kind of job, "
+                         "with its tools ready. Only when the request IS that "
+                         "job:\n" + "\n".join(f"{sk.id} — {sk.description}"
+                                               for sk in offered))
+        prop["description"] = "\n".join(parts)
         return td
 
     def _lazy_filter(self, full_defs: list[dict]) -> list[dict]:
         """What to actually SEND: the gate plus the schemas already switched on.
 
-        A no-op when the flag is off. The gate goes first because on the first
+        With the flag off it only adds the gate when the agent has skills. The
+        gate goes first because on the first
         iteration it is the only thing the model can do."""
         if not self._lazy_catalogue:
-            return full_defs
-        visible: set[str] = set()
+            gate = self._lazy_gate_def()  # skills only, for an eager agent
+            return [gate] + full_defs if gate is not None else full_defs
+        visible: set[str] = set(self._lazy_tools)
         for entry in self._lazy_catalogue:
             if entry["key"] in self._lazy_active:
                 visible.update(entry["tool_ids"])
@@ -1159,7 +1186,7 @@ class AgentExecutor:
         It buys the model nothing on its own, so charging it against
         max_tool_calls (5 by default) would let the flag halve an agent's real
         work."""
-        if not self._lazy_catalogue:
+        if not self._lazy_catalogue and not self._turn_skills:
             return False
         return (tool_call.get("function") or {}).get("name") == _ACTIVATE_TOOLS
 
@@ -1290,6 +1317,20 @@ class AgentExecutor:
             self._lazy_dirty = True
         return activated, unknown
 
+    def _lazy_activate_tools(self, tool_ids) -> list[str]:
+        """Switch single tools on for the rest of this turn, without the rest
+        of their category: a skill names the three file tools it needs, and
+        the other seven (2k tokens with make_chart and write_pdf) would only
+        weigh on every following request. Returns the ids that were not
+        visible yet; a tool in no category (or already on) is skipped."""
+        visible = {d["id"] for d in self._lazy_filter(self._full_tool_defs)}
+        held = {t for e in self._lazy_catalogue for t in e["tool_ids"]}
+        added = [t for t in dict.fromkeys(tool_ids) if t in held and t not in visible]
+        if added:
+            self._lazy_tools.update(added)
+            self._lazy_dirty = True
+        return added
+
     def lazy_tool_names(self, keys: list[str]) -> list[str]:
         """The tool ids the given catalogue keys make callable."""
         by_key = {e["key"]: e for e in self._lazy_catalogue}
@@ -1301,8 +1342,24 @@ class AgentExecutor:
         return out
 
     def lazy_catalogue_keys(self) -> list[str]:
-        """Every switchable key, activated or not (for an error message)."""
-        return [e["key"] for e in self._lazy_catalogue]
+        """Every key the gate accepts, activated or not (for an error
+        message): the categories, then the skills."""
+        return [e["key"] for e in self._lazy_catalogue] + list(self._turn_skills)
+
+    def delegation_target(self, key: str) -> str | None:
+        """``key`` when it is the id of an agent this one may delegate to and
+        call_agent is one gate key away, else None. A model told to send
+        code to 'coder' asked the gate for 'coder' in 4 runs out of 4 on
+        Qwen3.5-4B (2026-12-03), then answered without delegating."""
+        if key not in self.lazy_catalogue_keys() and any(
+                e["key"] == "call_agent" for e in self._lazy_catalogue) and any(
+                a.get("id") == key for a in self._delegation_targets()):
+            return key
+        return None
+
+    def turn_skill(self, key: str) -> skills.Skill | None:
+        """The skill a gate key names, or None when it is a category."""
+        return self._turn_skills.get(key)
 
     def _lazy_autoload(self, tool_id: str) -> list[str]:
         """Safety net: switch on whatever a tool needs to be visible.
@@ -1312,7 +1369,7 @@ class AgentExecutor:
         activation a round trip rather than a failure, and it is REQUIRED in
         text mode, where _parse_text_tool_calls works off the full grant.
         Returns the keys it had to turn on (empty when nothing was needed)."""
-        if not self._lazy_catalogue:
+        if not self._lazy_catalogue or tool_id in self._lazy_tools:
             return []
         needed = [e["key"] for e in self._lazy_catalogue
                   if e["key"] not in self._lazy_active and tool_id in e["tool_ids"]]
@@ -1635,25 +1692,48 @@ class AgentExecutor:
             lines.append(f"- [{i}] {kind}: {name} ({tag}){extra}")
         return "\n".join(lines)
 
+    def offered_skills(self) -> dict[str, skills.Skill]:
+        """The skills this agent may load through the activate_tools gate:
+        those whose tools it holds (the full grant, so lazy tools change
+        nothing), minus the pinned ones, which are already in its prompt."""
+        pinned = set(getattr(self.agent, "skills", None) or [])
+        return {s.id: s for s in skills.skills_for(self._granted_tools())
+                if s.id not in pinned}
+
+    def load_skill(self, skill: skills.Skill) -> str | None:
+        """What the gate returns for ``skill``: its instructions and the tools
+        now ready, or None when its file cannot be read. With lazy tools it
+        switches those tools on one by one, not their whole categories, so the
+        next payload carries just those schemas."""
+        body = skills.body(skill)
+        if body is None:
+            return None
+        added = self._lazy_activate_tools(skill.tools)
+        if added:
+            self._debug_log(f"  LAZY skill '{skill.id}' switched on: {', '.join(added)}")
+        ready = prompts.SKILL_TOOLS_NOTE.format(tools=", ".join(skill.tools)) \
+            if skill.tools else ""
+        return body + self._skill_files_note(skill) + ready
+
+    @staticmethod
+    def _skill_files_note(skill: skills.Skill) -> str:
+        files = skills.extra_files(skill)
+        if not files:
+            return ""
+        return prompts.SKILL_FILES_NOTE.format(dir=skill.dir, files=", ".join(files))
+
     def _build_skills_section(self) -> str:
-        """The skills of this turn (app/skills.py): the body of every skill
-        pinned to the agent, then the '## Skills' catalogue of the others.
-        Empty when there is neither, so the prompt stays byte for byte what it
-        was.
+        """The body of every skill pinned to the agent (app/skills.py). Empty
+        when there is none, so the prompt stays byte for byte what it was.
+        The skills that are not pinned are not here: they are offered by the
+        activate_tools gate (_lazy_gate_def).
 
-        Pinned skills need no tool to be read and are injected even when the
-        agent lacks a tool they rely on (the agent list warns about it); one
-        that is missing or over the size cap is skipped and logged, never cut.
-
-        The catalogue is gated on file_read: its line tells the model to read
-        the skill's file, and an agent that cannot would be handed a promise it
-        has no way to keep. The tools come from _granted_tools(), the full
-        grant, so a lazy-tools agent sees the same catalogue as an eager one."""
-        granted = self._granted_tools()
+        Pinned skills are injected even when the agent lacks a tool they rely
+        on (the agent list warns about it); one that is missing or over the
+        size cap is skipped and logged, never cut."""
         found = skills.load_skills()
-        pinned = list(dict.fromkeys(getattr(self.agent, "skills", None) or []))
         out = ""
-        for sid in pinned:
+        for sid in dict.fromkeys(getattr(self.agent, "skills", None) or []):
             skill = found.get(sid)
             body = skills.pinned_body(skill) if skill else None
             if body is None:
@@ -1662,15 +1742,8 @@ class AgentExecutor:
                             "is too large" if skill else "does not exist")
                 continue
             out += (prompts.SECTION_PINNED_SKILL.format(id=sid)
-                    + prompts.PINNED_SKILL_NOTE.format(dir=skill.dir) + body)
-        if "file_read" in granted:
-            offered = [s for s in skills.skills_for(granted, found)
-                       if s.id not in pinned]
-            if offered:
-                lines = [prompts.SKILLS_INTRO]
-                lines += [prompts.SKILL_LINE.format(id=s.id, description=s.description,
-                                                    path=s.file) for s in offered]
-                out += prompts.SECTION_SKILLS + "\n".join(lines)
+                    + prompts.PINNED_SKILL_NOTE + body
+                    + self._skill_files_note(skill))
         return out
 
     def _build_now_section(self) -> str:
@@ -2082,7 +2155,7 @@ class AgentExecutor:
         # a whole day), and the prompt cache only keeps what precedes the first
         # change. Behind the memory digest it would be re-processed every turn
         # for nothing.
-        # Skills before the date: the catalogue changes only when a SKILL.md
+        # Pinned skills before the date: they change only when a SKILL.md
         # does, the date once a day, so this order keeps more of it cached.
         suffix = self._build_skills_section()
         suffix += self._build_now_section()
@@ -2914,7 +2987,7 @@ class AgentExecutor:
                     foreign_context=foreign_context)
                 messages[0] = {"role": "system", "content": system_content}
                 self._debug_log(
-                    f"  LAZY activated: {', '.join(sorted(self._lazy_active))}"
+                    f"  LAZY activated: {', '.join(sorted(self._lazy_active | self._lazy_tools))}"
                     f" -> {len(tool_defs)} schema(s) now visible")
                 # A round spent only on switching tools on did no work, so it is
                 # not charged. Bounded by construction: the active set only

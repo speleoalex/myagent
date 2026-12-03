@@ -21,9 +21,10 @@ is offered only to agents that hold EVERY one of them (``skills_for``), so an
 agent that cannot write files never hears about publishing. No ``tools`` means
 every agent.
 
-Only the catalogue (id, description, path) goes into the prompt: a turn's cost
-is quadratic in the prompt and a skill can be long. The model reads the body
-with the file-reading tool it already holds, only when it starts that job.
+Only the catalogue (id, description) reaches the model, as entries of the
+``activate_tools`` gate beside the tool categories: a turn's cost is quadratic
+in the prompt and a skill can be long. Asked for a skill, the gate returns its
+body and switches on the tools it declares (executor.load_skill).
 
 An agent can also PIN skills (``Agent.skills``): their whole body then goes
 into its system prompt and never leaves it, so a small model does not have to
@@ -167,16 +168,29 @@ def skills_for(granted: set[str], found: dict[str, Skill] | None = None) -> list
     return [s for _, s in sorted(found.items()) if set(s.tools) <= granted]
 
 
-def pinned_body(skill: Skill) -> str | None:
-    """The instructions of a pinned skill, front matter removed, or None when
-    the file is over MAX_PINNED_BYTES or cannot be read."""
+def body(skill: Skill) -> str | None:
+    """The instructions of a skill, front matter removed, or None when the
+    file cannot be read."""
     try:
-        if skill.file.stat().st_size > MAX_PINNED_BYTES:
-            return None
         text = skill.file.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
     return split_front_matter(text)[1]
+
+
+def pinned_body(skill: Skill) -> str | None:
+    """body(), or None when the file is over MAX_PINNED_BYTES."""
+    try:
+        if skill.file.stat().st_size > MAX_PINNED_BYTES:
+            return None
+    except OSError:
+        return None
+    return body(skill)
+
+
+def extra_files(skill: Skill) -> list[str]:
+    """What the skill's folder holds besides SKILL.md (a template, a script)."""
+    return [name for name in _files(skill.dir) if name != SKILL_FILE]
 
 
 def pin_warnings(pinned: list[str], granted: set[str]) -> list[dict]:

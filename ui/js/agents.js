@@ -411,8 +411,8 @@ const AgentsPage = {
      *  its own when the agent's flag asks for it) and unchecking it would not
      *  take it away. A third source beside DERIVED_TOOLS and RELOCATED_TOOLS
      *  because both of those own a grant — these own none, they are hidden and
-     *  nothing else. `activate_tools` is the gate of `lazy_tools`
-     *  (server/app/engine/executor.py). */
+     *  nothing else. `activate_tools` is the gate of `lazy_tools` and loads
+     *  skills (server/app/engine/executor.py). */
     INJECTED_TOOLS: ['activate_tools'],
 
     /** AutonomousConfig defaults — mirrors server/app/models.py.

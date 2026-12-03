@@ -16,7 +16,7 @@ First run seeds ten, each running on the model chosen in **Settings**:
 | **Illustrator** | draws pictures from a description, edits existing ones in the workspace, cuts the subject of a photo out onto a new background, and shows them in the chat | only if the image model chosen in Settings is remote |
 | **Home Automation** | drives IoT devices over their local HTTP APIs — fill in with your own | no |
 | **System Administrator** | shell and file operations on the machine; converts PDFs, images and audio to text | no |
-| **Coder** | writes scripts and programs in the workspace, runs them, and fixes what fails; builds HTML pages and reports for the chat and publishes web pages, following the `html-page` and `web-publishing` [skills](SKILLS.md) | no |
+| **Coder** | writes scripts and programs in the workspace, runs them, and fixes what fails; builds HTML pages and reports for the chat and publishes web pages, following the `html-page` [skill](SKILLS.md) | no |
 | **Conversation** | plain chat, no tools | no |
 | **Tool Manager** | writes new tools for the other agents, and tests them | no |
 | **Agent Manager** | creates and updates the agents themselves | no |
@@ -36,9 +36,9 @@ you get the facts, not "I have no information".
 **HTML pages** are built by Coder, which has the `html-page`
 [skill](SKILLS.md) pinned: a small model asked for "an HTML page" does not
 think of looking up instructions for something so ordinary, and pinning is
-what keeps the rules below, the AI-generated marking included, in force. Any
-other agent that can write files and use `show_file` finds the skill in its
-catalogue. The page is written as a file in the workspace, then delivered
+what keeps the rules below in force. Any
+other agent that can write files and use `show_file` loads the skill through
+`activate_tools`. The page is written as a file in the workspace, then delivered
 with `show_file`. It appears in the chat as a card that opens in a
 sandboxed viewer, and the HTML itself never travels through the conversation.
 The pages are single self-contained files (CSS, JavaScript and inline SVG

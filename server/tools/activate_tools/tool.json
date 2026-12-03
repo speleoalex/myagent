@@ -1,15 +1,17 @@
 {
   "name": "Activate Tools",
-  "description": "Load the tools of one category so you can call them. You start a turn with the list of categories you may switch on, but without the tools themselves: call this first with the category you need, then call the tools it returns. Activations last for the rest of this turn, and asking for one costs you nothing.",
+  "description": "Switch on a category of tools, or load a skill (the instructions for one kind of job, with its tools ready). Call it with the category or skill you need, then call the tools it returns. It lasts for the rest of this turn and costs you nothing.",
   "internal": true,
   "parameters": {
     "type": "object",
     "properties": {
       "category": {
         "type": "string",
-        "description": "The category to switch on."
+        "description": "The category or skill."
       }
     },
-    "required": ["category"]
+    "required": [
+      "category"
+    ]
   }
 }
