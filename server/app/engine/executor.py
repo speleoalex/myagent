@@ -775,6 +775,11 @@ class AgentExecutor:
         # not read it keeps printing what it prints today.
         if self.unattended:
             env["MYAGENT_UNATTENDED"] = "1"
+        # Settings → AI-generated marking: file_write adds the marker line to
+        # the HTML it writes. Here and not in config.tool_env(), which is fixed
+        # at startup: the switch must take effect without a restart.
+        if config.ai_marking_enabled():
+            env["MYAGENT_AI_MARKING"] = config.AI_MARKING
         return env
 
 

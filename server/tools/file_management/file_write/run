@@ -1,6 +1,15 @@
 #!/usr/bin/env python3
-"""Write content to a file."""
+"""Write content to a file.
+
+With MYAGENT_AI_MARKING set (Settings → AI-generated marking; the server
+exports the marker line itself, app/config.py:AI_MARKING), an .html/.htm file
+gets that line right after <head>, or at the top when there is no <head>,
+unless it is already there. The model is never asked to write it: a 4B model
+forgets, a tool does not.
+"""
 import json
+import os
+import re
 import sys
 from pathlib import Path
 
@@ -15,6 +24,14 @@ try:
 except RuntimeError:
     path = Path(args["path"])
 content = args["content"]
+
+marker = os.environ.get("MYAGENT_AI_MARKING", "")
+if marker and path.suffix.lower() in (".html", ".htm") and marker not in content:
+    head = re.search(r"<head\b[^>]*>", content, re.IGNORECASE)
+    if head:
+        content = f"{content[:head.end()]}\n{marker}{content[head.end():]}"
+    else:
+        content = f"{marker}\n{content}"
 
 try:
     path.parent.mkdir(parents=True, exist_ok=True)

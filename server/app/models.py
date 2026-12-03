@@ -658,6 +658,13 @@ class Settings(BaseModel):
     # ~/myagent/logs/debug.log — full chat content on disk — so it is off by
     # default and meant to be turned on for a while, read, and turned off.
     debug: bool = False
+    # Mark the HTML pages agents write as AI-generated (EU AI Act art. 50(2)):
+    # file_write puts <meta name="generator" content="MyAgent — AI-generated
+    # content"> into every .html file it writes. Done by the tool, not asked
+    # of the model, so it holds whatever the prompt says. Off unless the
+    # operator turns it on: for personal use the Act does not apply
+    # (docs/COMPLIANCE.md), and a page nobody asked to change should not be.
+    ai_marking: bool = False
     # How THIS install introduces itself. Several MyAgent servers (the laptop,
     # the Jetson in the kitchen, the one behind the public HTTPS name) serve a
     # UI that looks identical, and the only thing telling them apart used to be

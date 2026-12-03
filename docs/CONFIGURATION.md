@@ -267,6 +267,11 @@ under **Settings**:
   `$MYAGENT_HOME/workspace`. Applies from the next turn, no restart. Files
   already delivered to a chat stay in the old folder, so their links stop
   working. Read-only when `MYAGENT_WORKSPACE` is set.
+- **AI-generated marking** (Settings → *Advanced*, off by default) —
+  `file_write` adds `<meta name="generator" content="MyAgent — AI-generated
+  content">` to every `.html` file it writes, right after `<head>`. It covers
+  pages written with `file_write`, not those produced by `shell_exec` or
+  `file_edit`. See [COMPLIANCE.md](COMPLIANCE.md).
 - **MyAgent server** (Settings → *Advanced*) — a browser-side preference, for when the UI is served
   from somewhere other than the API.
 - **Instance name and color** (Settings → *Server*) — how this install

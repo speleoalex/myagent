@@ -219,6 +219,12 @@ const SettingsPage = {
                             <div class="form-text">${i18n('settings.debugHint')}</div>
                             <div id="debug-box" class="mt-2"></div>
                         </div>
+                        <div class="mb-3 form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="f-ai-marking"
+                                   ${settings.ai_marking ? 'checked' : ''}>
+                            <label class="form-check-label" for="f-ai-marking">${i18n('settings.aiMarking')}</label>
+                            <div class="form-text">${App.esc(i18n('settings.aiMarkingHint'))}</div>
+                        </div>
                         ${saveBtn}
                     `)}
 
@@ -387,6 +393,7 @@ const SettingsPage = {
                 embedding_model_id: document.getElementById('f-embedding-model').value || null,
                 image_model_id: document.getElementById('f-image-model').value || null,
                 debug: document.getElementById('f-debug').checked,
+                ai_marking: document.getElementById('f-ai-marking').checked,
                 // The server takes a fraction; the slider speaks percent because
                 // that is what the label reads.
                 context_compact_at:
@@ -408,6 +415,7 @@ const SettingsPage = {
                 // state now, not on the next visit to this page.
                 settings.embedding_model_id = data.embedding_model_id;
                 settings.debug = data.debug;
+                settings.ai_marking = data.ai_marking;
                 settings.context_compact_at = data.context_compact_at;
                 settings.timezone = data.timezone;
                 this.renderDebugBox();

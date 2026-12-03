@@ -357,6 +357,15 @@ def debug_enabled() -> bool:
     return bool(getattr(settings, "debug", False))
 
 
+# settings.json `ai_marking` (Settings → AI-generated marking): file_write
+# marks the HTML pages it writes. Resolved on every call, like debug_enabled().
+AI_MARKING = '<meta name="generator" content="MyAgent — AI-generated content">'
+
+
+def ai_marking_enabled() -> bool:
+    return bool(getattr(settings, "ai_marking", False))
+
+
 # The zone an agent works in. Two levels, both opt-in, resolved in this order:
 #   agent.timezone  -> settings.timezone  -> the machine's zone
 # and it exists because the machine's zone is an accident of where the server
