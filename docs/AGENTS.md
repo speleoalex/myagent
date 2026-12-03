@@ -5,19 +5,18 @@ An agent is `model + system prompt + tools`, stored as a JSON file under
 
 ![The bundled agents in the web UI](images/agents.png)
 
-## The eleven bundled agents
+## The ten bundled agents
 
-First run seeds eleven, each running on the model chosen in **Settings**:
+First run seeds ten, each running on the model chosen in **Settings**:
 
 | Agent | Does | Needs internet? |
 |---|---|---|
 | **Master** | orchestrator: routes your question to the right agent, and schedules reminders and recurring jobs for itself | no |
 | **Librarian** | answers from the offline library | no |
-| **HTML Designer** | builds HTML pages, reports and dashboards and delivers them to the chat | no |
 | **Illustrator** | draws pictures from a description, edits existing ones in the workspace, cuts the subject of a photo out onto a new background, and shows them in the chat | only if the image model chosen in Settings is remote |
 | **Home Automation** | drives IoT devices over their local HTTP APIs — fill in with your own | no |
 | **System Administrator** | shell and file operations on the machine; converts PDFs, images and audio to text | no |
-| **Coder** | writes scripts and programs in the workspace, runs them, and fixes what fails | no |
+| **Coder** | writes scripts and programs in the workspace, runs them, and fixes what fails; builds HTML pages and reports for the chat and publishes web pages, following the `html-page` and `web-publishing` [skills](SKILLS.md) | no |
 | **Conversation** | plain chat, no tools | no |
 | **Tool Manager** | writes new tools for the other agents, and tests them | no |
 | **Agent Manager** | creates and updates the agents themselves | no |
@@ -34,13 +33,19 @@ following turn, and it can pull up the full text of any of them with the
 `recall_delegation` tool. Ask "what did you find so far?" a few turns later and
 you get the facts, not "I have no information".
 
-**HTML Designer** writes the page as a file in the workspace (`file_write`),
-then delivers it with `show_file`: the page appears in the chat as a card that
-opens in a sandboxed viewer, and the HTML itself never travels through the
-conversation. Its pages are single self-contained files — CSS, JavaScript and
-graphics (inline SVG) all embedded, no CDN — so they render offline and can be
-copied anywhere as one file. Ask it for a report, a dashboard, a presentation,
-or to update a page it made earlier.
+**HTML pages** are built by Coder, which has the `html-page`
+[skill](SKILLS.md) pinned: a small model asked for "an HTML page" does not
+think of looking up instructions for something so ordinary, and pinning is
+what keeps the rules below, the AI-generated marking included, in force. Any
+other agent that can write files and use `show_file` finds the skill in its
+catalogue. The page is written as a file in the workspace, then delivered
+with `show_file`. It appears in the chat as a card that opens in a
+sandboxed viewer, and the HTML itself never travels through the conversation.
+The pages are single self-contained files (CSS, JavaScript and inline SVG
+embedded, no CDN), so they render offline and can be copied anywhere as one
+file. Ask for a report, a dashboard, a presentation, or to update a page made
+earlier. Until 2026-12 this was the job of a separate HTML Designer agent;
+installs that already have it keep it.
 
 **Illustrator** draws with `generate_image` and reworks with `edit_image`, two
 of the three tools of the `images/` group, once an image model is chosen in

@@ -104,7 +104,9 @@ anni. Anche quando internet no.
 | **Delega tra agenti** | un agente ne chiama un altro, con permessi per agente |
 | **Memoria a lungo termine** | opzionale: i turni vecchi vengono archiviati e sostituiti da riassunti compatti, così un agente ricorda senza far esplodere il contesto di un modello piccolo |
 | **I tool sono cartelle** | un `tool.json` più un `run` eseguibile in qualsiasi linguaggio, ricaricato a caldo, senza riavvii; l'AI può scriverne di nuovi ([dettagli](docs/TOOLS.md)) |
-| **File nella chat** | i tool consegnano immagini, pagine HTML e download nella conversazione per riferimento, mai attraverso il modello; l'agente HTML Designer costruisce così pagine e report autocontenuti ([dettagli](docs/TOOLS.md#returning-files-to-the-user-resources)) |
+| **Skill** | istruzioni per un tipo di lavoro in una cartella con `SKILL.md` (lo schema di Claude Code): l'agente vede una riga per skill e legge il resto solo quando serve, oppure la tiene fissata nelle sue istruzioni ([dettagli](docs/SKILLS.md)) |
+| **Pubblicazione web** | gli agenti scrivono pagine web e piccole app in `public_html`, che il tuo web server espone, anche con PHP per i form ([dettagli](docs/WEB-PUBLISHING.md)) |
+| **File nella chat** | i tool consegnano immagini, pagine HTML e download nella conversazione per riferimento, mai attraverso il modello; gli agenti costruiscono così pagine e report autocontenuti, seguendo la skill `html-page` ([dettagli](docs/TOOLS.md#returning-files-to-the-user-resources)) |
 | **Server MCP** | server via stdio o HTTP si aggiungono all'elenco dei tool; incolla una configurazione di Claude Desktop per importarli ([dettagli](docs/MCP.md)) |
 | **IoT e domotica** | gli agenti chiamano le API HTTP locali dei tuoi dispositivi (Home Assistant, Shelly, Tasmota, ESPHome, Hue …) sulla LAN ([dettagli](docs/AGENTS.md#local-devices--home-automation)) |
 | **Chat dal vivo** | streaming dei token, generazione in background che puoi lasciare e riprendere, pulsante di stop, cronologia, rigenerazione, modifica del prompt |
@@ -214,6 +216,8 @@ integrato per aiutarti: **[docs/COMPLIANCE.md](docs/COMPLIANCE.md)**.
 - [Agenti autonomi](docs/AUTONOMY.md) — task programmati, agenti live,
   protezioni
 - [Server MCP](docs/MCP.md) — come aggiungerli, concederli, i loro limiti
+- [Pubblicare web app](docs/WEB-PUBLISHING.md) — `public_html`, nginx, un pool
+  PHP facoltativo
 - [Connettori](connectors/README.md) — bot Telegram, canali, rubrica
 - [Satellite vocale](satellite/README.md) — il client microfono/altoparlante
 
@@ -223,6 +227,7 @@ integrato per aiutarti: **[docs/COMPLIANCE.md](docs/COMPLIANCE.md)**.
   proposito
 - [Scrivere tool](docs/TOOLS.md) — anatomia di un tool, il contratto di `run`,
   un esempio completo
+- [Scrivere skill](docs/SKILLS.md) — istruzioni su disco, lette quando servono
 - [Scrivere plugin](docs/PLUGINS.md) — il contratto dei plugin, le regole di
   isolamento
 - [Architettura](docs/ARCHITECTURE.md) — flusso di una richiesta, executor,

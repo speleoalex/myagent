@@ -29,7 +29,7 @@ log = logging.getLogger("connectors.core")
 def collect_resources(trace) -> list[dict]:
     """Files the turn delivered through the resource channel — walked
     RECURSIVELY through sub-agent traces, so a page master delegated to
-    html-designer still reaches the Telegram user. Mirrors the UI's
+    another agent still reaches the Telegram user. Mirrors the UI's
     collectResources (ui/js/chat.js); dedup by path, document order."""
     out: list[dict] = []
     seen: set = set()

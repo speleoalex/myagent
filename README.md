@@ -115,7 +115,7 @@ years. Even when the internet doesn't.
 | **Skills** | instructions for a kind of job in a `SKILL.md` folder (the Claude Code layout): the agent sees one line each and reads the rest only when the job comes up ([details](docs/SKILLS.md)) |
 | **Web publishing** | agents write web pages and small apps into `public_html`, which your web server exposes, optionally with PHP for forms ([details](docs/WEB-PUBLISHING.md)) |
 | **Image generation** | an image model of your own (stable-diffusion.cpp, AUTOMATIC1111 or an OpenAI-shaped API) draws and edits pictures in the chat; a third tool cuts a subject out of its background with no image model at all ([details](docs/CONFIGURATION.md#image-generation-optional)) |
-| **Files into the chat** | tools deliver images, HTML pages and downloads into the conversation by reference, never through the model; the HTML Designer agent builds self-contained pages and reports this way ([details](docs/TOOLS.md#returning-files-to-the-user-resources)) |
+| **Files into the chat** | tools deliver images, HTML pages and downloads into the conversation by reference, never through the model; agents build self-contained pages and reports this way, following the `html-page` skill ([details](docs/TOOLS.md#returning-files-to-the-user-resources)) |
 | **MCP servers** | stdio and HTTP servers join the tool list; paste a Claude Desktop config to import ([details](docs/MCP.md)) |
 | **IoT & home automation** | agents call your devices' local HTTP APIs (Home Assistant, Shelly, Tasmota, ESPHome, Hue …) over the LAN ([details](docs/AGENTS.md#local-devices--home-automation)) |
 | **Live chat** | token streaming, background generation you can leave and re-attach to, stop button, history, regenerate, prompt editing |

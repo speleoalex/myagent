@@ -114,4 +114,5 @@ the other install lacks is listed when the package is imported.
 
 | Skill | What it does |
 |---|---|
+| `html-page` | builds a self-contained HTML page, report or dashboard and shows it in the chat with `show_file` |
 | `web-publishing` | writes web pages and small apps into `public_html`, see [WEB-PUBLISHING.md](WEB-PUBLISHING.md) |
