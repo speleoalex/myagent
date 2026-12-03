@@ -6,7 +6,6 @@
     "properties": {
       "method": {
         "type": "string",
-        "description": "HTTP method",
         "enum": [
           "GET",
           "POST",
@@ -15,8 +14,7 @@
         ]
       },
       "url": {
-        "type": "string",
-        "description": "The URL to request"
+        "type": "string"
       },
       "body": {
         "type": "string",

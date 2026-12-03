@@ -1,6 +1,6 @@
 {
   "name": "Manage Tools",
-  "description": "List, read, create, update, test, reset or delete MyAgent tools. 'list' = every tool (native tools ship with the app and are always present); 'get' = one tool's metadata and run script; 'save' = create or update — editing a native tool transparently works on a local copy, the original is kept; 'test' = actually execute a tool with sample arguments; 'reset' = discard the local copy of a native tool, restoring the shipped version; 'delete' = remove a user-created tool (native tools cannot be deleted).",
+  "description": "List, read, create, update, test, reset or delete MyAgent tools. 'get' = one tool's metadata and run script; 'save' = create or update (editing a native tool works on a local copy); 'test' = execute it with sample arguments; 'reset' = discard the local copy of a native tool; 'delete' = remove a user-created tool (native ones cannot be deleted).",
   "parameters": {
     "type": "object",
     "properties": {
@@ -13,8 +13,7 @@
           "test",
           "reset",
           "delete"
-        ],
-        "description": "The operation to perform."
+        ]
       },
       "id": {
         "type": "string",
@@ -22,7 +21,7 @@
       },
       "category": {
         "type": "string",
-        "description": "Optional group folder for a NEW tool (e.g. 'file_management'): it is created in <tools>/<category>/<id> and agents can be granted the whole group as '<category>/*'. Existing tools cannot be moved."
+        "description": "Optional group folder for a NEW tool (e.g. 'file_management'); agents can be granted the group as '<category>/*'. Existing tools cannot be moved."
       },
       "name": {
         "type": "string",
@@ -30,31 +29,31 @@
       },
       "description": {
         "type": "string",
-        "description": "What the tool does — other models read this to decide when to call it. Required when creating."
+        "description": "What the tool does — models read this to decide when to call it. Required when creating."
       },
       "parameters": {
         "type": "object",
-        "description": "JSON Schema of the tool's arguments: {\"type\": \"object\", \"properties\": {...}, \"required\": [...]}. Default: no arguments."
+        "description": "JSON Schema of the arguments: {\"type\": \"object\", \"properties\": {...}, \"required\": [...]}. Default: none."
       },
       "script": {
         "type": "string",
-        "description": "Full source of the executable 'run' script. Required when creating. Must start with a shebang; it reads one JSON object of arguments on stdin and prints its result on stdout."
+        "description": "Full source of the executable 'run' script, starting with a shebang: it reads one JSON object on stdin and prints its result on stdout. Required when creating."
       },
       "timeout": {
         "type": "integer",
-        "description": "Seconds before the tool subprocess is killed (default 30)."
+        "description": "Seconds before the tool is killed (default 30)."
       },
       "max_output": {
         "type": "integer",
-        "description": "Output characters before the result is truncated (default 10000)."
+        "description": "Characters before the result is truncated (default 10000)."
       },
       "enabled": {
         "type": "boolean",
-        "description": "Disabled tools stay installed but hidden from agents (default true)."
+        "description": "false = installed but hidden from agents."
       },
       "test_args": {
         "type": "object",
-        "description": "Arguments for action='test' — the JSON object the tool receives on stdin. Default {}."
+        "description": "Arguments for 'test'. Default {}."
       }
     },
     "required": [

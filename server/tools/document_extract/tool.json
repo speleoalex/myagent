@@ -5,8 +5,7 @@
     "type": "object",
     "properties": {
       "path": {
-        "type": "string",
-        "description": "Path to the document (.pdf, .docx, .xlsx, .pptx, .html, an image, an audio file, or a text file such as .md/.txt)"
+        "type": "string"
       },
       "language": {
         "type": "string",
@@ -14,11 +13,11 @@
       },
       "image_dir": {
         "type": "string",
-        "description": "Where to write extracted images. Default: a per-file folder under /tmp."
+        "description": "Default: a folder under /tmp"
       },
       "from_page": {
         "type": "integer",
-        "description": "First page to read, for a PDF or an Office/text document (where a 'page' is one window of text). The output ends with the page to continue from, so a long manual is read in windows instead of always from the start.",
+        "description": "First page to read. The output ends with the page to continue from",
         "default": 1
       },
       "max_pages": {
@@ -28,12 +27,11 @@
       },
       "images": {
         "type": "boolean",
-        "description": "PDF and Office: also extract the embedded images and link them. Pass false when you only need the text.",
+        "description": "Also extract embedded images. false = text only",
         "default": true
       },
       "ocr": {
         "type": "boolean",
-        "description": "Run OCR on image files. Ignored for PDF/HTML.",
         "default": true
       }
     },

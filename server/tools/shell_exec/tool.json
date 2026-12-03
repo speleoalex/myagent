@@ -5,8 +5,7 @@
     "type": "object",
     "properties": {
       "command": {
-        "type": "string",
-        "description": "The shell command to execute"
+        "type": "string"
       },
       "timeout": {
         "type": "integer",

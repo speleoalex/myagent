@@ -7,8 +7,7 @@
     "properties": {
       "action": {
         "type": "string",
-        "enum": ["list", "add", "update", "delete"],
-        "description": "What to do with your tasks."
+        "enum": ["list", "add", "update", "delete"]
       },
       "prompt": {
         "type": "string",

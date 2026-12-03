@@ -1,17 +1,15 @@
 {
   "name": "Append to File",
-  "description": "Append content to the end of a file, creating it and any parent directories. Use instead of file_write to add without overwriting. A relative path lands in the agent workspace (the default place for new files); use an absolute path only for a location the user named.",
+  "description": "Append to the end of a file, creating it if missing. A relative path is inside the workspace.",
   "delivery": true,
   "parameters": {
     "type": "object",
     "properties": {
       "path": {
-        "type": "string",
-        "description": "File path to append to. Relative = inside the workspace (default); absolute only when the user asked for a specific location"
+        "type": "string"
       },
       "content": {
-        "type": "string",
-        "description": "Content to append"
+        "type": "string"
       }
     },
     "required": [

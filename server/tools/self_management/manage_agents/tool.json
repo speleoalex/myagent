@@ -1,6 +1,6 @@
 {
   "name": "Manage Agents",
-  "description": "List MyAgent agents, or create/update one. action='list' returns every agent (id, name, tools); action='save' creates a new agent or updates an existing one — only the fields you pass are changed, the others keep their value.",
+  "description": "List MyAgent agents, or create/update one. 'save' changes only the fields you pass.",
   "parameters": {
     "type": "object",
     "properties": {
@@ -9,8 +9,7 @@
         "enum": [
           "list",
           "save"
-        ],
-        "description": "'list' returns all agents; 'save' creates or updates one."
+        ]
       },
       "name": {
         "type": "string",
@@ -25,74 +24,72 @@
         "items": {
           "type": "string"
         },
-        "description": "Tool ids the agent may use (e.g. 'web_search', 'file_write'). A whole group at once as '<group>/*' (e.g. 'file_management/*'), an MCP server as 'mcp:<server>/*'. action='list' prints every valid id; an unknown one comes back with the full list."
+        "description": "Tool ids (e.g. 'web_search'); a whole group as '<group>/*', an MCP server as 'mcp:<server>/*'. 'list' prints the valid ids."
       },
       "folder": {
         "type": "object",
-        "description": "The folder this agent works on: {path, index_ocr}. It becomes the default root of local_search / local_read, so the agent no longer has to repeat that path in its prompt. null = the shared library. It does NOT change where file_write writes."
+        "description": "{path, index_ocr}: the default root of local_search / local_read. null = the shared library. Does NOT change where file_write writes."
       },
       "callable": {
         "type": "boolean",
-        "description": "Whether other agents may delegate to this one (default true). false = only a human can select it in the chat."
+        "description": "false = other agents cannot delegate to it, only a human selects it (default true)."
       },
       "callable_agents": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Which agents this one may delegate to via call_agent: ['*'] = any (default), [] = none, or an explicit list of agent ids. Only matters if the agent is granted call_agent."
+        "description": "Who it may delegate to via call_agent: ['*'] = any (default), [] = none, or agent ids."
       },
       "id": {
         "type": "string",
-        "description": "Explicit agent id; if it matches an existing agent that agent is updated. Default: slugified name."
+        "description": "Explicit id; an existing one is updated. Default: slugified name."
       },
       "copy_from": {
         "type": "string",
-        "description": "Id of an existing agent to clone as the starting point; fields you also pass override the copy. Ignored when updating."
+        "description": "Id of an agent to clone; fields you pass override the copy. Ignored when updating."
       },
       "description": {
-        "type": "string",
-        "description": "Short description of the agent."
+        "type": "string"
       },
       "model_id": {
         "type": "string",
-        "description": "Model id. Default 'default' (the globally configured model)."
+        "description": "Default 'default'."
       },
       "enabled": {
-        "type": "boolean",
-        "description": "Whether the agent is enabled (default true)."
+        "type": "boolean"
       },
       "temperature": {
         "type": "number",
-        "description": "Sampling temperature for tool-calling decisions; lower = more deterministic."
+        "description": "For tool-calling decisions."
       },
       "response_temperature": {
         "type": "number",
-        "description": "Sampling temperature for the final answer; lower = less made-up content."
+        "description": "For the final answer."
       },
       "max_iterations": {
         "type": "integer",
-        "description": "Max LLM round-trips per turn (default 10)."
+        "description": "LLM round-trips per turn (default 10)."
       },
       "max_tool_calls": {
         "type": "integer",
-        "description": "Max total tool executions per turn (default 5)."
+        "description": "Tool executions per turn (default 5)."
       },
       "memory_enabled": {
         "type": "boolean",
-        "description": "Give the agent persistent deep memory across chats (default false). When true, old conversation turns are archived and summarized automatically."
+        "description": "Persistent memory across chats (default false)."
       },
       "memory_threshold": {
         "type": "integer",
-        "description": "Conversation size (estimated tokens) above which the oldest turns are archived to deep memory (default 4000)."
+        "description": "Estimated tokens above which old turns are archived (default 4000)."
       },
       "live": {
         "type": "boolean",
-        "description": "Start/stop the agent as an autonomous agent (default false). A live agent runs its scheduled tasks on its own and restarts by itself after a server reboot. With no task scheduled it stays idle, so live alone does nothing."
+        "description": "Run as an autonomous agent (default false): it runs its scheduled tasks on its own; with none it stays idle."
       },
       "autonomous": {
         "type": "object",
-        "description": "Optional autonomy safety rails: {max_wakes_per_hour, max_consecutive_errors, wake_timeout_s, notify_to, history_messages}. notify_to is who gets the notifications when nobody is named: a contact's NAME, or a chat id. null = defaults. WHEN the agent runs is not set here: that is its task list (manage_tasks / the Tasks page)."
+        "description": "Safety rails: {max_wakes_per_hour, max_consecutive_errors, wake_timeout_s, notify_to, history_messages}. notify_to = a contact's NAME or a chat id. WHEN it runs is its task list (manage_tasks)."
       }
     },
     "required": [

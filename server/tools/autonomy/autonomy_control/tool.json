@@ -7,8 +7,7 @@
     "properties": {
       "action": {
         "type": "string",
-        "enum": ["start", "stop", "status"],
-        "description": "start = turn your autonomous mode on; stop = turn it off; status = report your current state"
+        "enum": ["start", "stop", "status"]
       }
     },
     "required": ["action"]

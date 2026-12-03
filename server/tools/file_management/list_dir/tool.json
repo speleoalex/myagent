@@ -1,24 +1,23 @@
 {
   "name": "List Directory",
-  "description": "List what a folder contains: sub-folders with their item count, files with size and date. Use it to find out what actually exists before reading, writing or searching — never guess a path. A relative path is inside the agent workspace, and with no arguments at all it lists the workspace itself. Machine-generated folders (.git, node_modules, __pycache__, .venv) are listed but not walked into: pass one of them as 'path' to look inside it.",
+  "description": "List a folder: sub-folders with item counts, files with size and date. Use it to see what exists instead of guessing a path. No arguments = the workspace.",
   "parameters": {
     "type": "object",
     "properties": {
       "path": {
-        "type": "string",
-        "description": "Folder to list. Relative = inside the workspace. Default '.' = the workspace itself"
+        "type": "string"
       },
       "depth": {
         "type": "integer",
-        "description": "How many folder levels to show: 1 = only this folder (default), 2 = also one level of sub-folders, up to 5"
+        "description": "1 (default) to 5"
       },
       "pattern": {
         "type": "string",
-        "description": "Glob filter on FILE names, e.g. '*.py' or '*.md,*.txt' (comma-separated for several). Folders are always listed so you can keep navigating"
+        "description": "Glob on file names, e.g. '*.md,*.txt'"
       },
       "limit": {
         "type": "integer",
-        "description": "Maximum number of entries printed (default 100, max 500). When more exist the result says how many"
+        "description": "Default 100, max 500"
       }
     },
     "required": []

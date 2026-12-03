@@ -1,17 +1,15 @@
 {
   "name": "Write File",
-  "description": "Write content to a file. Creates the file and parent directories if they don't exist. A relative path lands in the agent workspace — the default place for new files: pass just a filename unless the user asked for a specific absolute location.",
+  "description": "Write a file, creating missing folders. A relative path is inside the workspace.",
   "delivery": true,
   "parameters": {
     "type": "object",
     "properties": {
       "path": {
-        "type": "string",
-        "description": "File path to write. Relative = inside the workspace (default); absolute only when the user asked for a specific location"
+        "type": "string"
       },
       "content": {
-        "type": "string",
-        "description": "Content to write to the file"
+        "type": "string"
       }
     },
     "required": [

@@ -1,6 +1,6 @@
 {
   "name": "Memory Read",
-  "description": "Read one item of your long-term memory by id (from memory_search or the Memory index), e.g. '260730143012'. A note returns its full text; a conversation memory returns the archived summary and names the session holding the full transcript. Only works for agents with memory enabled.",
+  "description": "Read one item of your long-term memory by id (from memory_search or the Memory index), e.g. '260730143012'. A note returns its full text; a conversation memory returns the archived summary and names the session holding the full transcript.",
   "internal": true,
   "parameters": {
     "type": "object",

@@ -5,8 +5,7 @@
     "type": "object",
     "properties": {
       "url": {
-        "type": "string",
-        "description": "The URL to browse"
+        "type": "string"
       },
       "extract": {
         "type": "string",

@@ -1,36 +1,34 @@
 {
   "name": "Search in Files",
-  "description": "Search for text inside files — the grep of this toolbox. Use it to find WHERE something is (a function, a setting, a message) before reading or editing it. It returns locators grouped by file (the path on its own line, then 'line: matching text'), never whole file contents: open the interesting one with file_read. Searches a folder tree recursively (default: the agent workspace), skipping binaries and machine-generated folders. The search is literal and case-insensitive unless you say otherwise. The result always states how many matches exist in total, so a short list never means 'that is all there is'.",
+  "description": "Find text inside files, like grep. Returns 'path, line: text' locators, never whole files: open them with file_read. Literal and case-insensitive by default.",
   "parameters": {
     "type": "object",
     "properties": {
       "query": {
         "type": "string",
-        "description": "Text to look for. Plain text by default — punctuation and symbols are matched literally. A Python regular expression when regex=true"
+        "description": "Literal text, or a Python regex with regex=true"
       },
       "path": {
         "type": "string",
-        "description": "File or folder to search. Relative = inside the workspace. Default '.' = the whole workspace, searched recursively"
+        "description": "File or folder. Default: the whole workspace"
       },
       "pattern": {
         "type": "string",
-        "description": "Glob filter on file names, e.g. '*.py' or '*.py,*.md' (comma-separated). Default: every readable text file"
+        "description": "Glob on file names, e.g. '*.py,*.md'"
       },
       "regex": {
-        "type": "boolean",
-        "description": "Treat 'query' as a Python regular expression (default false)"
+        "type": "boolean"
       },
       "case_sensitive": {
-        "type": "boolean",
-        "description": "Match upper/lower case exactly (default false)"
+        "type": "boolean"
       },
       "limit": {
         "type": "integer",
-        "description": "Maximum number of matching lines printed (default 30, max 200)"
+        "description": "Default 30, max 200"
       },
       "context": {
         "type": "integer",
-        "description": "Lines shown before and after each match, 0 to 3 (default 0 = only the matching line)"
+        "description": "Lines around each match, 0-3"
       }
     },
     "required": [
