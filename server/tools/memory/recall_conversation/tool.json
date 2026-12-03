@@ -1,6 +1,6 @@
 {
   "name": "Recall Conversation",
-  "description": "Read back what was said in EARLIER conversations with the person you are talking to, on any channel (Telegram, mail, web chat, voice) and with any agent. Without id it lists them, newest first; pass query to keep only those mentioning something. With id it returns the messages. Use it when the person refers to something said before or elsewhere ('we talked about it on Telegram'), instead of searching files or saying you do not know.",
+  "description": "Read back what was said in EARLIER conversations with the person you are talking to, on any channel (Telegram, mail, web chat, voice) and with any agent. Without id it lists them, newest first, and shows the first one; pass query to put first those mentioning something. With id it returns the messages of that one. Use it when the person refers to something said before or elsewhere ('we talked about it on Telegram'), instead of searching files or saying you do not know.",
   "internal": true,
   "parameters": {
     "type": "object",
@@ -11,7 +11,7 @@
       },
       "id": {
         "type": "string",
-        "description": "Id of one conversation, from the list, to read its messages. Omit to list."
+        "description": "Id of one conversation, copied from the list, to read its messages. Omit to list."
       },
       "channel": {
         "type": "string",

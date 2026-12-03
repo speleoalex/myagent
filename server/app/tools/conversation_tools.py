@@ -4,7 +4,7 @@ Orin, 2026-12-03: asked in the web chat about something "we discussed on
 Telegram", an agent made 34 calls in ~100 s — grepping the session JSONs with
 shell_exec — because nothing let it ask for a conversation held on another
 channel, with another agent. This is that tool, in the two steps of
-recall_delegation: list (optionally filtered by text), then read one.
+recall_delegation: list (optionally ranked by text), then read one.
 
 Two rules shape it:
 
@@ -120,7 +120,19 @@ def _head(session: dict, count: int) -> str:
             f" | {count} messages")
 
 
-def _list(found: list[tuple[dict, int, int]], words, total: int, room: int) -> str:
+def _list(found: list[tuple[dict, int, int]], words, room: int) -> str:
+    """The index, and — room permitting — the text of its first entry.
+
+    A query RANKS, it never hides: people refer to a chat by words it never
+    used ("the weekend plans" for a chat about Monday's bridge day), and a
+    list filtered on those words showed a 4B model three old chats sharing
+    one word while the right one, from that morning, was not there at all
+    (Orin, 2026-12-03). So the chats holding every word come first and all
+    the others follow, newest first."""
+    full = len(words)
+    if words:  # stable: within each half the newest stays first
+        found = sorted(found, key=lambda f: f[1] != full)
+    list_room = room // 2 if len(found) > 1 else room
     lines = []
     for session, _, index in found:
         turns = _turns(session)
@@ -130,19 +142,25 @@ def _list(found: list[tuple[dict, int, int]], words, total: int, room: int) -> s
         else:
             title = " ".join((session.get("title") or turns[0][2]).split())
             line += f" | {title[:_TITLE]}"
-        if lines and room < len(line):
+        if lines and list_room < len(line):
             break
-        room -= len(line) + 1
+        list_room -= len(line) + 1
         lines.append(line)
     # A reached cap is DECLARED: "4" and "4 of 11" are opposite messages.
-    counted = (f"matching your query ({len(lines)} of {len(found)}, best match first; "
-               f"{total} in all)" if words
-               else f"you may read ({len(lines)} of {len(found)}, newest first)")
-    return "\n".join(
-        [f"Earlier conversations {counted}:", _QUOTE_OPEN] + lines
-        + [_QUOTE_CLOSE,
-           "Call recall_conversation with id=<id> to read one"
-           + (" (add the same query to start at the matching message)." if words else ".")])
+    order = "those containing your words first, then newest first" if words else "newest first"
+    out = [f"Earlier conversations you may read ({len(lines)} of {len(found)}, {order}):",
+           _QUOTE_OPEN] + lines + [_QUOTE_CLOSE]
+    # The first entry is the likeliest next call: with room to spare it is
+    # answered now. On a small window the list is all that fits, and the model
+    # asks for the one it wants.
+    first, score, _ = found[0]
+    room -= sum(len(line) + 1 for line in out)
+    if room >= _MIN_ROOM_CHARS:
+        out += ["", "The first one, so you need not ask for it:",
+                _read(first, words if score == full else [], 0, room)]
+    out.append(f"To read another: recall_conversation id=<id>, e.g. id={found[-1][0].get('id')}"
+               if len(found) > 1 else "That is the only one.")
+    return "\n".join(out)
 
 
 def _read(session: dict, words, start: int, room: int) -> str:
@@ -215,15 +233,4 @@ async def recall_conversation_handler(query: str = "", id: str = "", channel: st
         if not sessions:
             return (_NOT_RECALLED + f"no conversation on channel '{channel}'. "
                     f"Channels with conversations: {', '.join(known)}.")
-    found = [(s, *_best_match(_turns(s), words)) for s in sessions]
-    matching = [f for f in found if f[1]]
-    if words and not matching:
-        # Not a refusal: people refer to a chat by words it never used ("the
-        # weekend plans" for a chat about Monday), so the recent ones are the
-        # next thing to look at — handed over now, not one round later.
-        return (f"No earlier conversation contains '{query}'. These are the most "
-                "recent ones: read the likely one.\n" + _list(found, [], len(sessions), room))
-    if words:
-        # Stable sort: within the same score the newest stays first.
-        found = sorted(matching, key=lambda f: f[1], reverse=True)
-    return _list(found, words, len(sessions), room)
+    return _list([(s, *_best_match(_turns(s), words)) for s in sessions], words, room)
