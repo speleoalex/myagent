@@ -588,6 +588,16 @@ const AgentsPage = {
                         : i18n(K + 'histshare.b.on', { v: F.int(v) }) + this.roomNote(v, c);
                 },
             },
+            // Agent.sticky_tools_share: how much of the model's room the tools
+            // of the last turns may take at the start of the next one.
+            'f-stickyshare': {
+                id: 'f-stickyshare', int: true, dflt: 10, min: 0, max: 50, step: 5,
+                label: i18n('agents.stickyShare'),
+                help: i18n(K + 'stickyshare.help'),
+                fmt: (v) => F.int(v) + ' %',
+                describe: (v, c) => v === 0 ? { text: i18n(K + 'stickyshare.b.zero'), muted: true }
+                    : i18n(K + 'stickyshare.b.on', { v: F.int(v) }) + this.roomNote(v, c),
+            },
             'f-auto-maxwakes': {
                 id: 'f-auto-maxwakes', int: true, dflt: A['f-auto-maxwakes'], min: 1, max: 120,
                 steps: [1, 2, 3, 4, 6, 12, 20, 30, 60, 120],
@@ -980,7 +990,7 @@ const AgentsPage = {
     async renderForm(agentId, sourceId = '') {
         // callable_agents defaults to [] (no delegation) for NEW agents only:
         // the user opts in explicitly. Existing agents keep their stored value.
-        let agent = { id: '', name: '', description: '', model_id: '', system_prompt: '', date_in_prompt: false, time_in_prompt: false, timezone: '', tools: [], lazy_tools: false, max_iterations: 10, max_tool_calls: 5, temperature: 0.7, enabled: true, callable: true, callable_agents: [], memory_enabled: false, memory_threshold: 4000, memory_share: 15, history_share: 35, live: false, schedule_others: false, autonomous: null };
+        let agent = { id: '', name: '', description: '', model_id: '', system_prompt: '', date_in_prompt: false, time_in_prompt: false, timezone: '', tools: [], lazy_tools: false, max_iterations: 10, max_tool_calls: 5, temperature: 0.7, enabled: true, callable: true, callable_agents: [], memory_enabled: false, memory_threshold: 4000, memory_share: 15, history_share: 35, sticky_tools_share: 10, live: false, schedule_others: false, autonomous: null };
         let isEdit = false;
 
         if (agentId) {
@@ -1268,6 +1278,9 @@ const AgentsPage = {
                                         <label class="form-check-label" for="f-lazy-tools"><strong>${i18n('agents.lazyTools')}</strong></label>
                                         <div class="form-text">${i18n('agents.lazyToolsHelp')}</div>
                                     </div>
+                                    <div class="mb-2">
+                                        ${RangeField.render(specs['f-stickyshare'], agent.sticky_tools_share ?? 10)}
+                                    </div>
                                     <div class="border rounded p-2" style="max-height:min(60vh,420px);overflow-y:auto">
                                         ${this.toolPicker(tools, agentTools, mcpStatus, hidden)}
                                     </div>
@@ -1543,6 +1556,7 @@ const AgentsPage = {
                 memory_threshold: RangeField.read('f-memthreshold'),
                 memory_share: RangeField.read('f-memshare'),
                 history_share: RangeField.read('f-histshare'),
+                sticky_tools_share: RangeField.read('f-stickyshare'),
                 live: state.live,
                 // Permission over manage_tasks / autonomy_control, not a grant:
                 // the executor injects their agent_id parameter only when it is on.
@@ -1575,7 +1589,7 @@ const AgentsPage = {
             } catch (e) { /* no number is better than a wrong one */ }
             if (key !== roomKey) return;
             ctxRoom = room;
-            ['f-memthreshold', 'f-memshare', 'f-histshare']
+            ['f-memthreshold', 'f-memshare', 'f-histshare', 'f-stickyshare']
                 .forEach(id => RangeField.refresh(specs[id], rfCtx()));
         };
 

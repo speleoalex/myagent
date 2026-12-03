@@ -16,7 +16,7 @@ from app.ids import is_valid_id
 from app.models import (Agent, ChatRequest, ChatResponse, ChatMessage,
                         ModelConfig)
 from app.storage.sessions import (delegation_history, memory_context, now_iso,
-                                  record_turn, record_user_turn, steps_from,
+                                  recent_tools, record_turn, record_user_turn, steps_from,
                                   tool_history)
 
 log = logging.getLogger(__name__)
@@ -160,7 +160,8 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
     response = await executor.run(req.message, prior, attachments,
                                   memory_context=memory_context(session),
                                   delegations=delegation_history(session),
-                                  tool_results=tool_history(session))
+                                  tool_results=tool_history(session),
+                                  recent_tools=recent_tools(session))
 
     conv = [m.model_dump(exclude_none=True) for m in response.conversation]
     steps = steps_from(response.trace, response.tool_results)
@@ -195,7 +196,8 @@ def _make_drive(executor, message, prior, attachments, session, session_store, l
             async for event in executor.run_stream(
                     message, prior, attachments, memory_context(session),
                     delegations=delegation_history(session),
-                    tool_results=tool_history(session)):
+                    tool_results=tool_history(session),
+                    recent_tools=recent_tools(session)):
                 et = event.get("type")
                 # agent_event (a sub-agent's live tokens/tools) is deliberately
                 # pass-through: it must reach SSE via run.emit below but never

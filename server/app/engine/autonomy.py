@@ -55,7 +55,8 @@ from app.engine.executor import NOTIFY_USER, AgentExecutor, newest_turns
 from app.engine.memory_compactor import cancel_compaction, schedule_compaction
 from app.models import Agent, AutonomousConfig, ChatMessage
 from app.storage.sessions import (memory_context, now_iso, read_json,
-                                  record_turn, steps_from, write_json)
+                                  recent_tools, record_turn, steps_from,
+                                  write_json)
 
 log = logging.getLogger(__name__)
 
@@ -703,7 +704,8 @@ class AutonomyService:
                 try:
                     cancel_compaction(sid)  # do not race this wake for the model
                     async for event in executor.run_stream(
-                            prompt, prior, None, memory_context(session)):
+                            prompt, prior, None, memory_context(session),
+                            recent_tools=recent_tools(session)):
                         et = event.get("type")
                         if et == "tool_result":
                             tool_events.append(event.get("data", {}))

@@ -446,6 +446,15 @@ class Agent(BaseModel):
     # and ToolRegistry.execute is not gated by the definitions. This is a
     # visibility filter, so a mistake costs a round trip, never a capability.
     lazy_tools: bool = False
+    # With lazy_tools on: the categories this chat used in its last turns are
+    # switched on again when the next turn starts, as long as their schemas fit
+    # in this share (percent) of the room the model has for messages. Measured
+    # on the Orin, 2026-12-03: every Telegram turn paid a whole round (~6.5 s
+    # on a 4B model, prompt re-processed from the top) to switch `web` on
+    # again. A share and not a count, so a small window keeps only the light
+    # categories and a large one keeps them all. 0 = every turn starts from the
+    # gate alone, as before.
+    sticky_tools_share: int = Field(default=10, ge=0, le=50)
 
     @model_validator(mode="before")
     @classmethod

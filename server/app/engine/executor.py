@@ -438,7 +438,8 @@ class AgentExecutor:
         # turn, which is the single test the rest of the code uses.
         self._lazy_catalogue: list[dict] = []
         # Catalogue keys switched on so far. Grows only, and is cleared at the
-        # start of every turn: an activation lasts the turn, no longer.
+        # start of every turn; _lazy_restore then switches back on the ones
+        # the chat's last turns used, within Agent.sticky_tools_share.
         self._lazy_active: set[str] = set()
         # An activation happened since the last rebuild, so the loop has to
         # recompute the payload before the next LLM call.
@@ -1032,6 +1033,50 @@ class AgentExecutor:
         for entry in catalogue:
             if any(t in self.preload_tools for t in entry["tool_ids"]):
                 self._lazy_active.add(entry["key"])
+
+    async def _lazy_restore(self, full_defs: list[dict],
+                            recent_tools: list[str] | None) -> None:
+        """Switch back on the categories this chat was just using, within
+        ``Agent.sticky_tools_share`` of the room the model has for messages.
+
+        ``recent_tools`` are the tool ids of the last few turns, most recent
+        first (storage.sessions.recent_tools) — handed in by whoever owns the
+        session, like the two histories. Measured on the Orin, 2026-12-03: a
+        Telegram chat about one subject switched `web` on at every turn, and
+        each time that was a whole round with the prompt re-processed from the
+        top, because the schemas sit before everything else in it.
+
+        The budget is a SHARE, so the rule scales by itself: on a 32k window
+        10 % holds `web` and `autonomy` but not the ten file tools, on 8k it
+        holds one light category, on a large window all of them. Most recent
+        first; a category that does not fit is skipped and an older, lighter
+        one may still enter. Whatever is left out is one ``activate_tools``
+        away, exactly as before — this only ever saves a round."""
+        share = getattr(self.agent, "sticky_tools_share", 0)
+        if not self._lazy_catalogue or not recent_tools or not share:
+            return
+        sent = self._lazy_filter(full_defs)
+        fit = (await self.provider.context_state(
+            [], ToolRegistry.to_openai_format(sent) if sent else None))["fit"]
+        budget = fit * share // 100
+        by_id = {d["id"]: d for d in full_defs}
+        restored = []
+        for tool_id in recent_tools:
+            entry = next((e for e in self._lazy_catalogue
+                          if e["key"] not in self._lazy_active
+                          and tool_id in e["tool_ids"]), None)
+            if entry is None:
+                continue
+            cost = self._estimate_text_tokens(json.dumps(ToolRegistry.to_openai_format(
+                [by_id[t] for t in entry["tool_ids"]])))
+            if cost > budget:
+                continue
+            budget -= cost
+            self._lazy_active.add(entry["key"])
+            restored.append(f"{entry['key']} ({cost})")
+        if restored:
+            self._debug_log(f"  LAZY restored from recent turns: {', '.join(restored)}"
+                            f" — {budget} tokens of the share left")
 
     def _lazy_gate_def(self) -> dict | None:
         """The ``activate_tools`` definition for right now, or None when there
@@ -2057,6 +2102,7 @@ class AgentExecutor:
         transcribed: bool = False,
         delegations: list[dict] | None = None,
         tool_results: list[dict] | None = None,
+        recent_tools: list[str] | None = None,
     ) -> ChatResponse:
         """Non-streaming entry point: drain run_stream() and return the final
         ChatResponse (single implementation of the loop lives there).
@@ -2070,7 +2116,8 @@ class AgentExecutor:
         async for event in self.run_stream(user_message, conversation, attachments,
                                            memory_context, transcribed=transcribed,
                                            delegations=delegations,
-                                           tool_results=tool_results):
+                                           tool_results=tool_results,
+                                           recent_tools=recent_tools):
             et = event.get("type")
             if et == "done":
                 response = ChatResponse(**event.get("data", {}))
@@ -2100,6 +2147,7 @@ class AgentExecutor:
         transcribed: bool = False,
         delegations: list[dict] | None = None,
         tool_results: list[dict] | None = None,
+        recent_tools: list[str] | None = None,
     ):
         """The agent loop, as an async generator of SSE-compatible event dicts.
 
@@ -2135,7 +2183,8 @@ class AgentExecutor:
                                                       attachments, memory_context,
                                                       transcribed=transcribed,
                                                       delegations=delegations,
-                                           tool_results=tool_results):
+                                                      tool_results=tool_results,
+                                                      recent_tools=recent_tools):
                 yield event
         finally:
             # Runs on normal completion AND on generator abort (Stop button /
@@ -2151,6 +2200,7 @@ class AgentExecutor:
         transcribed: bool = False,
         delegations: list[dict] | None = None,
         tool_results: list[dict] | None = None,
+        recent_tools: list[str] | None = None,
     ):
         self._debug_reset(user_message)
         # What sub-agents reported in the PREVIOUS turns (this turn's own
@@ -2182,6 +2232,7 @@ class AgentExecutor:
         # halfway through the turn), only the VISIBILITY is deferred. Inert
         # unless the agent asked for it.
         self._lazy_begin_turn(tool_defs)
+        await self._lazy_restore(tool_defs, recent_tools)
         tool_defs = self._lazy_filter(tool_defs)
 
         # Prior conversation (cleaned of tool-call artifacts). Memory-enabled

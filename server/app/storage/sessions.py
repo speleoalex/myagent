@@ -237,6 +237,37 @@ def tool_history(session: dict) -> list[dict]:
     return out
 
 
+#: How many finished turns back a tool still counts as "in use" (recent_tools).
+#: Three: a follow-up question usually comes within a couple of turns, and a
+#: tool used once should stop costing its schema soon after.
+RECENT_TOOL_TURNS = 3
+
+
+def recent_tools(session: dict, turns: int = RECENT_TOOL_TURNS) -> list[str]:
+    """Ids of the tools called in the last ``turns`` finished turns of this
+    chat, most recent first, each once.
+
+    What ``Agent.sticky_tools_share`` switches back on. Read from ``messages``
+    like the two histories above, so nothing extra is persisted. A turn is
+    counted at its ``user`` message; a trailing one (the web chat records the
+    question before running it) has no tools yet and is not a finished turn.
+    Notifications appended between turns are no turn at all.
+    """
+    out: list[str] = []
+    messages = session.get("messages") or []
+    end = len(messages)
+    if end and messages[-1].get("role") == "user":
+        end -= 1
+    for m in reversed(messages[:end]):
+        if m.get("role") == "user":
+            turns -= 1
+            if turns <= 0:
+                break
+        elif m.get("role") == "tool" and m.get("tool") and m["tool"] not in out:
+            out.append(m["tool"])
+    return out
+
+
 def record_turn(session: dict, steps: list[dict], reply: str, conversation,
                 reasoning: str = "", context: dict | None = None) -> None:
     """Append the tool calls (recursive trace) and assistant reply, and update
