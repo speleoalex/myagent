@@ -377,6 +377,11 @@ class AgentExecutor:
         # id, and mailed the sheet of a DIFFERENT cave. A text that was never
         # shown cannot be "given", whatever later demotion does to messages.
         self.seen_texts: list[str] = []
+        # (chat id, text) -> names of the files that went with it, for every
+        # notification THIS turn delivered. Read and written by notify_user
+        # (internal._deliver_once), which drops a second send of the same text
+        # to the same person; reset with seen_texts at the start of a turn.
+        self.notified: dict[tuple[str, str], set[str]] = {}
         # Turn-scoped system-prompt suffix (memory digest + findings +
         # attachments manifest), re-appended when the no-tools fallback
         # rebuilds the prompt.
@@ -2219,6 +2224,7 @@ class AgentExecutor:
         # composed would otherwise count as given in every later turn.
         self.seen_texts = [str(self._flatten_content(m.get("content")) or "")
                            for m in messages if m.get("role") != "assistant"]
+        self.notified = {}
         # Boundary between injected history and messages produced THIS turn. The
         # final-reply search must not reach back into a prior turn's answer, or
         # an LLM failure would silently echo the previous reply.
@@ -2702,9 +2708,18 @@ class AgentExecutor:
                 # so it costs nothing until it is needed — and it goes on BEFORE
                 # _make_step, so the trace and the debug log show the model
                 # exactly what the model saw.
+                #
+                # Never on a tool that DELIVERS (`"delivery": true`: sends,
+                # writes). There a third call is the work itself — one message
+                # per recipient, one file per document — and the note's "change
+                # approach" read as a verdict on a send that had succeeded:
+                # Orin, 2026-12-02, the model went on to try another bot and
+                # Sylvia got the evening message twice.
                 tool_repeats[func_name] = tool_repeats.get(func_name, 0) + 1
                 if (tool_repeats[func_name] >= _REPEAT_TOOL_NUDGE_AT
-                        and func_name not in repeat_nudged):
+                        and func_name not in repeat_nudged
+                        and not (self.tool_registry.get_definition(func_name)
+                                 or {}).get("delivery")):
                     repeat_nudged.add(func_name)
                     result += prompts.REPEATED_TOOL_NOTE.format(
                         tool=func_name, n=tool_repeats[func_name])

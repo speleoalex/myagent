@@ -4,6 +4,7 @@ import hmac
 import logging
 import mimetypes
 import os
+import re
 import sys
 from contextlib import asynccontextmanager
 
@@ -145,6 +146,21 @@ async def require_api_key(request: Request, call_next):
                 if not hmac.compare_digest(candidate.encode(), key.encode()):
                     return JSONResponse({"detail": "Invalid or missing API key"}, status_code=401)
     return await call_next(request)
+
+# The ?api_key= form exists for what cannot send a header — an <img> or a
+# download link in the UI — and the access log printed every one of those URLs
+# whole: on the Orin, 2026-12-03, the journal held the key in clear 155 times in
+# one day, readable by anyone who can read the logs.
+_API_KEY_IN_URL = re.compile(r"(api_key=)[^&\s\"]+")
+
+
+def _redact_api_key(record: logging.LogRecord) -> bool:
+    """Mask the key in an access-log line; never drops the line."""
+    if isinstance(record.args, tuple):
+        record.args = tuple(_API_KEY_IN_URL.sub(r"\1***", a) if isinstance(a, str) else a
+                            for a in record.args)
+    return True
+
 
 # Optional CORS consent (MYAGENT_CORS_ORIGINS) for a UI hosted off this server:
 # the frontend is static HTML, so Apache/nginx can carry it and point back here
@@ -467,9 +483,12 @@ if __name__ == "__main__":
     # A Server object rather than uvicorn.run(): POST /api/system/restart needs
     # a handle to ask for a graceful stop (app.state.server), and what happens
     # AFTER that stop is decided here.
-    server = uvicorn.Server(uvicorn.Config(
+    uv_config = uvicorn.Config(
         app, host=host, port=port,
-        ssl_certfile=ssl_certfile, ssl_keyfile=ssl_keyfile))
+        ssl_certfile=ssl_certfile, ssl_keyfile=ssl_keyfile)
+    # After Config(): building it is what (re)configures uvicorn's loggers.
+    logging.getLogger("uvicorn.access").addFilter(_redact_api_key)
+    server = uvicorn.Server(uv_config)
     app.state.server = server
     server.run()
     if not server.started:

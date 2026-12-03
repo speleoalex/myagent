@@ -801,6 +801,50 @@ async def _deliver(connector, chat_id, text: str, subject: str,
     return ok, [name for name, _, _ in files]
 
 
+#: What _deliver_once sent: everything, only the files the text had not carried
+#: yet, or nothing at all because the whole of it had already gone out.
+_SENT_ALL, _SENT_FILES, _SENT_NOTHING = "all", "files", "nothing"
+
+
+async def _deliver_once(connector, chat_id, text: str, subject: str,
+                        files: list[tuple[str, bytes, str]], delivered_texts
+                        ) -> tuple[bool, list[str], str, list[str]]:
+    """``_deliver``, minus what this turn already said to this chat:
+    ``(delivered, failed_files, what_was_sent, files_sent)``.
+
+    The key is the chat and the text — not the bot, the subject or the files.
+    Orin, 2026-12-02 and 03: the evening message reached Sylvia twice, once per
+    spelling of ``channel`` ("master-it", then "Telegram"), and the weather went
+    out twice to both people, the second time with the picture the model had
+    meanwhile made. The (name, arguments) dedup of the executor saw two
+    different calls both times. The same text again is dropped; the same text
+    with files not yet sent becomes those files alone, so the picture still
+    arrives without the message arriving twice. A send that failed is not
+    recorded, so retrying it still works.
+
+    ``delivered_texts`` is the executor's per-turn ``notified``; None = no turn
+    to remember, everything goes out."""
+    key = (str(chat_id), " ".join(text.split()))
+    already = None if delivered_texts is None else delivered_texts.get(key)
+    if already is None:
+        delivered, lost = await _deliver(connector, chat_id, text, subject, files)
+        arrived = [n for n, _, _ in files if n not in set(lost)]
+        if delivered is not False and delivered_texts is not None:
+            delivered_texts[key] = set(arrived)
+        return delivered, lost, _SENT_ALL, arrived
+    new = [f for f in files if f[0] not in already]
+    if not new:
+        return True, [], _SENT_NOTHING, []
+    send_file = getattr(connector, "send_file", None)
+    lost = []
+    for name, data, mime in new:
+        if send_file is None or not await send_file(chat_id, name, data, mime, name):
+            lost.append(name)
+    arrived = [n for n, _, _ in new if n not in set(lost)]
+    already.update(arrived)
+    return True, lost, _SENT_FILES, arrived
+
+
 async def notify_user_handler(
     text: str = "", binding_id: str = "", chat_id: str = "",
     to: str = "", channel: str = "", subject: str = "", attachments=None,
@@ -912,13 +956,17 @@ async def notify_user_handler(
     # Telegram ACCEPTS "123456789,987654321", parses the leading digits,
     # delivers to the first chat only and returns ok:true. No error, no warning,
     # second recipient silently dropped (verified against the live API).
-    sent, failed, undelivered, answering = [], [], [], []
+    sent, failed, undelivered, answering, repeated, files_only = [], [], [], [], [], []
+    # What this turn already put in front of each person (see _deliver_once).
+    # None on a caller that keeps no turn (notify_agent_owner): no dedup there.
+    delivered_texts = getattr(executor, "notified", None)
     for one, display in targets:
         try:
             # A connector's send() is best-effort for inbound replies, so it
             # REPORTS failure instead of raising. Ignoring that return told the
             # agent "message sent" over a dead token.
-            delivered, lost = await _deliver(connector, one, text, subject, files)
+            delivered, lost, what, arrived = await _deliver_once(
+                connector, one, text, subject, files, delivered_texts)
         except Exception as e:
             # Detail to the log, not to the model: a transport error can quote a
             # URL that embeds the bot token.
@@ -928,14 +976,20 @@ async def notify_user_handler(
         if delivered is False:
             failed.append(f"{display} (the channel rejected it — see the server log)")
             continue
+        if what == _SENT_NOTHING:
+            repeated.append(display)
+            continue
         if lost:
             undelivered.append(f"{display}: {', '.join(lost)}")
-        arrived = [name for name, _, _ in files if name not in set(lost)]
+        if what == _SENT_FILES:
+            # The text is already in the history; only the files are news.
+            files_only.append(display)
         # The session key is asked of the connector: it derives from the
         # binding's session_prefix, and that connector is the only thing that
         # knows how to build it.
         sid = connector.session_id_for(one)
-        said = _as_said(text, subject, arrived)
+        said = (_as_said("", "", arrived).strip() if what == _SENT_FILES
+                else _as_said(text, subject, arrived))
         if sid and _named is not None and held_by_caller(_named, sid):
             # The recipient is the person THIS turn is answering: the turn holds
             # their session's lock and will save the session when it ends, so
@@ -948,6 +1002,10 @@ async def notify_user_handler(
         logged = await _log_to_channel(sid, said, executor, _named)
         sent.append(display if logged else f"{display} (not added to its history)")
 
+    if repeated and not sent and not failed:
+        return (f"Already delivered earlier in this turn to: {', '.join(repeated)} — "
+                "the same text was NOT sent again. Do not send it again; go on "
+                "with the next task or write your final answer.")
     if not sent:
         return f"ERROR: nothing was sent via binding '{binding_id}': {'; '.join(failed)}"
     out = f"Message sent via binding '{binding_id}' to: {', '.join(sent)}."
@@ -964,6 +1022,12 @@ async def notify_user_handler(
         out += f" NOT delivered (the channel cannot carry files): {'; '.join(undelivered)}."
     if file_problems:
         out += f" Skipped: {'; '.join(file_problems)}."
+    if files_only:
+        out += (f" {', '.join(files_only)} already had this text from earlier in "
+                "this turn, so only the attachments were sent now.")
+    if repeated:
+        out += (f" NOT sent again to {', '.join(repeated)}: this text already "
+                "reached them earlier in this turn.")
     # Said to the model because what it writes next reaches the same person:
     # "I sent you the details by email", inside the reply that carries them
     # (on mail the two are ONE message), is the follow-up this prevents.

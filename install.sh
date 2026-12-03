@@ -523,19 +523,25 @@ for pair in web/browse_web web/web_search web/web_research \
     fi
 done
 
-# browse_web / web_search are Node scripts that need puppeteer-core. web_search
-# shares browse_web's node_modules through a relative symlink (git does not
-# preserve it: node_modules/ is ignored). A function because the optional
-# package step may install npm and has to come back here.
+# browse_web / web_search / web_screenshot are Node scripts that need
+# puppeteer-core. The other two share browse_web's node_modules through a
+# relative symlink (git does not preserve it: node_modules/ is ignored). Every
+# Node tool of the group needs its link here: web_screenshot was added without
+# one and failed with "Cannot find module 'puppeteer-core'" on every install
+# but the checkout where the link had been made by hand (Orin, 2026-12-03).
+# A function because the optional package step may install npm and has to come
+# back here.
 install_web_deps() {
     echo "  Installing web-tool dependencies (puppeteer-core)..."
     (cd "$INSTALL_DIR/server/tools/web/browse_web" && npm install --omit=dev --no-fund --no-audit --loglevel=error)
-    ln -sfn ../browse_web/node_modules "$INSTALL_DIR/server/tools/web/web_search/node_modules"
+    for tool in web_search web_screenshot; do
+        ln -sfn ../browse_web/node_modules "$INSTALL_DIR/server/tools/web/$tool/node_modules"
+    done
 }
 if has npm; then
     install_web_deps
 else
-    echo "  npm not found — web tools (browse_web, web_search, web_research) disabled."
+    echo "  npm not found — web tools (browse_web, web_search, web_research, web_screenshot) disabled."
 fi
 
 # Everything here is a system binary that a TOOL shells out to, so installing it
