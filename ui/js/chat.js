@@ -800,9 +800,8 @@ const ChatPage = {
         this.appendUserMessage(message, attachments);
         this.setSending(true);
         const ui = this._newAssistantBubble();
-
+        const ctl = this.abortController = new AbortController();
         try {
-            this.abortController = new AbortController();
             const resp = await fetch(App.apiUrl('/chat/stream'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...App.authHeaders() },
@@ -813,7 +812,7 @@ const ChatPage = {
                     model_override: this.modelOverride || null,
                     reasoning: this.reasoning,
                 }),
-                signal: this.abortController.signal,
+                signal: ctl.signal,
             });
             // App.errorText unwraps FastAPI's {"detail": ...}; without it a
             // "no default model" 404 reaches the bubble as a raw JSON blob.
@@ -827,7 +826,7 @@ const ChatPage = {
                 this.appendMessage('error', i18n('chat.errorPrefix', { msg: err.message }));
             }
         } finally {
-            this._finalizeStream();
+            this._finalizeStream(ctl);
         }
     },
 
@@ -844,10 +843,10 @@ const ChatPage = {
         if (this.viewingArchived) return;
         this.setSending(true);
         const ui = this._newAssistantBubble();
+        const ctl = this.abortController = new AbortController();
         try {
-            this.abortController = new AbortController();
             const resp = await fetch(App.apiUrl('/chat/stream/attach'), {
-                signal: this.abortController.signal,
+                signal: ctl.signal,
                 headers: App.authHeaders(),
             });
             if (!resp.ok) throw new Error('attach failed');
@@ -855,7 +854,7 @@ const ChatPage = {
         } catch (e) {
             if (ui.thinking && ui.thinking.parentNode) ui.thinking.remove();
         } finally {
-            this._finalizeStream();
+            this._finalizeStream(ctl);
         }
     },
 
@@ -1004,7 +1003,10 @@ const ChatPage = {
         while (true) {
             const { done, value } = await reader.read();
             if (done) break;
-            if (!document.body.contains(flow)) { this._abortClient(); return; }  // navigated away
+            // Navigated away: drop THIS stream only. this.abortController may
+            // already belong to a newer stream (back to the chat mid-turn =
+            // a re-attach), and aborting it froze the re-attached bubble.
+            if (!document.body.contains(flow)) { reader.cancel().catch(() => {}); return; }
             buffer += decoder.decode(value, { stream: true });
             const lines = buffer.split('\n');
             buffer = lines.pop() || '';
@@ -1152,10 +1154,13 @@ const ChatPage = {
         }
     },
 
-    _finalizeStream() {
+    _finalizeStream(ctl) {
         // Only reset UI if we're still on the chat page (not navigated away —
-        // in which case the server keeps running and we re-attach on return).
+        // in which case the server keeps running and we re-attach on return),
+        // and only for the stream that still owns the view: an orphaned stream
+        // ending must not flip Stop back to Send under a live re-attach.
         if (!document.getElementById('chat-send')) return;
+        if (this.abortController !== ctl) return;
         this.setSending(false);
         this.abortController = null;
         this._decorateMessages();  // the finished bubble is now the last one
