@@ -41,6 +41,7 @@ POLL_TIMEOUT = int(os.environ.get("MYAGENT_TELEGRAM_POLL_TIMEOUT") or 30)
 # handled in BaseConnector._handle_command.
 BOT_COMMANDS = [
     {"command": "reset", "description": "Clear the conversation"},
+    {"command": "model", "description": "Show or change the model"},
     {"command": "help", "description": "Show help"},
     {"command": "start", "description": "Start the bot"},
 ]
@@ -48,7 +49,7 @@ BOT_COMMANDS = [
 # Persistent reply-keyboard buttons: (label shown on the button, command it
 # stands for). A tap sends the label as a normal message, which _dispatch maps
 # back to the command before the shared pipeline handles it.
-COMMAND_BUTTONS = [("🧹 Reset", "/reset"), ("❓ Help", "/help")]
+COMMAND_BUTTONS = [("🧹 Reset", "/reset"), ("🧠 Model", "/model"), ("❓ Help", "/help")]
 _BUTTON_CMD = {label: cmd for label, cmd in COMMAND_BUTTONS}
 MENU_KEYBOARD = {
     "keyboard": [[{"text": label} for label, _ in COMMAND_BUTTONS]],

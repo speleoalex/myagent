@@ -15,10 +15,12 @@ from __future__ import annotations
 import asyncio
 import logging
 
+from app import config as app_config
 from app.engine.agent_router import AUTO, resolve_auto
 from app.engine.channel_turn import run_channel_turn
-from app.engine.executor import AgentExecutor
-from app.models import ChatRequest
+from app.engine.default_model import resolve_default
+from app.engine.executor import AgentExecutor, resolve_model_for_agent
+from app.models import CHAT_KIND, Agent, ChatRequest, ModelConfig
 from app.storage.attachments import store_attachment
 
 from myagent_connectors import config
@@ -111,6 +113,16 @@ class CoreClient:
             sender=sender or None,
             transcribed=transcribed,
         )
+        override = self.model_override(session_id)
+        if override and state.stores.models.get(override) is None:
+            # Deleted since it was picked. The web chat refuses such a turn with
+            # a readable error, but here the person would only ever see the
+            # generic failure, with no way to learn why: drop the pick instead,
+            # so the chat answers again and /model shows the default.
+            log.warning("%s: model '%s' chosen with /model no longer exists, "
+                        "back to the default", session_id, override)
+            await self.set_model_override(session_id, agent_id, None)
+            override = ""
         async with self._turns:
             if agent_id == AUTO:
                 # A binding on "auto": pick the agent per message, with the
@@ -120,14 +132,15 @@ class CoreClient:
                 session = await asyncio.to_thread(
                     state.named_sessions.get, session_id, agent_id)
                 agent_id, note = await resolve_auto(
-                    agent_id, message, session, state.stores, state.tool_registry)
+                    agent_id, message, session, state.stores, state.tool_registry,
+                    model_override=override or None)
                 req.agent_id = agent_id
                 req.agent_auto = True
                 if note:
                     log.info("%s: %s", session_id, note)
             executor = await AgentExecutor.create_for_agent(
-                agent_id, state.tool_registry, state.stores
-            )
+                agent_id, state.tool_registry, state.stores,
+                model_override=override or None)
             response = await asyncio.wait_for(
                 run_channel_turn(req, state.named_sessions, executor),
                 timeout=config.CHAT_TIMEOUT,
@@ -173,6 +186,73 @@ class CoreClient:
         if named is None or not session_id or not named.exists(session_id):
             return ""
         return named.get(session_id).get("updated_at") or ""
+
+    # ------------------------------------------------------ model override
+    # The channel twin of the web chat's model selector, driven by /model. It
+    # lives on the channel SESSION under the key the web chat uses, so it is
+    # temporary in the same way: /reset starts a fresh session and the chat is
+    # back on the default. Like the web pick, it replaces only the DEFAULT: an
+    # agent pinned to a model keeps it (resolve_model_for_agent).
+
+    def chat_models(self) -> list[ModelConfig]:
+        """The models a chat may be switched to, in a stable order (the
+        numbers /model prints are positions in this list)."""
+        out = []
+        for data in self._state.stores.models.list_all():
+            try:
+                cfg = ModelConfig(**data)
+            except Exception:
+                continue
+            if cfg.kind == CHAT_KIND:
+                out.append(cfg)
+        return out
+
+    def model_override(self, session_id: str) -> str:
+        named = self._state.named_sessions
+        if not named.exists(session_id):
+            return ""
+        return named.get(session_id).get("model_override") or ""
+
+    async def set_model_override(self, session_id: str, agent_id: str,
+                                 model_id: str | None) -> None:
+        """Pin ``model_id`` on this chat, or clear the pin (None). Under the
+        session lock: a turn in flight would otherwise save over it."""
+        named = self._state.named_sessions
+        async with named.lock(session_id):
+            if not model_id and not named.exists(session_id):
+                return  # nothing to clear, and no empty session file to create
+            session = await asyncio.to_thread(named.get, session_id, agent_id)
+            if model_id:
+                session["model_override"] = model_id
+            else:
+                session.pop("model_override", None)
+            await asyncio.to_thread(named.save, session_id, session)
+
+    async def effective_model(self, agent_id: str,
+                              session_id: str) -> tuple[ModelConfig | None, bool]:
+        """Which model answers the next message here, and whether the agent is
+        pinned to it (a pinned agent ignores /model).
+
+        A binding on "auto" picks the agent per message: the chat's last-used
+        agent is the best guess, the plain default model the fallback."""
+        state = self._state
+        override = self.model_override(session_id) or None
+        if agent_id == AUTO and state.named_sessions.exists(session_id):
+            agent_id = state.named_sessions.get(session_id).get("agent_id") or ""
+        agent_data = state.stores.agents.get(agent_id) if agent_id else None
+        try:
+            if agent_data is not None:
+                agent = Agent(**agent_data)
+                cfg, _ = await resolve_model_for_agent(agent, state.stores, override)
+                return cfg, agent.model_id not in ("", "default")
+            if override and (data := state.stores.models.get(override)):
+                return ModelConfig(**data), False
+            cfg, _ = await resolve_default(
+                state.stores.models, app_config.settings.default_model_id)
+            return cfg, False
+        except Exception as e:  # no reachable model, a deleted pick...
+            log.info("%s: effective model unknown: %s", session_id, e)
+            return None, False
 
     async def reset_session(self, session_id: str) -> bool:
         """Clear a channel conversation, parking the old log in the web history

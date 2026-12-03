@@ -159,6 +159,10 @@ class NamedSessionStore:
         # rotation would drop the archived-turn summaries and the rewind offset.
         if session.get("memory"):
             fresh["memory"] = session["memory"]
+        # So does a connector's /model pick: rotation is housekeeping, not the
+        # end of the conversation the person chose a model for.
+        if session.get("model_override"):
+            fresh["model_override"] = session["model_override"]
         self.save(session_id, fresh)
         return fresh
 

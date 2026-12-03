@@ -38,7 +38,12 @@ MCP server, which is a different thing (MyAgent has those too, under *MCP*).
   archived into the web history with a channel badge.
 - **Access control** per binding: `allowlist` (user ids and/or @usernames),
   `password` (`/start <password>` unlocks, grants persist), or `open`.
-- **Built-in commands**: `/start`, `/help`, `/reset`.
+- **Built-in commands**: `/start`, `/help`, `/reset`, `/model`.
+  `/model` shows the model answering the chat and the numbered list of chat
+  models; `/model <number|id|name>` switches the chat to one of them until
+  `/reset` (or `/model default`), like the web chat's model selector. As there,
+  an agent pinned to a model keeps it. Switching is refused on an `open` bot,
+  where anyone could move it onto a paid model.
 - **Attachments** — photos, text files, PDFs and audio are forwarded to the
   agent; **voice notes are transcribed** to text first (see below).
 - **Files back** — when a turn delivers files to the chat (the
