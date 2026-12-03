@@ -25,6 +25,13 @@ Only the catalogue (id, description, path) goes into the prompt: a turn's cost
 is quadratic in the prompt and a skill can be long. The model reads the body
 with the file-reading tool it already holds, only when it starts that job.
 
+An agent can also PIN skills (``Agent.skills``): their whole body then goes
+into its system prompt and never leaves it, so a small model does not have to
+decide to read it, and the within-turn demotion of tool results cannot take it
+away halfway through a long job. It is paid at every iteration, which is why
+it is per agent and capped at ``MAX_PINNED_BYTES``. A pinned skill is not
+listed in the catalogue as well.
+
 Two layers, like the tools: ``config.DEFAULT_SKILLS_DIR`` is bundled with the
 app, ``config.SKILLS_DIR`` belongs to the user and wins by folder id. Nothing is
 copied or seeded. The folders are scanned on every call: two ``iterdir`` and the
@@ -44,6 +51,9 @@ from app import config
 log = logging.getLogger(__name__)
 
 SKILL_FILE = "SKILL.md"
+# Largest SKILL.md that may be pinned. Past it the skill is refused rather than
+# cut: half a set of instructions is worse than none, and the agent list says so.
+MAX_PINNED_BYTES = 8 * 1024
 # Front matter is at the top of the file; this is as much as is read for it.
 _HEAD_BYTES = 4096
 # Same rule as tool ids: a folder name that is not one is not a skill.
@@ -53,6 +63,10 @@ _ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 # every turn and a broken folder left on disk would otherwise warn each time
 # while saying nothing new (the registry does the same for duplicate tool ids).
 _SKIP_WARNED: set[str] = set()
+
+
+def is_skill_id(name: str) -> bool:
+    return bool(_ID_RE.match(name))
 
 
 @dataclass(frozen=True)
@@ -67,21 +81,26 @@ class Skill:
         return self.dir / SKILL_FILE
 
 
-def parse_front_matter(text: str) -> dict[str, str]:
-    """The ``key: value`` pairs between the opening ``---`` lines, keys
-    lower-cased. Anything else (no block, a line without a colon, the body)
-    is ignored; an unterminated block yields what was read before the end."""
+def split_front_matter(text: str) -> tuple[dict[str, str], str]:
+    """(the ``key: value`` pairs of the opening ``---`` block, the body after
+    it). Keys are lower-cased; a line without a colon is ignored. No block =
+    no keys and the whole text as body; an unterminated block yields what was
+    read before the end and no body."""
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
-        return {}
+        return {}, text
     out: dict[str, str] = {}
-    for line in lines[1:]:
+    for n, line in enumerate(lines[1:], start=1):
         if line.strip() == "---":
-            break
+            return out, "\n".join(lines[n + 1:]).strip()
         key, sep, value = line.partition(":")
         if sep and key.strip():
             out[key.strip().lower()] = value.strip()
-    return out
+    return out, ""
+
+
+def parse_front_matter(text: str) -> dict[str, str]:
+    return split_front_matter(text)[0]
 
 
 def _skip(folder: Path, why: str) -> None:
@@ -102,7 +121,7 @@ def _load_layer(root: Path, into: dict[str, Skill | None]) -> None:
     if not root.is_dir():
         return
     for folder in sorted(e for e in root.iterdir() if e.is_dir()):
-        if folder.name in into or not _ID_RE.match(folder.name):
+        if folder.name in into or not is_skill_id(folder.name):
             continue
         file = folder / SKILL_FILE
         if not file.is_file():
@@ -133,7 +152,39 @@ def load_skills() -> dict[str, Skill]:
     return {sid: s for sid, s in out.items() if s is not None}
 
 
-def skills_for(granted: set[str]) -> list[Skill]:
-    """The skills an agent holding ``granted`` tool ids may be offered, by id."""
-    return [s for _, s in sorted(load_skills().items())
-            if set(s.tools) <= granted]
+def skills_for(granted: set[str], found: dict[str, Skill] | None = None) -> list[Skill]:
+    """The skills an agent holding ``granted`` tool ids may be offered, by id.
+    ``found`` saves a second scan when the caller already has ``load_skills()``."""
+    found = load_skills() if found is None else found
+    return [s for _, s in sorted(found.items()) if set(s.tools) <= granted]
+
+
+def pinned_body(skill: Skill) -> str | None:
+    """The instructions of a pinned skill, front matter removed, or None when
+    the file is over MAX_PINNED_BYTES or cannot be read."""
+    try:
+        if skill.file.stat().st_size > MAX_PINNED_BYTES:
+            return None
+        text = skill.file.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    return split_front_matter(text)[1]
+
+
+def pin_warnings(pinned: list[str], granted: set[str]) -> list[dict]:
+    """What is wrong with an agent's pinned skills, for the agent list:
+    ``missing`` (no such skill, or switched off), ``too_large`` (refused, see
+    MAX_PINNED_BYTES) or ``tools`` (it relies on tools the agent lacks: still
+    injected, but the agent cannot follow it). Empty when all is well."""
+    found = load_skills()
+    out = []
+    for sid in pinned:
+        skill = found.get(sid)
+        if skill is None:
+            out.append({"id": sid, "reason": "missing"})
+        elif pinned_body(skill) is None:
+            out.append({"id": sid, "reason": "too_large"})
+        elif not set(skill.tools) <= granted:
+            out.append({"id": sid, "reason": "tools",
+                        "tools": sorted(set(skill.tools) - granted)})
+    return out

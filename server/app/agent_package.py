@@ -10,11 +10,13 @@ nowhere. The package is a .tar.gz with a fixed layout::
     tasks/<task_id>.json       definition only, no run state
     tools/<path>/...           user-layer tool folders (custom tools and edited
                                native ones), at their path under tools/
+    skills/<id>/...            user-layer folders of the skills it pins
     tool_settings/<id>.json    the tools' settings WITHOUT secrets
 
 What it never carries: secrets (a backup that leaks a password is worse than
 no backup), sessions and memory (they are conversations, not configuration),
-native tools nobody edited (the other instance has them), MCP servers (their
+native tools nobody edited and shipped skills (the other instance has them),
+MCP servers (their
 own configuration, named in the manifest so the gap is visible).
 
 Import is all-or-nothing on conflicts: every collision is found BEFORE the
@@ -31,6 +33,7 @@ import tarfile
 import time
 from pathlib import Path, PurePosixPath
 
+from app import config, skills
 from app.ids import is_valid_id
 from app.mcp import naming as mcp_naming
 from app.models import Agent, Task
@@ -110,10 +113,23 @@ def export_agent(agent_id: str, stores, tasks, registry) -> bytes:
                         if not f["secret"] and current[f["key"]]}
             if settings:
                 _add_json(tar, f"tool_settings/{tool_id}.json", settings)
+        exported_skills = []
+        found = skills.load_skills()
+        for sid in agent.skills:
+            skill = found.get(sid)
+            if skill is None or skill.dir.parent != config.SKILLS_DIR:
+                continue
+            for path in sorted(skill.dir.rglob("*")):
+                if path.is_file() and not path.is_symlink() \
+                        and not set(path.relative_to(skill.dir).parts) & _SKIP_DIRS:
+                    _add_bytes(tar, f"skills/{sid}/{path.relative_to(skill.dir).as_posix()}",
+                               path.read_bytes())
+            exported_skills.append(sid)
         _add_json(tar, "manifest.json", {
             "format": FORMAT,
             "agent_id": agent_id,
             "tools": exported_tools,
+            "skills": exported_skills,
             "tasks": [t["id"] for t in own_tasks],
             # Granted, but configured on an MCP server this package cannot carry.
             "external_tools": external,
@@ -203,6 +219,12 @@ def import_agent(blob: bytes, stores, tasks, registry, *, overwrite: bool = Fals
             raise PackageError(f"not a tool folder: tools/{folder}")
         folders[folder] = parts[-1]
 
+    skill_ids = sorted({PurePosixPath(n).parts[1] for n in files
+                        if n.startswith("skills/") and len(PurePosixPath(n).parts) > 2})
+    for sid in skill_ids:
+        if not skills.is_skill_id(sid) or f"skills/{sid}/{skills.SKILL_FILE}" not in files:
+            raise PackageError(f"not a skill folder: skills/{sid}")
+
     # Every conflict first: without overwrite, nothing is written.
     conflicts = []
     if stores.agents.get(agent.id) is not None:
@@ -210,6 +232,8 @@ def import_agent(blob: bytes, stores, tasks, registry, *, overwrite: bool = Fals
     conflicts += [f"task {t.id}" for t in task_list if tasks.get(t.id) is not None]
     conflicts += [f"tool {tid}" for tid in folders.values()
                   if registry.user_dir(tid) is not None]
+    conflicts += [f"skill {sid}" for sid in skill_ids
+                  if (config.SKILLS_DIR / sid).exists()]
     if conflicts and not overwrite:
         raise Conflict(conflicts)
 
@@ -228,6 +252,17 @@ def import_agent(blob: bytes, stores, tasks, registry, *, overwrite: bool = Fals
             path.write_bytes(data)
             path.chmod(0o755 if mode & 0o100 else 0o644)
     registry.mark_dirty()
+
+    for sid in skill_ids:
+        target = config.SKILLS_DIR / sid
+        if target.exists():
+            shutil.rmtree(target)
+        prefix = f"skills/{sid}/"
+        for name, (data, _mode) in files.items():
+            if name.startswith(prefix):
+                path = target / name[len(prefix):]
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
 
     stores.agents.save(agent.id, agent.model_dump())
     for task in task_list:
@@ -256,6 +291,8 @@ def import_agent(blob: bytes, stores, tasks, registry, *, overwrite: bool = Fals
     return {
         "agent_id": agent.id,
         "tools": sorted(folders.values()),
+        "skills": skill_ids,
+        "missing_skills": [s for s in agent.skills if s not in skills.load_skills()],
         "tasks": [t.id for t in task_list],
         "overwritten": conflicts,
         "missing_model": "" if model_ok else agent.model_id,

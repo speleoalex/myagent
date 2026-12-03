@@ -1636,23 +1636,42 @@ class AgentExecutor:
         return "\n".join(lines)
 
     def _build_skills_section(self) -> str:
-        """The '## Skills' catalogue (app/skills.py). Empty when no skill fits
-        this agent's tools, so its prompt stays byte for byte what it was.
+        """The skills of this turn (app/skills.py): the body of every skill
+        pinned to the agent, then the '## Skills' catalogue of the others.
+        Empty when there is neither, so the prompt stays byte for byte what it
+        was.
 
-        Gated on file_read as well: the line tells the model to read the
-        skill's file, and an agent that cannot would be handed a promise it has
-        no way to keep. The tools come from _granted_tools(), the full grant,
-        so a lazy-tools agent sees the same catalogue as an eager one."""
+        Pinned skills need no tool to be read and are injected even when the
+        agent lacks a tool they rely on (the agent list warns about it); one
+        that is missing or over the size cap is skipped and logged, never cut.
+
+        The catalogue is gated on file_read: its line tells the model to read
+        the skill's file, and an agent that cannot would be handed a promise it
+        has no way to keep. The tools come from _granted_tools(), the full
+        grant, so a lazy-tools agent sees the same catalogue as an eager one."""
         granted = self._granted_tools()
-        if "file_read" not in granted:
-            return ""
-        found = skills.skills_for(granted)
-        if not found:
-            return ""
-        lines = [prompts.SKILLS_INTRO]
-        lines += [prompts.SKILL_LINE.format(id=s.id, description=s.description,
-                                            path=s.file) for s in found]
-        return prompts.SECTION_SKILLS + "\n".join(lines)
+        found = skills.load_skills()
+        pinned = list(dict.fromkeys(getattr(self.agent, "skills", None) or []))
+        out = ""
+        for sid in pinned:
+            skill = found.get(sid)
+            body = skills.pinned_body(skill) if skill else None
+            if body is None:
+                log.warning("Agent '%s': pinned skill '%s' %s, not injected",
+                            self.agent.id, sid,
+                            "is too large" if skill else "does not exist")
+                continue
+            out += (prompts.SECTION_PINNED_SKILL.format(id=sid)
+                    + prompts.PINNED_SKILL_NOTE.format(dir=skill.dir) + body)
+        if "file_read" in granted:
+            offered = [s for s in skills.skills_for(granted, found)
+                       if s.id not in pinned]
+            if offered:
+                lines = [prompts.SKILLS_INTRO]
+                lines += [prompts.SKILL_LINE.format(id=s.id, description=s.description,
+                                                    path=s.file) for s in offered]
+                out += prompts.SECTION_SKILLS + "\n".join(lines)
+        return out
 
     def _build_now_section(self) -> str:
         """The '## Current date' block. Empty unless the agent opted in.

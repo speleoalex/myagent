@@ -377,6 +377,11 @@ class Agent(BaseModel):
     model_id: str = ""
     system_prompt: str = ""
     tools: list[str] = []
+    # Skills PINNED to this agent (app/skills.py): their whole SKILL.md goes
+    # into the system prompt, every turn. Empty = none; the catalogue of the
+    # other skills is offered either way. Costs tokens at every iteration, so
+    # it is for specialists that do that one job, not for generalists.
+    skills: list[str] = []
     # The folder this agent works on: default root for local_search/local_read
     # when the call passes no `path`. None = the shared library, i.e. today's
     # behaviour. See FolderConfig for why the scope stops there.

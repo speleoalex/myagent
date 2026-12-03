@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
 
-from app import agent_package, config
+from app import agent_package, config, skills
 from app.ids import is_valid_id
 from app.models import Agent
 from app.engine.agent_router import AUTO as RESERVED_AGENT_ID
@@ -32,18 +32,25 @@ def _public(data: dict) -> dict:
         return data
 
 
-async def _with_status(data: dict) -> dict:
-    """``_public`` plus ``folder_missing``: whether the agent's working folder
-    is unreachable right now. Read-only state, never stored (the PUT body
-    ignores it): a folder on a disk that is down for a minute is not a
-    configuration error, but it must not stay invisible until a tool fails —
-    observed on the Orin, an agent pointed at an unmounted NAS for days."""
+async def _with_status(data: dict, registry: ToolRegistry) -> dict:
+    """``_public`` plus two read-only states, never stored (the PUT body
+    ignores them):
+
+    - ``folder_missing``: the agent's working folder is unreachable right now.
+      A disk down for a minute is not a configuration error, but it must not
+      stay invisible until a tool fails — observed on the Orin, an agent
+      pointed at an unmounted NAS for days.
+    - ``skill_warnings``: what is wrong with its pinned skills
+      (skills.pin_warnings); a skill deleted or switched off would otherwise
+      vanish from the prompt without a word."""
     out = _public(data)
     try:
         agent = Agent(**data)
     except Exception:
         return out
     out["folder_missing"] = bool(agent.folder) and await agent.folder.missing()
+    out["skill_warnings"] = (skills.pin_warnings(
+        agent.skills, set(registry.expand_tool_ids(agent.tools))) if agent.skills else [])
     return out
 
 
@@ -90,7 +97,8 @@ async def list_agents(request: Request, selectable: bool = False):
     if selectable:
         agents = [a for a in agents if a.get("enabled", True)]
     # Concurrently: each check may wait out its timeout on a dead mount.
-    return list(await asyncio.gather(*(_with_status(a) for a in agents)))
+    registry = request.app.state.tool_registry
+    return list(await asyncio.gather(*(_with_status(a, registry) for a in agents)))
 
 
 # --- Native agent catalog ------------------------------------------------
@@ -224,7 +232,8 @@ async def export_agent(agent_id: str, request: Request):
 
 @router.get("/{agent_id}")
 async def get_agent(agent_id: str, request: Request):
-    return await _with_status(get_or_404(_store(request), agent_id, "Agent"))
+    return await _with_status(get_or_404(_store(request), agent_id, "Agent"),
+                              request.app.state.tool_registry)
 
 
 def _check_timezone(agent: Agent) -> None:

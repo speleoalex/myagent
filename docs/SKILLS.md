@@ -70,6 +70,29 @@ An agent sees the catalogue only if it holds `file_read`, since it could not
 open the files otherwise. With no matching skill, the prompt is exactly what it
 was before skills existed.
 
+## Pinning a skill to an agent
+
+The catalogue relies on the model choosing to read the skill, and on a small
+model that is not guaranteed. An agent can instead **pin** skills (agent form,
+Tools tab, *Pinned skills*): their text, without the front matter, is then part
+of its instructions at every turn, together with the folder its files are in.
+
+- The agent does not have to read anything, so it needs no `file_read`.
+- The text cannot be trimmed away in a long job, as an old tool result can.
+- It costs its full size at every step of every turn. Pin only the skills an
+  agent exists for, and keep them short.
+- A `SKILL.md` over 8 KB cannot be pinned: it is skipped rather than cut, and
+  the agent list shows a *Skill problem* badge. The same badge appears when a
+  pinned skill is missing or switched off, or needs a tool the agent lacks.
+- A pinned skill is not listed again in the catalogue. The other skills still
+  are, for agents with `file_read`.
+
+Exporting an agent (*Agents → ⋯ → Export*) includes the pinned skills of your
+layer. Shipped skills are not included, since every install has them; one that
+the other install lacks is listed when the package is imported.
+
+`GET /api/skills` lists the skills of an install, read-only.
+
 ## Writing one
 
 - Write for a small model: numbered steps, short sentences, the exact tool to

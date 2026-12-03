@@ -321,6 +321,13 @@ SKILLS_INTRO = (
     "instead of your usual approach."
 )
 SKILL_LINE = "- {id}: {description} ({path})"
+#: A pinned skill (Agent.skills): its body, whole, every turn. The folder line
+#: is there because a skill names its own files (a template) by name.
+SECTION_PINNED_SKILL = "\n\n## Skill: {id}\n"
+PINNED_SKILL_NOTE = (
+    "Follow these instructions whenever the request is this kind of job. "
+    "Files they mention are in {dir}.\n\n"
+)
 
 #: Turn-scoped statement of what day it is. Opt-in per agent
 #: (Agent.date_in_prompt), because a model that is never asked about "today"

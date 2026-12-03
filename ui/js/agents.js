@@ -128,6 +128,7 @@ const AgentsPage = {
             const todo = [];
             if (r.missing_model) todo.push(i18n('agents.importNoModel', { model: r.missing_model }));
             if (r.external_tools.length) todo.push(i18n('agents.importMcp', { tools: r.external_tools.join(', ') }));
+            if ((r.missing_skills || []).length) todo.push(i18n('agents.importSkills', { skills: r.missing_skills.join(', ') }));
             for (const [tool, keys] of Object.entries(r.missing_settings)) {
                 todo.push(i18n('agents.importSecrets', { tool, keys: keys.join(', ') }));
             }
@@ -218,6 +219,8 @@ const AgentsPage = {
                             ${nat && nat.modified ? `<span class="badge bg-warning text-dark">${i18n('agents.statusModified')}</span>` : ''}
                             ${a.folder_missing ? `<span class="badge bg-danger" title="${App.escAttr(a.folder.path)}">
                                 <i class="bi bi-folder-x"></i> ${i18n('agents.folderMissingBadge')}</span>` : ''}
+                            ${(a.skill_warnings || []).length ? `<span class="badge bg-danger" title="${App.escAttr(this.skillWarningText(a.skill_warnings))}">
+                                <i class="bi bi-journal-x"></i> ${i18n('agents.skillWarningBadge')}</span>` : ''}
                         </div>
                     </div>
                     <div class="card-footer d-flex gap-2 align-items-center">
@@ -879,6 +882,40 @@ const AgentsPage = {
      * form manages elsewhere — derived ones (memory, call_agent) and relocated
      * ones (autonomy). It filters the rows ONLY: the orphan set below is still
      * built from the unfiltered catalog, see the comment there. */
+    /** The agent's pinned skills (Agent.skills) as checkboxes. A pinned id that
+     * no longer resolves stays listed, checked, so saving does not drop it in
+     * silence and unticking it is how it goes away. A skill over the size cap
+     * cannot be newly pinned: the server would refuse to inject it. */
+    skillPicker(list, pinned) {
+        const row = (id, label, checked, extra, disabled) => `
+            <div class="form-check">
+                <input class="form-check-input skill-check" type="checkbox" value="${App.escAttr(id)}"
+                       id="skill-${App.escAttr(id)}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}>
+                <label class="form-check-label" for="skill-${App.escAttr(id)}">${label}</label>
+                ${extra}
+            </div>`;
+        const known = new Set(list.map(s => s.id));
+        const rows = list.map(s => row(s.id,
+            `<strong>${App.esc(s.id)}</strong>`
+                + (s.layer === 'user' ? ` <span class="badge text-bg-secondary">${i18n('agents.skillUser')}</span>` : '')
+                + (s.pinnable ? '' : ` <span class="badge text-bg-warning">${i18n('agents.skillTooLarge')}</span>`),
+            pinned.includes(s.id),
+            `<div class="form-text mt-0">${App.esc(s.description)}`
+                + (s.tools.length ? ` <span class="text-secondary">· ${App.esc(i18n('agents.skillNeedsTools', { tools: s.tools.join(', ') }))}</span>` : '')
+                + '</div>',
+            !s.pinnable && !pinned.includes(s.id)));
+        const orphans = pinned.filter(id => !known.has(id)).map(id => row(id,
+            `<span class="text-secondary">${App.esc(id)}</span> <span class="badge text-bg-danger">${i18n('agents.skillNotFound')}</span>`,
+            true, '', false));
+        return rows.concat(orphans).join('')
+            || `<div class="text-secondary">${i18n('agents.noSkills')}</div>`;
+    },
+
+    skillWarningText(warnings) {
+        return warnings.map(w => i18n(`agents.skillWarn_${w.reason}`,
+            { id: w.id, tools: (w.tools || []).join(', ') })).join(' · ');
+    },
+
     toolPicker(tools, agentTools, mcpStatus, hidden) {
         const local = tools.filter(t => t.source !== 'mcp');
         const mcp = tools.filter(t => t.source === 'mcp');
@@ -990,7 +1027,7 @@ const AgentsPage = {
     async renderForm(agentId, sourceId = '') {
         // callable_agents defaults to [] (no delegation) for NEW agents only:
         // the user opts in explicitly. Existing agents keep their stored value.
-        let agent = { id: '', name: '', description: '', model_id: '', system_prompt: '', date_in_prompt: false, time_in_prompt: false, timezone: '', tools: [], lazy_tools: false, max_iterations: 10, max_tool_calls: 5, temperature: 0.7, enabled: true, callable: true, callable_agents: [], memory_enabled: false, memory_threshold: 4000, memory_share: 15, history_share: 35, sticky_tools_share: 10, live: false, schedule_others: false, autonomous: null };
+        let agent = { id: '', name: '', description: '', model_id: '', system_prompt: '', date_in_prompt: false, time_in_prompt: false, timezone: '', tools: [], skills: [], lazy_tools: false, max_iterations: 10, max_tool_calls: 5, temperature: 0.7, enabled: true, callable: true, callable_agents: [], memory_enabled: false, memory_threshold: 4000, memory_share: 15, history_share: 35, sticky_tools_share: 10, live: false, schedule_others: false, autonomous: null };
         let isEdit = false;
 
         if (agentId) {
@@ -1008,7 +1045,7 @@ const AgentsPage = {
         // MCP status — can be slow): fetched together instead of paying the sum of
         // their latencies on every form open. Each degrades on its own.
         const [models, tools, agents, autoStatus, reachRes, mcpStatus, agentTasks,
-               contactsRes] =
+               contactsRes, skillList] =
             await Promise.all([
                 App.api('GET', '/models').catch(() => []),
                 App.api('GET', '/tools').catch(() => []),
@@ -1036,6 +1073,8 @@ const AgentsPage = {
                 (async () => (await App.plugin('connectors'))?.loaded
                     ? App.api('GET', '/connectors/contacts').catch(() => null)
                     : null)(),
+                // The skills an agent can pin (read-only list).
+                App.api('GET', '/skills').catch(() => []),
             ]);
         // The plugin answers with a plain array; a failed fetch gives null, and
         // that IS the "not available" signal — no separate flag needed.
@@ -1286,6 +1325,13 @@ const AgentsPage = {
                                     </div>
                                     <div class="form-text"><i class="bi bi-magic"></i> ${i18n('agents.toolsManagedElsewhere')}</div>
                                 </div>
+                                <div class="mb-3">
+                                    <label class="form-label">${i18n('agents.skills')}</label>
+                                    <div class="form-text mt-0 mb-2">${i18n('agents.skillsHelp')}</div>
+                                    <div class="border rounded p-2">
+                                        ${this.skillPicker(skillList, agent.skills || [])}
+                                    </div>
+                                </div>
                                 ${this.relocatedBox(relocated.self_management, isRelocatedOn)}
                                 <!-- notify_user's default recipient lives with the tool, not
                                      under Autonomy: a chat turn that names nobody uses it too. -->
@@ -1527,6 +1573,7 @@ const AgentsPage = {
                 // never be contributed twice (it is not rendered, so it cannot be
                 // picked — the Set is insurance, not the mechanism).
                 tools: [...new Set([...picked, ...this.derivedGrants(state)])],
+                skills: [...document.querySelectorAll('.skill-check:checked')].map(c => c.value),
                 // WHEN the tools above are sent to the model, never WHICH ones it
                 // holds: with it on the turn opens with a catalogue of activatable
                 // categories and the schemas arrive on demand. Same grant either way.

@@ -112,6 +112,12 @@ catalogue of the categories the agent holds, and the full schemas arrive when
 the model asks for one. It pays off on small local models, where the tool
 schemas can be half the context window.
 
+*Pinned skills* (Tools tab, under the tool list) puts the whole text of the
+chosen [skills](SKILLS.md#pinning-a-skill-to-an-agent) into the agent's
+instructions at every turn. A red *Skill problem* badge in the agent list means
+a pinned skill no longer exists, is too large to pin, or needs a tool the agent
+does not hold.
+
 ### Today's date
 
 A model does not know what day it is. Ask one for "yesterday's report" and it

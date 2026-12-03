@@ -64,7 +64,7 @@ from app.tools.memory_tools import (
 from app.icon_tint import icon_bytes
 from app.plugins import load_plugins, start_plugins, stop_plugins
 from app.routers import (agents, tools, llm_models, chat, mcp, system, sessions,
-                         autonomy, files, index, plugins, tasks)
+                         autonomy, files, index, plugins, skills, tasks)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -336,6 +336,7 @@ app.include_router(index.router, prefix="/api/index", tags=["index"])
 app.include_router(tasks.router, prefix="/api/tasks", tags=["tasks"])
 app.include_router(files.router, prefix="/api/files", tags=["files"])
 app.include_router(plugins.router, prefix="/api/plugins", tags=["plugins"])
+app.include_router(skills.router, prefix="/api/skills", tags=["skills"])
 
 # Optional plugins installed under ~/myagent/plugins (see docs/PLUGINS.md).
 # Mounted HERE, after the core routers and BEFORE the static catch-all below:
