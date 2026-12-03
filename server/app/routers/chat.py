@@ -13,6 +13,7 @@ from app.engine import model_probe
 from app.engine.default_model import resolve_default
 from app.engine.memory_compactor import cancel_compaction, schedule_compaction
 from app.ids import is_valid_id
+from app.storage.channel_sessions import mark_operator_turn
 from app.models import (Agent, ChatRequest, ChatResponse, ChatMessage,
                         ModelConfig)
 from app.storage.sessions import (delegation_history, memory_context, now_iso,
@@ -157,6 +158,7 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
     _record_user(session, req)
     await asyncio.to_thread(session_store.save_current, session)
 
+    mark_operator_turn()
     response = await executor.run(req.message, prior, attachments,
                                   memory_context=memory_context(session),
                                   delegations=delegation_history(session),
@@ -190,6 +192,7 @@ def _make_drive(executor, message, prior, attachments, session, session_store, l
         reply_text = ""
         reasoning_text = ""
         recorded = False  # the completed turn has been recorded to `session`
+        mark_operator_turn()
         if announce_agent:
             run.emit({"type": "agent", "data": announce_agent})
         try:

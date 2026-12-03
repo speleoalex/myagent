@@ -355,6 +355,9 @@ class AgentExecutor:
         # measured once per turn; the memory and history shares are cut from
         # it. 0 = not measured, no cap.
         self._turn_fit = 0
+        # Tokens still free after the last payload was fitted: what a tool that
+        # sizes its own result (recall_conversation) takes a share of.
+        self.free_room = 0
         # What sub-agents reported in the PREVIOUS turns of this chat
         # (storage.sessions.delegation_history), handed in per run by whoever
         # owns the session — the executor stays session-agnostic, exactly like
@@ -2395,6 +2398,8 @@ class AgentExecutor:
             ctx_state = await self._fit_context(
                 messages, openai_tools, turn_start, recallable, pinned)
             ctx_peak = max(ctx_peak, ctx_state.get("used", 0))
+            self.free_room = max(0, ctx_state.get("window", 0)
+                                 - ctx_state.get("used", 0) - ctx_state.get("reserve", 0))
             just_demoted = ctx_state.get("demoted", 0)
             ctx_demoted += just_demoted
             # Declare it, ONCE per turn and only at depth 0 — same rule as the

@@ -345,6 +345,24 @@ and `autonomy_control` (an agent switches its OWN autonomous mode on/off from
 chat — "start yourself" / "stop yourself" / "are you active?" — by toggling
 the persisted `Agent.live` switch and cancelling any wake in flight).
 
+**`recall_conversation`** (`server/app/tools/conversation_tools.py`, in the
+`memory` category but not gated on `memory_enabled`) reads back earlier
+conversations in two steps: a list, optionally filtered by `query`/`channel`,
+then the messages of one `id`. Only what the two sides said is returned — no
+tool rows — wrapped as quoted data. Two rules:
+
+- **Who reads what is decided by the server, not by the model.** A channel
+  turn reads the chats of the address-book contact it is answering, on every
+  channel and with any agent, archived ones included
+  (`Connectors.person_sessions`); a chat that matches no contact (a group, a
+  stranger on an open bot) reads only itself. The web chat is the operator —
+  it holds the API key and already sees every session — and reads everything.
+  Any other turn (a scheduled wake) reads nothing. Autonomous sessions are
+  logs, not conversations, and are never listed.
+- **The size of a result is a share of the room the turn has left**
+  (`ROOM_SHARE`, 25 % of `AgentExecutor.free_room`): a page on a small window,
+  a whole chat on a large one, with the cut declared and `start=` to page.
+
 **Hot reload** — the registry re-scans the folder with mtime caching on every
 access; adding or editing a tool requires no restart.
 

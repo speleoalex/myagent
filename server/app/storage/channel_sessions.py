@@ -67,6 +67,29 @@ def held_by_caller(store, session_id: str) -> bool:
     return (id(store), session_id) in _HELD.get()
 
 
+def held_sessions(store) -> set[str]:
+    """The channel sessions the calling turn holds: the chat it is answering."""
+    return {sid for owner, sid in _HELD.get() if owner == id(store)}
+
+
+#: True inside a turn of the web chat. Whoever types there holds the API key and
+#: already sees every session in the sidebar, so a tool that reads conversations
+#: (recall_conversation) may show them all. Everything else — a channel turn, a
+#: scheduled wake, any future entry point — is NOT the operator unless it says
+#: so: the default is the closed one.
+_OPERATOR: ContextVar[bool] = ContextVar("myagent_operator_turn", default=False)
+
+
+def mark_operator_turn() -> None:
+    """Call at the start of a web-chat turn, in the task that runs it (the mark
+    lives and dies with that task's context, like ``_HELD``)."""
+    _OPERATOR.set(True)
+
+
+def is_operator_turn() -> bool:
+    return _OPERATOR.get()
+
+
 class NamedSessionStore:
     def __init__(self, base_dir: Path, archive=None):
         # base_dir is the shared sessions root; channel sessions live in a
@@ -156,6 +179,10 @@ class NamedSessionStore:
                         self._archive.archive_session, session)
             self.delete(session_id)
         return existed, archived
+
+    def ids(self) -> list[str]:
+        """Every stored channel session id, without reading the files."""
+        return [f.stem for f in self.base.glob("*.json")]
 
     def list_summaries(self, prefix: str = "") -> list[dict]:
         """Summaries of (a subset of) channel sessions, same shape as

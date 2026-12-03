@@ -17,6 +17,7 @@ from fastapi import HTTPException, Request
 from app.storage.store import JsonStore
 
 from myagent_connectors.channels import registry
+from myagent_connectors.channels.base import _safe_session_id
 from myagent_connectors.channels.manager import ConnectorManager
 from myagent_connectors.core import CoreClient
 from myagent_connectors.models import Binding, Contact
@@ -73,14 +74,15 @@ class Connectors:
     manager: ConnectorManager
 
     # ------------------------------------------------------- recipient lookup
-    def _bindings_of(self, channel_type: str) -> list[Binding]:
+    def _bindings_of(self, channel_type: str, enabled_only: bool = True) -> list[Binding]:
         out = []
         for data in self.bindings.list_all():
             try:
                 b = Binding(**data)
             except Exception:
                 continue
-            if b.enabled and (not channel_type or b.type == channel_type):
+            if ((b.enabled or not enabled_only)
+                    and (not channel_type or b.type == channel_type)):
                 out.append(b)
         return out
 
@@ -145,6 +147,22 @@ class Connectors:
         if not who:
             return ""
         return f"{who} via {self._channel_label(channel_type)}"
+
+    def person_sessions(self, session_id: str) -> set[str]:
+        """Every channel session of the contact this session belongs to, on any
+        bot (disabled ones too: their past chats are still that person's).
+        Empty when the chat is nobody in the address book — a group, or a
+        stranger on an open bot — so the caller is left with that chat alone.
+
+        A handle maps to a session only where it IS the chat id: a Telegram
+        contact stored as @username is not matched."""
+        bindings = self._bindings_of("", enabled_only=False)
+        for c in self._contacts():
+            keys = {_safe_session_id(b.effective_prefix(), c.handle_for(b.type))
+                    for b in bindings if c.handle_for(b.type)}
+            if session_id in keys:
+                return keys
+        return set()
 
     def _bot_named(self, name: str) -> Binding | None:
         """The enabled bot a caller named, by id or by display name."""

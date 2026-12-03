@@ -45,6 +45,7 @@ from app.storage.channel_sessions import NamedSessionStore
 from app.storage.memory import MemoryStore
 from app.storage.tasks import TaskStore
 from app.tools.registry import ToolRegistry
+from app.tools.conversation_tools import recall_conversation_handler
 from app.tools.internal import (
     activate_tools_handler,
     autonomy_control_handler,
@@ -279,6 +280,13 @@ index_service = IndexService(CACHE_DIR, tool_registry, stores.models)
 tool_registry.register_internal(
     "notify_user",
     functools.partial(notify_user_handler, _named=named_sessions, _state=app.state),
+)
+# recall_conversation reads both session stores, and asks the connectors plugin
+# (same late app.state lookup as notify_user) which chats belong to one person.
+tool_registry.register_internal(
+    "recall_conversation",
+    functools.partial(recall_conversation_handler, _sessions=session_store,
+                      _named=named_sessions, _state=app.state),
 )
 # The other half of notify_user: the executor pins the tool's 'to' parameter to the
 # names in the address book, so it needs to READ that book while it builds a turn's
