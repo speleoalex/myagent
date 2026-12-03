@@ -216,12 +216,14 @@ async def recall_conversation_handler(query: str = "", id: str = "", channel: st
             return (_NOT_RECALLED + f"no conversation on channel '{channel}'. "
                     f"Channels with conversations: {', '.join(known)}.")
     found = [(s, *_best_match(_turns(s), words)) for s in sessions]
+    matching = [f for f in found if f[1]]
+    if words and not matching:
+        # Not a refusal: people refer to a chat by words it never used ("the
+        # weekend plans" for a chat about Monday), so the recent ones are the
+        # next thing to look at — handed over now, not one round later.
+        return (f"No earlier conversation contains '{query}'. These are the most "
+                "recent ones: read the likely one.\n" + _list(found, [], len(sessions), room))
     if words:
-        found = [f for f in found if f[1]]
-        if not found:
-            return (_NOT_RECALLED + f"no earlier conversation mentions '{query}'. "
-                    "Try ONE distinctive word, or call recall_conversation with no "
-                    "query to list them all.")
         # Stable sort: within the same score the newest stays first.
-        found.sort(key=lambda f: f[1], reverse=True)
+        found = sorted(matching, key=lambda f: f[1], reverse=True)
     return _list(found, words, len(sessions), room)
