@@ -71,7 +71,7 @@ artificially generated. Here is each surface and what it does:
 | **Web UI** | Obvious in context — you opened an app called MyAgent, picked an agent and typed at it. Art. 50(1)'s exception applies | nothing, deliberately |
 | **Messaging bots** (Telegram) | **Not obvious.** The account is flagged "bot", which a scripted menu would be too, and the person may have been invited by someone else | a one-off notice per chat, before the first answer — `Binding.disclose_ai`, on by default, wording overridable per bot |
 | **Voice satellite** | Obvious in context: the owner installed the speaker and configured it. There is no third party to inform | no notice. Real-time speech into a room also has no meaningful machine-readable channel |
-| **Generated HTML** | Files leave the machine; origin must travel with them | the `html-designer` agent writes `<meta name="generator" content="MyAgent — AI-generated content">` into every page |
+| **Generated HTML** | Files leave the machine; origin must travel with them | the `html-designer` agent and the `web-publishing` skill write `<meta name="generator" content="MyAgent — AI-generated content">` into every page |
 | **Generated speech** (Piper TTS) | Synthetic audio under art. 50(2), but not a deepfake: the voice imitates no real person, so art. 50(4) does not bite | not watermarked. Recorded here as a considered position, not an oversight |
 
 The messaging disclosure fires from `BaseConnector._ensure_disclosed`

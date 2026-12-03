@@ -306,6 +306,22 @@ SECTION_VOICE = (
     "request, in the user's language, to repeat."
 )
 
+#: Catalogue of the skills this agent may use (app/skills.py): one line each,
+#: never the body. The body is read on demand with file_read, because a turn's
+#: cost is quadratic in the prompt and a skill can be long. "FIRST tool call"
+#: is load-bearing: with a softer "before you start, read it" a 4B model
+#: ignored the catalogue in two runs out of two. No home directory here on
+#: purpose: given one, the same model mixed it up with the skill's own folder
+#: or with an example; skills write `~/...` and the file tools expand it.
+SECTION_SKILLS = "\n\n## Skills\n"
+SKILLS_INTRO = (
+    "Some jobs have written instructions (skills), listed below. When the "
+    "user's request matches a skill's description, your FIRST tool call must "
+    "be file_read on that skill's SKILL.md path; then follow it step by step "
+    "instead of your usual approach."
+)
+SKILL_LINE = "- {id}: {description} ({path})"
+
 #: Turn-scoped statement of what day it is. Opt-in per agent
 #: (Agent.date_in_prompt), because a model that is never asked about "today"
 #: pays tokens for nothing — and because it is NOT free in a second way: the

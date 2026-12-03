@@ -17,6 +17,7 @@ touches your data:
 ├── connectors/  # channel bindings (bot tokens and device keys, 0600), grants, address book
 ├── plugins/     # installed plugins — code, replaceable (see PLUGINS.md)
 ├── tools/       # your tools: the ones you (or the AI) create, plus your edits to the built-in ones
+├── skills/      # your skills (SKILL.md folders), over the ones shipped with the app; created by you, not by the installer
 ├── library/     # your offline knowledge: Wikipedia ZIM archives + notes/documents
 ├── workspace/   # working directory for agents' file operations (+ _attachments/ scratch, _resources/ files shown in chat)
 ├── sessions/    # chat state: current, history, connector channels
@@ -202,6 +203,7 @@ own, and its own variable wins over the root:
 | `MYAGENT_HOME` | `~/myagent` | **root of everything below** |
 | `MYAGENT_CONFIG` | `$MYAGENT_HOME/config` | agents, models, MCP servers, settings |
 | `MYAGENT_TOOLS` | `$MYAGENT_HOME/tools` | tool folders |
+| `MYAGENT_SKILLS` | `$MYAGENT_HOME/skills` | skill folders ([SKILLS.md](SKILLS.md)) |
 | `MYAGENT_WORKSPACE` | `$MYAGENT_HOME/workspace` | agents' file-operation root; when set it pins it, otherwise Settings → *Server* → *Working folder* can move it |
 | `MYAGENT_SESSIONS` | `$MYAGENT_HOME/sessions` | chat sessions |
 | `MYAGENT_MEMORY` | `$MYAGENT_HOME/memory` | per-agent long-term memory |

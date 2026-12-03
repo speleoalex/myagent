@@ -11,6 +11,9 @@ A tool is a **folder** inside `~/myagent/tools/` containing two files:
 Tools are **hot-reloaded**: the registry re-scans the folders (with mtime
 caching) on every access, so adding or editing a tool needs no restart.
 
+To teach agents *how* to do a job with tools they already have, write a
+[skill](SKILLS.md) instead: instructions in a folder, no code.
+
 ## Native tools and your copies (the overlay)
 
 Tools come from two layers and there is **no install step**:

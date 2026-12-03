@@ -11,7 +11,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from app import config
+from app import config, skills
 from app.engine import embedding, imagegen, prompts, trace
 from app.models import CHAT_KIND, Agent, ChatMessage, ChatResponse, ModelConfig
 from app.engine.default_model import resolve_default
@@ -1635,6 +1635,25 @@ class AgentExecutor:
             lines.append(f"- [{i}] {kind}: {name} ({tag}){extra}")
         return "\n".join(lines)
 
+    def _build_skills_section(self) -> str:
+        """The '## Skills' catalogue (app/skills.py). Empty when no skill fits
+        this agent's tools, so its prompt stays byte for byte what it was.
+
+        Gated on file_read as well: the line tells the model to read the
+        skill's file, and an agent that cannot would be handed a promise it has
+        no way to keep. The tools come from _granted_tools(), the full grant,
+        so a lazy-tools agent sees the same catalogue as an eager one."""
+        granted = self._granted_tools()
+        if "file_read" not in granted:
+            return ""
+        found = skills.skills_for(granted)
+        if not found:
+            return ""
+        lines = [prompts.SKILLS_INTRO]
+        lines += [prompts.SKILL_LINE.format(id=s.id, description=s.description,
+                                            path=s.file) for s in found]
+        return prompts.SECTION_SKILLS + "\n".join(lines)
+
     def _build_now_section(self) -> str:
         """The '## Current date' block. Empty unless the agent opted in.
 
@@ -2044,7 +2063,10 @@ class AgentExecutor:
         # a whole day), and the prompt cache only keeps what precedes the first
         # change. Behind the memory digest it would be re-processed every turn
         # for nothing.
-        suffix = self._build_now_section()
+        # Skills before the date: the catalogue changes only when a SKILL.md
+        # does, the date once a day, so this order keeps more of it cached.
+        suffix = self._build_skills_section()
+        suffix += self._build_now_section()
         suffix += self._build_memory_section(memory_context)
         suffix += self._build_findings_section()
         suffix += self._build_tool_results_section()

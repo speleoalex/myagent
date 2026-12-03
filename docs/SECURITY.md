@@ -99,6 +99,15 @@ in a header and renders in a sandboxed iframe — the key never enters a URL.
 Image tags do append `?api_key=` (an image cannot read its own URL); those URLs
 are built at render time and never persisted.
 
+## Published web apps
+
+MyAgent never serves `public_html`: the web apps agents write there reach the
+internet only through a web server you configure ([WEB-PUBLISHING.md](WEB-PUBLISHING.md)).
+Whatever an agent writes into that folder is public by design, with no login.
+If the web server runs PHP, it must do so in its own pool, as the web server's
+user: a script then cannot read the MyAgent account's files, its API keys and
+conversations among them. Never run that PHP as the account MyAgent runs as.
+
 ## Where the secrets are
 
 | What | Where | Mode |

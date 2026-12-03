@@ -112,6 +112,8 @@ years. Even when the internet doesn't.
 | **Agent delegation** | agents call other agents, with per-agent permissions |
 | **Long-term memory** | opt-in: old turns are archived and replaced by compact summaries, so an agent remembers without blowing a small model's context |
 | **Tools are folders** | a `tool.json` plus an executable `run` in any language, hot-reloaded, no restart; the AI can write its own ([details](docs/TOOLS.md)) |
+| **Skills** | instructions for a kind of job in a `SKILL.md` folder (the Claude Code layout): the agent sees one line each and reads the rest only when the job comes up ([details](docs/SKILLS.md)) |
+| **Web publishing** | agents write web pages and small apps into `public_html`, which your web server exposes, optionally with PHP for forms ([details](docs/WEB-PUBLISHING.md)) |
 | **Image generation** | an image model of your own (stable-diffusion.cpp, AUTOMATIC1111 or an OpenAI-shaped API) draws and edits pictures in the chat; a third tool cuts a subject out of its background with no image model at all ([details](docs/CONFIGURATION.md#image-generation-optional)) |
 | **Files into the chat** | tools deliver images, HTML pages and downloads into the conversation by reference, never through the model; the HTML Designer agent builds self-contained pages and reports this way ([details](docs/TOOLS.md#returning-files-to-the-user-resources)) |
 | **MCP servers** | stdio and HTTP servers join the tool list; paste a Claude Desktop config to import ([details](docs/MCP.md)) |
@@ -218,6 +220,8 @@ already built in to help: **[docs/COMPLIANCE.md](docs/COMPLIANCE.md)**.
 - [Autonomous agents](docs/AUTONOMY.md) — scheduled tasks, live agents, guard
   rails
 - [MCP servers](docs/MCP.md) — adding them, granting them, their limits
+- [Publishing web apps](docs/WEB-PUBLISHING.md) — `public_html`, nginx, an
+  optional PHP pool
 - [Connectors](connectors/README.md) — Telegram bots, channels, address book
 - [Voice satellite](satellite/README.md) — the speaker/microphone client
 
@@ -227,6 +231,7 @@ already built in to help: **[docs/COMPLIANCE.md](docs/COMPLIANCE.md)**.
   deliberately absent
 - [Writing tools](docs/TOOLS.md) — anatomy of a tool, the `run` contract, a
   worked example
+- [Writing skills](docs/SKILLS.md) — instructions on disk, read on demand
 - [Writing plugins](docs/PLUGINS.md) — the plugin contract, isolation rules
 - [Architecture](docs/ARCHITECTURE.md) — request flow, executor, providers,
   context-window probing, storage

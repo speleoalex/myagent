@@ -100,6 +100,13 @@ TOOLS_DIR = _runtime_dir("MYAGENT_TOOLS", "tools")
 # Bundled native tool catalog shipped with the app (read-only underlay).
 DEFAULT_TOOLS_DIR = APP_DIR / "tools"
 
+# Skills: SKILL.md instructions the agent reads on demand (app/skills.py), with
+# the SAME two-layer overlay as the tools and for the same reason: nothing is
+# copied, and a user folder with the id of a bundled skill replaces it. Unlike
+# TOOLS_DIR the user dir is never created: absent = no user skills.
+DEFAULT_SKILLS_DIR = APP_DIR / "skills"
+SKILLS_DIR = _runtime_dir("MYAGENT_SKILLS", "skills")
+
 def ensure_tools_dir() -> Path:
     """Make sure TOOLS_DIR exists. Nothing is seeded: the bundled catalog
     (DEFAULT_TOOLS_DIR) is served directly as the read-only underlay of the
