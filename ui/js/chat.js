@@ -1825,7 +1825,8 @@ const ChatPage = {
     //
     // A trace step / persisted tool message may carry `resources`:
     // [{path, mime, title, size}] — workspace files flagged by a tool through
-    // the resource marker (see server/app/tools/resources.py). Three render
+    // the resource marker (see server/app/tools/resources.py) — or
+    // [{url, mime, title}], a link (show_file with an http(s) URL). Three render
     // paths must agree: live SSE tool_result, the 'done' rebuild from the
     // trace, and session reload. The strip sits OUTSIDE the collapsed tool
     // <details>, so the user sees the image without expanding anything.
@@ -1835,12 +1836,13 @@ const ChatPage = {
     // lets the live path grow one list across events; mutated and returned.
     collectResources(steps, acc) {
         const list = acc || [];
-        const seen = new Set(list.map(r => r && r.path));
+        const key = r => r && (r.path || r.url);
+        const seen = new Set(list.map(key));
         const walk = (ss) => {
             for (const s of (ss || [])) {
                 for (const r of (s.resources || [])) {
-                    if (r && r.path && !seen.has(r.path)) {
-                        seen.add(r.path);
+                    if (key(r) && !seen.has(key(r))) {
+                        seen.add(key(r));
                         list.push(r);
                     }
                 }
@@ -1869,6 +1871,7 @@ const ChatPage = {
     },
 
     _resourceItem(r) {
+        if (r.url) return this._linkItem(r);
         const mime = String(r.mime || '');
         const name = String(r.path || '').split('/').pop();
         const title = r.title || name;
@@ -1935,6 +1938,37 @@ const ChatPage = {
         hint.textContent = isHtml
             ? i18n('chat.resourceOpen')
             : `${i18n('chat.resourceDownload')}${r.size ? ' · ' + this._humanSize(r.size) : ''}`;
+        a.appendChild(hint);
+        return a;
+    },
+
+    // A link: a card that opens the URL in a new window. The scheme is checked
+    // again here although the server already did: the entry may come from a
+    // session file, and a javascript: href must never be rendered.
+    _linkItem(r) {
+        let url;
+        try { url = new URL(r.url); } catch (e) { url = null; }
+        if (!url || !['http:', 'https:'].includes(url.protocol)) {
+            const chip = document.createElement('span');
+            chip.className = 'res-missing';
+            chip.textContent = r.title || String(r.url || '');
+            return chip;
+        }
+        const a = document.createElement('a');
+        a.className = 'res-card';
+        a.href = url.href;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        const icon = document.createElement('i');
+        icon.className = 'bi bi-box-arrow-up-right';
+        a.appendChild(icon);
+        const label = document.createElement('span');
+        label.className = 'res-title';
+        label.textContent = r.title || url.href;
+        a.appendChild(label);
+        const hint = document.createElement('span');
+        hint.className = 'res-hint';
+        hint.textContent = `${i18n('chat.resourceLink')} · ${url.host}`;
         a.appendChild(hint);
         return a;
     },

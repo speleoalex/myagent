@@ -392,7 +392,8 @@ and the files stay visible in the channel session from the web UI. Files under
 `workspace/_resources/` are never auto-pruned (sessions reference them
 indefinitely), unlike `_attachments/` which is swept after 24h; MCP
 image/blob content lands there too and shows in the chat the same way.
-Bundled `show_file` (`file_management/`) flags an existing file, `write_pdf`
+Bundled `show_file` (`file_management/`) flags an existing file (one outside
+the workspace is first copied into `_resources/`), `write_pdf`
 renders Markdown to a PDF and flags it, and
 `library/local_read` delivers a ZIM article's images through the same
 channel. See [TOOLS.md](TOOLS.md), "Returning files to the user".

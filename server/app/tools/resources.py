@@ -18,6 +18,13 @@ The marker never reaches the model or the user as-is:
   replaced in the model-facing string by a short prose note — so the bytes
   never enter the conversation.
 
+The path may also be an ``http(s)://`` URL (``show_file`` with a link): the
+step then carries ``{url, mime, title}`` and NO ``path``, so every consumer
+that reads files (connectors, call_agent's note, notify) skips it by the same
+``path`` check it already has, and the chat shows a link that opens in a new
+window. Only http and https: anything else (``javascript:``, ``file:``) would
+be a link the UI must never render.
+
 Double square brackets on purpose: they cannot collide with the single-bracket
 prose notes ``mcp/result.py`` emits (``[image saved: ...]``), and stay cheap to
 match. The files themselves are served by ``GET /api/files/{path}``
@@ -29,6 +36,7 @@ from __future__ import annotations
 import logging
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 log = logging.getLogger(__name__)
 
@@ -72,8 +80,26 @@ def extract(text: str, workspace: Path,
     resources: list[dict] = []
     seen: set[str] = set()
 
+    def _add(key: str, item: dict) -> bool:
+        if key in seen:
+            return True
+        if len(resources) >= MAX_RESOURCES:
+            log.warning("resource cap reached, dropping: %s", key)
+            return False
+        seen.add(key)
+        resources.append(item)
+        return True
+
     def _replace(m: re.Match) -> str:
         path, mime, title = (g.strip() for g in m.groups())
+        if path.lower().startswith(("http://", "https://")):
+            if not urlsplit(path).netloc:
+                log.warning("resource marker rejected (bad url): %s", path)
+                return ""
+            if not _add(path, {"url": path, "mime": "text/uri-list",
+                               "title": title}):
+                return ""
+            return _link_note(path, title, unattended)
         # Lexical guard first (the path comes from tool output, which can be
         # model-influenced), then realpath containment under the workspace.
         if not path or path.startswith("/") or ".." in path.split("/"):
@@ -87,17 +113,13 @@ def extract(text: str, workspace: Path,
         except OSError as e:
             log.warning("resource marker dropped (%s): %s", e, path)
             return ""
-        if path not in seen:
-            if len(resources) >= MAX_RESOURCES:
-                log.warning("resource cap reached, dropping: %s", path)
-                return ""
-            seen.add(path)
-            resources.append({
-                "path": path,
-                "mime": mime or "application/octet-stream",
-                "title": title,
-                "size": size,
-            })
+        if not _add(path, {
+            "path": path,
+            "mime": mime or "application/octet-stream",
+            "title": title,
+            "size": size,
+        }):
+            return ""
         return _note(path, mime, title, unattended)
 
     return MARKER_RE.sub(_replace, text).strip(), resources
@@ -122,6 +144,20 @@ def truncate_keep_markers(text: str, limit: int) -> str:
     if missing:
         out += "\n" + "\n".join(missing)
     return out
+
+
+def _link_note(url: str, title: str, unattended: bool) -> str:
+    """The model-facing note for a link. The URL is repeated because a
+    messaging channel delivers no link card: there the reply text is the only
+    place the user can find it."""
+    label = f'"{title}" ' if title else ""
+    if unattended:
+        return (f"[link not shown: {label}({url}) — this turn is unattended, "
+                f"nobody sees it. To let the user see it, put the URL in "
+                f"notify_user's message]")
+    return (f"[link shown to the user: {label}({url}) — nothing was opened: "
+            f"in the web chat it is a link the user can click; also write the "
+            f"URL in your reply, for the channels that show only text]")
 
 
 def _note(path: str, mime: str, title: str, unattended: bool = False) -> str:

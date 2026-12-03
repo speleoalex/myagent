@@ -317,7 +317,13 @@ What happens to it:
 To show a file that already exists (e.g. an HTML report the agent just built
 with `file_write`), the bundled **`show_file`** tool in the `file_management/`
 group prints the marker for you — the classic flow is `file_write` the page,
-then `show_file` it. **`write_pdf`**, in the same group, takes a document in
+then `show_file` it. It also takes an absolute or `~/` path: a file outside the
+workspace is copied into `_resources/` and the copy is shown, so the files
+route keeps a single root. A copied HTML page loses its relative links to the
+files next to it. Given an `http(s)` URL it shows a link that opens in a new
+window; the marker then carries the URL in place of the path, and the step's
+resource is `{url, mime, title}` with no `path`, so the connectors and the
+other consumers that send files leave it alone. **`write_pdf`**, in the same group, takes a document in
 Markdown, renders it to a PDF (headless Chrome/Chromium, the browser
 `browse_web` already uses) and delivers it in one call. The `library/local_read` tool uses the same channel to
 deliver a ZIM article's images — and, with `export=true`, the full document

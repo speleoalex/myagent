@@ -1,35 +1,82 @@
 #!/usr/bin/env python3
-"""Flag a workspace file for the chat UI via the resource channel.
+"""Flag a file for the chat UI via the resource channel.
 
 Prints the [[resource:...]] marker the executor turns into an inline image /
 open button / download card (see docs/TOOLS.md, "Returning files to the user").
 The file must already exist: this tool shows files, it does not create them.
+
+The resource channel and GET /api/files have ONE root, the workspace (cwd of
+every tool). A file elsewhere (an absolute or ~ path, e.g. a page published in
+~/public_html) is copied into _resources/ under a content-addressed name and
+the copy is shown: the agent could already read it with file_read, so this
+grants no new reach, and the served root stays the workspace.
+
+An http(s) URL is not a file: it is passed through as a link, which the chat
+shows as a card opening in a new window (app/tools/resources.py).
 """
+import hashlib
 import json
 import mimetypes
-import os
+import shutil
 import sys
+from pathlib import Path
+from urllib.parse import urlsplit
+
+# A copy is a second file on disk: refuse what would be silly to duplicate.
+MAX_COPY_BYTES = 100 * 1024 * 1024
 
 args = json.loads(sys.stdin.read())
-path = str(args.get("path") or "").strip()
-while path.startswith("./"):
-    path = path[2:]
+raw = str(args.get("path") or "").strip()
 title = " ".join(str(args.get("title") or "").split())
 
-# cwd IS the workspace (the registry runs every tool there); refuse anything
-# that points outside it — the executor would drop the marker anyway, but a
-# clear in-band error teaches the model, a silently missing image does not.
-if not path or path.startswith("/") or ".." in path.split("/"):
-    print("ERROR: path must be a workspace-relative file path (no .. or absolute paths)")
-    sys.exit(0)
-if not os.path.isfile(path):
-    print(f"ERROR: file not found in the workspace: {path}")
+if not raw:
+    print("ERROR: no path given")
     sys.exit(0)
 
-mime = mimetypes.guess_type(path)[0] or "application/octet-stream"
-name = os.path.basename(path)
 # The marker line must survive verbatim; strip the separator chars from the
 # title (same rule as the server-side marker() helper).
-safe_title = (title or name).replace("|", "/").replace("]]", ")")
-print(f"[[resource:{path}|{mime}|{safe_title}]]")
+def clean(text: str) -> str:
+    return text.replace("|", "/").replace("]]", ")")
+
+if raw.lower().startswith(("http://", "https://")):
+    if not urlsplit(raw).netloc or any(c.isspace() for c in raw):
+        print(f"ERROR: not a valid URL: {raw}")
+        sys.exit(0)
+    # | and ] are the marker's separators: percent-encode them, the URL
+    # still points at the same place.
+    url = raw.replace("|", "%7C").replace("]", "%5D")
+    print(f"[[resource:{url}|text/uri-list|{clean(title or url)}]]")
+    print(f"Shown to the user: {clean(title or url)} (link)")
+    sys.exit(0)
+
+workspace = Path.cwd().resolve()
+target = (workspace / Path(raw).expanduser()).resolve()
+if not target.is_file():
+    # A relative path that misses is the usual mistake: the file was written
+    # with ~/ or an absolute path, and the model dropped the prefix here.
+    print(f"ERROR: file not found: {target}. A relative path is inside the "
+          "workspace; for a file elsewhere pass the same absolute or ~/ path "
+          "you wrote it with.")
+    sys.exit(0)
+
+if target.is_relative_to(workspace):
+    rel = target.relative_to(workspace).as_posix()
+else:
+    size = target.stat().st_size
+    if size > MAX_COPY_BYTES:
+        print(f"ERROR: {target} is too large to show "
+              f"({size // (1024 * 1024)} MB, limit {MAX_COPY_BYTES // (1024 * 1024)} MB). "
+              "Tell the user its path instead.")
+        sys.exit(0)
+    digest = hashlib.sha1()
+    with target.open("rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(block)
+    rel = f"_resources/{target.stem}-{digest.hexdigest()[:12]}{target.suffix}"
+    (workspace / "_resources").mkdir(exist_ok=True)
+    shutil.copyfile(target, workspace / rel)
+
+mime = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+safe_title = clean(title or target.name)
+print(f"[[resource:{rel}|{mime}|{safe_title}]]")
 print(f"Shown to the user: {safe_title} ({mime})")

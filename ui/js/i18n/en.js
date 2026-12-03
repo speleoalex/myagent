@@ -812,6 +812,7 @@ I18n.translations.en = {
     'chat.resourceDownload': 'Download',
     'chat.imageClose': 'Close',
     'chat.imageNewTab': 'Open in a new tab',
+    'chat.resourceLink': 'Open in a new window',
     'chat.resourceMissing': 'file no longer available',
     'chat.errorPrefix': 'Error: {msg}',
     'chat.copyMarkdown': 'Copy as Markdown',
