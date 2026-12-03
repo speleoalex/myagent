@@ -45,6 +45,16 @@ tools: file_write, list_dir
 |---|---|---|
 | `description` | yes | the line the model reads to decide whether the skill fits the job; a folder without it is skipped, with a warning in the log |
 | `tools` | no | tool ids the instructions rely on, separated by commas or spaces; the skill is offered only to agents that hold all of them. Without it, every agent sees the skill |
+| `enabled` | no | `false` switches the skill off |
+
+To switch off a shipped skill on one install, give it a folder of its own in
+`~/myagent/skills/` holding only this:
+
+```markdown
+---
+enabled: false
+---
+```
 
 The folder name is the skill's id: lowercase letters, digits, `-` and `_`.
 

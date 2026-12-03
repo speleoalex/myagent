@@ -12,6 +12,10 @@ YAML library:
     (the instructions)
 
 ``description`` is required: it is the one line the model sees in its prompt.
+``enabled: false`` switches a skill off. In the user layer it also hides the
+bundled skill with the same id, which is how an install turns off one it does
+not want (the same rule as ``enabled: false`` on a tool). Such a copy needs no
+description.
 ``tools`` is optional: the ids of the tools the instructions rely on. A skill
 is offered only to agents that hold EVERY one of them (``skills_for``), so an
 agent that cannot write files never hears about publishing. No ``tools`` means
@@ -87,9 +91,14 @@ def _skip(folder: Path, why: str) -> None:
         log.warning("Skill folder %s ignored: %s (reported once)", folder, why)
 
 
-def _load_layer(root: Path, into: dict[str, Skill]) -> None:
+_OFF = {"false", "no", "off", "0"}
+
+
+def _load_layer(root: Path, into: dict[str, Skill | None]) -> None:
     """Add the skills of one layer to ``into``, never replacing an id already
-    there: callers pass the user layer first, so it wins over the bundled one."""
+    there: callers pass the user layer first, so it wins over the bundled one.
+    A switched-off skill is recorded as None, so it still shadows the layer
+    below."""
     if not root.is_dir():
         return
     for folder in sorted(e for e in root.iterdir() if e.is_dir()):
@@ -105,6 +114,9 @@ def _load_layer(root: Path, into: dict[str, Skill]) -> None:
         except OSError as e:
             _skip(folder, str(e))
             continue
+        if meta.get("enabled", "").lower() in _OFF:
+            into[folder.name] = None
+            continue
         description = meta.get("description", "")
         if not description:
             _skip(folder, "front matter has no description")
@@ -114,11 +126,11 @@ def _load_layer(root: Path, into: dict[str, Skill]) -> None:
 
 
 def load_skills() -> dict[str, Skill]:
-    """Every skill by id, the user layer over the bundled one."""
-    out: dict[str, Skill] = {}
+    """Every enabled skill by id, the user layer over the bundled one."""
+    out: dict[str, Skill | None] = {}
     _load_layer(config.SKILLS_DIR, out)
     _load_layer(config.DEFAULT_SKILLS_DIR, out)
-    return out
+    return {sid: s for sid, s in out.items() if s is not None}
 
 
 def skills_for(granted: set[str]) -> list[Skill]:
