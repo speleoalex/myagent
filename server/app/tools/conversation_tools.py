@@ -150,14 +150,19 @@ def _list(found: list[tuple[dict, int, int]], words, room: int) -> str:
     order = "those containing your words first, then newest first" if words else "newest first"
     out = [f"Earlier conversations you may read ({len(lines)} of {len(found)}, {order}):",
            _QUOTE_OPEN] + lines + [_QUOTE_CLOSE]
-    # The first entry is the likeliest next call: with room to spare it is
-    # answered now. On a small window the list is all that fits, and the model
-    # asks for the one it wants.
-    first, score, _ = found[0]
+    # The likeliest next calls are answered now, room permitting: the best
+    # match AND the newest chat, because the two disagree exactly when the
+    # words mislead — a November chat that says "fine settimana" verbatim
+    # outranked the one from that morning the person meant. On a small window
+    # the list is all that fits, and the model asks for the one it wants.
+    newest = max(found, key=lambda f: f[0].get("updated_at") or "")
+    shown = [found[0]] + ([newest] if newest is not found[0] else [])
     room -= sum(len(line) + 1 for line in out)
-    if room >= _MIN_ROOM_CHARS:
-        out += ["", "The first one, so you need not ask for it:",
-                _read(first, words if score == full else [], 0, room)]
+    shown = shown[:max(0, room // _MIN_ROOM_CHARS)]
+    for session, score, _ in shown:
+        label = "The most recent one" if session is newest[0] else "The best match"
+        out += ["", f"{label}, so you need not ask for it:",
+                _read(session, words if score == full else [], 0, room // len(shown))]
     out.append(f"To read another: recall_conversation id=<id>, e.g. id={found[-1][0].get('id')}"
                if len(found) > 1 else "That is the only one.")
     return "\n".join(out)
