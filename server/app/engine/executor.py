@@ -2088,7 +2088,12 @@ class AgentExecutor:
         memory — and it rides on the SYSTEM prompt like ## Memory, so
         is_scaffolding_message and the rewind endpoint are untouched.
         """
-        window = self._tool_results[-self._TOOL_RESULTS_WINDOW:]
+        # The gate is a step, not a fact: carried over, "OK, you can now call:
+        # memory_note, memory_read…" told the next turn which tools it had a
+        # second time, and asked to look in a folder the 4B read memory topics
+        # instead (Orin, 2026-12-04). What is switched on is in the schemas.
+        facts = [t for t in self._tool_results if t.get("tool") != _ACTIVATE_TOOLS]
+        window = facts[-self._TOOL_RESULTS_WINDOW:]
         lines = []
         for pos, t in enumerate(reversed(window)):      # newest first
             result = " ".join((t.get("result") or "").split())
@@ -2125,7 +2130,7 @@ class AgentExecutor:
             lines.append(f"- [{t.get('id')}] {label}: {result}")
         if not lines:
             return ""
-        hidden = len(self._tool_results) - len(window)
+        hidden = len(facts) - len(window)
         if hidden > 0:
             lines.append(f"({hidden} earlier tool call(s) not shown — run the "
                          f"tool again if you need them)")
