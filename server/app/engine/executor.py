@@ -9,7 +9,7 @@ import re
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from app import config, skills
 from app.engine import embedding, imagegen, prompts, trace
@@ -1752,7 +1752,7 @@ class AgentExecutor:
         return out
 
     def _build_now_section(self) -> str:
-        """The '## Current date' block. Empty unless the agent opted in.
+        """The '## Today is <date>' line. Empty unless the agent opted in.
 
         Resolved HERE and not once at startup because a long-lived server
         crosses midnight: a date computed at import time is wrong for every
@@ -1779,9 +1779,6 @@ class AgentExecutor:
         if getattr(self.agent, "time_in_prompt", False):
             lines.append(prompts.NOW_TIME.format(
                 time=now.strftime("%H:%M"), tz=now.strftime("%Z") or now.strftime("%z")))
-        lines.append(prompts.NOW_WEEK.format(days=", ".join(
-            (now + timedelta(days=n)).strftime("%a %Y-%m-%d") for n in range(1, 8))))
-        lines.append(prompts.NOW_NOTE)
         return prompts.SECTION_NOW + "\n".join(lines)
 
     def _build_memory_section(self, memory_context: list | None) -> str:

@@ -328,25 +328,15 @@ SKILL_FILES_NOTE = "\n\nOther files of this skill are in {dir}: {files}."
 #: every turn and throws the prompt cache away with it (llama.cpp's
 #: --cache-reuse included). Date alone is the cheap, usually sufficient answer.
 #:
-#: The NOTE is the load-bearing half. Without it a model reads the line as
-#: decoration and still resolves "yesterday" against its training prior — which
-#: is how a Float report for 2026-09-21 was fetched for 2024-10-17, with every
-#: number plausible and every one of them wrong. It is ONE short rule: it was
-#: three sentences (format to pass tools, a warning about training data) and
-#: everything beyond "count from this day" was noise to a 4B model.
-SECTION_NOW = "\n\n## Current date\n"
+#: The date IS the heading, and nothing else: one line the model cannot read
+#: as decoration. The rule that used to follow it ("count relative dates from
+#: this day") and a list of the next days were noise, removed 2026-12-04.
+SECTION_NOW = "\n\n## "
 
 #: ISO first, weekday second: the ISO form is what tools take, and putting it
 #: first is what makes the model copy THAT rather than reformat the prose.
 NOW_DATE = "Today is {date} ({weekday})."
 NOW_TIME = "The local time is {time} ({tz})."
-NOW_NOTE = "Relative dates (yesterday, this week) count from this day."
-#: The next seven days, already worked out. Data instead of a rule: a 4B model
-#: told to "count from this day" still got "next Monday" wrong (2026-12-04 runs
-#: answered the 8th and the 9th for the 7th), because weekday arithmetic is the
-#: part it cannot do. It changes once a day, like the date, so the cached
-#: prefix survives.
-NOW_WEEK = "Next days: {days}."
 
 
 #: Preamble of the text-protocol tool block. Only sent when the provider has no
