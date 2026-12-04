@@ -1,0 +1,25 @@
+{
+  "name": "Move File",
+  "description": "Move or rename a file or folder; copy it with copy=true. A destination that is an existing folder receives the item inside it. A relative path is inside the workspace.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "source": {
+        "type": "string"
+      },
+      "destination": {
+        "type": "string"
+      },
+      "copy": {
+        "type": "boolean",
+        "description": "true = keep the source"
+      }
+    },
+    "required": [
+      "source",
+      "destination"
+    ]
+  },
+  "timeout": 60,
+  "max_output": 500
+}

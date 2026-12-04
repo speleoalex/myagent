@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Move, rename or copy a file or folder.
+
+Exists because without it a small model asked to "move" a file wrote a
+placeholder string into the destination with file_write and reported success
+(observed 2026-12-04: a 29-byte "[content of logo.png]" in Pictures/).
+
+An existing destination file is never overwritten: the model cannot undo it,
+and the source of the mistake is usually a guessed name, not intent.
+"""
+import json
+import shutil
+import sys
+from pathlib import Path
+
+
+def user_path(raw):
+    # cwd IS the workspace: "~/x" must expand, or it is read as a relative
+    # path (see file_write for the full story).
+    try:
+        return Path(raw).expanduser()
+    except RuntimeError:
+        return Path(raw)
+
+
+args = json.loads(sys.stdin.read())
+raw_source = str(args.get("source") or "").strip()
+raw_destination = str(args.get("destination") or "").strip()
+if not raw_source or not raw_destination:
+    print("ERROR: source and destination are required", file=sys.stderr)
+    sys.exit(1)
+source = user_path(raw_source)
+destination = user_path(raw_destination)
+copy = bool(args.get("copy"))
+if not source.exists():
+    print(f"ERROR: not found: {source}", file=sys.stderr)
+    sys.exit(1)
+if destination.is_dir():
+    destination = destination / source.name
+if destination.exists():
+    print(f"ERROR: already exists: {destination.resolve()}", file=sys.stderr)
+    sys.exit(1)
+
+source_shown = source.resolve()
+try:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if not copy:
+        shutil.move(str(source), str(destination))
+    elif source.is_dir():
+        shutil.copytree(source, destination)
+    else:
+        shutil.copy2(source, destination)
+    verb = "Copied" if copy else "Moved"
+    print(f"OK: {verb} {source_shown} to {destination.resolve()}")
+except OSError as e:
+    print(f"ERROR: {e}", file=sys.stderr)
+    sys.exit(1)

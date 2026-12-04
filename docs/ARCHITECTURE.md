@@ -315,7 +315,7 @@ Each tool is a folder with two files:
 `tool.json` is a group: its subfolders are scanned as ordinary tools, one
 level deep (e.g. the bundled `file_management/` holds `file_read`,
 `file_write`, `file_edit`, `list_dir`, `file_search`, `file_append`,
-`make_dir`, `show_file`, `write_pdf`; `library/` holds `local_search` and `local_read`;
+`make_dir`, `file_move`, `show_file`, `write_pdf`; `library/` holds `local_search` and `local_read`;
 `images/` holds `generate_image`, `edit_image` and `remove_background`;
 `web/` holds `web_search`, `browse_web` and `web_research`;
 `self_management/` holds `manage_agents` and `manage_tools`).

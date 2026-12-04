@@ -13,6 +13,17 @@ import re
 import sys
 from pathlib import Path
 
+# Text written under a binary name is never what was asked: a small model told
+# to move an image wrote "[content of logo.png]" into a .png and got an OK
+# (2026-12-04). The ERROR names the tools that do the real job.
+BINARY_SUFFIXES = frozenset((
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".tif", ".tiff",
+    ".avif", ".heic", ".mp3", ".wav", ".ogg", ".flac", ".m4a", ".opus", ".mp4",
+    ".mkv", ".webm", ".avi", ".mov", ".pdf", ".doc", ".docx", ".xls", ".xlsx",
+    ".ppt", ".pptx", ".odt", ".ods", ".odp", ".zip", ".gz", ".tgz", ".bz2",
+    ".xz", ".7z", ".rar", ".tar", ".exe", ".bin", ".so", ".dll", ".sqlite",
+))
+
 args = json.loads(sys.stdin.read())
 # cwd IS the workspace, so "~/myagent/workspace/x" from the model would be read
 # as a RELATIVE path and mkdir(parents=True) would materialize a directory named
@@ -24,6 +35,12 @@ try:
 except RuntimeError:
     path = Path(args["path"])
 content = args["content"]
+
+suffix = path.suffix.lower()
+if suffix in BINARY_SUFFIXES:
+    hint = "write_pdf creates a PDF" if suffix == ".pdf" else "file_move moves or copies a file"
+    print(f"ERROR: {path.name} is binary, file_write writes text only. {hint}.", file=sys.stderr)
+    sys.exit(1)
 
 marker = os.environ.get("MYAGENT_AI_MARKING", "")
 if marker and path.suffix.lower() in (".html", ".htm") and marker not in content:
