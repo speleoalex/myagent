@@ -305,7 +305,7 @@ async def update_settings(new_settings: Settings, request: Request):
 @router.get("/debug")
 async def debug_status():
     """The switch, and both trace files. TWO of them because they answer
-    different questions: debug.log is the turn's narrative, api.log is every
+    different questions: debug.log is the turn's narrative, api.log.md is every
     model call verbatim — including the ones made outside a turn, like the
     classifier that picks which agent answers."""
     files = []

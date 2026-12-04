@@ -162,9 +162,9 @@ Extra environment variables, both optional:
 | File | What it holds |
 |---|---|
 | `debug.log` | the **narrative** of each turn: iteration by iteration, which tool was called, which results came back, which decisions were taken (dedup, forced answer, protocol downgrade) |
-| `api.log` | **every call made to a model**, request payload and reply verbatim — the parameters, the tool schemas actually sent, the complete message list, the reasoning and the tool calls |
+| `api.log.md` | **every call made to a model**, request payload and reply verbatim — the parameters, the tool schemas actually sent, the complete message list, the reasoning and the tool calls. Markdown: one heading per call and per reply, JSON indented in `json` blocks (tool-call arguments included) |
 
-`api.log` includes the calls made *outside* a turn — notably the classifier
+`api.log.md` includes the calls made *outside* a turn — notably the classifier
 that picks which agent answers in Auto mode, labelled `auto-route`, so "why did
 it choose that agent" is answerable. Each entry is labelled with who made it.
 

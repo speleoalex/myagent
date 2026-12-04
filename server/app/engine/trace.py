@@ -50,7 +50,7 @@ def log(msg: str) -> None:
 
 
 def api(msg: str) -> None:
-    """One line of the RAW model-call log (api.log)."""
+    """One block of the RAW model-call log (api.log.md)."""
     _write(config.API_LOG_FILE, msg)
 
 
@@ -87,6 +87,56 @@ def begin_turn(header: str, first_line: str = "") -> None:
         pass
 
 
+# --- api.log.md -----------------------------------------------------------
+# Markdown, because the file is READ, by a person, in an editor or a viewer that
+# renders it: one heading per call, JSON indented inside ```json blocks, text in
+# plain fences. A one-line JSON dump of a payload is what made the old api.log
+# unreadable without a script.
+
+def _fence(text: str, lang: str = "") -> str:
+    """A fenced block that its own text cannot close: longer than the longest
+    run of backticks inside (a model reply often carries ```html)."""
+    runs = re.findall(r"`{3,}", text)
+    tick = "`" * max([3] + [len(r) + 1 for r in runs])
+    return f"{tick}{lang}\n{text}\n{tick}"
+
+
+def _json(value) -> str:
+    return _fence(json.dumps(value, ensure_ascii=False, indent=2), "json")
+
+
+def _readable_calls(tool_calls):
+    """tool_calls with each ``arguments`` string decoded, so the arguments are
+    indented like the rest instead of one escaped line. Display only: the call
+    itself is never touched."""
+    out = []
+    for tc in tool_calls or []:
+        fn = dict((tc or {}).get("function") or {})
+        if isinstance(fn.get("arguments"), str):
+            try:
+                fn["arguments"] = json.loads(fn["arguments"])
+            except ValueError:
+                pass
+        out.append({**tc, "function": fn} if fn else tc)
+    return out
+
+
+def _body(value) -> str:
+    """A message content as a block: JSON (a part list, or a tool result that
+    is JSON) indented, anything else as text, base64 always elided."""
+    if value is None or value == "":
+        return "_(empty)_"
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped[:1] in "{[":
+            try:
+                return _json(json.loads(content(stripped)))
+            except ValueError:
+                pass
+        return _fence(content(value))
+    return _json(json.loads(content(value)))
+
+
 def call(label: str, endpoint: str, payload: dict) -> None:
     """One outgoing model call, in full: who asked, where it went, and the
     exact payload. Written BEFORE the request, so a call that hangs or crashes
@@ -98,24 +148,25 @@ def call(label: str, endpoint: str, payload: dict) -> None:
     msgs = payload.get("messages") or []
     tools = payload.get("tools") or []
     params = {k: v for k, v in payload.items() if k not in ("messages", "tools", "system")}
-    api(f"\n>>> {stamp()}  LLM CALL  [{label}]  -> {endpoint}")
-    api(f"    params: {json.dumps(params, ensure_ascii=False)}")
+    out = [f"\n## >>> {stamp()} · CALL · {label}", "", f"`{endpoint}`", "",
+           "**params**", _json(params)]
     # Anthropic carries the system prompt outside `messages`; without this the
     # trace of an Anthropic call would be missing the whole system prompt.
     if payload.get("system"):
-        api(f"    system: {content(payload['system'])}")
+        out += ["", "**system**", _body(payload["system"])]
     if tools:
         # The SCHEMAS, not just the names: the enums the executor narrows at
         # runtime (delegation targets, notify contacts) exist only here, and
         # "why did it call that" is usually answered by them.
-        api(f"    tools ({len(tools)}):")
-        for t in tools:
-            api("      " + json.dumps(t, ensure_ascii=False))
-    api(f"    messages ({len(msgs)}):")
+        names = ", ".join((t.get("function") or {}).get("name") or t.get("name", "?")
+                          for t in tools)
+        out += ["", f"**tools ({len(tools)})**: {names}", _json(tools)]
+    out += ["", f"**messages ({len(msgs)})**"]
     for i, m in enumerate(msgs):
-        api(f"      [{i}] {m.get('role', '?')}: {content(m.get('content'))}")
+        out += ["", f"### [{i}] {m.get('role', '?')}", _body(m.get("content"))]
         if m.get("tool_calls"):
-            api(f"           tool_calls: {json.dumps(m['tool_calls'], ensure_ascii=False)}")
+            out += ["tool_calls:", _json(_readable_calls(m["tool_calls"]))]
+    api("\n".join(out))
 
 
 def reply(label: str, text: str, tool_calls=None, reasoning: str = "",
@@ -124,11 +175,12 @@ def reply(label: str, text: str, tool_calls=None, reasoning: str = "",
     if not config.debug_enabled():
         return
     if error:
-        api(f"<<< {stamp()}  LLM ERROR [{label}]: {error}")
+        api(f"\n## <<< {stamp()} · ERROR · {label}\n\n{_fence(error)}")
         return
-    api(f"<<< {stamp()}  LLM REPLY [{label}]")
+    out = [f"\n## <<< {stamp()} · REPLY · {label}"]
     if reasoning:
-        api(f"    reasoning ({len(reasoning)} chars): {content(reasoning)}")
-    api(f"    content: {content(text)}")
+        out += ["", f"**reasoning ({len(reasoning)} chars)**", _fence(content(reasoning))]
+    out += ["", "**content**", _body(text)]
     if tool_calls:
-        api(f"    tool_calls: {json.dumps(tool_calls, ensure_ascii=False)}")
+        out += ["", "**tool_calls**", _json(_readable_calls(tool_calls))]
+    api("\n".join(out))

@@ -423,10 +423,10 @@ DEBUG_LOG_FILE = Path(
 ).expanduser()
 # The raw model calls go to their OWN file. One switch turns both on, but the
 # two answer different questions: debug.log is the turn's narrative (which
-# iteration, which tool, which decision), api.log is every request payload and
+# iteration, which tool, which decision), api.log.md is every request payload and
 # reply verbatim — including the calls made OUTSIDE a turn, like the classifier
 # that picks which agent answers. Interleaved they drowned each other.
-API_LOG_FILE = DEBUG_LOG_FILE.with_name("api.log")
+API_LOG_FILE = DEBUG_LOG_FILE.with_name("api.log.md")
 # Output of the last update started from Settings. Overwritten by each run:
 # it answers "how did the update go", not "what happened last month".
 UPDATE_LOG_FILE = HOME_DIR / "logs" / "update.log"

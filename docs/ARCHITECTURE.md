@@ -824,7 +824,7 @@ never re-derives them from `$HOME`:
 | `~/myagent/autonomy/` | `MYAGENT_AUTONOMY` | live agents' runtime state: `<agent_id>/state.json` (the schedule itself lives in `config/tasks/`) |
 | `~/myagent/connectors/` | `MYAGENT_CONNECTORS_DIR` | connectors *plugin* state: bot bindings (0600), grants, contacts, kill switch |
 | `~/myagent/plugins/` | `MYAGENT_PLUGINS` | installed plugins (code, replaceable — state never lives here) |
-| `~/myagent/logs/` | `MYAGENT_DEBUG_FILE` | `debug.log` (turn narrative) + `api.log` (every model call), when the debug trace is on in Settings |
+| `~/myagent/logs/` | `MYAGENT_DEBUG_FILE` | `debug.log` (turn narrative) + `api.log.md` (every model call, Markdown), when the debug trace is on in Settings |
 
 On first run, if `~/myagent/config` (or `~/myagent/tools`) doesn't exist,
 it is seeded by copying the bundled defaults; existing data is never

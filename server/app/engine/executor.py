@@ -2504,9 +2504,9 @@ class AgentExecutor:
                 f"temperature={current_temp} "
                 f"protocol={'native' if self.provider.supports_tools is not False else 'text'} "
                 f"tools_sent={len(openai_tools or [])} "
-                f"messages={len(messages)}  (full payload in api.log)")
+                f"messages={len(messages)}  (full payload in api.log.md)")
             # The payload itself is NOT dumped here: LLMProvider writes every
-            # call to api.log, so repeating it would double the biggest thing
+            # call to api.log.md, so repeating it would double the biggest thing
             # in the trace and let the two copies disagree. This file stays the
             # narrative — which iteration, which decision, which tool result.
             self.provider.trace_label = (
@@ -2603,7 +2603,7 @@ class AgentExecutor:
 
             # Debug log LLM response (complete)
             if full_reasoning:
-                self._debug_log(f"LLM reasoning: {len(full_reasoning)} chars (see api.log)")
+                self._debug_log(f"LLM reasoning: {len(full_reasoning)} chars (see api.log.md)")
             self._debug_log(f"LLM response content: {full_content or ''}")
             if tool_calls:
                 self._debug_log(f"  Structured tool_calls: {json.dumps(tool_calls, ensure_ascii=False)}")
