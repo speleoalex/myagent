@@ -364,6 +364,12 @@ tool rows — wrapped as quoted data. Two rules:
 - **The size of a result is a share of the room the turn has left**
   (`ROOM_SHARE`, 25 % of `AgentExecutor.free_room`): a page on a small window,
   a whole chat on a large one, with the cut declared and `start=` to page.
+- **A query ranks the list and trims it.** The chats holding every word
+  come first, then only the `RECENT_OTHERS` (5) newest of the rest — enough
+  for a chat named by words it never used, while a large window no longer
+  lists every chat on record. The rest is declared, with the call that lists
+  it. One chat is shown in full, room permitting: the best match, else the
+  newest.
 
 **Hot reload** — the registry re-scans the folder with mtime caching on every
 access; adding or editing a tool requires no restart.
@@ -504,6 +510,8 @@ chats. The store is plain Markdown, readable and hand-editable:
   LLM involved, so it reaches new sessions immediately. A `memory_search`
   with no keyword match still lists the most recent entries (vague queries
   like "what do you remember?" would otherwise read as an empty memory);
+  a number in the query adds to the score but matches nothing on its own,
+  unless the query is only numbers (every chunk holds dates);
   `memory_read` on a conversation chunk names the session holding the full
   transcript. The prompt carries only the titles of the `## Topics` entries, on one line
   (`## Memory topics: memory_read (a | b | ...)`);

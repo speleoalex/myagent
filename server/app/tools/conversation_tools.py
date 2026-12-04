@@ -30,6 +30,8 @@ _DEFAULT_ROOM_TOKENS = 1500
 _MIN_ROOM_CHARS = 800
 _SNIPPET = 140
 _TITLE = 60
+#: With a query, how many of the chats NOT holding every word are listed.
+RECENT_OTHERS = 5
 
 # Same lesson as recall_delegation's _NOT_RECALLED: a bare "ERROR" makes a small
 # model give up, so every refusal says what to do next.
@@ -137,15 +139,21 @@ def _head(session: dict, count: int) -> str:
 def _list(found: list[tuple[dict, int, int]], words, room: int) -> str:
     """The index, and — room permitting — the text of its first entry.
 
-    A query RANKS, it never hides: people refer to a chat by words it never
-    used ("the weekend plans" for a chat about Monday's bridge day), and a
-    list filtered on those words showed a 4B model three old chats sharing
-    one word while the right one, from that morning, was not there at all
-    (Orin, 2026-12-03). So the chats holding every word come first and all
-    the others follow, newest first."""
+    A query RANKS, it never hides the recent past: people refer to a chat by
+    words it never used ("the weekend plans" for a chat about Monday's bridge
+    day), and a list filtered on those words showed a 4B model three old chats
+    sharing one word while the right one, from that morning, was not there at
+    all (Orin, 2026-12-03). So the chats holding every word come first, then
+    the RECENT_OTHERS newest of the rest. Not all of the rest: on a 32k window
+    all 44 chats fitted, and with two chats in full the result was ~10,000
+    chars of mostly noise (Orin, 2026-12-04). What is left out is declared."""
     full = len(words)
+    hidden = 0
     if words:  # stable: within each half the newest stays first
-        found = sorted(found, key=lambda f: f[1] != full)
+        hits = [f for f in found if f[1] == full]
+        others = [f for f in found if f[1] != full]
+        hidden = max(0, len(others) - RECENT_OTHERS)
+        found = hits + others[:RECENT_OTHERS]
     list_room = room // 2 if len(found) > 1 else room
     lines = []
     for session, _, index in found:
@@ -161,22 +169,23 @@ def _list(found: list[tuple[dict, int, int]], words, room: int) -> str:
         list_room -= len(line) + 1
         lines.append(line)
     # A reached cap is DECLARED: "4" and "4 of 11" are opposite messages.
-    order = "those containing your words first, then newest first" if words else "newest first"
-    out = [f"Earlier conversations you may read ({len(lines)} of {len(found)}, {order}):",
+    order = ("those containing your words, then the newest others" if words
+             else "newest first")
+    out = [f"Earlier conversations you may read ({len(lines)} of {len(found) + hidden}, {order}):",
            _QUOTE_OPEN] + lines + [_QUOTE_CLOSE]
-    # The likeliest next calls are answered now, room permitting: the best
-    # match AND the newest chat, because the two disagree exactly when the
-    # words mislead — a November chat that says "fine settimana" verbatim
-    # outranked the one from that morning the person meant. On a small window
-    # the list is all that fits, and the model asks for the one it wants.
-    newest = max(found, key=lambda f: f[0].get("updated_at") or "")
-    shown = [found[0]] + ([newest] if newest is not found[0] else [])
+    # The likeliest next call is answered now, room permitting: the first
+    # entry — the newest chat holding every word, else the newest chat. Only
+    # one: the newest chat is in the list a call away, and showing it too
+    # when a match exists doubled the result (see above).
+    session, score, _ = found[0]
     room -= sum(len(line) + 1 for line in out)
-    shown = shown[:max(0, room // _MIN_ROOM_CHARS)]
-    for session, score, _ in shown:
-        label = "The most recent one" if session is newest[0] else "The best match"
+    if room >= _MIN_ROOM_CHARS:
+        label = "The best match" if words and score == full else "The most recent one"
         out += ["", f"{label}, so you need not ask for it:",
-                _read(session, words if score == full else [], 0, room // len(shown))]
+                _read(session, words if score == full else [], 0, room)]
+    if hidden:
+        out.append(f"{hidden} other conversations not listed: call recall_conversation "
+                   "without query to list them all.")
     out.append(f"To read another: recall_conversation id=<id>, e.g. id={found[-1][0].get('id')}"
                if len(found) > 1 else "That is the only one.")
     return "\n".join(out)

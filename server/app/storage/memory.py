@@ -515,10 +515,17 @@ class MemoryStore:
         tokens = [t for t in re.findall(r"\w+", (query or "").lower()) if len(t) > 1]
         if not tokens:
             return []
+        # A number adds to the score but cannot match on its own, unless the
+        # query is only numbers (a phone number, a year): every chunk holds
+        # dates, so "lista spesa 2026-12-04" returned chunks sharing "2026" or
+        # "12" and the 4B opened one of them (Orin, 2026-12-04).
+        words = [t for t in tokens if not t.isdigit()]
         results: list[dict] = []
         for cid, meta, body in self._iter_chunks(agent_id):
             text = (body + " " + meta.get("keywords", "")
                     + " " + meta.get("session", "")).lower()
+            if words and not any(t in text for t in words):
+                continue
             score = sum(1 for t in tokens if t in text)
             if score:
                 results.append({
