@@ -302,17 +302,6 @@ def prefetch():
 
 
 
-# MYAGENT_UNATTENDED is set by the executor for a turn nobody is watching (an
-# autonomous wake): there the picture is NOT displayed anywhere, and saying it
-# is makes the agent send a caption without the file. One definition per tool
-# on purpose — these run as standalone subprocesses, with no shared import.
-def _delivery_line(what="it", also="a change"):
-    if os.environ.get("MYAGENT_UNATTENDED") == "1":
-        return (f"Nobody has seen {what}: this turn is unattended, nothing is "
-                "displayed anywhere. To let the user see it, pass the file "
-                "name in notify_user's attachments.")
-    return (f"It is already displayed to the user: describe it or offer "
-            f"{also}, do not paste the path.")
 
 
 def main():
@@ -346,25 +335,21 @@ def main():
         if not value.is_file():
             fail(f"generate_image reported {value} but the file is not in the workspace")
 
-    started = time.time()
-    had_model = os.path.isfile(model_path(name))
     alpha = predict_alpha(img, name)
-    elapsed = time.time() - started
 
     result = compose(img, alpha, kind, value)
     if kind == "transparent":
         default_base = f"{src.stem}-cutout"
-        where = "a transparent background (PNG with alpha)"
+        where = "a transparent background"
     elif kind == "colour":
         default_base = f"{src.stem}-on-{slug(params.get('background'), 'colour')}"
         where = f"a uniform {params['background'].strip()} background"
     elif scene:
         default_base = f"{src.stem}-in-{slug(scene, 'scene')[:40]}"
-        where = (f"a scene the image model drew from '{scene}' (also kept as {value.name}), "
-                 "scaled and centre-cropped to fit")
+        where = f"a drawn scene (also saved as {value.name})"
     else:
         default_base = f"{src.stem}-on-{slug(value.stem, 'background')}"
-        where = f"the picture {value.name} (scaled and centre-cropped to fit)"
+        where = f"the picture {value.name}"
     out_name = free_name(slug(params.get("filename")) if params.get("filename") else default_base)
     mask_name = free_name(f"{src.stem}-mask")
     try:
@@ -374,23 +359,17 @@ def main():
     except OSError as e:
         fail(f"could not write the result into the workspace: {e}")
 
+    # Success first, then only what the model may need to act on: the mask (the
+    # one way to repaint the background alone) and a WARNING when the cut-out
+    # is probably useless. Whether the user saw it is the resource note's job.
+    print(f"OK: subject placed on {where}, saved as {out_name}; {params['image']} "
+          f"is unchanged. Background mask: {mask_name} (edit_image's 'mask').")
     share = coverage(alpha)
-    kb = os.path.getsize(out_name) // 1024
-    w, h = img.size
-    fetched = "" if had_model else " (first use: the segmentation model was downloaded, later calls are faster)"
-    print(f"Subject cut out by {name} in {elapsed:.1f}s{fetched}, kept at full resolution "
-          f"({w}x{h}), placed on {where} and saved as {out_name} ({kb} KB); the original "
-          f"{params['image']} is unchanged. The subject covers {share:.0%} of the picture.")
     if share < 0.03:
-        print("WARNING: almost nothing was recognised as subject — the result is probably "
-              "empty. Tell the user the picture has no clear foreground subject.")
+        print("WARNING: almost no subject was found, the result is probably empty.")
     elif share > 0.97:
-        print("WARNING: almost the whole picture was taken as subject — there is hardly any "
-              "background to remove. Tell the user.")
-    print(f"Mask of the background saved as {mask_name} (white = background): pass it to "
-          "edit_image as 'mask' to have the image model paint a new scene ONLY behind the "
-          "subject, which stays untouched.")
-    print(_delivery_line("the result", "a further change"))
+        print("WARNING: almost the whole picture was taken as subject, there was "
+              "hardly any background to remove.")
     print(f"[[resource:{out_name}|image/png|{Path(out_name).stem}]]")
 
 

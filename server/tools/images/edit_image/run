@@ -30,7 +30,6 @@ import mimetypes
 import os
 import re
 import sys
-import time
 import urllib.error
 import urllib.request
 import uuid
@@ -95,17 +94,6 @@ def multipart(fields, files):
 
 
 
-# MYAGENT_UNATTENDED is set by the executor for a turn nobody is watching (an
-# autonomous wake): there the picture is NOT displayed anywhere, and saying it
-# is makes the agent send a caption without the file. One definition per tool
-# on purpose — these run as standalone subprocesses, with no shared import.
-def _delivery_line(what="it", also="a change"):
-    if os.environ.get("MYAGENT_UNATTENDED") == "1":
-        return (f"Nobody has seen {what}: this turn is unattended, nothing is "
-                "displayed anywhere. To let the user see it, pass the file "
-                "name in notify_user's attachments.")
-    return (f"It is already displayed to the user: describe it or offer "
-            f"{also}, do not paste the path.")
 
 
 def main():
@@ -214,7 +202,6 @@ def main():
     if key:
         req.add_header("Authorization", f"Bearer {key}")
 
-    started = time.time()
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
             data = json.loads(resp.read().decode())
@@ -230,7 +217,6 @@ def main():
              "backend is running and that the base URL in Models is right.")
     except Exception as e:
         fail(f"image editing failed: {e}")
-    elapsed = time.time() - started
 
     raw = None
     if fmt == "a1111":
@@ -266,19 +252,10 @@ def main():
     except OSError as e:
         fail(f"could not write {name} into the workspace: {e}")
 
-    kb = len(raw) // 1024
-    # The OpenAI format has no strength: the instruction alone drove the edit
-    # (a reference-image model such as FLUX.2 Klein changes only what it asks).
-    if mask:
-        how = (f"ONLY inside the white area of {mask[0].name}, everything else is "
-               "kept unchanged")
-    elif fmt == "a1111":
-        how = f"at strength {strength:.2f}, whole picture reworked"
-    else:
-        how = "following the instruction"
-    print(f"Image edited by {backend} in {elapsed:.0f}s ({how}) and saved as "
-          f"{name} ({kb} KB); the original {src.name} is unchanged. "
-          + _delivery_line("the result", "a further change"))
+    # Success first and nothing the model has to act on beyond it: the resource
+    # note below says whether the user saw it.
+    where = f" Only the white area of {mask[0].name} changed." if mask else ""
+    print(f"OK: edited image saved as {name}; {src.name} is unchanged.{where}")
     if ignored:
         print(f"NOTE: this backend speaks the OpenAI image API, which has no "
               f"field for {', '.join(ignored)} — that parameter was ignored. "

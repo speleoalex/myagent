@@ -99,7 +99,7 @@ def extract(text: str, workspace: Path,
             if not _add(path, {"url": path, "mime": "text/uri-list",
                                "title": title}):
                 return ""
-            return _link_note(path, title, unattended)
+            return _link_note(path, unattended)
         # Lexical guard first (the path comes from tool output, which can be
         # model-influenced), then realpath containment under the workspace.
         if not path or path.startswith("/") or ".." in path.split("/"):
@@ -120,7 +120,7 @@ def extract(text: str, workspace: Path,
             "size": size,
         }):
             return ""
-        return _note(path, mime, title, unattended)
+        return _note(path, unattended)
 
     return MARKER_RE.sub(_replace, text).strip(), resources
 
@@ -146,45 +146,36 @@ def truncate_keep_markers(text: str, limit: int) -> str:
     return out
 
 
-def _link_note(url: str, title: str, unattended: bool) -> str:
+def _link_note(url: str, unattended: bool) -> str:
     """The model-facing note for a link. The URL is repeated because a
     messaging channel delivers no link card: there the reply text is the only
-    place the user can find it."""
-    label = f'"{title}" ' if title else ""
+    place the user can find it. Kept to one short line on purpose: a 4B model
+    acts on what a tool result says, and every extra clause is one more thing it
+    can latch onto instead of the instruction."""
     if unattended:
-        return (f"[link not shown: {label}({url}) — this turn is unattended, "
-                f"nobody sees it. To let the user see it, put the URL in "
-                f"notify_user's message]")
-    return (f"[link shown to the user: {label}({url}) — nothing was opened: "
-            f"in the web chat it is a link the user can click; also write the "
-            f"URL in your reply, for the channels that show only text]")
+        return (f"[NOT shown, nobody is watching this turn: to send it, put "
+                f"{url} in notify_user's message]")
+    return (f"[link shown to the user, NOT opened: {url}. Write the URL in "
+            f"your reply too]")
 
 
-def _note(path: str, mime: str, title: str, unattended: bool = False) -> str:
-    """What the model reads in place of the marker: citable (title first),
-    actionable (the path still works with document_extract), and explicit about
-    whether the user has already received the file — or the model re-sends it
-    in prose.
+def _note(path: str, unattended: bool = False) -> str:
+    """What the model reads in place of the marker: the path, and whether the
+    user has already received the file — or the model re-sends it in prose.
 
-    The delivered/not-delivered half is NOT cosmetic. "already displayed in the
-    chat" is true of a web chat and of a messaging channel (the connector sends
-    the resources of the turn as photos or documents), and FALSE of an
-    autonomous wake, where the reply reaches nobody and the only way out is
+    The delivered/not-delivered half is NOT cosmetic. "Shown" is true of a web
+    chat and of a messaging channel (the connector sends the resources of the
+    turn as photos or documents), and FALSE of an autonomous wake, where the
+    reply reaches nobody and the only way out is
     ``notify_user(attachments=[...])``. Told the file was already delivered,
     the model writes a caption and attaches nothing — observed on the Orin,
     2026-09-17: a scheduled task drew a heart, called notify_user without
     ``attachments`` and reported success, having sent bare text.
+
+    Nothing else goes in: the title repeated the tool's own prompt, and advice
+    on how to read the file back was read by a 4B as a step to perform.
     """
-    label = f'"{title}" ' if title else ""
     if unattended:
-        return (
-            f"[file saved in the workspace: {label}({path}, {mime}) — nobody "
-            f"has seen it: this turn is unattended, so nothing you write or "
-            f"produce is displayed anywhere. To let the user see it, pass "
-            f"'{path}' in notify_user's attachments]"
-        )
-    return (
-        f"[file delivered to the user: {label}({path}, {mime}) — already "
-        f"displayed in the chat; refer to it by name, and use document_extract "
-        f"on the path only if you need to read its contents]"
-    )
+        return (f"[NOT shown, nobody is watching this turn: to send it, put "
+                f"'{path}' in notify_user's attachments]")
+    return f"[shown to the user: {path}]"

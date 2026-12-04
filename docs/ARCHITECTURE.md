@@ -373,7 +373,7 @@ and prints a one-line marker on stdout:
 `server/app/tools/resources.py` — the model of MCP's `resource_link`, applied
 to folder tools). The registry's output truncation preserves marker lines; the
 executor extracts them right after `execute()` returns — the model sees a
-short "file delivered to the user" note (the bytes never enter the
+one-line "shown to the user: <path>" note (the bytes never enter the
 conversation), while the UI receives `{path, mime, title, size}` on the trace
 step, which rides the existing pipeline: SSE `tool_result`, the `done` trace,
 and the persisted session tool message. `GET /api/files/{path}` serves the

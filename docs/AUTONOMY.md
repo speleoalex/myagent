@@ -71,8 +71,8 @@ tool is not tied to autonomy: an agent in chat can send a message too. When
   agent which files could not be delivered (max 5 files, 15 MB each). During a
   wake this is the ONLY way out: a picture the agent draws or a page it writes
   is saved in the workspace and shown to nobody until it is attached here, and
-  the tools say so rather than the "already displayed in the chat" they say in
-  a live chat.
+  the tool result says "NOT shown" rather than the "shown to the user" it says
+  in a live chat.
 - **Memory** (`memory_enabled`) — so it remembers what it did across wakes.
 - **`POST /api/tasks`** — trigger one from a script or a webhook. A task with
   no schedule is due immediately and runs once, which makes it a clean external

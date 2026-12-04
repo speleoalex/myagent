@@ -359,9 +359,7 @@ async def activate_tools_handler(category: str = "", executor=None,
     parts = []
     if activated:
         names = executor.lazy_tool_names(activated)
-        parts.append(f"Activated {', '.join(activated)}. You can now call: "
-                     f"{', '.join(names)}. Their full parameters are in your "
-                     "tool list from the next message on — call one now.")
+        parts.append(f"OK, you can now call: {', '.join(names)}.")
     else:
         parts.append(f"Already active: {', '.join(keys)}. Call its tools "
                      "directly.")

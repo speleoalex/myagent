@@ -301,8 +301,8 @@ print("Chart generated from 42 data points.")
 What happens to it:
 
 - the marker line never reaches the model: the executor replaces it with a
-  short note ("file delivered to the user …", or "file saved in the workspace
-  … nobody has seen it" when the turn is unattended — see below) and hands the
+  one-line note ("shown to the user: <path>", or "NOT shown, nobody is
+  watching this turn" when the turn is unattended, see below) and hands the
   UI the structured reference; the file itself is served by
   `GET /api/files/<path>`;
 - output truncation (`max_output`) cuts the prose but **never** the marker
