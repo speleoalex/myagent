@@ -65,7 +65,7 @@ async def memory_search_handler(query: str = "", deep: bool = False,
         return "ERROR: 'query' is required"
     results = memory.search(agent_id, query, max_results=MAX_RESULTS)
     chats = await count_mentions(query, _sessions, _named, _state)
-    in_chats = (f"{chats} earlier chats mention it: "
+    in_chats = (f"{chats} earlier {'chat mentions' if chats == 1 else 'chats mention'} it: "
                 f"call recall_conversation with query '{query}'.") if chats else ""
     if not results and in_chats:
         return f"No match in memory.\n{in_chats}"

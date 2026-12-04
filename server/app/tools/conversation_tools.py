@@ -77,6 +77,20 @@ def _load(sessions, named, scope: set[str] | None) -> list[dict]:
     return out
 
 
+def _earlier(sessions, named, scope: set[str] | None, found: list[dict]) -> list[dict]:
+    """``found`` without the chat being answered — for a listing, not a read.
+
+    Listed, it came first — newest, and holding the question's own words — so
+    it took the slot shown in full while the chat the person meant came third
+    (Orin, 2026-12-04, "la lista della spesa per oggi"). It is already in the
+    model's context. Read by id it stays reachable: paging back through a long
+    chat is a real use."""
+    here = set(held_sessions(named))
+    if scope is None:
+        here.add(sessions.get_current().get("id"))
+    return [s for s in found if s.get("id") not in here]
+
+
 def _turns(session: dict) -> list[tuple[str, str, str]]:
     """(time, role, text) of what the two sides SAID — no tool rows."""
     return [(m.get("ts") or "", m["role"], text)
@@ -208,15 +222,10 @@ def _read(session: dict, words, start: int, room: int) -> str:
 
 def _mentions(sessions, named, state, words) -> int:
     """Earlier conversations in scope with a message holding every word.
-    Blocking: run in a thread. The chat being answered does not count: it
-    holds the question itself, and it is already in the model's context."""
+    Blocking: run in a thread."""
     scope = _scope(named, state)
-    here = set(held_sessions(named))
-    if scope is None:
-        here.add(sessions.get_current().get("id"))
-    return sum(1 for s in _load(sessions, named, scope)
-               if s.get("id") not in here
-               and _best_match(_turns(s), words)[0] == len(words))
+    return sum(1 for s in _earlier(sessions, named, scope, _load(sessions, named, scope))
+               if _best_match(_turns(s), words)[0] == len(words))
 
 
 async def count_mentions(query: str, _sessions=None, _named=None, _state=None) -> int:
@@ -254,6 +263,10 @@ async def recall_conversation_handler(query: str = "", id: str = "", channel: st
                     "recall_conversation with no arguments to see which exist.")
         return _read(session, words, start, room)
 
+    sessions = await asyncio.to_thread(_earlier, _sessions, _named, scope, sessions)
+    if not sessions:
+        return (_NOT_RECALLED + "this chat is the only conversation on record "
+                "that it may read. Tell the person you have no other record of it.")
     wanted = (channel or "").strip().casefold()
     if wanted:
         known = sorted({_where(s) for s in sessions})

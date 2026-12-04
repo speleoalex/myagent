@@ -358,7 +358,9 @@ tool rows — wrapped as quoted data. Two rules:
   stranger on an open bot) reads only itself. The web chat is the operator —
   it holds the API key and already sees every session — and reads everything.
   Any other turn (a scheduled wake) reads nothing. Autonomous sessions are
-  logs, not conversations, and are never listed.
+  logs, not conversations, and are never listed. Nor is the chat being
+  answered: it is already in context, and listed it took the first slot. It
+  can still be read by `id`, to page back through a long chat.
 - **The size of a result is a share of the room the turn has left**
   (`ROOM_SHARE`, 25 % of `AgentExecutor.free_room`): a page on a small window,
   a whole chat on a large one, with the cut declared and `start=` to page.
