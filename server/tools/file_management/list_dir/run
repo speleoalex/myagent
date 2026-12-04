@@ -79,8 +79,16 @@ def sort_key(name):
     return (name.casefold(), name)
 
 
+def mtime_of(entry):
+    try:
+        return entry.stat().st_mtime
+    except OSError:
+        return 0
+
+
 def walk(root, depth, pats, stats):
-    """Depth-first, folders before files at every level. Returns every row as
+    """Depth-first, folders (by name) before files (newest first) at every
+    level. Returns every row as
     (rel_path, is_dir, size, mtime, items); the caller does the capping so the
     header can say '100 of 231'."""
     rows = []
@@ -105,7 +113,12 @@ def walk(root, depth, pats, stats):
             except OSError:
                 files.append(e)
         dirs.sort(key=lambda e: sort_key(e.name))
-        files.sort(key=lambda e: sort_key(e.name))
+        # Files newest first, so a cut drops the oldest. Orin, 2026-12-04: the
+        # workspace held 220 entries, mostly generated images named "a-…";
+        # alphabetically the cut fell at entry 73 and yesterday's shopping list
+        # (entry 158) was never shown. The name breaks ties, so two identical
+        # calls still print identical text (prompt cache).
+        files.sort(key=lambda e: (-mtime_of(e), sort_key(e.name)))
 
         for e in dirs:
             rel = f"{rel_dir}/{e.name}" if rel_dir else e.name
@@ -218,22 +231,25 @@ def main():
                f"OK: no files{what} in {root} (depth {depth}). "
                f"Call again without 'pattern' to see everything that is there.")
 
-    body = render(rows, limit)
-    head = (f"OK: {total} entries in {root} (depth {depth})" if total <= limit
-            else f"OK: showing {limit} of {total} entries in {root} (depth {depth})")
-
-    out, used = [head], len(head)
-    for line in body:
+    # The header is written AFTER the character budget has cut the body: it
+    # said "showing 100 of 220" over 73 lines when the budget, not the limit,
+    # was the cut that applied.
+    out, used = [], 0
+    for line in render(rows, limit):
         if used + len(line) + 1 > CHAR_BUDGET:
             break
         out.append(line)
         used += len(line) + 1
-    drawn = len(out) - 1
+    drawn = len(out)
+    head = (f"OK: {total} entries in {root} (depth {depth})" if drawn == total
+            else f"OK: showing {drawn} of {total} entries in {root} (depth {depth}), "
+                 f"folders first, then the newest files")
+    out.insert(0, head)
 
     foot = []
     if drawn < total:
         foot.append(f"{total - drawn} more entries not shown — narrow with "
-                    f"pattern=\"*.py\", or raise limit (max {MAX_LIMIT}).")
+                    f"pattern=\"*.md\", or raise limit (max {MAX_LIMIT}).")
     if stats["skipped_noise"]:
         names = ", ".join(stats["skipped_noise"][:8])
         foot.append(f"Not walked into (machine-generated): {names} — "
