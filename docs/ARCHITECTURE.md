@@ -365,9 +365,10 @@ tool rows — wrapped as quoted data. Two rules:
   (`ROOM_SHARE`, 25 % of `AgentExecutor.free_room`): a page on a small window,
   a whole chat on a large one, with the cut declared and `start=` to page.
 - **A query ranks the list and trims it.** The chats holding every word
-  come first, then only the `RECENT_OTHERS` (5) newest of the rest — enough
-  for a chat named by words it never used, while a large window no longer
-  lists every chat on record. The rest is declared, with the call that lists
+  come first, then the `PARTIAL_OTHERS` (3) holding most of the words (a list
+  written "for tomorrow" is asked for "today"), then the `RECENT_OTHERS` (2)
+  newest of the rest — for a chat named by words it never used — while a
+  large window no longer lists every chat on record. The rest is declared, with the call that lists
   it. One chat is shown in full, room permitting: the best match, else the
   newest.
 

@@ -30,8 +30,10 @@ _DEFAULT_ROOM_TOKENS = 1500
 _MIN_ROOM_CHARS = 800
 _SNIPPET = 140
 _TITLE = 60
-#: With a query, how many of the chats NOT holding every word are listed.
-RECENT_OTHERS = 5
+#: With a query, the chats NOT holding every word that are listed: the ones
+#: holding most of the words, then the newest of the rest.
+PARTIAL_OTHERS = 3
+RECENT_OTHERS = 2
 
 # Same lesson as recall_delegation's _NOT_RECALLED: a bare "ERROR" makes a small
 # model give up, so every refusal says what to do next.
@@ -144,16 +146,24 @@ def _list(found: list[tuple[dict, int, int]], words, room: int) -> str:
     day), and a list filtered on those words showed a 4B model three old chats
     sharing one word while the right one, from that morning, was not there at
     all (Orin, 2026-12-03). So the chats holding every word come first, then
-    the RECENT_OTHERS newest of the rest. Not all of the rest: on a 32k window
-    all 44 chats fitted, and with two chats in full the result was ~10,000
-    chars of mostly noise (Orin, 2026-12-04). What is left out is declared."""
+    the PARTIAL_OTHERS holding most of the words, then the RECENT_OTHERS
+    newest of the rest. Partial ones before recent ones: "lista spesa oggi"
+    missed the chat that wrote the list, because the evening before it said
+    "domani", and five newer chats about the weather took its place (Orin,
+    2026-12-04). Not all of the rest: on a 32k window all 44 chats fitted, and
+    with two chats in full the result was ~10,000 chars of mostly noise (Orin,
+    2026-12-04). What is left out is declared."""
     full = len(words)
     hidden = 0
-    if words:  # stable: within each half the newest stays first
+    if words:  # stable sorts: on equal score the newest stays first
         hits = [f for f in found if f[1] == full]
-        others = [f for f in found if f[1] != full]
-        hidden = max(0, len(others) - RECENT_OTHERS)
-        found = hits + others[:RECENT_OTHERS]
+        partial = sorted((f for f in found if 0 < f[1] < full),
+                         key=lambda f: -f[1])[:PARTIAL_OTHERS]
+        taken = {id(f) for f in partial}
+        rest = [f for f in found if f[1] < full and id(f) not in taken]
+        picked = hits + partial + rest[:RECENT_OTHERS]
+        hidden = len(found) - len(picked)
+        found = picked
     list_room = room // 2 if len(found) > 1 else room
     lines = []
     for session, _, index in found:
@@ -169,7 +179,7 @@ def _list(found: list[tuple[dict, int, int]], words, room: int) -> str:
         list_room -= len(line) + 1
         lines.append(line)
     # A reached cap is DECLARED: "4" and "4 of 11" are opposite messages.
-    order = ("those containing your words, then the newest others" if words
+    order = ("those containing your words first, then the newest" if words
              else "newest first")
     out = [f"Earlier conversations you may read ({len(lines)} of {len(found) + hidden}, {order}):",
            _QUOTE_OPEN] + lines + [_QUOTE_CLOSE]
