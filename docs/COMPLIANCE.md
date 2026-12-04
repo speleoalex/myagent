@@ -80,8 +80,7 @@ sender is known to be authorized — so it covers plain questions, not just
 `/start` and `/help`, which only run when someone types them. It is sent once
 per chat and persisted in `~/myagent/connectors/disclosed/`, because a notice
 that repeats after every restart is one the operator switches off. A sender who
-is *denied* gets no disclosure: they never reach the model. Pinned by
-`tests/test_ai_disclosure.py`.
+is *denied* gets no disclosure: they never reach the model.
 
 **If you turn it off**, you are asserting that the disclosure exists elsewhere —
 in the bot's profile description, on a sign next to a kiosk — or that you are

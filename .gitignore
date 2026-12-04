@@ -36,3 +36,6 @@ CLAUDE.md
 
 # Personal tool, kept local: not part of the public repository.
 contrib/linkedin-job-search/
+
+# Test suite: local-only, never pushed to GitHub.
+tests/
