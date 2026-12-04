@@ -37,6 +37,8 @@ BINARY_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".tif",
                ".so", ".dylib", ".dll", ".exe", ".bin", ".o", ".a",
                ".pyc", ".pyo", ".class", ".zim", ".db", ".sqlite", ".sqlite3"}
 
+NAME_ROW = "  (the file name matches)"
+
 MAX_FILE_BYTES = 2_000_000
 MAX_FILES = 5_000
 MAX_PER_FILE = 5       # a constant, not a knob: one file with 400 matches must
@@ -46,6 +48,8 @@ DEF_LIMIT = 30
 MAX_LIMIT = 200
 MAX_CONTEXT = 3
 DEADLINE_S = 20        # under the tool timeout: partial results beat nothing
+COLLECT_S = 8          # of which listing the tree may take: a big tree
+                       # must leave time to READ what was found
 CHAR_BUDGET = 5_000    # under max_output 6000
 
 
@@ -91,11 +95,28 @@ def build_matcher(query, use_regex, case_sensitive):
                f"Retry with regex=false to search for that text literally.")
 
 
-def iter_files(root, pats, stats):
+def collect_files(root, pats, stats):
+    """Every candidate file, newest first (name breaks ties, so two identical
+    calls print identical text). Collected BEFORE any is read, because the cut
+    keeps the first matches and the newest file is the likeliest one asked
+    for: alphabetically a 220-entry workspace of generated "a-…" images buried
+    yesterday's list (Orin, 2026-12-04).
+
+    Symlinked folders are NOT followed but DECLARED (stats["links"]): the
+    workspace reaches the whole NAS through one, and following it made every
+    search of the workspace take the full 20 s and stop at the file cap
+    before reaching the folder that held the answer (Orin, 2026-12-04).
+    Skipping it silently was the opposite failure — "no matches" about files
+    the model had been told were there. Passed as 'path', a link is searched
+    like any folder."""
     if os.path.isfile(root):
-        yield root
-        return
+        return [root]
+    found = []
+    collect_until = time.monotonic() + COLLECT_S
     for dirpath, dirnames, filenames in os.walk(root):
+        for d in dirnames:
+            if os.path.islink(os.path.join(dirpath, d)):
+                stats["links"].append(os.path.relpath(os.path.join(dirpath, d), root))
         # Pruning IN PLACE is what stops the descent; the folder itself is
         # simply not searched, and searching it is one 'path' away.
         pruned = [d for d in dirnames if d in NOISE_DIRS]
@@ -107,18 +128,36 @@ def iter_files(root, pats, stats):
         for name in sorted(filenames, key=sort_key):
             if not matches_name(name, pats):
                 continue
-            if stats["files"] >= MAX_FILES:
-                stats["hit_file_cap"] = True
-                return
-            if time.monotonic() > stats["deadline"]:
+            # Binaries are kept (their NAME can match) but do not use up the
+            # cap, which is about how many files get read.
+            if not is_binary_name(name):
+                if stats["candidates"] >= MAX_FILES:
+                    stats["hit_file_cap"] = True
+                    return newest_first(found)
+                stats["candidates"] += 1
+            if time.monotonic() > collect_until:
                 stats["hit_deadline"] = True
-                return
-            yield os.path.join(dirpath, name)
+                return newest_first(found)
+            found.append(os.path.join(dirpath, name))
+    return newest_first(found)
+
+
+def newest_first(paths):
+    def mtime(path):
+        try:
+            return os.path.getmtime(path)
+        except OSError:
+            return 0
+    return sorted(paths, key=lambda p: (-mtime(p), sort_key(p)))
+
+
+def is_binary_name(name):
+    return os.path.splitext(name)[1].lower() in BINARY_EXTS
 
 
 def read_text(path, stats):
     """Returns the decoded text, or None when the file must be skipped."""
-    if os.path.splitext(path)[1].lower() in BINARY_EXTS:
+    if is_binary_name(path):
         stats["binary"] += 1
         return None
     try:
@@ -186,12 +225,22 @@ def main():
 
     root = os.path.abspath(path)
     cwd = os.path.abspath(os.getcwd())
-    stats = {"files": 0, "binary": 0, "denied": 0, "too_big": [], "noise": set(),
+    stats = {"files": 0, "candidates": 0, "binary": 0, "links": [], "denied": 0, "too_big": [], "noise": set(),
              "hit_file_cap": False, "hit_deadline": False,
              "deadline": time.monotonic() + DEADLINE_S}
 
     rows, total = [], 0
-    for fpath in iter_files(root, pats, stats):
+    for fpath in collect_files(root, pats, stats):
+        if time.monotonic() > stats["deadline"]:
+            stats["hit_deadline"] = True
+            break
+        # The query is matched against the file NAME too: a file called
+        # spesa.md holding only "Latte, Pane" was otherwise invisible to a
+        # search for "spesa", and a PDF is only ever found this way.
+        if match(os.path.basename(fpath)):
+            total += 1
+            if len(rows) < limit:
+                rows.append((fpath, NAME_ROW))
         text = read_text(fpath, stats)
         if text is None:
             continue
@@ -239,6 +288,10 @@ def main():
         notes.append(f"Not searched (machine-generated folders): "
                      f"{', '.join(sorted(stats['noise'])[:8])} — "
                      f"pass one as 'path' to search inside.")
+    if stats["links"]:
+        notes.append(f"Not searched (links to other folders): "
+                     f"{', '.join(sorted(stats['links'])[:8])} — "
+                     f"pass one as 'path' to search inside.")
     if stats["hit_deadline"]:
         notes.append("Time limit reached: give a narrower 'path' or a 'pattern' "
                      "to cover the rest.")
@@ -273,7 +326,7 @@ def main():
     # Grouped output: the path is printed ONCE per file, as a heading, instead
     # of on every line. Measured over server/app it is 32% of the whole result
     # at context=0 and 47% at context=2 — and the rows of one file are already
-    # contiguous, because iter_files yields each file once.
+    # contiguous, because collect_files yields each file once.
     out, used, printed = [None], len(render_head(drawn)), 0
     cur = None
     for fpath, block in rows:
@@ -296,9 +349,9 @@ def main():
     foot = []
     if printed < total:
         foot.append(f"{total - printed} more matches not shown — narrow with "
-                    f'pattern="*.py" or a longer query, or raise limit (max {MAX_LIMIT}).')
-    foot.append("Each path heads the matches found in that file; the numbers are "
-                "its 1-based line numbers (':' matched, '-' context). "
+                    f'pattern="*.md" or a longer query, or raise limit (max {MAX_LIMIT}).')
+    foot.append("Each path heads the matches found in that file, newest file first; "
+                "the numbers are its 1-based line numbers (':' matched, '-' context). "
                 "Open one with file_read.")
     print("\n".join(out + foot + notes))
 

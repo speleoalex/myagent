@@ -1,6 +1,6 @@
 {
   "name": "Search in Files",
-  "description": "Find text inside files, like grep. Returns 'path, line: text' locators, never whole files: open them with file_read. Literal and case-insensitive by default.",
+  "description": "Find text inside files and in their names, like grep. Returns 'path, line: text' locators, newest files first, never whole files: open them with file_read. Literal and case-insensitive by default.",
   "parameters": {
     "type": "object",
     "properties": {
