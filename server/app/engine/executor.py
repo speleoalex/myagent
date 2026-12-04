@@ -1829,8 +1829,6 @@ class AgentExecutor:
                          "the text)\n" + "\n".join(lines))
         if not parts:
             return ""
-        if "memory_read" in self._granted_tools():
-            parts.append("Read a topic with memory_read.")
         # No wrapper heading: each part opens with its own "## Memory ...".
         return "\n\n" + "\n\n".join(parts)
 

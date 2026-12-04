@@ -344,7 +344,7 @@ class MemoryStore:
         # facts in front of each request (a medical record beside "set up an
         # htaccess", Orin 2026-12-03), and a 4B model reads whatever stands in
         # front. memory_read serves a topic's text by its title.
-        topics = [f"- {m.group('topic')}"
+        topics = [m.group("topic")
                   for m in _topic_entries(blocks.get(TOPICS_HEADER, []),
                                           section=TOPICS_HEADER)]
         notes = blocks.get(NOTES_HEADER, [])
@@ -359,7 +359,9 @@ class MemoryStore:
         if profile:
             out += ["## Memory profile", ""] + profile + [""]
         if topics:
-            out += ["## Memory topics", ""] + topics + [""]
+            # One line that is also the instruction: the titles, and the tool
+            # that opens them (2026-12-04).
+            out += [f"## Memory topics: memory_read ({' | '.join(topics)})", ""]
         elif notes:
             out += ["## Memory notes", ""] + notes + [""]
         else:
