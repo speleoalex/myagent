@@ -9,7 +9,7 @@ import re
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from app import config, skills
 from app.engine import embedding, imagegen, prompts, trace
@@ -1779,6 +1779,8 @@ class AgentExecutor:
         if getattr(self.agent, "time_in_prompt", False):
             lines.append(prompts.NOW_TIME.format(
                 time=now.strftime("%H:%M"), tz=now.strftime("%Z") or now.strftime("%z")))
+        lines.append(prompts.NOW_WEEK.format(days=", ".join(
+            (now + timedelta(days=n)).strftime("%a %Y-%m-%d") for n in range(1, 8))))
         lines.append(prompts.NOW_NOTE)
         return prompts.SECTION_NOW + "\n".join(lines)
 
