@@ -520,11 +520,15 @@ class MemoryStore:
         # dates, so "lista spesa 2026-12-04" returned chunks sharing "2026" or
         # "12" and the 4B opened one of them (Orin, 2026-12-04).
         words = [t for t in tokens if not t.isdigit()]
+        # And at least half of the words: one common word in three ("lista"
+        # of "lista spesa oggi") returned the same unrelated chunk to every
+        # search, and the 4B opened it (Orin, 2026-12-04).
+        need = (len(words) + 1) // 2
         results: list[dict] = []
         for cid, meta, body in self._iter_chunks(agent_id):
             text = (body + " " + meta.get("keywords", "")
                     + " " + meta.get("session", "")).lower()
-            if words and not any(t in text for t in words):
+            if words and sum(t in text for t in words) < need:
                 continue
             score = sum(1 for t in tokens if t in text)
             if score:

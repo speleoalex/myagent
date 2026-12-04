@@ -28,7 +28,6 @@ from app.storage.channel_sessions import held_sessions, is_operator_turn
 ROOM_SHARE = 25
 _DEFAULT_ROOM_TOKENS = 1500
 _MIN_ROOM_CHARS = 800
-_SNIPPET = 140
 _TITLE = 60
 #: With a query, the chats NOT holding every word that are listed: the ones
 #: holding most of the words, then the newest of the rest.
@@ -124,14 +123,6 @@ def _best_match(turns, words) -> tuple[int, int]:
     return best
 
 
-def _snippet(text: str, words) -> str:
-    flat = " ".join(text.split())
-    at = min((p for p in (flat.casefold().find(w) for w in words) if p >= 0), default=0)
-    start = max(0, at - _SNIPPET // 3)
-    cut = flat[start:start + _SNIPPET]
-    return ("…" if start else "") + cut + ("…" if start + _SNIPPET < len(flat) else "")
-
-
 def _head(session: dict, count: int) -> str:
     return (f"{session.get('id')} | {(session.get('updated_at') or '')[:16].replace('T', ' ')}"
             f" | {_where(session)} | agent {session.get('agent_id') or '?'}"
@@ -168,12 +159,13 @@ def _list(found: list[tuple[dict, int, int]], words, room: int) -> str:
     lines = []
     for session, _, index in found:
         turns = _turns(session)
-        line = _head(session, len(turns))
-        if index:
-            line += f" | msg {index}: {_snippet(turns[index - 1][2], words)}"
-        else:
-            title = " ".join((session.get("title") or turns[0][2]).split())
-            line += f" | {title[:_TITLE]}"
+        # The title, never the matching message: listed bare, "File creato:
+        # lista_spesa_2026-12-04.md" from the agent's own reply of the evening
+        # before became "I have just created the list", twice, with no chat or
+        # file opened (Orin, 2026-12-04). The text is in the chat shown below
+        # and one id away for the others.
+        title = " ".join((session.get("title") or turns[0][2]).split())
+        line = f"{_head(session, len(turns))} | {title[:_TITLE]}"
         if lines and list_room < len(line):
             break
         list_room -= len(line) + 1
