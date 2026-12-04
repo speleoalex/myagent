@@ -137,7 +137,53 @@ def _body(value) -> str:
     return _json(json.loads(content(value)))
 
 
-def call(label: str, endpoint: str, payload: dict) -> None:
+def collect_usage(chunk: dict, stats: dict) -> None:
+    """Keep what a stream chunk reports about its own cost: OpenAI-style
+    ``usage``, llama.cpp's ``timings`` (cache reuse, speeds), Anthropic's
+    ``usage`` on message_start / message_delta. Later chunks refine earlier ones."""
+    if not isinstance(chunk, dict):
+        return
+    for source in (chunk.get("usage"), (chunk.get("message") or {}).get("usage")):
+        if isinstance(source, dict):
+            stats.setdefault("usage", {}).update(source)
+    if isinstance(chunk.get("timings"), dict):
+        stats["timings"] = chunk["timings"]
+
+
+def _context_line(ctx: dict) -> str:
+    window = ctx.get("window") or 0
+    used = ctx.get("used") or 0
+    share = f" ({used * 100 // window}%)" if window else ""
+    return (f"**context**: window {window} ({ctx.get('source', '?')}) · prompt "
+            f"~{used} tokens estimated{share} · reserved for tools + answer "
+            f"{ctx.get('reserve', 0)}")
+
+
+def _usage_line(stats: dict, window: int) -> str:
+    """The cost as the endpoint reported it; "not reported" rather than a guess."""
+    usage, timings = stats.get("usage") or {}, stats.get("timings") or {}
+    prompt = (usage.get("prompt_tokens") or usage.get("input_tokens")
+              or (timings.get("prompt_n", 0) + timings.get("cache_n", 0)) or 0)
+    output = (usage.get("completion_tokens") or usage.get("output_tokens")
+              or timings.get("predicted_n") or 0)
+    cached = (timings.get("cache_n")
+              or (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
+              or usage.get("cache_read_input_tokens") or 0)
+    if not (prompt or output):
+        return "**tokens**: not reported by the endpoint"
+    parts = [f"prompt {prompt}", f"output {output}"]
+    if cached:
+        parts.append(f"from cache {cached}")
+    if window:
+        parts.append(f"window {window} ({(prompt + output) * 100 // window}% used)")
+    if timings.get("prompt_per_second"):
+        parts.append(f"prefill {timings['prompt_per_second']:.0f} tok/s")
+    if timings.get("predicted_per_second"):
+        parts.append(f"decode {timings['predicted_per_second']:.1f} tok/s")
+    return "**tokens**: " + " · ".join(parts)
+
+
+def call(label: str, endpoint: str, payload: dict, context: dict | None = None) -> None:
     """One outgoing model call, in full: who asked, where it went, and the
     exact payload. Written BEFORE the request, so a call that hangs or crashes
     still leaves its question in the trace."""
@@ -148,8 +194,10 @@ def call(label: str, endpoint: str, payload: dict) -> None:
     msgs = payload.get("messages") or []
     tools = payload.get("tools") or []
     params = {k: v for k, v in payload.items() if k not in ("messages", "tools", "system")}
-    out = [f"\n## >>> {stamp()} · CALL · {label}", "", f"`{endpoint}`", "",
-           "**params**", _json(params)]
+    out = [f"\n## >>> {stamp()} · CALL · {label}", "", f"`{endpoint}`", ""]
+    if context:
+        out += [_context_line(context), ""]
+    out += ["**params**", _json(params)]
     # Anthropic carries the system prompt outside `messages`; without this the
     # trace of an Anthropic call would be missing the whole system prompt.
     if payload.get("system"):
@@ -170,7 +218,7 @@ def call(label: str, endpoint: str, payload: dict) -> None:
 
 
 def reply(label: str, text: str, tool_calls=None, reasoning: str = "",
-          error: str = "") -> None:
+          error: str = "", stats: dict | None = None, window: int = 0) -> None:
     """What that call came back with."""
     if not config.debug_enabled():
         return
@@ -178,6 +226,8 @@ def reply(label: str, text: str, tool_calls=None, reasoning: str = "",
         api(f"\n## <<< {stamp()} · ERROR · {label}\n\n{_fence(error)}")
         return
     out = [f"\n## <<< {stamp()} · REPLY · {label}"]
+    if stats is not None:
+        out += ["", _usage_line(stats, window)]
     if reasoning:
         out += ["", f"**reasoning ({len(reasoning)} chars)**", _fence(content(reasoning))]
     out += ["", "**content**", _body(text)]

@@ -162,7 +162,7 @@ Extra environment variables, both optional:
 | File | What it holds |
 |---|---|
 | `debug.log` | the **narrative** of each turn: iteration by iteration, which tool was called, which results came back, which decisions were taken (dedup, forced answer, protocol downgrade) |
-| `api.log.md` | **every call made to a model**, request payload and reply verbatim — the parameters, the tool schemas actually sent, the complete message list, the reasoning and the tool calls. Markdown: one heading per call and per reply, JSON indented in `json` blocks (tool-call arguments included) |
+| `api.log.md` | **every call made to a model**, request payload and reply verbatim — the parameters, the tool schemas actually sent, the complete message list, the reasoning and the tool calls. Markdown: one heading per call and per reply, JSON indented in `json` blocks (tool-call arguments included). Each call states the context window and the estimated prompt size; each reply the tokens the endpoint reported (prompt, output, reused from cache) and, from llama.cpp, prefill and decode speed |
 
 `api.log.md` includes the calls made *outside* a turn — notably the classifier
 that picks which agent answers in Auto mode, labelled `auto-route`, so "why did

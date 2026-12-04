@@ -1113,12 +1113,22 @@ class LLMProvider:
         # compactor show up in the log without knowing anything about it.
         attempt = 0
         transient = 0
+        # Only for the trace: what the window holds, estimated before the call,
+        # and what the endpoint says the call cost, read off the stream.
+        context = None
+        if trace.enabled():
+            try:
+                context = await self.context_state(messages, tools)
+            except Exception:  # a trace must never cost the call
+                context = {}
+        window = (context or {}).get("window", 0)
         for _ in range(len(DROPPABLE_PARAMS) + 3 + _TRANSIENT_RETRIES):
             attempt += 1
             label = (self.trace_label if attempt == 1
                      else f"{self.trace_label} retry {attempt}")
-            trace.call(label, self._endpoint, payload)
+            trace.call(label, self._endpoint, payload, context)
             seen_text, seen_tools, seen_reasoning = "", {}, ""
+            stats: dict = {}
             async with self._client.stream("POST", self._endpoint, json=payload) as resp:
                 if resp.status_code >= 400:
                     body = await resp.aread()
@@ -1164,6 +1174,8 @@ class LLMProvider:
                             chunk = json.loads(line[6:])
                         except json.JSONDecodeError:
                             continue
+                        if context is not None:
+                            trace.collect_usage(chunk, stats)
                         if anthropic:
                             for translated in self._anthropic_chunks(chunk, tool_idx):
                                 seen_text, seen_reasoning = _accumulate(
@@ -1185,7 +1197,8 @@ class LLMProvider:
                                 yield note
                 trace.reply(label, seen_text,
                             [seen_tools[k] for k in sorted(seen_tools)] or None,
-                            seen_reasoning)
+                            seen_reasoning, stats=stats if context is not None else None,
+                            window=window)
                 return
 
         # Unreachable: each adaptation can fire at most once per payload.
