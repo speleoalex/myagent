@@ -16,7 +16,7 @@
       },
       "channel": {
         "type": "string",
-        "description": "Where to send it, only when more than one could apply: a kind of channel (Telegram, Email) or the name of one bot."
+        "description": "Where to send it, only when more than one could apply: a kind of channel, or the id of one bot."
       },
       "subject": {
         "type": "string",

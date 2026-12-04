@@ -117,9 +117,26 @@ class Connectors:
         """
         return {
             "contacts": self.contact_names(),
-            "channels": self.channel_labels(),
+            "channels": self._channel_choices(),
             "broadcast": BROADCAST_WORD,
         }
+
+    def _channel_choices(self) -> list[str]:
+        """Every value ``channel`` may take: each kind of channel, followed by
+        the ids of its bots when it has more than one enabled.
+
+        The ids are what the ambiguity error (``_choose_error``) asks for. With
+        the kinds alone in the schema the two contradicted each other, and the
+        4B obeyed the schema: on the Orin (2026-12-03) it sent "Telegram" twice
+        more after the error, and got through only by leaving the enum the third
+        time — which a provider that enforces the enum would have refused."""
+        out = []
+        for info in registry.available_types():
+            out.append(info["label"])
+            bots = self._bindings_of(info["type"])
+            if len(bots) > 1:
+                out += [b.id for b in bots]
+        return out
 
     def sender_display(self, channel_type: str, user_id: str = "",
                        username: str = "", name: str = "") -> str:
