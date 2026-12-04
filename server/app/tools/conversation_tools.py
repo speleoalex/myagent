@@ -206,6 +206,29 @@ def _read(session: dict, words, start: int, room: int) -> str:
                      + lines + [_QUOTE_CLOSE] + more)
 
 
+def _mentions(sessions, named, state, words) -> int:
+    """Earlier conversations in scope with a message holding every word.
+    Blocking: run in a thread. The chat being answered does not count: it
+    holds the question itself, and it is already in the model's context."""
+    scope = _scope(named, state)
+    here = set(held_sessions(named))
+    if scope is None:
+        here.add(sessions.get_current().get("id"))
+    return sum(1 for s in _load(sessions, named, scope)
+               if s.get("id") not in here
+               and _best_match(_turns(s), words)[0] == len(words))
+
+
+async def count_mentions(query: str, _sessions=None, _named=None, _state=None) -> int:
+    """How many earlier conversations recall_conversation would rank first for
+    this query — memory_search's pointer to them (memory holds only what was
+    compacted, and a short chat never is)."""
+    words = _words(query)
+    if not words or _sessions is None:
+        return 0
+    return await asyncio.to_thread(_mentions, _sessions, _named, _state, words)
+
+
 async def recall_conversation_handler(query: str = "", id: str = "", channel: str = "",
                                       start=0, executor=None, _sessions=None,
                                       _named=None, _state=None, **kwargs) -> str:

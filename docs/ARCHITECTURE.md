@@ -520,6 +520,11 @@ before it is durable in memory, and a chunk missing from the index is still
 found by `memory_search`, which scans the files, not the index. A failed or
 garbage summary aborts the whole pass (behavior degrades to exactly today's).
 
+Memory holds only what was compacted, and a short chat never is. So after its
+own results `memory_search` adds one line: how many earlier chats in
+`recall_conversation`'s scope mention the query, and the call that reads them.
+The chat being answered is not counted.
+
 Access: memory is strictly per-agent (`call_agent` transfers none), and
 `memory_enabled: false` (the default) is a hard exclusion — the three internal
 tools `memory_search` / `memory_read` / `memory_note` refuse even when

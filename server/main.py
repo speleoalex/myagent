@@ -227,7 +227,6 @@ tool_registry.register_internal("recall_delegation", recall_delegation_handler)
 # nobody: the executor injects it into the turn of the agents that asked for
 # lazy tools, which is why it is hidden from the tool picker.
 tool_registry.register_internal("activate_tools", activate_tools_handler)
-tool_registry.register_internal("memory_search", memory_search_handler)
 tool_registry.register_internal("memory_read", memory_read_handler)
 tool_registry.register_internal("memory_note", memory_note_handler)
 
@@ -289,6 +288,12 @@ tool_registry.register_internal(
 tool_registry.register_internal(
     "recall_conversation",
     functools.partial(recall_conversation_handler, _sessions=session_store,
+                      _named=named_sessions, _state=app.state),
+)
+# memory_search reads the same chats, only to point at them (see the handler).
+tool_registry.register_internal(
+    "memory_search",
+    functools.partial(memory_search_handler, _sessions=session_store,
                       _named=named_sessions, _state=app.state),
 )
 # The other half of notify_user: the executor pins the tool's 'to' parameter to the

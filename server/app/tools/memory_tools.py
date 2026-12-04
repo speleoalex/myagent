@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import logging
 
+from app.tools.conversation_tools import count_mentions
+
 log = logging.getLogger(__name__)
 
 MAX_RESULTS = 5
@@ -44,16 +46,29 @@ def _fmt_line(r: dict) -> str:
 
 
 async def memory_search_handler(query: str = "", deep: bool = False,
-                                executor=None, **kwargs) -> str:
-    """Keyword search over the memory chunks (notes rank first). ``deep`` is
-    accepted and ignored — kept so cached prompts of older sessions don't
-    break; every search already covers the full stored text."""
+                                executor=None, _sessions=None, _named=None,
+                                _state=None, **kwargs) -> str:
+    """Keyword search over the memory chunks (notes rank first), then a pointer
+    to the earlier chats that mention the query. ``deep`` is accepted and
+    ignored — kept so cached prompts of older sessions don't break.
+
+    The pointer exists because memory holds only what was compacted: a short
+    chat never is, so a shopping list written yesterday was in no chunk and a
+    4B model searching memory concluded it did not exist (Orin, 2026-12-04).
+    It is a count and a call, not the chats themselves: reading them is
+    recall_conversation's job, sized to the turn's room."""
     memory, agent_id, err = _gate(executor)
     if err:
         return err
-    if not (query or "").strip():
+    query = (query or "").strip()
+    if not query:
         return "ERROR: 'query' is required"
     results = memory.search(agent_id, query, max_results=MAX_RESULTS)
+    chats = await count_mentions(query, _sessions, _named, _state)
+    in_chats = (f"{chats} earlier chats mention it: "
+                f"call recall_conversation with query '{query}'.") if chats else ""
+    if not results and in_chats:
+        return f"No match in memory.\n{in_chats}"
     if not results:
         recent = memory.list_recent(agent_id, MAX_RESULTS)
         if not recent:
@@ -67,6 +82,8 @@ async def memory_search_handler(query: str = "", deep: bool = False,
         return "\n".join(lines)
     lines = [_fmt_line(r) for r in results]
     lines.append("Use memory_read with an id to see the details.")
+    if in_chats:
+        lines.append(in_chats)
     return "\n".join(lines)
 
 
