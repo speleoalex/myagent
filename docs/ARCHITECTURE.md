@@ -503,7 +503,8 @@ chats. The store is plain Markdown, readable and hand-editable:
   with no keyword match still lists the most recent entries (vague queries
   like "what do you remember?" would otherwise read as an empty memory);
   `memory_read` on a conversation chunk names the session holding the full
-  transcript. A compaction still running when the NEXT turn starts is
+  transcript. The prompt carries only the titles of the `## Topics` entries;
+  `memory_read` with a title returns that topic's text. A compaction still running when the NEXT turn starts is
   **cancelled** (`cancel_compaction(session_id)`, called by all four turn
   paths): its result would have been discarded anyway (phase C aborts on
   `live.is_active`), and on a single-slot local server that generation competes

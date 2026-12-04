@@ -136,11 +136,12 @@ def _clean_topic(topic: str) -> str:
     return " ".join((topic or "").replace("—", "-").split())[:60] or "generale"
 
 
-def _topic_entries(lines: list[str]) -> list[re.Match]:
+def _topic_entries(lines: list[str], section: str | None = None) -> list[re.Match]:
     """The topic lines of memory.md's ``## Topics`` section, in file order
     (newest first). Lines elsewhere are never topics, whatever they look like:
-    a ``## Notes`` index line matches the topic shape too."""
-    found, section = [], None
+    a ``## Notes`` index line matches the topic shape too. ``section`` is the
+    header the lines already sit under, for a caller that split them out."""
+    found = []
     for line in lines:
         stripped = line.strip()
         if stripped.startswith("## "):
@@ -335,8 +336,13 @@ class MemoryStore:
         if not order:                       # free prose, no sections
             return "\n".join(lines).strip()
 
-        topics = [l for l in blocks.get(TOPICS_HEADER, [])
-                  if _TOPIC_LINE.match(l.strip())]
+        # Titles only: the body of every topic in every turn put unrelated
+        # facts in front of each request (a medical record beside "set up an
+        # htaccess", Orin 2026-12-03), and a 4B model reads whatever stands in
+        # front. memory_read serves a topic's text by its title.
+        topics = [f"- {m.group('topic')}"
+                  for m in _topic_entries(blocks.get(TOPICS_HEADER, []),
+                                          section=TOPICS_HEADER)]
         notes = blocks.get(NOTES_HEADER, [])
         out: list[str] = []
         # The template puts the profile UNDER "## Profile"; hand-written files
@@ -415,6 +421,17 @@ class MemoryStore:
         except OSError:
             return []
         return [m.group("topic") for m in _topic_entries(lines)]
+
+    def topic_text(self, agent_id: str, topic: str) -> str | None:
+        """The text filed under a topic, found by its title in any spelling
+        topic_key folds or an alias maps; None when there is no such topic."""
+        try:
+            lines = self._md_path(agent_id).read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return None
+        key = topic_key(self.aliases(agent_id).get(topic_key(topic), topic))
+        return next((m.group("text") for m in _topic_entries(lines)
+                     if topic_key(m.group("topic")) == key), None)
 
     def _match_topic(self, agent_id: str, topic: str,
                      existing: list[str]) -> tuple[str, list[str]]:

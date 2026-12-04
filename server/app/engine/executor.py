@@ -1832,8 +1832,8 @@ class AgentExecutor:
                          "memory_search for the text)\n" + "\n".join(lines))
         if not parts:
             return ""
-        if self._granted_tools() & {"memory_search", "memory_read"}:
-            parts.append("Details are retrievable with the memory_search / memory_read tools.")
+        if "memory_read" in self._granted_tools():
+            parts.append("Read a topic with memory_read.")
         return prompts.SECTION_MEMORY + "\n\n".join(parts)
 
     # How many of the past turns' delegations are quoted in the prompt, and

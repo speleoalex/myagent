@@ -71,15 +71,19 @@ async def memory_search_handler(query: str = "", deep: bool = False,
 
 
 async def memory_read_handler(node_id: str = "", executor=None, **kwargs) -> str:
-    """Read one memory item by id: a note returns its full text, a
-    conversation chunk its summary plus the session holding the transcript."""
+    """Read one memory item: a topic by its title (the prompt lists only the
+    titles), or a chunk by id — a note returns its full text, a conversation
+    chunk its summary plus the session holding the transcript."""
     memory, agent_id, err = _gate(executor)
     if err:
         return err
     node_id = (node_id or "").strip()
-    data = memory.read_chunk(agent_id, node_id)
+    data = memory.read_chunk(agent_id, node_id) if node_id else None
     if data is None:
-        return f"ERROR: no memory item '{node_id}'"
+        text = memory.topic_text(agent_id, node_id) if node_id else None
+        if text is not None:
+            return f"[{node_id}]\n{text}"
+        return f"ERROR: no memory topic or id '{node_id}'"
     meta, body = data["meta"], data["body"]
     if len(body) > READ_MAX_CHARS:
         body = body[:READ_MAX_CHARS].rstrip() + "\n[truncated]"
