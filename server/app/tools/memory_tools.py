@@ -100,7 +100,10 @@ async def memory_read_handler(node_id: str = "", executor=None, **kwargs) -> str
         text = memory.topic_text(agent_id, node_id) if node_id else None
         if text is not None:
             return f"[{node_id}]\n{text}"
-        return f"ERROR: no memory topic or id '{node_id}'"
+        # Orin, 2026-12-04: asked to show a file, the 4B passed its name here
+        # (memory tools were the ones already switched on) and, told only
+        # "no such id", went on searching memory instead of opening the file.
+        return f"ERROR: no memory topic or id '{node_id}'. To read a file use file_read."
     meta, body = data["meta"], data["body"]
     if len(body) > READ_MAX_CHARS:
         body = body[:READ_MAX_CHARS].rstrip() + "\n[truncated]"
