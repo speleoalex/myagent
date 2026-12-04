@@ -1825,13 +1825,14 @@ class AgentExecutor:
                     break
             lines.insert(0, line)
         if lines:
-            parts.append("### Earlier in this conversation (index — "
-                         "memory_search for the text)\n" + "\n".join(lines))
+            parts.append("## Memory of this conversation (memory_search for "
+                         "the text)\n" + "\n".join(lines))
         if not parts:
             return ""
         if "memory_read" in self._granted_tools():
             parts.append("Read a topic with memory_read.")
-        return prompts.SECTION_MEMORY + "\n\n".join(parts)
+        # No wrapper heading: each part opens with its own "## Memory ...".
+        return "\n\n" + "\n\n".join(parts)
 
     # How many of the past turns' delegations are quoted in the prompt, and
     # how much of each. VERBATIM and not summarized on purpose: a sub-agent

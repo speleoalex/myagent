@@ -333,8 +333,12 @@ class MemoryStore:
                     order.append(current)
                 continue
             blocks.setdefault(current, []).append(line)
+        # Every block names itself "## Memory ...": the prompt used to wrap
+        # this view in a "## Memory" heading of its own, so the model read two
+        # headings in a row ("## Memory" then "## Topics") for one block.
         if not order:                       # free prose, no sections
-            return "\n".join(lines).strip()
+            prose = "\n".join(lines).strip()
+            return f"## Memory\n\n{prose}" if prose else ""
 
         # Titles only: the body of every topic in every turn put unrelated
         # facts in front of each request (a medical record beside "set up an
@@ -353,17 +357,17 @@ class MemoryStore:
         while profile and not profile[-1].strip():
             profile = profile[:-1]
         if profile:
-            out += ["## Profile", ""] + profile + [""]
+            out += ["## Memory profile", ""] + profile + [""]
         if topics:
-            out += [TOPICS_HEADER, ""] + topics + [""]
+            out += ["## Memory topics", ""] + topics + [""]
         elif notes:
-            out += [NOTES_HEADER, ""] + notes + [""]
+            out += ["## Memory notes", ""] + notes + [""]
         else:
             # An agent whose memory is Recent-only must not lose it on upgrade:
             # Recent is the LAST fallback, never a companion.
             recent = blocks.get(RECENT_HEADER, [])
             if recent:
-                out += [RECENT_HEADER, ""] + recent + [""]
+                out += ["## Memory recent", ""] + recent + [""]
         return "\n".join(out).strip()
 
     def aliases(self, agent_id: str) -> dict[str, str]:

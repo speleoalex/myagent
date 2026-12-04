@@ -259,7 +259,6 @@ INTERRUPTED = "_[interrotto]_"
 SECTION_TOOLS = "\n\n## Available Tools\n"
 SECTION_AGENTS = "\n\n## Available Agents\n"
 SECTION_ATTACHMENTS = "\n\n## Attachments (this turn)"
-SECTION_MEMORY = "\n\n## Memory\n"
 SECTION_FINDINGS = "\n\n## Agent findings (earlier in this chat)\n"
 
 #: Closing lines of the findings section. The first is the load-bearing half:
