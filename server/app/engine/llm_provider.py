@@ -173,7 +173,7 @@ _MIN_TRIM_CHARS = 400
 OUTPUT_TRUNCATED = "[Output truncated: this reply hit the max_tokens cap"
 
 
-def _output_note(cap: int) -> str:
+def _output_note(cap: int | None) -> str:
     """Added to a reply the OUTPUT cap cut off mid-generation.
 
     Staying silent here is the worst outcome: when the cut lands inside a tool
@@ -183,9 +183,14 @@ def _output_note(cap: int) -> str:
     (observed 2026-11-11, deepseek-v4.1-flash:cloud). Content and not an `error`
     event, like the refusal note: whatever was generated is still worth keeping,
     and the note lands in the turn the model reads back.
+
+    `cap` is what the request carried, None when it carried no cap and the
+    provider applied its own: a number invented here (it used to fall back to
+    8192 whatever was sent) misleads whoever reads the note.
     """
+    limit = cap if cap else "the provider's own limit"
     return (f"\n\n{OUTPUT_TRUNCATED} "
-            f"({cap}). Nothing above is necessarily complete. Raise "
+            f"({limit}). Nothing above is necessarily complete. Raise "
             f"max_tokens in the model options, or produce less per call "
             f"— write a large file in several smaller pieces.]")
 
@@ -594,6 +599,21 @@ class LLMProvider:
         return max(_LOCAL_OUTPUT_MIN,
                    min(_LOCAL_OUTPUT_MAX, max_ctx // _LOCAL_OUTPUT_DIVISOR))
 
+    @property
+    def _uncapped_output(self) -> bool:
+        """No local runaway backstop on the output: the model runs elsewhere.
+
+        The backstop stops a small LOCAL model's repetition loop. An Ollama
+        ``:cloud`` model goes through the local daemon but runs on ollama.com,
+        and the cap cut a reasoning model off mid-thought: 8192 tokens of
+        thinking, no reply and no tool call, the turn ended on the note alone
+        (deepseek-v4.1-flash:cloud on the Orin, 2026-12-05).
+        """
+        if self.config.provider == "openai":
+            return True
+        return (self.config.provider == "ollama"
+                and model_probe.is_ollama_cloud(self.config.model))
+
     def _build_payload(
         self,
         messages: list[dict],
@@ -680,7 +700,8 @@ class LLMProvider:
         # reject a low cap or the `max_tokens` name outright, so it's only
         # applied when explicitly set for them. Overridable per model via
         # options; 0 disables.
-        default_max = None if remote else self._local_output_cap(max_ctx)
+        default_max = (None if self._uncapped_output
+                       else self._local_output_cap(max_ctx))
         max_tokens = self.config.options.get("max_tokens", default_max)
         if max_tokens:
             payload["max_tokens"] = max_tokens
@@ -768,7 +789,7 @@ class LLMProvider:
             window, source = learned, "learned"
         max_out = self.config.options.get("max_tokens")
         if max_out is None:
-            max_out = 0 if self.config.provider == "openai" else 2048
+            max_out = 0 if self._uncapped_output else 2048
         reserve = (self._estimate_tokens(json.dumps(tools)) if tools else 0)
         reserve += int(max_out or 0) + 64
         return {
@@ -977,22 +998,25 @@ class LLMProvider:
                     payload[replacement] = value
         return payload
 
-    def _length_note(self, chunk: dict) -> dict | None:
+    @staticmethod
+    def _length_note(chunk: dict, cap: int | None) -> dict | None:
         """The OpenAI-format twin of the Anthropic max_tokens branch: a chunk
         carrying the cut-off signal becomes a content chunk, so the executor
         and the log see the same sentence on both wire formats."""
         choices = chunk.get("choices") or [{}]
         if (choices[0] or {}).get("finish_reason") != "length":
             return None
-        cap = int(self.config.options.get("max_tokens") or 8192)
         return {"choices": [{"delta": {"content": _output_note(cap)}}]}
 
-    def _anthropic_chunks(self, event: dict, tool_idx: dict[int, int]) -> list[dict]:
+    @staticmethod
+    def _anthropic_chunks(event: dict, tool_idx: dict[int, int],
+                          cap: int | None = None) -> list[dict]:
         """One Anthropic SSE event -> zero or more OpenAI-style stream chunks.
 
         tool_idx maps the event's content-block index to the OpenAI tool_call
         index the executor accumulates on (input_json_delta carries only the
         block index, and text blocks in between must not shift tool indices).
+        `cap` is the output cap the request carried, for the cut-off note.
         """
         etype = event.get("type")
         if etype == "content_block_start":
@@ -1038,7 +1062,6 @@ class LLMProvider:
             if stop == "max_tokens":
                 # The hard output cap cut the turn off mid-generation. See
                 # _output_note for why this cannot stay silent.
-                cap = int(self.config.options.get("max_tokens") or 8192)
                 return [{"choices": [{"delta": {"content": _output_note(cap)}}]}]
             return []
         if etype == "error":
@@ -1167,6 +1190,9 @@ class LLMProvider:
                 # Anthropic streams typed events (the type is inside the data
                 # JSON; the SSE `event:` lines are redundant and ignored here).
                 tool_idx: dict[int, int] = {}
+                # Read per attempt: a 400 may have renamed the field.
+                cap = (payload.get("max_tokens")
+                       or payload.get("max_completion_tokens"))
                 async for line in resp.aiter_lines():
                     line = line.strip()
                     if line.startswith("data: ") and line != "data: [DONE]":
@@ -1177,7 +1203,7 @@ class LLMProvider:
                         if context is not None:
                             trace.collect_usage(chunk, stats)
                         if anthropic:
-                            for translated in self._anthropic_chunks(chunk, tool_idx):
+                            for translated in self._anthropic_chunks(chunk, tool_idx, cap):
                                 seen_text, seen_reasoning = _accumulate(
                                     translated, seen_text, seen_reasoning, seen_tools)
                                 yield translated
@@ -1190,7 +1216,7 @@ class LLMProvider:
                             # the output cap cut the reply. Ignored, a model
                             # that spends the cap on its reasoning ends the
                             # turn with NOTHING — not even a tool call.
-                            note = self._length_note(chunk)
+                            note = self._length_note(chunk, cap)
                             if note:
                                 seen_text, seen_reasoning = _accumulate(
                                     note, seen_text, seen_reasoning, seen_tools)
