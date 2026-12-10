@@ -361,7 +361,7 @@ class MemoryStore:
         if topics:
             # One line that is also the instruction: the titles, and the tool
             # that opens them (2026-12-04).
-            out += [f"## Memory topics: memory_read ({' | '.join(topics)})", ""]
+            out += [f"## You can access and read the memory topics with: memory_read ({' | '.join(topics)})", ""]
         elif notes:
             out += ["## Memory notes", ""] + notes + [""]
         else:
