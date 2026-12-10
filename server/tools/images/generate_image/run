@@ -33,6 +33,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 TIMEOUT = 570  # under tool.json's 600 so we fail with a sentence, not a kill
 
@@ -45,6 +46,24 @@ def fail(msg):
 def slug(text, fallback="image"):
     s = re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
     return (s[:40].rstrip("-") or fallback)
+
+
+def output_dir(folder):
+    """The folder the picture is saved in, relative to the workspace (the cwd,
+    by the tool contract). Only files inside the workspace reach the chat, so a
+    folder outside it is refused rather than leaving the user without the
+    picture. A leading '~' is expanded because small models write paths so."""
+    if not folder:
+        return Path(".")
+    root = Path.cwd().resolve()
+    target = (root / Path(folder).expanduser()).resolve()
+    if not target.is_relative_to(root):
+        fail("folder must be inside the workspace")
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        fail(f"could not create the folder: {e}")
+    return target.relative_to(root)
 
 
 
@@ -67,6 +86,7 @@ def main():
     prompt = (params.get("prompt") or "").strip()
     if not prompt:
         fail("prompt is required")
+    folder = output_dir(params.get("folder"))   # before the minute of generation
 
     # The model's stored options are the DEFAULTS; the call's parameters win.
     # Unknown keys are forwarded untouched: a backend knob we have never heard
@@ -190,10 +210,10 @@ def main():
     # where the resource channel can serve it. Never overwrite: two generations
     # from one conversation must both stay reachable from the trace.
     base = slug(params.get("filename") or prompt)
-    name = f"{base}.png"
+    name = (folder / f"{base}.png").as_posix()
     n = 2
     while os.path.exists(name):
-        name = f"{base}-{n}.png"
+        name = (folder / f"{base}-{n}.png").as_posix()
         n += 1
     try:
         with open(name, "wb") as f:

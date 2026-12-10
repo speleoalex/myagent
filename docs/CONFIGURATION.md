@@ -102,7 +102,8 @@ to paint a scene only behind the subject.
   faster on a weak CPU, coarser edges). Set it in a systemd drop-in like every
   other environment override.
   An edit keeps the source picture's size and never touches the source file.
-  Pictures land in `~/myagent/workspace/` and are shown in the chat.
+  Pictures land in the workspace, or in the workspace folder given as `folder`,
+  and are shown in the chat.
 - **Too small for both models?** A machine that cannot hold the chat model and
   the diffusion model at once (a Jetson Orin Nano 8 GB, say) can alternate
   them around each image with the user-layer wrappers in

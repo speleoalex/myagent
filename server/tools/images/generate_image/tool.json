@@ -28,6 +28,10 @@
         "type": "integer",
         "description": "Same seed + same prompt = same image. Omit for a new one."
       },
+      "folder": {
+        "type": "string",
+        "description": "Workspace folder for the saved file (e.g. 'Pictures'). Default: the workspace."
+      },
       "filename": {
         "type": "string",
         "description": "Base name of the saved file, no extension. Default: from the prompt."
