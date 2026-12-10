@@ -13,6 +13,9 @@ function Locality({ cloud }) {
         <i class=${'bi ' + (cloud ? 'bi-cloud' : 'bi-house-door')}></i> ${i18n(cloud ? 'common.cloud' : 'common.local')}</span>`;
 }
 
+/** The same, for an <option>, which holds text only. */
+const localityMark = item => item ? (item.cloud ? '☁️ ' : '🏠 ') : '';
+
 function List({ icon, title, add, rows, groups, empty }) {
     const [filter, setFilter] = useState('');
     const words = filter.toLowerCase().split(/\s+/).filter(Boolean);

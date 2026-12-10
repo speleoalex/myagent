@@ -499,7 +499,7 @@ function AgentEdit({ args, query }) {
             <${Field} label=${i18n('agents.model')}>
                 <select class="form-select" value=${form.model_id} onChange=${e => set({ model_id: e.target.value })}>
                     <option value="default">${i18n('agents.defaultModel')}</option>
-                    ${chatModels.map(other => html`<option value=${other.id}>${other.name} (${other.provider})</option>`)}
+                    ${chatModels.map(other => html`<option value=${other.id}>${localityMark(other)}${other.name} (${other.provider})</option>`)}
                     ${modelMissing && html`<option value=${form.model_id}>${form.model_id} — ${i18n('agents.modelMissing')}</option>`}
                 </select>
                 <${Warn} when=${modelMissing}>${i18n('agents.modelMissingHint')}<//>

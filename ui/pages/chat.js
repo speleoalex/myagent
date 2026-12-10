@@ -494,8 +494,10 @@ function Chat({ args }) {
                         aria-label=${i18n('chat.modelTitle')} value=${chat.modelOverride || ''} disabled=${pinned}
                         title=${pinned ? i18n('chat.modelPinned', { model: caps.model_name }) : i18n('chat.modelTitle')}
                         onChange=${event => { chat.modelOverride = event.target.value || null; redraw(); }}>
-                    <option value="">${!chat.modelOverride && caps?.model_name ? i18n('chat.modelDefaultNamed', { model: caps.model_name }) : i18n('chat.modelDefault')}</option>
-                    ${chat.models.map(model => html`<option value=${model.id}>${model.name || model.id}</option>`)}
+                    <option value="">${!chat.modelOverride && caps?.model_name
+                        ? localityMark(chat.models.find(model => model.id === caps.model_id)) + i18n('chat.modelDefaultNamed', { model: caps.model_name })
+                        : i18n('chat.modelDefault')}</option>
+                    ${chat.models.map(model => html`<option value=${model.id}>${localityMark(model)}${model.name || model.id}</option>`)}
                 </select>`}
                 <${ContextGauge} context=${lastContext} />
                 <button type="button" class="btn btn-outline-primary text-nowrap ms-auto" title=${i18n('chat.newChatTitle')} onClick=${newChat}>
