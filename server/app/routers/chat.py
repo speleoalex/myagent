@@ -246,11 +246,15 @@ def _make_drive(executor, message, prior, attachments, session, session_store, l
             # Stop pressed mid-generation: keep the partial answer, unless the
             # turn already completed (Stop raced the final write). Persist
             # synchronously — no new awaits in an already-cancelled task.
+            # The partial answer goes into the conversation too, not only on
+            # screen: "stop and write" means the next message builds on it.
             if not recorded:
                 partial = (f"{reply_text}\n\n{prompts.INTERRUPTED}" if reply_text
                            else prompts.INTERRUPTED)
                 record_turn(session, steps_from(None, tool_events), partial, None,
                             reasoning_text)
+                session.setdefault("conversation", []).extend(
+                    executor.interrupted_turn(message, attachments, partial))
                 session_store.persist(session)
             raise
     return drive

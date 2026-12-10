@@ -25,7 +25,8 @@ def _truncate_conversation(conversation: list[dict], keep_turns: int) -> list[di
     turn, '(used tool: ...)' markers, native tool messages), which are not turns
     — hence the shared predicate. When the history holds fewer real turns than
     the message log there is nothing to cut: the discarded turn never made it in
-    (a Stop records the message log but leaves the history untouched)."""
+    (a chat stopped before 2026-12-10 recorded the message log only; a Stop now
+    writes the question and the partial answer to the history too)."""
     seen = 0
     for i, m in enumerate(conversation):
         if m.get("role") != "user":

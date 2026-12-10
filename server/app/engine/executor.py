@@ -794,6 +794,18 @@ class AgentExecutor:
         """The current user turn's attachments (what call_agent may forward)."""
         return self._turn_attachments
 
+    def interrupted_turn(self, message: str, attachments: list[dict] | None,
+                         partial: str) -> list[dict]:
+        """The conversation entries for a turn stopped mid-answer: the request,
+        built as a completed turn stores it, and what was already written.
+        Without them the next message (often a correction of this one) reaches
+        a model that never saw the question nor its own half answer. The
+        attachments are this turn's materialized ones once the run got that
+        far, so a file keeps the workspace path the answer may have cited."""
+        asked = self._build_user_content(message, self._turn_attachments or attachments)
+        return [{"role": "user", "content": self._flatten_content(asked) or ""},
+                {"role": "assistant", "content": partial}]
+
     @property
     def delegations(self) -> list[dict]:
         """Past turns' sub-agent replies (what recall_delegation serves)."""
