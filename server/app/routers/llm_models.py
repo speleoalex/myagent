@@ -9,6 +9,7 @@ from app.models import ModelConfig
 from app.routers.crud import get_or_404, require_absent, require_exists
 from app.routers.secrets import SECRET_MASK
 from app import config
+from app.locality import model_in_cloud
 
 router = APIRouter()
 
@@ -36,7 +37,7 @@ def _public(data: dict) -> dict:
         data = ModelConfig(**data).model_dump()
     except Exception:
         pass  # malformed stored config: hand it back as-is rather than 500
-    return _masked(data)
+    return {**_masked(data), "cloud": model_in_cloud(data)}
 
 
 @router.get("")

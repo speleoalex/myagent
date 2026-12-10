@@ -4,6 +4,15 @@
  *  `actions` fill its "⋯" menu. With `groups` ([[id, label, hint], ...]) the
  *  rows are split under headings by their `group`, the hint saying what can be
  *  done with that group. `rows` undefined = still loading. */
+/** Where a model or an MCP server runs, as the server classifies it
+ *  (app/locality.py): there, not here, because Ollama's ':cloud' models make
+ *  the name matter and that rule already lives on the server. */
+function Locality({ cloud }) {
+    return html` <span class=${'badge fw-normal ' + (cloud ? 'text-bg-info' : 'text-bg-light border')}
+        title=${i18n(cloud ? 'common.cloudTitle' : 'common.localTitle')}>
+        <i class=${'bi ' + (cloud ? 'bi-cloud' : 'bi-house-door')}></i> ${i18n(cloud ? 'common.cloud' : 'common.local')}</span>`;
+}
+
 function List({ icon, title, add, rows, groups, empty }) {
     const [filter, setFilter] = useState('');
     const words = filter.toLowerCase().split(/\s+/).filter(Boolean);

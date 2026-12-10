@@ -10,6 +10,7 @@ import re
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ValidationError
 
+from app.locality import mcp_in_cloud
 from app.mcp import naming
 from app.models import MCP_ID_MAX_LEN, McpServer
 from app.routers.secrets import SECRET_MASK
@@ -43,6 +44,7 @@ def _public(data: dict, request: Request) -> dict:
         pass  # malformed stored config: hand it back as-is rather than 500
     out = _masked(data)
     out["status"] = _manager(request).status(data.get("id") or "")
+    out["cloud"] = mcp_in_cloud(data)
     return out
 
 

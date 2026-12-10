@@ -61,7 +61,7 @@ function Models() {
         return {
             key: model.id, href, group: kind, title: model.name,
             detail: [model.provider, (info?.reachable && info.served_model) || model.model, model.base_url].filter(Boolean).join(' · '),
-            badges: html`
+            badges: html`<${Locality} cloud=${model.cloud} />
                 ${inUse && badge('text-bg-primary', i18n(kind === 'chat' ? 'models.default' : 'models.inUse'))}
                 ${info && !info.reachable && badge('text-bg-warning', i18n('models.offline'))}
                 ${notServed && badge('text-bg-danger', i18n('models.notServed'), i18n('models.modelNotServed'))}

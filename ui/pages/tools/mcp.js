@@ -84,7 +84,7 @@ function Mcp() {
             detail: [server.id, target, i18n('mcp.toolCount', { n: status.tool_count || 0 })
                      + (status.tools_cached ? ` (${i18n('mcp.cachedTools')})` : ''),
                      status.state === 'error' && status.last_error].filter(Boolean).join(' · '),
-            badges: html`<${StateBadge} server=${server} />`,
+            badges: html`<${Locality} cloud=${server.cloud} /><${StateBadge} server=${server} />`,
             actions: [
                 { label: i18n('mcp.refresh'), icon: 'bi-arrow-repeat', onClick: () => refresh(server) },
                 { label: i18n('common.edit'), icon: 'bi-pencil', onClick: () => { location.hash = href; } },
