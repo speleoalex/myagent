@@ -105,6 +105,12 @@ const ModelsPage = {
             // Show the real served model (authoritative for llama.cpp, whose
             // configured value is ignored).
             if (code && info.served_model) code.textContent = info.served_model;
+            // A llama.cpp router that does not list the configured name will
+            // refuse the chat: say so here, not at the first message.
+            if (code && m.provider === 'llamacpp' && info.served_model === null) {
+                code.classList.add('text-danger');
+                code.title = i18n('models.modelNotServed');
+            }
             const badges = (info.capabilities || [])
                 .map(c => this.capabilityBadge(String(c).toLowerCase())).join('');
             let html = badges;
@@ -253,10 +259,25 @@ const ModelsPage = {
         return provider === 'openai' || provider === 'anthropic';
     },
 
+    // Providers whose endpoint can list its models into the name field. A
+    // llama.cpp ROUTER (several models, loaded on demand) picks the model by
+    // this name; a plain llama-server serves one and ignores it.
+    listsModels(provider) {
+        return this.isRemote(provider) || provider === 'llamacpp';
+    },
+
+    // Hint under the model-name field: an image backend and llama.cpp both
+    // take an optional name, for different reasons.
+    modelHintKey(kind, provider) {
+        if (kind === 'image') return 'models.modelImageHint';
+        return provider === 'llamacpp' ? 'models.modelLlamacppHint' : '';
+    },
+
     // Placeholder of the model-name field, per kind: an example the user can
     // copy is worth more than a generic "model name".
     modelPlaceholderKey(kind, provider) {
         if (provider === 'claude_code') return 'models.modelClaudeCodePlaceholder';
+        if (provider === 'llamacpp' && kind !== 'image') return 'models.modelLlamacppPlaceholder';
         return { image: 'models.modelImagePlaceholder',
                  embedding: 'models.modelEmbedPlaceholder' }[kind] || 'models.modelPlaceholder';
     },
@@ -479,7 +500,7 @@ const ModelsPage = {
                             </div>
                             <small class="text-secondary">${i18n('models.apiKeyHint')}${isEdit && hasKey ? ' ' + i18n('models.apiKeyKeep') : ''}</small>
                         </div>
-                        <div class="mb-3" id="model-name-group" ${!isImage && model.provider === 'llamacpp' ? 'style="display:none"' : ''}>
+                        <div class="mb-3" id="model-name-group">
                             <label class="form-label" for="f-model">${i18n('models.modelName')}</label>
                             <div class="input-group">
                                 <input type="text" class="form-control" id="f-model" value="${App.esc(model.model)}"
@@ -487,12 +508,12 @@ const ModelsPage = {
                                        ${!isImage && model.provider !== 'llamacpp' ? 'required' : ''}
                                        placeholder="${i18n(this.modelPlaceholderKey(kind, model.provider))}">
                                 <button type="button" class="btn btn-outline-secondary" id="btn-fetch-models"
-                                        ${!isImage && this.isRemote(model.provider) ? '' : 'style="display:none"'}>
+                                        ${!isImage && this.listsModels(model.provider) ? '' : 'style="display:none"'}>
                                     <i class="bi bi-cloud-download"></i> ${i18n('models.fetchRemote')}
                                 </button>
                             </div>
                             <datalist id="remote-models"></datalist>
-                            ${isImage ? `<small class="text-secondary">${i18n('models.modelImageHint')}</small>` : ''}
+                            <small class="text-secondary" id="model-name-hint">${this.modelHintKey(kind, model.provider) ? i18n(this.modelHintKey(kind, model.provider)) : ''}</small>
                         </div>
                         <div class="mb-3" id="cap-group" ${isChat ? '' : 'style="display:none"'}>
                             <label class="form-label">${i18n('models.capabilities')}</label>
@@ -601,12 +622,13 @@ const ModelsPage = {
         // selects, because changing the kind also changes the provider.
         const applyProvider = (provider, k) => {
             const img = k === 'image';
-            // llama.cpp serves one model and ignores the name (chat and
-            // embedding alike); an image backend takes an optional one.
-            document.getElementById('model-name-group').style.display = !img && provider === 'llamacpp' ? 'none' : '';
+            // Optional for llama.cpp (a plain server ignores the name, chat
+            // and embedding alike) and for an image backend.
+            const hint = this.modelHintKey(k, provider);
+            document.getElementById('model-name-hint').textContent = hint ? i18n(hint) : '';
             document.getElementById('f-model').required = !img && provider !== 'llamacpp';
             document.getElementById('f-model').placeholder = i18n(this.modelPlaceholderKey(k, provider));
-            document.getElementById('btn-fetch-models').style.display = !img && this.isRemote(provider) ? '' : 'none';
+            document.getElementById('btn-fetch-models').style.display = !img && this.listsModels(provider) ? '' : 'none';
             document.getElementById('options-group').style.display = k === 'embedding' ? 'none' : '';
             // Re-render the option fields for the new provider, keeping the
             // values the user already typed for the knobs that survive.

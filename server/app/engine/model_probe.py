@@ -10,6 +10,11 @@ user to type that number into the model form, we ask the server:
                                    PER-SLOT window (``-c`` divided by
                                    ``--parallel``), i.e. the real budget of a
                                    single request.
+    llama.cpp   GET  /v1/models -> in ROUTER mode (several models, loaded on
+      router                       demand) the configured name picks the entry:
+                                   its preset's ``-c`` is the window even while
+                                   unloaded, and /props?model= is asked only
+                                   once loaded, with autoload off.
     Ollama      GET  /api/ps    -> context_length of the LOADED instance, the
                                    only value actually being served.
                 POST /api/show  -> capabilities + model_info["<arch>.context_length"],
@@ -105,8 +110,13 @@ def _first_int(*values) -> int | None:
 
 
 def _ttl(info: dict) -> float:
-    """How long this cached answer stays good — see CACHE_TTL_UNREACHABLE."""
-    return CACHE_TTL if info.get("reachable") else CACHE_TTL_UNREACHABLE
+    """How long this cached answer stays good — see CACHE_TTL_UNREACHABLE.
+    A router model that is not loaded gets the short TTL too: its answer is
+    partial (no chat template, so no reasoning switch) and the next chat turn
+    loads it."""
+    if not info.get("reachable") or info.get("loaded") is False:
+        return CACHE_TTL_UNREACHABLE
+    return CACHE_TTL
 
 
 async def probe(cfg, *, client: httpx.AsyncClient | None = None, force: bool = False) -> dict:
@@ -290,7 +300,15 @@ async def _probe_openai_compatible(client, base: str, c: dict, out: dict) -> Non
     entries = [e for e in entries if isinstance(e, dict)]
     out["reachable"] = True
 
-    single = c.get("provider") == "llamacpp" or len(entries) == 1
+    wanted = (c.get("model") or "").strip()
+    llamacpp = c.get("provider") == "llamacpp"
+    # A llama.cpp ROUTER (--models-preset / --models-dir) lists every model it
+    # can load, each with a load `status`; a plain server has no such field.
+    if llamacpp and any(isinstance(e.get("status"), dict) for e in entries):
+        await _probe_llamacpp_router(client, base, wanted, entries, out)
+        return
+
+    single = llamacpp or len(entries) == 1
     if single:
         # One model per instance: its entry is authoritative (llama.cpp ignores
         # the configured name, so this is the only way to know what is loaded).
@@ -302,7 +320,6 @@ async def _probe_openai_compatible(client, base: str, c: dict, out: dict) -> Non
 
     # A remote gateway lists hundreds of models: only the entry matching the
     # configured one says anything about ITS context window.
-    wanted = (c.get("model") or "").strip()
     src = next((e for e in entries if (e.get("id") or e.get("name")) == wanted), None)
     if src is None and single and entries:
         src = entries[0]
@@ -314,23 +331,66 @@ async def _probe_openai_compatible(client, base: str, c: dict, out: dict) -> Non
             top.get("context_length"),      # OpenRouter, per-provider detail
         )
 
-    if c.get("provider") == "llamacpp":
-        # /props reports the PER-SLOT window (-c / --parallel), which is exactly
-        # what a single request can use.
-        try:
-            props = (await client.get(base + "/props", timeout=PROBE_TIMEOUT)).json()
-            gen = props.get("default_generation_settings") or {}
-            out["n_ctx"] = _first_int(gen.get("n_ctx"))
-            # Same response carries the chat template, so reasoning detection
-            # costs no extra round-trip.
-            kwarg = _template_reasoning_kwarg(props.get("chat_template") or "")
-            out["reasoning"] = kwarg is not None
-            out["reasoning_kwarg"] = kwarg
-            if kwarg and "thinking" not in out["capabilities"]:
-                # Report it the way Ollama does, so one badge covers both.
-                out["capabilities"] = list(out["capabilities"]) + ["thinking"]
-        except Exception:
-            pass
+    if llamacpp:
+        await _probe_llamacpp_props(client, base, None, out)
+
+
+async def _probe_llamacpp_props(client, base: str, params: dict | None, out: dict) -> None:
+    """/props reports the PER-SLOT window (-c / --parallel), which is exactly
+    what a single request can use, and the chat template, so reasoning
+    detection costs no extra round-trip."""
+    try:
+        resp = await client.get(base + "/props", params=params, timeout=PROBE_TIMEOUT)
+        resp.raise_for_status()
+        props = resp.json()
+    except Exception:
+        return
+    gen = props.get("default_generation_settings") or {}
+    out["n_ctx"] = _first_int(gen.get("n_ctx")) or out["n_ctx"]
+    kwarg = _template_reasoning_kwarg(props.get("chat_template") or "")
+    out["reasoning"] = kwarg is not None
+    out["reasoning_kwarg"] = kwarg
+    if kwarg and "thinking" not in out["capabilities"]:
+        # Report it the way Ollama does, so one badge covers both.
+        out["capabilities"] = list(out["capabilities"]) + ["thinking"]
+
+
+def _arg_int(args: list, flag: str) -> int | None:
+    """Value of ``flag`` in a command line the router reports (long names)."""
+    try:
+        return _first_int(int(args[args.index(flag) + 1]))
+    except (ValueError, IndexError):
+        return None
+
+
+async def _probe_llamacpp_router(client, base: str, wanted: str,
+                                 entries: list[dict], out: dict) -> None:
+    """The configured name picks the model here, and the probe must never load
+    one: a load evicts the model in use, so opening the Models page would stall
+    a running chat. An unloaded model answers from its preset alone."""
+    entry = next((e for e in entries
+                  if wanted and (e.get("id") == wanted or wanted in (e.get("aliases") or []))),
+                 None)
+    if entry is None:
+        # The router refuses a name it does not list: nothing is served.
+        out["served_model"] = None
+        return
+    out["served_model"] = entry.get("id")
+    inputs = (entry.get("architecture") or {}).get("input_modalities") or []
+    out["capabilities"] = ["completion"] + (
+        ["multimodal"] if any(m in inputs for m in ("image", "audio")) else [])
+    out["n_ctx_max"] = _first_int(entry.get("context_length"))
+    status = entry.get("status") or {}
+    out["loaded"] = status.get("value") == "loaded"
+    # The preset's own -c is what the model will get once loaded. Absent, the
+    # server sizes the context to the free memory at load time: not knowable now.
+    args = status.get("args") or []
+    ctx = _arg_int(args, "--ctx-size")
+    if ctx:
+        out["n_ctx"] = ctx // (_arg_int(args, "--parallel") or 1)
+    if out["loaded"]:
+        await _probe_llamacpp_props(
+            client, base, {"model": entry["id"], "autoload": "false"}, out)
 
 
 # ------------------------------------------------------------- reasoning
@@ -378,6 +438,12 @@ def reasoning_support(cfg, info: dict) -> dict:
     explicit = c.get("supports_reasoning")
     probed = info.get("reasoning")
     supported = bool(probed) if explicit is None else bool(explicit)
+    if explicit is None and probed is None and info.get("loaded") is False:
+        # A router model not loaded yet has shown no template. Assume the
+        # switch: a "reasoning off" lost on the turn that loads the model
+        # leaves a thinking model to spend its whole output cap reasoning, and
+        # llama.cpp ignores a kwarg the template never reads.
+        supported = True
     return {
         "supported": supported,
         # Only meaningful for the local providers, whose wire shape is the

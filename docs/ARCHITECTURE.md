@@ -181,6 +181,13 @@ asks for it rather than requiring configuration
 
 - **llama.cpp** — `/props` (`default_generation_settings.n_ctx`, the per-slot
   window). The probed value wins; an explicit override can only lower it.
+  A **router** (`llama-server --models-preset models.ini --models-max 1`:
+  several models, loaded on demand, one in memory at a time) is the same
+  provider: each MyAgent model names the preset to use in its *model name*
+  field, and the router swaps models as agents take turns. The probe never
+  loads a model (a load evicts the one in use): an unloaded one reports the
+  `-c` of its preset, and the reasoning switch is detected once it is loaded.
+  Give one preset `alias = default` so configs that name no model still work.
 - **Ollama** — `/api/show` (trained maximum) + `/api/ps` (window of the loaded
   instance). An explicit `context_window` is also *requested* (`num_ctx` in
   the payload). Without one, MyAgent assumes what Ollama serves by default
