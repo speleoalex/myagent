@@ -84,7 +84,7 @@ function Chat({ args }) {
             agentId: 'auto', urlAgentApplied: null, modelOverride: null, reasoning: null, caps: null,
             messages: [], sessionId: null, live: false, sending: false,
             attachments: [], pasted: 0, text: '', historyOpen: false, dragging: false,
-            turn: null, watch: null, stick: true, view: null,
+            turn: null, watch: null, stick: true, view: null, loaded: false,
         };
         // One function for the page's life: the messages are memoized, and a
         // new one each render would redraw every message on every token.
@@ -150,7 +150,7 @@ function Chat({ args }) {
         return answer;
     };
     const send = async (message, attachments = []) => {
-        if (chat.sending || viewing() || (!message && !attachments.length)) return;
+        if (chat.sending || !chat.loaded || viewing() || (!message && !attachments.length)) return;
         pushMessage({ role: 'user', key: messageKey(), text: message, attachments, ts: localIso() });
         chat.sending = true;
         const controller = chat.turn = new AbortController();
@@ -208,8 +208,13 @@ function Chat({ args }) {
     /* ---- views --------------------------------------------------------- */
 
     // Two views loading at once (a quick click through the history): only
-    // the last one asked for may draw.
-    const newView = () => (chat.view = {});
+    // the last one asked for may draw. Until it has, a message sent goes to
+    // the queue: sent at once, the load would replace the list under the
+    // answer being streamed, which then wrote to a message no longer shown.
+    const newView = () => {
+        chat.loaded = false;
+        return chat.view = {};
+    };
     const showCurrent = async () => {
         const view = newView();
         chat.sessionId = null;
@@ -229,6 +234,7 @@ function Chat({ args }) {
         // `false` is a real choice here: test presence, not truth.
         chat.reasoning = session.reasoning !== undefined ? session.reasoning : null;
         chat.messages = messagesFromSession(session);
+        chat.loaded = true;
         setCurrentMeta(session);
         chat.stick = true;
         redraw();
@@ -251,6 +257,7 @@ function Chat({ args }) {
         // writing it: there is nothing to resume, and it is watched instead.
         chat.live = !!(chat.sessions || []).find(row => row.id === id)?.live;
         chat.messages = messagesFromSession(session);
+        chat.loaded = true;
         chat.stick = true;
         redraw();
         if (chat.live) watchLive(id);
@@ -350,18 +357,18 @@ function Chat({ args }) {
         chat.attachments = [];
         return draft;
     };
-    /** While an answer is coming, sending means queueing: it goes when the
-     *  answer ends. */
+    /** While an answer is coming, or the chat is still loading, sending
+     *  means queueing: it goes when the answer ends, or the chat is shown. */
     const submit = () => {
         const draft = takeDraft();
         if (!draft) return;
-        if (!chat.sending) return send(draft.text, draft.attachments);
+        if (!chat.sending && chat.loaded) return send(draft.text, draft.attachments);
         queue.push(draft);
         chat.stick = true;
         redraw();
     };
     const sendQueued = () => {
-        if (chat.sending || viewing() || !queue.length) return;
+        if (chat.sending || !chat.loaded || viewing() || !queue.length) return;
         const next = queue.shift();
         send(next.text, next.attachments);
     };
@@ -510,7 +517,9 @@ function Chat({ args }) {
                         onEdit=${text => rewind(turn, text)}
                         canRegenerate=${!readOnly && message === lastAnswer} onRegenerate=${() => rewind(-1)} />`;
                 })}
-                ${!readOnly && queue.map(item => html`<div class="msg msg-user msg-queued" key=${'queued-' + item.key}>
+            </div>
+            ${!readOnly && queue.length > 0 && html`<div class="chat-queue mb-2">
+                ${queue.map(item => html`<div class="msg msg-user msg-queued" key=${'queued-' + item.key}>
                     ${item.attachments.length > 0 && html`<div class="small mb-1">${item.attachments.map(attachment =>
                         html`<span class="me-2"><i class="bi bi-paperclip"></i> ${attachment.name}</span>`)}</div>`}
                     ${item.text && html`<div class="msg-text">${item.text}</div>`}
@@ -522,7 +531,7 @@ function Chat({ args }) {
                                 onClick=${() => { queue.splice(queue.indexOf(item), 1); redraw(); }}><i class="bi bi-x-lg"></i></button>
                     </div>
                 </div>`)}
-            </div>
+            </div>`}
             ${chat.attachments.length > 0 && html`<div class="d-flex flex-wrap gap-2 mb-2">
                 ${chat.attachments.map((attachment, index) => html`<span class="badge text-bg-light border d-inline-flex align-items-center p-1 attach-chip" key=${index}>
                     ${attachment.kind === 'image' ? html`<img src=${attachment.data} alt="" class="me-1" />` : html`<i class="bi bi-file-earmark-text me-1"></i>`}

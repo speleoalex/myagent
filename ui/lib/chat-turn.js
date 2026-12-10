@@ -142,6 +142,18 @@ function subAgent(state, path) {
     return host.sub;
 }
 
+/** The stream is over: a call still marked running never got its result
+ *  (Stop pressed while a tool worked), and would spin for good. */
+function endCalls(calls) {
+    for (const call of calls) {
+        call.running = false;
+        if (call.sub) {
+            call.sub.live = false;
+            endCalls(call.sub.items.filter(item => item.error == null));
+        }
+    }
+}
+
 /** Forget the live paths under `prefix`: a later call to the same agent
  *  gets its own block instead of writing into the finished one. */
 function dropSubs(state, prefix) {
@@ -305,6 +317,7 @@ async function readAnswerStream(response, answer, on) {
     }
     answer.waiting = false;
     answer.reasoningLive = false;
+    for (const part of answer.flow) if (part.type === 'tools') endCalls(part.calls);
     if (state.idle) answer.hidden = true;
     else if (!state.errored && !answer.stopped && !answerText(answer)) answer.empty = true;
     answer.rev++;
