@@ -1,0 +1,206 @@
+/* #/tasks/edit/<id> edits a task; #/tasks/edit adds one, and
+ * #/tasks/edit?agent=<id> adds one for that agent. */
+'use strict';   // keeps the functions below local to this block
+{
+const MODES = [['once', 'tasks.modeOnce'], ['minutes', 'tasks.modeMinutes'], ['hours', 'tasks.modeHours'],
+               ['daily', 'tasks.modeDaily'], ['weekly', 'tasks.modeWeekly'], ['cron', 'tasks.modeCron']];
+const WEEK = [1, 2, 3, 4, 5, 6, 0];
+
+/** The controls of every mode at once, so switching mode and back keeps what
+ *  was typed. Filled from the stored task where its mode says so. */
+function scheduleControls(task) {
+    const { mode, values } = readSchedule(task);
+    const time = ['daily', 'weekly'].includes(mode) ? clockTime(values.hh, values.mm) : '09:00';
+    return {
+        mode, at: (task.at || '').slice(0, 16), cron: task.cron || '', time,
+        minutes: mode === 'minutes' ? values.n : 20,
+        hours: mode === 'hours' ? values.n : 6, minute: mode === 'hours' ? values.m : 0,
+        days: mode === 'weekly' ? values.days : [1],
+    };
+}
+
+/** The controls as { cron, at }, or { error }. */
+function scheduleOf(controls) {
+    const [hh, mm] = controls.time.split(':').map(Number);
+    switch (controls.mode) {
+        case 'once': return { cron: '', at: controls.at };
+        case 'cron': return controls.cron.trim() ? { cron: controls.cron.trim(), at: '' } : { error: i18n('tasks.errNoCron') };
+        case 'minutes': return { cron: SCHEDULE_PRESETS.minutes.build({ n: controls.minutes || 20 }), at: '' };
+        case 'hours': return { cron: SCHEDULE_PRESETS.hours.build({ n: controls.hours || 6, m: controls.minute || 0 }), at: '' };
+        case 'daily': return { cron: SCHEDULE_PRESETS.daily.build({ hh, mm }), at: '' };
+        default:
+            if (!controls.days.length) return { error: i18n('tasks.errNoDays') };
+            return { cron: SCHEDULE_PRESETS.weekly.build({ hh, mm, days: [...controls.days].sort() }), at: '' };
+    }
+}
+
+/** When the schedule will run, from the server's own cron implementation, so
+ *  the preview cannot disagree with the scheduler. Asked 300 ms after the last
+ *  keystroke: mid-edit every state is invalid. */
+function NextRuns({ schedule }) {
+    const [answer, setAnswer] = useState(null);
+    const cron = schedule.cron;
+    useEffect(() => {
+        setAnswer(null);
+        // Only the field count is checked here: cron semantics stay on the server.
+        if (!cron || cron.split(/\s+/).length !== 5) return;
+        const timer = setTimeout(() => App.api('GET', `/tasks/preview?cron=${encodeURIComponent(cron)}`)
+            .then(result => setAnswer(result), error => setAnswer({ error: error.message })), 300);
+        return () => clearTimeout(timer);
+    }, [cron]);
+    if (schedule.error) return html`<span class="text-danger">${schedule.error}</span>`;
+    if (!cron) {
+        return schedule.at ? html`${i18n('tasks.willRun')} <strong>${formatWhen(schedule.at)}</strong>`
+            : html`<span class="text-secondary">${i18n('tasks.willRunNow')}</span>`;
+    }
+    if (cron.split(/\s+/).length !== 5) return html`<span class="text-secondary">${i18n('tasks.cronIncomplete')}</span>`;
+    if (!answer) return null;
+    if (answer.error) return html`<span class="text-danger">${answer.error}</span>`;
+    return html`<code>${cron}</code> — ${i18n('tasks.nextRuns')}:
+        ${answer.next.map((when, index) => html`${index > 0 && ', '}<strong>${formatWhen(when)}</strong>`)}`;
+}
+
+function ScheduleField({ controls, set }) {
+    const number = (key, min, max) => html`<input type="number" class="form-control" min=${min} max=${max}
+        value=${controls[key]} onInput=${e => set({ [key]: parseInt(e.target.value, 10) || 0 })} />`;
+    const time = html`<input type="time" class="form-control" value=${controls.time} onInput=${e => set({ time: e.target.value })} />`;
+    const toggleDay = day => set({ days: controls.days.includes(day) ? controls.days.filter(d => d !== day) : [...controls.days, day] });
+    return html`
+        <${Field} label=${i18n('tasks.fieldWhen')}>
+            <select class="form-select" value=${controls.mode} onChange=${e => set({ mode: e.target.value })}>
+                ${MODES.map(([mode, label]) => html`<option value=${mode}>${i18n(label)}</option>`)}
+            </select>
+        <//>
+        <div class="mb-3">
+            ${controls.mode === 'once' && html`
+                <input type="datetime-local" class="form-control" value=${controls.at} aria-label=${i18n('tasks.fieldWhen')}
+                       onInput=${e => set({ at: e.target.value })} />
+                <div class="form-text">${i18n('tasks.onceHelp')}</div>`}
+            ${controls.mode === 'minutes' && html`<div class="input-group">
+                <span class="input-group-text">${i18n('tasks.every')}</span>${number('minutes', 1, 59)}
+                <span class="input-group-text">${i18n('tasks.minutes')}</span></div>`}
+            ${controls.mode === 'hours' && html`<div class="input-group">
+                <span class="input-group-text">${i18n('tasks.every')}</span>${number('hours', 1, 23)}
+                <span class="input-group-text">${i18n('tasks.hoursAtMin')}</span>${number('minute', 0, 59)}</div>`}
+            ${controls.mode === 'daily' && time}
+            ${controls.mode === 'weekly' && html`
+                <div class="d-flex flex-wrap gap-1 mb-2">
+                    ${WEEK.map(day => html`<button type="button" aria-pressed=${controls.days.includes(day)}
+                        class=${'btn ' + (controls.days.includes(day) ? 'btn-primary' : 'btn-outline-secondary')}
+                        onClick=${() => toggleDay(day)}>${i18n(`tasks.day.${day}`)}</button>`)}
+                </div>
+                ${time}`}
+            ${controls.mode === 'cron' && html`
+                <input type="text" class="form-control font-monospace" value=${controls.cron} aria-label="cron"
+                       placeholder="*/20 * * * *" onInput=${e => set({ cron: e.target.value })} />
+                <div class="form-text">${i18n('tasks.cronHelp')}</div>`}
+            <div class="small mt-2"><${NextRuns} schedule=${scheduleOf(controls)} /></div>
+        </div>`;
+}
+
+/** The task's past runs, newest first: the last outcome alone cannot say
+ *  whether a recurring task is reliable. */
+function Runs({ id }) {
+    const [runs, , error] = useApi(`/tasks/${encodeURIComponent(id)}/runs`);
+    if (runs === undefined) return html`<div class="spinner-border spinner-border-sm"></div>`;
+    if (!runs) return html`<p class="text-danger">${error.message}</p>`;
+    if (!runs.length) return html`<p class="text-secondary">${i18n('tasks.runsEmpty')}</p>`;
+    return html`<div class="list-rows small">${runs.map(run => {
+        const text = run.error || run.reply || '';
+        return html`<div class="list-row d-block">
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <strong>${formatWhen(run.started)}</strong>
+                <${RunResult} result=${run.result} when=${run.started} reply=${text} shared=${(run.task_ids || []).length} />
+                <span class="text-secondary">${formatDuration(run.duration_s || 0)} · ${i18n('tasks.runsTools', { n: run.tool_calls || 0 })}</span>
+                ${run.manual && html`<span class="text-secondary">${i18n('tasks.runManual')}</span>`}
+            </div>
+            ${run.budget_hit && html`<div class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i>
+                ${i18n('tasks.budgetHit', { limit: run.budget_hit })}</div>`}
+            ${text && html`<div class="text-break">${text}</div>`}
+        </div>`;
+    })}</div>`;
+}
+
+function TaskEdit({ args, query }) {
+    const [id] = args;
+    const [agents] = useApi('/agents');
+    const [stored, setStored] = useState();
+    const [task, setTask] = useState();
+    const set = patch => setTask(current => ({ ...current, ...patch }));
+    const setControls = patch => setTask(current => ({ ...current, controls: { ...current.controls, ...patch } }));
+    useEffect(() => {
+        const open = data => {
+            const loaded = { agent_id: '', prompt: '', enabled: true, history_runs: 0, source: 'user', ...data };
+            loaded.controls = scheduleControls(loaded);
+            setStored(loaded);
+            setTask(loaded);
+        };
+        if (!id) return open({ id: '', agent_id: query.agent || '' });
+        App.api('GET', `/tasks/${encodeURIComponent(id)}`).then(open, error => {
+            App.toast(error.message, 'danger');
+            location.hash = '#/tasks';
+        });
+    }, [id]);
+    if (!task || agents === undefined) return html`<div class="spinner-border spinner-border-sm"></div>`;
+
+    const agent = (agents || []).find(a => a.id === task.agent_id);
+    const save = async () => {
+        const schedule = scheduleOf(task.controls);
+        if (schedule.error) return App.toast(schedule.error, 'danger');
+        const { controls, ...data } = task;
+        Object.assign(data, schedule, { prompt: task.prompt.trim() });
+        try {
+            if (id) await App.api('PUT', `/tasks/${encodeURIComponent(id)}`, data);
+            else await App.api('POST', '/tasks', data);
+            App.toast(i18n('tasks.saved'));
+            Pages.unsaved = false;
+            location.hash = '#/tasks';
+        } catch (error) {
+            App.toast(error.message, 'danger');
+        }
+    };
+    const remove = async () => {
+        if (!await confirmDialog({ text: i18n('tasks.confirmDelete', { prompt: stored.prompt }), action: i18n('common.delete'), danger: true })) return;
+        try {
+            await App.api('DELETE', `/tasks/${encodeURIComponent(id)}`);
+            App.toast(i18n('tasks.deleted'));
+            Pages.unsaved = false;
+            location.hash = '#/tasks';
+        } catch (error) {
+            App.toast(error.message, 'danger');
+        }
+    };
+
+    const advanced = html`<${Field} label=${i18n('tasks.fieldHistory')} hint=${i18n('tasks.historyHelp')}>
+        <div class="input-group" style="max-width:16rem">
+            <input type="number" class="form-control" min="0" max="10" value=${task.history_runs}
+                   onInput=${e => set({ history_runs: Math.max(0, parseInt(e.target.value, 10) || 0) })} />
+            <span class="input-group-text">${i18n('tasks.historyUnit')}</span>
+        </div>
+    <//>`;
+    return html`<${FormPage} title=${i18n(id ? 'tasks.editTitle' : 'tasks.newTitle')} back="#/tasks"
+            dirty=${JSON.stringify(task) !== JSON.stringify(stored)} onSave=${save}
+            saveLabel=${i18n(id ? 'common.save' : 'common.create')}
+            actions=${[id && { label: i18n('common.delete'), icon: 'bi-trash', danger: true, onClick: remove }]}>
+        <${Section} advanced=${advanced} changed=${task.history_runs ? 1 : 0}>
+            <${Field} label=${i18n('tasks.fieldAgent')}
+                      hint=${agent && !(agent.live && agent.enabled !== false) && html`<span class="text-warning-emphasis">
+                          <i class="bi bi-exclamation-triangle"></i> ${i18n('tasks.agentNotLive')}</span>`}>
+                <select class="form-select" value=${task.agent_id} required onChange=${e => set({ agent_id: e.target.value })}>
+                    <option value="">${i18n('tasks.pickAgent')}</option>
+                    ${(agents || []).map(a => html`<option value=${a.id}>${a.name}</option>`)}
+                </select>
+            <//>
+            <${Field} label=${i18n('tasks.fieldPrompt')} hint=${i18n('tasks.promptHelp')}>
+                <textarea class="form-control" rows="3" required value=${task.prompt} placeholder=${i18n('tasks.promptPlaceholder')}
+                          onInput=${e => set({ prompt: e.target.value })}></textarea>
+            <//>
+            <${ScheduleField} controls=${task.controls} set=${setControls} />
+            <${Switch} label=${i18n('tasks.fieldEnabled')} checked=${task.enabled} onChange=${on => set({ enabled: on })} />
+        <//>
+        ${id && html`<${Section} icon="bi-clock-history" title=${i18n('tasks.runsTitle')}><${Runs} id=${id} /><//>`}
+    <//>`;
+}
+
+Pages.define(TaskEdit);
+}

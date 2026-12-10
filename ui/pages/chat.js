@@ -1,0 +1,562 @@
+'use strict';
+
+/** Text from the home page's question box, sent once when the chat opens. */
+const chatPending = { prompt: null };
+
+{
+/* #/chat                 the current chat
+ * #/chat/<agent>         the current chat, answered by that agent
+ * #/chat/session/<id>    a stored chat, or a live one another channel writes
+ *
+ * The address says what is shown, so a chat can be linked and back/forward
+ * move between chats. Streams outlive the page: leaving it drops only this
+ * side of a running answer, and coming back attaches to it again.
+ *
+ * The state is one object and `redraw()`: sends, attaches and watches are
+ * long async flows, and each must read what is true now, not what was true
+ * when it started.
+ */
+const MAX_FILE = 20 * 1024 * 1024;
+// Past this, pasted text goes in as a file: a wall of text in the box hides
+// the question, and a file keeps its own name in the turn.
+const PASTE_AS_FILE = 4000;
+const ATTACH_ACCEPT = 'image/*,text/*,.txt,.md,.csv,.json,.log,.py,.js,.html,.css,.xml,.yaml,.yml';
+
+/* Messages written while an answer is still coming: {key, text, attachments},
+ * sent one by one as each answer ends. Outside the component, so leaving the
+ * page and coming back keeps them; they belong to the current chat. */
+const queue = [];
+
+/** Only the fields the API takes: stored attachments also carry the
+ *  workspace path the executor gave them. */
+const forSend = attachment => ({ name: attachment.name, kind: attachment.kind, data: attachment.data, mime: attachment.mime || null });
+
+function readFile(file, asDataUrl) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error || new Error('read error'));
+        if (asDataUrl) reader.readAsDataURL(file);
+        else reader.readAsText(file);
+    });
+}
+
+/** Local vision models are slow on big pictures, and big bodies time out. */
+function downscale(file, maxSide) {
+    return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const image = new Image();
+        image.onload = () => {
+            URL.revokeObjectURL(url);
+            const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(image.width * scale);
+            canvas.height = Math.round(image.height * scale);
+            canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/jpeg', 0.85));
+        };
+        image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image decode failed')); };
+        image.src = url;
+    });
+}
+
+/** How full the model's context was on the last answer. On a small local
+ *  window the executor shortens old tool results to fit: amber when close,
+ *  red once it did, so a vague answer has its explanation in sight. */
+function ContextGauge({ context }) {
+    if (!context || !context.window) return null;
+    const used = Math.max(0, context.peak_used || context.used || 0);
+    const percent = Math.min(100, Math.round(used / context.window * 100));
+    const title = i18n('chat.contextTitle', { window: context.window, used, reserve: context.reserve || 0, source: context.source || '?' });
+    return html`<div class=${'msg-context chat-context' + (percent >= 75 ? ' ctx-warn' : '') + (context.demoted ? ' ctx-cut' : '')} title=${title}>
+        <span class="ctx-bar"><i style=${{ width: percent + '%' }}></i></span>
+        <span class="ctx-text">${i18n('chat.context')} ${formatTokens(used)} / ${formatTokens(context.window)}</span>
+    </div>`;
+}
+
+function Chat({ args }) {
+    const [, setTick] = useState(0);
+    const redraw = () => setTick(n => n + 1);
+    const store = useRef(null);
+    if (!store.current) {
+        store.current = {
+            agents: undefined, models: [], sessions: undefined, current: null,
+            agentId: 'auto', urlAgentApplied: null, modelOverride: null, reasoning: null, caps: null,
+            messages: [], sessionId: null, live: false, sending: false,
+            attachments: [], pasted: 0, text: '', historyOpen: false, dragging: false,
+            turn: null, watch: null, stick: true, view: null,
+        };
+        // One function for the page's life: the messages are memoized, and a
+        // new one each render would redraw every message on every token.
+        store.current.name = id => (store.current.agents || []).find(agent => agent.id === id)?.name || id || '';
+    }
+    const chat = store.current;
+    const name = chat.name;
+    const box = useRef();
+    const input = useRef();
+    const fileInput = useRef();
+    const shownId = args[0] === 'session' ? args[1] || '' : '';
+    const urlAgent = args[0] === 'session' ? null : args[0] || null;
+    const [reloads, setReloads] = useState(0);
+
+    const viewing = () => !!chat.sessionId;
+
+    const loadSessions = async () => {
+        chat.sessions = await App.api('GET', '/sessions').catch(() => []);
+        redraw();
+    };
+    const setCurrentMeta = session => {
+        chat.current = { title: session.title, agent_id: session.agent_id, count: (session.messages || []).length };
+    };
+
+    /* ---- streams ------------------------------------------------------- */
+
+    /** Stop reading what is streaming here; the server goes on. */
+    const dropStreams = () => {
+        chat.turn?.abort();
+        chat.turn = null;
+        chat.watch?.abort();
+        chat.watch = null;
+        chat.sending = false;
+    };
+    const pushMessage = (message, before) => {
+        const at = before ? chat.messages.indexOf(before) : -1;
+        if (at >= 0) chat.messages.splice(at, 0, message);
+        else chat.messages.push(message);
+    };
+    const hooks = answer => ({
+        changed: redraw,
+        error: text => pushMessage({ role: 'error', key: messageKey(), text: i18n('chat.errorPrefix', { msg: text }), ts: localIso() }),
+        // Above the answer it explains (e.g. the default model was down).
+        notice: text => pushMessage({ role: 'notice', key: messageKey(), text: text || '', ts: localIso() }, answer),
+        auto: () => chat.agentId === 'auto',
+    });
+    /** Stream one answer from `request()` (a fetch promise) into the chat. */
+    const runAnswer = async (request, controller) => {
+        const answer = newAnswer();
+        pushMessage(answer);
+        chat.stick = true;
+        redraw();
+        try {
+            const response = await request;
+            if (!response.ok) throw new Error(App.errorText(await response.text()) || `HTTP ${response.status}`);
+            await readAnswerStream(response, answer, hooks(answer));
+        } catch (error) {
+            answer.waiting = false;
+            if (!answerText(answer) && !answer.flow.length) answer.hidden = true;
+            if (error.name !== 'AbortError' && !controller.attach) hooks(answer).error(error.message);
+            answer.rev++;
+        }
+        return answer;
+    };
+    const send = async (message, attachments = []) => {
+        if (chat.sending || viewing() || (!message && !attachments.length)) return;
+        pushMessage({ role: 'user', key: messageKey(), text: message, attachments, ts: localIso() });
+        chat.sending = true;
+        const controller = chat.turn = new AbortController();
+        await runAnswer(fetch(App.apiUrl('/chat/stream'), {
+            method: 'POST', signal: controller.signal,
+            headers: { 'Content-Type': 'application/json', ...App.authHeaders() },
+            body: JSON.stringify({
+                agent_id: chat.agentId, message, attachments: attachments.map(forSend),
+                model_override: chat.modelOverride, reasoning: chat.reasoning,
+            }),
+        }), controller);
+        finishTurn(controller);
+    };
+    /** A turn still running for the current chat: replay it, follow the tail. */
+    const attach = async () => {
+        chat.sending = true;
+        const controller = chat.turn = new AbortController();
+        controller.attach = true;
+        await runAnswer(fetch(App.apiUrl('/chat/stream/attach'), { signal: controller.signal, headers: App.authHeaders() }), controller);
+        finishTurn(controller);
+    };
+    const finishTurn = async controller => {
+        // An older stream ending must not flip Stop back under a newer one.
+        if (chat.turn !== controller) return;
+        chat.turn = null;
+        chat.sending = false;
+        redraw();
+        sendQueued();
+        const session = await App.api('GET', '/sessions/current').catch(() => null);
+        if (session && !viewing()) setCurrentMeta(session);
+        loadSessions();
+    };
+    /** Follow, read only, a session something else drives (an autonomous
+     *  agent's wakes, a messaging bot): its file is written when a run ends,
+     *  so a running one streams in here, and between runs this polls. */
+    const watchLive = async id => {
+        const token = chat.watch = new AbortController();
+        const query = `session_id=${encodeURIComponent(id)}`;
+        while (chat.watch === token) {
+            const live = await App.api('GET', `/chat/live?${query}`).catch(() => null);
+            if (chat.watch !== token) return;
+            if (!live?.active) {
+                await new Promise(resolve => setTimeout(resolve, 4000));
+                continue;
+            }
+            token.attach = true;
+            await runAnswer(fetch(App.apiUrl(`/chat/stream/attach?${query}`), { signal: token.signal, headers: App.authHeaders() }), token);
+            if (chat.watch !== token) return;
+            const session = await App.api('GET', '/sessions/' + encodeURIComponent(id)).catch(() => null);
+            if (session) chat.messages = messagesFromSession(session);
+            redraw();
+        }
+    };
+
+    /* ---- views --------------------------------------------------------- */
+
+    // Two views loading at once (a quick click through the history): only
+    // the last one asked for may draw.
+    const newView = () => (chat.view = {});
+    const showCurrent = async () => {
+        const view = newView();
+        chat.sessionId = null;
+        chat.live = false;
+        const session = await App.api('GET', '/sessions/current').catch(() => null) || { messages: [] };
+        if (chat.view !== view) return;
+        // An agent in the address is a pick, once: afterwards the session's
+        // agent wins again (resuming a chat restores the agent it had).
+        const picked = urlAgent && urlAgent !== chat.urlAgentApplied && chat.agents.some(agent => agent.id === urlAgent);
+        chat.urlAgentApplied = urlAgent;
+        if (picked) chat.agentId = urlAgent;
+        // "auto" has its own flag: agent_id holds who answered the last turn.
+        else if (session.agent_auto) chat.agentId = 'auto';
+        else if (chat.agents.some(agent => agent.id === session.agent_id)) chat.agentId = session.agent_id;
+        // A deleted model falls back to the default instead of failing every send.
+        chat.modelOverride = chat.models.some(model => model.id === session.model_override) ? session.model_override : null;
+        // `false` is a real choice here: test presence, not truth.
+        chat.reasoning = session.reasoning !== undefined ? session.reasoning : null;
+        chat.messages = messagesFromSession(session);
+        setCurrentMeta(session);
+        chat.stick = true;
+        redraw();
+        const live = await App.api('GET', '/chat/live').catch(() => null);
+        if (chat.view !== view) return;
+        // The answer may have ended while the page was away: then what was
+        // queued goes now, otherwise when the attached answer ends.
+        if (live?.active) attach();
+        else sendQueued();
+    };
+    const showStored = async id => {
+        const view = newView();
+        const session = await App.api('GET', '/sessions/' + encodeURIComponent(id)).catch(() => null);
+        if (chat.view !== view) return;
+        // A link to a chat that is gone lands on the current one, and the
+        // address says so.
+        if (!session) return location.replace('#/chat');
+        chat.sessionId = id;
+        // A live channel session is read only because its channel is still
+        // writing it: there is nothing to resume, and it is watched instead.
+        chat.live = !!(chat.sessions || []).find(row => row.id === id)?.live;
+        chat.messages = messagesFromSession(session);
+        chat.stick = true;
+        redraw();
+        if (chat.live) watchLive(id);
+    };
+
+    useEffect(() => {
+        Promise.all([
+            App.api('GET', '/agents?selectable=true').catch(() => []),
+            // Image generators and embedders share the store and cannot chat.
+            App.api('GET', '/models').catch(() => []),
+            loadSessions(),
+        ]).then(([agents, models]) => {
+            chat.agents = agents;
+            chat.models = models.filter(model => (model.kind || 'chat') === 'chat');
+            redraw();
+        });
+        return dropStreams;
+    }, []);
+
+    useEffect(() => {
+        if (!chat.agents?.length) return;
+        dropStreams();
+        chat.historyOpen = false;
+        (shownId ? showStored(shownId) : showCurrent()).then(async () => {
+            // The home page's question: a new topic, so a new chat in auto.
+            // While this chat still answers, it waits in the box instead.
+            const prompt = chatPending.prompt;
+            chatPending.prompt = null;
+            if (!prompt || shownId) return;
+            if (chat.sending) {
+                chat.text = prompt;
+                return redraw();
+            }
+            chat.agentId = 'auto';
+            await App.api('POST', '/sessions/new', { agent_id: 'auto' }).catch(() => null);
+            await showCurrent();
+            send(prompt);
+        });
+    }, [chat.agents, shownId, urlAgent, reloads]);
+
+    // Which model will answer, and whether it can be told not to reason, is
+    // the server's to say: it knows the agent's pin, the settings and which
+    // backends are up. Unreachable means no switch, which is the truth.
+    useEffect(() => {
+        if (!chat.agents?.length) return;
+        const query = `agent_id=${encodeURIComponent(chat.agentId)}&model_override=${encodeURIComponent(chat.modelOverride || '')}`;
+        App.api('GET', '/chat/capabilities?' + query).catch(() => null).then(caps => {
+            chat.caps = caps;
+            // A model with no switch: stop sending a stale preference to it.
+            if (!caps?.reasoning) chat.reasoning = null;
+            redraw();
+        });
+    }, [chat.agents, chat.agentId, chat.modelOverride]);
+
+    // Follow the bottom while the reader is there; leave them where they
+    // scrolled to otherwise.
+    useLayoutEffect(() => {
+        if (chat.stick && box.current) box.current.scrollTop = box.current.scrollHeight;
+    });
+    useLayoutEffect(() => {
+        const area = input.current;
+        if (!area) return;
+        area.style.height = 'auto';
+        area.style.height = Math.min(area.scrollHeight + 2, 200) + 'px';
+    }, [chat.text]);
+
+    /* ---- actions ------------------------------------------------------- */
+
+    const newChat = async () => {
+        await App.api('POST', '/sessions/new', { agent_id: chat.agentId }).catch(() => null);
+        chat.attachments = [];
+        queue.length = 0;
+        loadSessions();
+        if (location.hash.startsWith('#/chat/session/')) location.hash = '#/chat';
+        else setReloads(n => n + 1);
+    };
+    const remove = async session => {
+        const title = session.title || i18n('chat.untitled');
+        if (!await confirmDialog({ text: i18n('chat.deleteConfirm', { title }), action: i18n('common.delete'), danger: true })) return;
+        await App.api('DELETE', '/sessions/' + encodeURIComponent(session.id)).catch(error => App.toast(error.message, 'danger'));
+        await loadSessions();
+        if (session.id === chat.sessionId) location.hash = '#/chat';
+    };
+    const resume = async () => {
+        await App.api('POST', `/sessions/${encodeURIComponent(chat.sessionId)}/resume`).catch(error => App.toast(error.message, 'danger'));
+        chat.attachments = [];
+        queue.length = 0;
+        loadSessions();
+        location.hash = '#/chat';
+    };
+    /** What the box holds, taken out of it; null when it is empty. */
+    const takeDraft = () => {
+        const text = chat.text.trim();
+        if (viewing() || (!text && !chat.attachments.length)) return null;
+        const draft = { key: messageKey(), text, attachments: chat.attachments };
+        chat.text = '';
+        chat.attachments = [];
+        return draft;
+    };
+    /** While an answer is coming, sending means queueing: it goes when the
+     *  answer ends. */
+    const submit = () => {
+        const draft = takeDraft();
+        if (!draft) return;
+        if (!chat.sending) return send(draft.text, draft.attachments);
+        queue.push(draft);
+        chat.stick = true;
+        redraw();
+    };
+    const sendQueued = () => {
+        if (chat.sending || viewing() || !queue.length) return;
+        const next = queue.shift();
+        send(next.text, next.attachments);
+    };
+    /** Stop the answer and send `draft` at once: first in the queue, then
+     *  Stop, and the answer's end sends it. The part already written stays,
+     *  in the chat and in what the model reads next (the server keeps it). */
+    const interrupt = draft => {
+        if (!draft) return;
+        const at = queue.indexOf(draft);
+        if (at >= 0) queue.splice(at, 1);
+        queue.unshift(draft);
+        if (!chat.sending) return sendQueued();
+        redraw();
+        App.api('POST', '/chat/stop').catch(() => null);
+    };
+    /** Regenerate and edit both rewind the stored chat to a user turn, then
+     *  send again through the normal path: the server never re-runs alone. */
+    const rewind = async (turn, text) => {
+        if (chat.sending || viewing()) return;
+        const result = await App.api('POST', '/sessions/current/rewind', { user_turn: turn })
+            .catch(error => { App.toast(i18n('chat.errorPrefix', { msg: error.message }), 'danger'); });
+        if (!result) return;
+        chat.messages = messagesFromSession(result.session);
+        send(text ?? result.message.text, (result.message.attachments || []).map(forSend));
+    };
+    const addFiles = async files => {
+        for (const file of files) {
+            if (file.size > MAX_FILE) {
+                pushMessage({ role: 'error', key: messageKey(), text: i18n('chat.fileTooLarge', { name: file.name }), ts: localIso() });
+                continue;
+            }
+            try {
+                chat.attachments = [...chat.attachments, file.type.startsWith('image/')
+                    ? { name: file.name, kind: 'image', data: await downscale(file, 1280), mime: 'image/jpeg' }
+                    : { name: file.name, kind: 'text', data: await readFile(file), mime: file.type || 'text/plain' }];
+            } catch (error) {
+                pushMessage({ role: 'error', key: messageKey(), text: i18n('chat.readError', { name: file.name, error: error.message }), ts: localIso() });
+            }
+        }
+        redraw();
+    };
+    const paste = event => {
+        if (viewing()) return;
+        const data = event.clipboardData;
+        if (!data) return;
+        // Clipboard pictures often come without a name: give each its own.
+        const images = [...data.items].filter(item => item.kind === 'file' && item.type.startsWith('image/'))
+            .map(item => {
+                const blob = item.getAsFile();
+                if (!blob || blob.name) return blob;
+                const extension = item.type.split('/')[1].split(';')[0] || 'png';
+                return new File([blob], `${i18n('chat.pastedImage')}-${++chat.pasted}.${extension}`, { type: item.type });
+            }).filter(Boolean);
+        const text = data.getData('text/plain');
+        if (images.length) {
+            event.preventDefault();
+            addFiles(images);
+        } else if (text.length > PASTE_AS_FILE) {
+            event.preventDefault();
+            chat.attachments = [...chat.attachments, { name: `${i18n('chat.pastedText')}-${++chat.pasted}.txt`, kind: 'text', data: text, mime: 'text/plain' }];
+            redraw();
+        }
+    };
+    const drop = event => {
+        event.preventDefault();
+        chat.dragging = false;
+        if (!viewing() && event.dataTransfer?.files?.length) addFiles(event.dataTransfer.files);
+        else redraw();
+    };
+    const dragOver = event => {
+        if (viewing() || ![...(event.dataTransfer?.types || [])].includes('Files')) return;
+        event.preventDefault();
+        if (!chat.dragging) {
+            chat.dragging = true;
+            redraw();
+        }
+    };
+    const keys = event => {
+        // A touch keyboard has no Shift+Enter: there Enter is a new line.
+        if (event.key === 'Enter' && !event.shiftKey && !window.matchMedia('(pointer: coarse)').matches) {
+            event.preventDefault();
+            submit();
+        }
+    };
+
+    /* ---- view ---------------------------------------------------------- */
+
+    if (chat.agents === undefined) return html`<div class="text-center mt-5"><span class="spinner-border"></span></div>`;
+    if (!chat.agents.length) {
+        return html`<div class="text-center mt-5">
+            <h4>${i18n('chat.noAgents')}</h4>
+            <p class="text-secondary">${i18n('chat.createFirst')}</p>
+            <a href="#/agents/edit" class="btn btn-primary">${i18n('chat.createAgent')}</a>
+        </div>`;
+    }
+
+    const caps = chat.caps;
+    const readOnly = viewing();
+    // An agent that pins its own model wins over the pick: a picker that
+    // still looked editable would be a control that does nothing.
+    const pinned = !!(chat.modelOverride && caps?.model_id && caps.model_id !== chat.modelOverride);
+    const reasoningOn = chat.reasoning ?? caps?.reasoning_default ?? true;
+    const lastContext = [...chat.messages].reverse().find(message => message.role === 'assistant' && message.context)?.context;
+    const visible = chat.messages.filter(message => !message.hidden);
+    const lastAnswer = [...visible].reverse().find(message => message.role === 'assistant');
+    const hasDraft = !!(chat.text.trim() || chat.attachments.length);
+    let userTurn = 0;
+
+    return html`<div class="chat-layout mx-auto">
+        <${ChatHistory} sessions=${chat.sessions} current=${chat.current} active=${chat.sessionId || ''} name=${name}
+                        open=${chat.historyOpen} onClose=${() => { chat.historyOpen = false; redraw(); }} onDelete=${remove} />
+        <div class=${'d-flex flex-column w-100 chat-wrap' + (chat.dragging ? ' drop-target' : '')}
+             onDragOver=${dragOver} onDragLeave=${event => { if (!event.currentTarget.contains(event.relatedTarget)) { chat.dragging = false; redraw(); } }} onDrop=${drop}>
+            <div class="chat-head">
+                <button type="button" class="btn btn-outline-secondary history-open" title=${i18n('chat.historyTitle')} aria-label=${i18n('chat.historyTitle')}
+                        onClick=${() => { chat.historyOpen = true; redraw(); }}><i class="bi bi-clock-history"></i></button>
+                <select class="form-select chat-agent-select" aria-label=${i18n('nav.agents')} value=${chat.agentId}
+                        onChange=${event => { chat.agentId = event.target.value; redraw(); if (readOnly) location.hash = '#/chat'; }}>
+                    <option value="auto">${i18n('chat.agentAuto')}</option>
+                    ${chat.agents.map(agent => html`<option value=${agent.id}>${agent.name}</option>`)}
+                </select>
+                ${chat.models.length > 0 && html`<select class=${'form-select chat-model-select' + (chat.modelOverride ? ' border-primary' : '')}
+                        aria-label=${i18n('chat.modelTitle')} value=${chat.modelOverride || ''} disabled=${pinned}
+                        title=${pinned ? i18n('chat.modelPinned', { model: caps.model_name }) : i18n('chat.modelTitle')}
+                        onChange=${event => { chat.modelOverride = event.target.value || null; redraw(); }}>
+                    <option value="">${!chat.modelOverride && caps?.model_name ? i18n('chat.modelDefaultNamed', { model: caps.model_name }) : i18n('chat.modelDefault')}</option>
+                    ${chat.models.map(model => html`<option value=${model.id}>${model.name || model.id}</option>`)}
+                </select>`}
+                <${ContextGauge} context=${lastContext} />
+                <button type="button" class="btn btn-outline-primary text-nowrap ms-auto" title=${i18n('chat.newChatTitle')} onClick=${newChat}>
+                    <i class="bi bi-plus-lg"></i><span class="d-none d-md-inline"> ${i18n('chat.newChat')}</span></button>
+            </div>
+            ${readOnly && html`<div class="alert alert-warning py-1 px-2 mb-2 chat-banner">
+                <i class="bi bi-archive"></i> ${i18n(chat.live ? 'chat.liveBanner' : 'chat.archivedBanner')}
+                ${!chat.live && html` <button type="button" class="btn btn-link btn-sm p-0 align-baseline" onClick=${resume}>${i18n('chat.resume')}</button> ·`}
+                <a href="#/chat" class="ms-1">${i18n('chat.backToCurrent')}</a> ·
+                <button type="button" class="btn btn-link btn-sm p-0 align-baseline text-danger"
+                        onClick=${() => remove({ id: chat.sessionId, title: (chat.sessions || []).find(row => row.id === chat.sessionId)?.title })}>${i18n('common.delete')}</button>
+            </div>`}
+            <div class="chat-messages flex-grow-1 overflow-auto border rounded p-3 mb-2" ref=${box}
+                 onScroll=${event => { const el = event.currentTarget; chat.stick = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
+                ${visible.map((message, index) => {
+                    const turn = message.role === 'user' ? userTurn++ : null;
+                    return html`<${ChatMessage} key=${message.key} msg=${message} rev=${message.rev} name=${name}
+                        actions=${!chat.sending} canEdit=${!readOnly && !chat.sending} followed=${index < visible.length - 1}
+                        onEdit=${text => rewind(turn, text)}
+                        canRegenerate=${!readOnly && message === lastAnswer} onRegenerate=${() => rewind(-1)} />`;
+                })}
+                ${!readOnly && queue.map(item => html`<div class="msg msg-user msg-queued" key=${'queued-' + item.key}>
+                    ${item.attachments.length > 0 && html`<div class="small mb-1">${item.attachments.map(attachment =>
+                        html`<span class="me-2"><i class="bi bi-paperclip"></i> ${attachment.name}</span>`)}</div>`}
+                    ${item.text && html`<div class="msg-text">${item.text}</div>`}
+                    <div class="msg-actions msg-queued-bar">
+                        <span class="me-auto"><i class="bi bi-hourglass-split"></i> ${i18n('chat.queued')}</span>
+                        <button type="button" class="btn msg-act" title=${i18n('chat.stopAndSend')} aria-label=${i18n('chat.stopAndSend')}
+                                onClick=${() => interrupt(item)}><i class="bi bi-skip-forward-fill"></i></button>
+                        <button type="button" class="btn msg-act" title=${i18n('chat.unqueue')} aria-label=${i18n('chat.unqueue')}
+                                onClick=${() => { queue.splice(queue.indexOf(item), 1); redraw(); }}><i class="bi bi-x-lg"></i></button>
+                    </div>
+                </div>`)}
+            </div>
+            ${chat.attachments.length > 0 && html`<div class="d-flex flex-wrap gap-2 mb-2">
+                ${chat.attachments.map((attachment, index) => html`<span class="badge text-bg-light border d-inline-flex align-items-center p-1 attach-chip" key=${index}>
+                    ${attachment.kind === 'image' ? html`<img src=${attachment.data} alt="" class="me-1" />` : html`<i class="bi bi-file-earmark-text me-1"></i>`}
+                    <span class="small">${attachment.name}</span>
+                    <button type="button" class="btn-close ms-1" aria-label=${i18n('common.delete')}
+                            onClick=${() => { chat.attachments = chat.attachments.filter((_, n) => n !== index); redraw(); }}></button>
+                </span>`)}
+            </div>`}
+            <div class="input-group chat-composer">
+                <button class="btn btn-outline-secondary" type="button" title=${i18n('chat.attachTitle')} aria-label=${i18n('chat.attachTitle')}
+                        disabled=${readOnly} onClick=${() => fileInput.current.click()}><i class="bi bi-paperclip"></i></button>
+                <textarea ref=${input} class="form-control" rows="1" value=${chat.text} disabled=${readOnly}
+                          placeholder=${i18n(readOnly ? 'chat.archivedPlaceholder' : 'chat.inputPlaceholder')} aria-label=${i18n('chat.inputPlaceholder')}
+                          onInput=${event => { chat.text = event.target.value; redraw(); }} onKeyDown=${keys} onPaste=${paste}></textarea>
+                ${caps?.reasoning && !readOnly && html`<button type="button" class=${'btn ' + (reasoningOn ? 'btn-outline-warning active' : 'btn-outline-secondary')}
+                        aria-pressed=${reasoningOn} title=${i18n('chat.reasoningTitle')} aria-label=${i18n('chat.reasoning')}
+                        onClick=${() => { chat.reasoning = !reasoningOn; redraw(); }}><i class=${'bi ' + (reasoningOn ? 'bi-lightbulb-fill' : 'bi-lightbulb')}></i></button>`}
+                ${!chat.sending
+                    ? html`<button type="button" class="btn btn-primary" aria-label=${i18n('chat.send')} disabled=${readOnly} onClick=${submit}><i class="bi bi-send"></i></button>`
+                    : !hasDraft
+                    ? html`<button type="button" class="btn btn-danger" title=${i18n('chat.stop')} aria-label=${i18n('chat.stop')}
+                                   onClick=${() => App.api('POST', '/chat/stop').catch(() => null)}><i class="bi bi-stop-fill"></i></button>`
+                    // Something written while the answer comes: queue it
+                    // (Enter does the same), or stop the answer and send it now.
+                    : html`<button type="button" class="btn btn-primary" title=${i18n('chat.queue')} aria-label=${i18n('chat.queue')}
+                                   onClick=${submit}><i class="bi bi-hourglass-split"></i></button>
+                           <button type="button" class="btn btn-danger" title=${i18n('chat.stopAndSend')} aria-label=${i18n('chat.stopAndSend')}
+                                   onClick=${() => interrupt(takeDraft())}><i class="bi bi-skip-forward-fill"></i></button>`}
+            </div>
+            <input type="file" ref=${fileInput} multiple hidden accept=${ATTACH_ACCEPT}
+                   onChange=${event => { addFiles([...event.target.files]); event.target.value = ''; }} />
+        </div>
+    </div>`;
+}
+
+Pages.define(Chat);
+}

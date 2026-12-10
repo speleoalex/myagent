@@ -1,0 +1,317 @@
+'use strict';
+/* One chat message, and what an answer holds: reasoning, tool calls with
+ * the sub-agents they started, the files the tools delivered.
+ *
+ * The data comes from lib/chat-turn.js. An answer that is still streaming
+ * changes many times a second, so ChatMessage redraws only when its own
+ * `rev` (or the props around it) moved: the rest of a long chat stays put.
+ */
+
+/** Preact's memo: skip the render while `same(before, after)` holds. */
+function memo(component, same) {
+    return function Memo(props) {
+        this.shouldComponentUpdate = next => !same(this.props, next);
+        return html`<${component} ...${props} />`;
+    };
+}
+
+/** Markdown of `text`, cached on `holder` (a text part, a sub-agent) and
+ *  rendered again only when the text changed. */
+function markdownOf(holder, text = holder.text) {
+    if (holder.renderedFrom !== text) {
+        holder.rendered = Markdown.render(text);
+        holder.renderedFrom = text;
+    }
+    return holder.rendered;
+}
+
+async function copyText(text) {
+    try {
+        if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            return true;
+        }
+    } catch { /* the old way below */ }
+    // Plain http on the LAN is not a secure context: no async clipboard.
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.cssText = 'position:fixed;top:0;left:-9999px';
+    document.body.appendChild(area);
+    area.select();
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch { copied = false; }
+    area.remove();
+    return copied;
+}
+
+const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
+
+const Time = ({ ts }) => html`<div class="msg-time" title=${ts ? String(ts).replace('T', ' ') : ''}>${formatClock(ts)}</div>`;
+
+/** The model's chain of thought: plain text, folded, above the answer. */
+const Reasoning = ({ text, live }) => text && html`
+    <details class=${'msg-reasoning' + (live ? ' reasoning-live' : '')}>
+        <summary><i class="bi bi-lightbulb"></i> <span class="rs-label">${i18n(live ? 'chat.reasoningLive' : 'chat.reasoning')}</span></summary>
+        <div class="reasoning-body">${text}</div>
+    </details>`;
+
+const Act = ({ icon, title, onClick }) => html`
+    <button type="button" class="btn msg-act" title=${title} aria-label=${title} onClick=${onClick}><i class=${'bi bi-' + icon}></i></button>`;
+
+/* ---- Tool calls ---------------------------------------------------------- */
+
+function ToolCall({ call, name }) {
+    const [, redraw] = useState(0);
+    // Controlled: the code opens a running delegation, and only the user's
+    // own click keeps it open once the turn ends.
+    const toggle = event => {
+        event.preventDefault();
+        call.open = !call.open;
+        call.userToggled = true;
+        redraw(n => n + 1);
+    };
+    const failed = callFailed(call);
+    const delegation = call.tool === 'call_agent' && call.arguments.agent_id;
+    const icon = failed ? 'bi-x-circle text-danger' : delegation ? 'bi-diagram-3' : 'bi-gear-wide-connected';
+    const steps = call.sub && !call.sub.live && call.sub.items.length;
+    return html`<details class=${'tool-call' + (call.running ? ' running' : '') + (failed ? ' failed' : '')} open=${call.open}>
+        <summary onClick=${toggle}>
+            <span class="tc-name"><i class=${'bi ' + icon}></i> ${delegation
+                ? i18n('chat.askedAgent', { name: name(call.arguments.agent_id) }) : call.tool || 'tool'}</span>
+            ${steps > 0 && html` <span class="tc-meta">· ${steps === 1 ? i18n('chat.toolCountOne') : i18n('chat.toolCountMany', { n: steps })}</span>`}
+            ${call.running && html` <span class="spinner-border spinner-border-sm ms-1"></span>`}
+        </summary>
+        ${call.open && html`<div class="tool-call-body">
+            <div class="tc-args">${JSON.stringify(call.arguments)}</div>
+            ${call.sub ? html`<${SubAgent} sub=${call.sub} name=${name} />`
+                : !call.running && html`<pre class="tc-result">${call.result}</pre>`}
+        </div>`}
+    </details>`;
+}
+
+function SubAgent({ sub, name }) {
+    return html`<div class=${'sub-agent' + (sub.live ? ' sub-agent-live' : '')}>
+        <div class="sub-agent-head"><i class="bi bi-robot"></i> ${i18n(sub.live ? 'chat.subAgentLive' : 'chat.subAgent', { name: name(sub.agentId) })}</div>
+        <${Reasoning} text=${sub.reasoning} />
+        ${sub.items.map((item, index) => item.error != null
+            ? html`<div class="text-danger small" key=${index}>${item.error}</div>`
+            : html`<${ToolCall} key=${index} call=${item} name=${name} />`)}
+        ${sub.reply && html`<div class="sub-agent-reply msg-content" dangerouslySetInnerHTML=${{ __html: markdownOf(sub, sub.reply) }} />`}
+    </div>`;
+}
+
+/* ---- Delivered files ----------------------------------------------------- */
+
+const Missing = ({ title }) => html`<span class="res-missing">${title} — ${i18n('chat.resourceMissing')}</span>`;
+
+function Thumb({ resource, title }) {
+    const [broken, setBroken] = useState(false);
+    if (broken) return html`<${Missing} title=${title} />`;
+    // A real link, so middle-click opens a tab; a plain click is the viewer's
+    // (components/image-viewer.js, by delegation on .res-thumb).
+    return html`<a class="res-thumb" data-path=${resource.path} href=${App.fileUrl(resource.path)} target="_blank" rel="noopener" title=${title}>
+        <img src=${App.fileUrl(resource.path)} alt=${title} loading="lazy" onError=${() => setBroken(true)} />
+    </a>`;
+}
+
+// Every preview posts its height from inside its sandbox: one listener for
+// all of them. Only a number is taken from the (untrusted) page.
+const previewFrames = new Map();
+window.addEventListener('message', event => {
+    const height = event.data && event.data.myagentResourceHeight;
+    if (typeof height !== 'number' || !isFinite(height) || height <= 0) return;
+    for (const [frame, onHeight] of previewFrames) {
+        if (frame.contentWindow === event.source) return onHeight(height);
+    }
+});
+
+// Appended to a previewed page: report the height on load and on resize
+// (charts and images arrive late). targetOrigin '*': the page sits in an
+// opaque origin and cannot know who embeds it.
+const HEIGHT_PROBE = '<script>(function(){var p=function(){try{parent.postMessage({myagentResourceHeight:'
+    + 'document.documentElement.scrollHeight},"*")}catch(e){}};'
+    + 'addEventListener("load",p);setTimeout(p,50);setTimeout(p,500);'
+    + 'if(window.ResizeObserver)new ResizeObserver(p).observe(document.documentElement)})()'
+    + '<' + '/script>';
+
+/** An HTML file the agent made, shown inline. sandbox="allow-scripts"
+ *  without allow-same-origin, fed through srcdoc: its scripts run in an
+ *  opaque origin, away from localStorage and the api key. Fetched with the
+ *  Bearer header, so no URL carries the key. Open while it is short; a page
+ *  taller than the room it would get starts folded. */
+function HtmlPreview({ resource, title }) {
+    const [page, setPage] = useState(undefined);
+    const [open, setOpen] = useState(true);
+    const touched = useRef(false);
+    const frame = useRef();
+    useEffect(() => {
+        const path = resource.path.split('/').map(encodeURIComponent).join('/');
+        fetch(App.apiUrl('/files/' + path), { headers: App.authHeaders() })
+            .then(response => { if (!response.ok) throw new Error(); return response.text(); })
+            .then(setPage, () => setPage(null));
+    }, [resource.path]);
+    useEffect(() => {
+        const element = frame.current;
+        if (!element) return;
+        previewFrames.set(element, height => {
+            const room = Math.round(window.innerHeight * 0.65);
+            element.style.height = Math.max(120, Math.min(Math.ceil(height) + 4, room)) + 'px';
+            if (height > room && !touched.current) {
+                touched.current = true;
+                setOpen(false);
+            }
+        });
+        return () => previewFrames.delete(element);
+    }, [page]);
+    const viewer = `viewer.html?path=${encodeURIComponent(resource.path)}&title=${encodeURIComponent(title)}`;
+    const toggle = event => {
+        event.preventDefault();
+        touched.current = true;
+        setOpen(!open);
+    };
+    return html`<details class="res-html" open=${open}>
+        <summary onClick=${toggle}>
+            <i class="bi bi-window-fullscreen"></i><span class="res-title">${title}</span>
+            <a class="res-open" href=${viewer} target="_blank" rel="noopener" onClick=${event => event.stopPropagation()}>${i18n('chat.resourceOpen')}</a>
+        </summary>
+        <div class="res-html-body">
+            ${page === undefined ? '…' : page === null ? html`<${Missing} title=${title} />`
+                : html`<iframe ref=${frame} class="res-iframe" sandbox="allow-scripts" srcdoc=${page + HEIGHT_PROBE}></iframe>`}
+        </div>
+    </details>`;
+}
+
+const Card = ({ href, icon, title, hint, rel = 'noopener' }) => html`
+    <a class="res-card" href=${href} target="_blank" rel=${rel}>
+        <i class=${'bi ' + icon}></i><span class="res-title">${title}</span><span class="res-hint">${hint}</span>
+    </a>`;
+
+function Resource({ resource }) {
+    if (resource.url) {
+        // Checked again although the server did: the entry may come from a
+        // session file, and a javascript: href must never be drawn.
+        let url = null;
+        try { url = new URL(resource.url); } catch { url = null; }
+        if (!url || !['http:', 'https:'].includes(url.protocol)) {
+            return html`<span class="res-missing">${resource.title || String(resource.url || '')}</span>`;
+        }
+        return html`<${Card} href=${url.href} icon="bi-box-arrow-up-right" rel="noopener noreferrer"
+                            title=${resource.title || url.href} hint=${`${i18n('chat.resourceLink')} · ${url.host}`} />`;
+    }
+    const mime = String(resource.mime || '');
+    const title = resource.title || String(resource.path || '').split('/').pop();
+    if (mime.startsWith('image/')) return html`<${Thumb} resource=${resource} title=${title} />`;
+    // A heavy page inline in every reload would drag the whole chat.
+    if (mime === 'text/html' && (resource.size || 0) <= 512 * 1024) return html`<${HtmlPreview} resource=${resource} title=${title} />`;
+    if (mime === 'text/html') {
+        return html`<${Card} href=${`viewer.html?path=${encodeURIComponent(resource.path)}&title=${encodeURIComponent(title)}`}
+                            icon="bi-window-fullscreen" title=${title} hint=${i18n('chat.resourceOpen')} />`;
+    }
+    return html`<${Card} href=${App.fileUrl(resource.path, true)} icon="bi-file-earmark-arrow-down" title=${title}
+                        hint=${i18n('chat.resourceDownload') + (resource.size ? ' · ' + formatBytes(resource.size) : '')} />`;
+}
+
+/* ---- Messages ------------------------------------------------------------ */
+
+function UserMessage({ msg, canEdit, followed, onEdit }) {
+    const [editing, setEditing] = useState(false);
+    const [draft, setDraft] = useState('');
+    const area = useRef();
+    useEffect(() => {
+        if (!editing || !area.current) return;
+        area.current.focus();
+        area.current.setSelectionRange(draft.length, draft.length);
+    }, [editing]);
+    const start = () => {
+        setDraft(msg.text);
+        setEditing(true);
+    };
+    const submit = () => {
+        if (!draft.trim() && !msg.attachments.length) return;
+        setEditing(false);
+        onEdit(draft.trim());
+    };
+    const keys = event => {
+        if (event.key === 'Enter' && !event.shiftKey && !isTouch()) {
+            event.preventDefault();
+            submit();
+        } else if (event.key === 'Escape') {
+            event.preventDefault();
+            setEditing(false);
+        }
+    };
+    if (editing) {
+        return html`<div class="msg msg-user editing">
+            <textarea ref=${area} class="form-control form-control-sm msg-edit" value=${draft}
+                      rows=${Math.min(12, Math.max(2, draft.split('\n').length))}
+                      onInput=${event => setDraft(event.target.value)} onKeyDown=${keys}></textarea>
+            ${msg.attachments.length > 0 && html`<div class="msg-edit-note">${i18n('chat.editAttachments', { n: msg.attachments.length })}</div>`}
+            ${followed && html`<div class="msg-edit-note">${i18n('chat.editWarning')}</div>`}
+            <div class="msg-actions">
+                <button type="button" class="btn btn-sm btn-light" onClick=${submit}>${i18n('chat.editSend')}</button>
+                <button type="button" class="btn btn-sm btn-outline-light" onClick=${() => setEditing(false)}>${i18n('common.cancel')}</button>
+            </div>
+        </div>`;
+    }
+    return html`<div class="msg msg-user">
+        ${msg.attachments.length > 0 && html`<div class="d-flex flex-wrap gap-2 mb-1">
+            ${msg.attachments.map((attachment, index) => attachment.kind === 'image'
+                ? html`<img key=${index} class="msg-attachment" src=${attachment.data} alt=${attachment.name} />`
+                : html`<span key=${index} class="badge text-bg-secondary"><i class="bi bi-file-earmark-text"></i> ${attachment.name}</span>`)}
+        </div>`}
+        ${msg.text && html`<div class="msg-text">${msg.text}</div>`}
+        <${Time} ts=${msg.ts} />
+        ${canEdit && html`<div class="msg-actions"><${Act} icon="pencil" title=${i18n('chat.editPrompt')} onClick=${start} /></div>`}
+    </div>`;
+}
+
+function AssistantMessage({ msg, name, actions, canRegenerate, onRegenerate }) {
+    const [source, setSource] = useState(false);
+    const [copied, setCopied] = useState(false);
+    const copy = async () => {
+        if (!await copyText(answerText(msg))) return App.toast(i18n('chat.copyFailed'), 'danger');
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+    };
+    const finished = !msg.waiting && msg.ts;
+    return html`<div class="msg msg-assistant">
+        ${msg.agentId && html`<div class="msg-agent">${i18n('chat.viaAgent', { name: name(msg.agentId) })}</div>`}
+        <${Reasoning} text=${msg.reasoning} live=${msg.reasoningLive} />
+        <div class="msg-flow">
+            ${msg.flow.map((part, index) => part.type === 'tools'
+                ? html`<div class="tool-calls" key=${index}>${part.calls.map((call, n) => html`<${ToolCall} key=${n} call=${call} name=${name} />`)}</div>`
+                : !source && html`<div class="msg-content" key=${index} dangerouslySetInnerHTML=${{ __html: markdownOf(part) }} />`)}
+            ${source && html`<pre class="md-source">${answerText(msg)}</pre>`}
+            ${msg.empty && html`<div class="msg-content"><em class="text-secondary">${i18n('chat.noResponse')}</em></div>`}
+            ${msg.stopped && html`<div class="text-secondary small fst-italic mt-1">${i18n('chat.stopped')}</div>`}
+            ${msg.waiting && html`<div class="typing-indicator"><span></span><span></span><span></span></div>`}
+        </div>
+        ${msg.resources.length > 0 && html`<div class="msg-resources">${msg.resources.map(resource =>
+            html`<${Resource} key=${resource.path || resource.url} resource=${resource} />`)}</div>`}
+        ${msg.context?.demoted > 0 && html`<div class="msg-compacted" title=${i18n('chat.contextCompactedTitle')}>
+            <i class="bi bi-scissors"></i> ${i18n('chat.contextCompacted', { n: msg.context.demoted })}</div>`}
+        ${finished && html`<${Time} ts=${msg.ts} />`}
+        ${actions && finished && html`<div class="msg-actions">
+            <${Act} icon=${copied ? 'check-lg' : 'clipboard'} title=${i18n(copied ? 'chat.copied' : 'chat.copyMarkdown')} onClick=${copy} />
+            <${Act} icon=${source ? 'eye' : 'markdown'} title=${i18n(source ? 'chat.viewRendered' : 'chat.viewMarkdown')} onClick=${() => setSource(!source)} />
+            ${canRegenerate && html`<${Act} icon="arrow-clockwise" title=${i18n('chat.regenerate')} onClick=${onRegenerate} />`}
+        </div>`}
+    </div>`;
+}
+
+function MessageView(props) {
+    const { msg } = props;
+    if (msg.role === 'user') return html`<${UserMessage} ...${props} />`;
+    if (msg.role === 'assistant') return msg.hidden ? null : html`<${AssistantMessage} ...${props} />`;
+    // Errors and notices: server text, drawn as text.
+    return html`<div class=${'msg msg-' + msg.role}>${msg.text}<${Time} ts=${msg.ts} /></div>`;
+}
+
+/** Props: msg, rev (msg.rev, so a streamed change redraws), name(id),
+ *  actions (false while a turn runs), canEdit, followed, onEdit,
+ *  canRegenerate, onRegenerate. */
+const ChatMessage = memo(MessageView, (before, after) =>
+    before.msg === after.msg && before.rev === after.rev && before.actions === after.actions
+    && before.canEdit === after.canEdit && before.canRegenerate === after.canRegenerate
+    && before.followed === after.followed && before.name === after.name);

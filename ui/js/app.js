@@ -26,7 +26,23 @@ const App = {
         // either: the pages render, the brand fills in when /system/info
         // answers (renderHome awaits it, it wants the name in its title).
         this.instancePromise = this.loadInstance();
-        window.addEventListener('hashchange', () => this.route());
+        // One question at a time: back pressed twice while it is open only
+        // moves where "leave" goes, instead of stacking a second dialog.
+        let leaving = null;
+        window.addEventListener('hashchange', async (event) => {
+            if (!Pages.unsaved) return this.route();
+            if (leaving) return void (leaving.to = location.href);
+            leaving = { from: event.oldURL, to: location.href };
+            const leave = await confirmDialog({
+                text: i18n('common.unsavedLeave'), action: i18n('common.leave'), danger: true });
+            const { from, to } = leaving;
+            leaving = null;
+            // replaceState fires no hashchange: the address follows the answer.
+            history.replaceState(null, '', leave ? to : from);
+            if (!leave) return;
+            Pages.unsaved = false;
+            this.route();
+        });
         this._wireReveal();
         this._wireLogout();
         this.route();
@@ -294,11 +310,10 @@ const App = {
         // would otherwise keep fetching (and writing into a DOM that is gone).
         clearInterval(this.pageInterval);
         this.pageInterval = null;
-        ChatPage._stopWatch();
 
-        // A Bootstrap modal (e.g. the chat history window) may still be open.
-        // SPA re-renders replace #app without Bootstrap's own cleanup, which
-        // would leave a stuck backdrop and a scroll-locked body — clear those.
+        // A Bootstrap modal (the folder picker) may still be open. A page
+        // change replaces #app without Bootstrap's own cleanup, which would
+        // leave a stuck backdrop and a scroll-locked body: clear those.
         document.querySelectorAll('.modal-backdrop').forEach(el => el.remove());
         document.body.classList.remove('modal-open');
         document.body.style.removeProperty('overflow');
@@ -311,21 +326,16 @@ const App = {
             bootstrap.Collapse.getOrCreateInstance(navMenu).hide();
         }
 
-        const hash = location.hash || '#/';
-        const parts = hash.slice(2).split('/');
-        const page = parts[0] || '';
-        const params = parts.slice(1);
+        const [path, search] = (location.hash || '#/').slice(2).split('?');
+        const parts = path.split('/');
 
-        switch (page) {
-            case 'agents':  AgentsPage.render(params); break;
-            case 'tools':   ToolsPage.render(params); break;
-            case 'models':  ModelsPage.render(params); break;
-            case 'chat':    ChatPage.render(params); break;
-            case 'tasks':   TasksPage.render(params); break;
-            case 'settings': SettingsPage.render(params); break;
-            case 'connectors': ConnectorsPage.render(params); break;
-            default:        this.renderHome(); break;
+        // Pages under pages/ answer their own path; the home is the last
+        // page still written the old way.
+        if (Pages.show(this.container, parts.filter(Boolean), Object.fromEntries(new URLSearchParams(search)))) {
+            return this.updateActiveNav();
         }
+
+        this.renderHome();
         this.updateActiveNav();
     },
 
@@ -679,7 +689,7 @@ const App = {
             return `
                 <div class="alert alert-secondary text-start mt-3 small">
                     ${this.esc(i18n('home.autoModel', { model: r.model || '' }))}
-                    <a href="#/settings">${this.esc(i18n('home.autoModelFix'))}</a>
+                    <a href="#/settings/models">${this.esc(i18n('home.autoModelFix'))}</a>
                 </div>`;
         }
         return '';
@@ -688,15 +698,6 @@ const App = {
     /** Compact timestamp for dashboard rows: time alone if today, otherwise a
      * short date + time. Not a duration — the reader just needs to place the
      * row ("this morning" vs "last week") at a glance. */
-    fmtWhen(iso) {
-        const d = iso ? new Date(iso) : null;
-        if (!d || isNaN(d.getTime())) return '';
-        const loc = I18n.getDateLocale();
-        const time = d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
-        if (d.toDateString() === new Date().toDateString()) return time;
-        return `${d.toLocaleDateString(loc, { day: 'numeric', month: 'short' })} ${time}`;
-    },
-
     async renderHome() {
         // Each call caught on its own: the page degrades panel by panel (an
         // older server without /tasks must not blank the whole page).
@@ -715,7 +716,7 @@ const App = {
             .map(t => t.next_at).sort()[0];
         const status = [
             liveCount ? `<a href="#/agents">${this.esc(i18n('home.liveAgents', { n: liveCount }))}</a>` : '',
-            nextRun ? `<a href="#/tasks">${this.esc(i18n('home.nextRun', { when: this.fmtWhen(nextRun) }))}</a>` : '',
+            nextRun ? `<a href="#/tasks">${this.esc(i18n('home.nextRun', { when: formatWhen(nextRun) }))}</a>` : '',
         ].filter(Boolean).join(' · ');
 
         // The page is about what can be done here: one card per agent, each
@@ -756,15 +757,15 @@ const App = {
                 <h2 class="h5 mt-4 mb-3">${this.esc(i18n('home.capabilities'))}</h2>
                 ${agents.length ? `<div class="row g-3">${agents.map(card).join('')}</div>` : `
                 <div class="text-secondary">${this.esc(i18n('chat.noAgents'))}
-                    <a href="#/agents/new">${this.esc(i18n('chat.createAgent'))}</a></div>`}
+                    <a href="#/agents/edit">${this.esc(i18n('chat.createAgent'))}</a></div>`}
             </div>`;
 
         document.getElementById('home-ask').addEventListener('submit', (evt) => {
             evt.preventDefault();
             const text = document.getElementById('home-ask-input').value.trim();
             if (!text) return;
-            // Picked up by ChatPage.render: a fresh chat in auto mode, sent.
-            ChatPage.pendingPrompt = text;
+            // Picked up by pages/chat.js: a fresh chat in auto mode, sent.
+            chatPending.prompt = text;
             location.hash = '#/chat';
         });
     },

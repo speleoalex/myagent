@@ -28,7 +28,7 @@
          leading slash would only resolve at the root of a vhost. -->
     <link href="vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
     <link href="vendor/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet">
-    <link href="css/style.css?v=34" rel="stylesheet">
+    <link href="css/style.css?v=42" rel="stylesheet">
     <!-- Theme manager: load early to prevent a flash of the wrong theme -->
     <script src="js/theme.js?v=3"></script>
     <!-- PWA: in <head> because beforeinstallprompt fires once and early -->
@@ -101,18 +101,47 @@
     <script src="vendor/katex/katex.min.js"></script>
     <!-- i18n: core before dictionaries, dictionaries before app scripts -->
     <script src="js/i18n.js?v=3"></script>
-    <script src="js/i18n/en.js?v=94"></script>
-    <script src="js/i18n/it.js?v=94"></script>
-    <script src="js/app.js?v=29"></script>
-    <script src="js/rangefield.js?v=3"></script>
-    <script src="js/agents.js?v=48"></script>
-    <script src="js/tasks.js?v=6"></script>
-    <script src="js/tools.js?v=6"></script>
-    <script src="js/mcp.js?v=4"></script>
-    <script src="js/skills.js?v=2"></script>
-    <script src="js/models.js?v=16"></script>
-    <script src="js/chat.js?v=35"></script>
-    <script src="js/connectors.js?v=18"></script>
-    <script src="js/settings.js?v=24"></script>
+    <script src="js/i18n/en.js?v=104"></script>
+    <script src="js/i18n/it.js?v=104"></script>
+    <script src="vendor/preact/htm-preact.umd.js?v=1"></script>
+    <script src="js/app.js?v=37"></script>
+    <!-- Pages written with Preact. A file under pages/ answers the URL with
+         its own path (pages/settings.js is #/settings): see lib/pages.js. -->
+    <script src="lib/pages.js?v=5"></script>
+    <script src="lib/format.js?v=3"></script>
+    <script src="lib/schedule.js?v=1"></script>
+    <script src="lib/markdown.js?v=1"></script>
+    <script src="lib/chat-turn.js?v=1"></script>
+    <script src="components/section.js?v=2"></script>
+    <script src="components/field.js?v=2"></script>
+    <script src="components/confirm.js?v=1"></script>
+    <script src="components/menu.js?v=1"></script>
+    <script src="components/list.js?v=3"></script>
+    <script src="components/form-page.js?v=1"></script>
+    <script src="components/run-result.js?v=1"></script>
+    <script src="components/tabs.js?v=1"></script>
+    <script src="components/range-field.js?v=1"></script>
+    <script src="components/agent-actions.js?v=1"></script>
+    <script src="components/image-viewer.js?v=1"></script>
+    <script src="components/chat-message.js?v=1"></script>
+    <script src="components/chat-history.js?v=1"></script>
+    <script src="pages/settings.js?v=2"></script>
+    <script src="pages/models.js?v=1"></script>
+    <script src="pages/models/edit.js?v=2"></script>
+    <script src="pages/tasks.js?v=1"></script>
+    <script src="pages/tasks/edit.js?v=1"></script>
+    <script src="pages/tools.js?v=1"></script>
+    <script src="pages/tools/edit.js?v=1"></script>
+    <script src="pages/tools/skills.js?v=1"></script>
+    <script src="pages/tools/skills/edit.js?v=1"></script>
+    <script src="pages/tools/mcp.js?v=1"></script>
+    <script src="pages/tools/mcp/edit.js?v=1"></script>
+    <script src="pages/agents.js?v=1"></script>
+    <script src="pages/agents/edit.js?v=1"></script>
+    <script src="pages/connectors.js?v=1"></script>
+    <script src="pages/connectors/edit.js?v=1"></script>
+    <script src="pages/connectors/contacts.js?v=1"></script>
+    <script src="pages/connectors/contacts/edit.js?v=1"></script>
+    <script src="pages/chat.js?v=2"></script>
 </body>
 </html>

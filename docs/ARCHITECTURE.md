@@ -338,7 +338,7 @@ as one block: a master checkbox for the wildcard, or per-tool checkboxes.
 re-expands against the folder's current contents every turn, so a member added
 later would silently widen an agent's power over MyAgent itself. The agent form
 enforces it by relocating the group out of the picker into its own box
-(`RELOCATED_TOOLS` in `ui/js/agents.js`), which only ever emits explicit ids.
+(`BOXED` in `ui/pages/agents/edit.js`), which only ever emits explicit ids.
 
 An optional `group.json` (`{name, description}`) gives a group the one line the
 lazy-activation catalogue shows for it; see `docs/TOOLS.md`.

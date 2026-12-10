@@ -1,0 +1,255 @@
+/* Markdown to HTML for the chat, with LaTeX through the vendored KaTeX.
+ *
+ * Hand-rolled on purpose: it renders on every streamed token, so it must be
+ * cheap and must cope with half-written markdown (an open table, a formula
+ * whose closing delimiter has not arrived yet). Input is escaped first; only
+ * the constructs below produce markup.
+ */
+const Markdown = {
+    // ---- Math -----------------------------------------------------------
+    //
+    // KaTeX needs the RAW LaTeX, so math is pulled OUT of the source before
+    // App.esc() runs and put back as rendered MathML at the very end, under
+    // \x02 placeholders. The vendored KaTeX is MathML-only: no stylesheet and
+    // no font files, the browser draws the <math> it emits.
+
+    // Opening delimiter -> [closing, display mode]. Longest first: `$$` must
+    // be tried before `$`.
+    _MATH_DELIMS: [
+        ['$$', '$$', true],
+        ['\\[', '\\]', true],
+        ['\\(', '\\)', false],
+        ['$', '$', false],
+    ],
+
+    // Rewrite `text`, replacing every math span with a \x02<n>\x02 placeholder
+    // and pushing {html, display} onto `math`. Fenced blocks and code spans are
+    // copied verbatim: a `$` inside code is a dollar sign, never a delimiter.
+    _extractMath(text, math) {
+        if (typeof katex === 'undefined' || !/[$\\]/.test(text)) return text;
+        let out = '';
+        let i = 0;
+        while (i < text.length) {
+            if (text.startsWith('```', i)) {
+                const end = text.indexOf('```', i + 3);
+                const stop = end === -1 ? text.length : end + 3;
+                out += text.slice(i, stop); i = stop; continue;
+            }
+            if (text[i] === '`') {
+                const end = text.indexOf('`', i + 1);
+                const stop = end === -1 ? text.length : end + 1;
+                out += text.slice(i, stop); i = stop; continue;
+            }
+            if (text[i] === '\\' && text[i + 1] === '$') { out += '$'; i += 2; continue; }
+            const delim = this._MATH_DELIMS.find(d => text.startsWith(d[0], i));
+            if (delim) {
+                const [open, close, display] = delim;
+                const span = this._mathBody(text, i + open.length, close, display);
+                const html = span && this._renderMath(span.body, display);
+                if (html) {
+                    out += `\x02${math.push({ html, display }) - 1}\x02`;
+                    i = span.end;
+                    continue;
+                }
+            }
+            out += text[i]; i++;
+        }
+        return out;
+    },
+
+    // Locate the closing delimiter and return {body, end}, or null when this is
+    // not math after all — unterminated (which is the normal state mid-stream:
+    // it stays literal text until the closing delimiter arrives) or a stray `$`
+    // in prose.
+    _mathBody(text, from, close, display) {
+        const single = close === '$';
+        // "costa $5 e $10 euro": a `$` hugging whitespace is currency, not math.
+        if (single && /^\s|^$/.test(text[from] || '')) return null;
+        let j = from;
+        for (;;) {
+            j = text.indexOf(close, j);
+            if (j === -1) return null;
+            if (single && text[j - 1] === '\\') { j += 1; continue; }
+            break;
+        }
+        const body = text.slice(from, j);
+        if (!body.trim()) return null;
+        if (single && (/\s$/.test(body) || /\d/.test(text[j + 1] || ''))) return null;
+        // Inline math never crosses a blank line.
+        if (!display && /\n\s*\n/.test(body)) return null;
+        return { body, end: j + close.length };
+    },
+
+    // Rendered formulas are memoized: render() re-runs on EVERY streamed
+    // token, so without this a message with ten formulas re-parses all ten of
+    // them hundreds of times over one answer. Keyed on the exact source, so a
+    // formula still growing mid-stream simply misses until it settles.
+    _mathCache: new Map(),
+    _MATH_CACHE_MAX: 300,
+
+    _renderMath(tex, display) {
+        const key = (display ? 'D' : 'I') + tex;
+        if (this._mathCache.has(key)) return this._mathCache.get(key);
+        const html = this._renderMathUncached(tex, display);
+        if (this._mathCache.size >= this._MATH_CACHE_MAX) this._mathCache.clear();
+        this._mathCache.set(key, html);
+        return html;
+    },
+
+    _renderMathUncached(tex, display) {
+        try {
+            const html = katex.renderToString(tex, {
+                output: 'mathml',     // no CSS, no fonts: the browser renders it
+                displayMode: display,
+                throwOnError: false,  // bad LaTeX shows in red, never breaks the turn
+                trust: false,         // \href / \includegraphics stay disabled
+                strict: false,
+            });
+            // Wrapped, so a long equation scrolls instead of widening the bubble.
+            return display ? `<div class="math-block">${html}</div>` : html;
+        } catch (e) {
+            return null;              // fall back to the literal source text
+        }
+    },
+
+    // Inline markdown: bold, italic, strikethrough, inline code, links.
+    // Operates on already HTML-escaped text.
+    renderInline(s) {
+        if (!s) return '';
+        // Protect inline code spans so emphasis markers inside them are literal
+        const codes = [];
+        s = s.replace(/`([^`]+)`/g, (m, c) => {
+            codes.push(c);
+            return `\x01${codes.length - 1}\x01`;
+        });
+        s = s
+            .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+            .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+            .replace(/~~([^~]+)~~/g, '<del>$1</del>')
+            // Images: ONLY our own delivered resources (_resources/<name>, one
+            // path segment, safe charset) render as <img> — the model can place
+            // a tool's image inside its answer. External URLs and any other
+            // path stay escaped text: no tracking pixels, no traversal.
+            .replace(/!\[([^\]]*)\]\((_resources\/[A-Za-z0-9_.-]+)\)/g, (m, alt, path) =>
+                `<img class="md-img" src="${App.fileUrl(path).replace(/"/g, '%22')}"` +
+                ` data-path="${path}"` +
+                ` alt="${alt.replace(/"/g, '&quot;')}" loading="lazy">`)
+            // Links: the URL is untrusted (model/tool output). App.esc only
+            // escapes <>&, NOT quotes, so a " in the URL could break out of the
+            // href attribute and inject event handlers — neutralize quotes.
+            .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (m, text, url) =>
+                `<a href="${url.replace(/"/g, '%22')}" target="_blank" rel="noopener">${text}</a>`);
+        s = s.replace(/\x01(\d+)\x01/g, (m, n) => `<code>${codes[parseInt(n, 10)]}</code>`);
+        return s;
+    },
+
+    // Block-level markdown with GitHub-style pipe tables. Renders incrementally
+    // so partial markdown during token streaming still displays sensibly.
+    render(text) {
+        if (!text) return '';
+        // Math first: it is read from the UNESCAPED source and comes back as
+        // MathML at the bottom of this function.
+        const math = [];
+        let src = App.esc(this._extractMath(text, math));
+
+        // Protect fenced code blocks
+        const blocks = [];
+        src = src.replace(/```(\w*)\n?([\s\S]*?)```/g, (m, lang, code) => {
+            blocks.push(`<pre><code>${code.replace(/\n$/, '')}</code></pre>`);
+            return `\x00${blocks.length - 1}\x00`;
+        });
+
+        const lines = src.split('\n');
+        const out = [];
+        const inline = (s) => this.renderInline(s);
+        const isTableSep = (l) => l && l.includes('-') && /^\s*\|?[\s:|-]+\|?\s*$/.test(l);
+        // Display math standing on its own line is a block, not a paragraph.
+        const displayMath = (l) => {
+            const m = (l || '').trim().match(/^\x02(\d+)\x02$/);
+            return m && math[parseInt(m[1], 10)].display ? math[parseInt(m[1], 10)].html : null;
+        };
+        const parseRow = (r) => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+        let i = 0;
+
+        while (i < lines.length) {
+            const line = lines[i];
+            const trimmed = line.trim();
+
+            // Protected code block
+            if (/^\x00\d+\x00$/.test(trimmed)) { out.push(trimmed); i++; continue; }
+
+            // Display math on a line of its own
+            const dm = displayMath(line);
+            if (dm) { out.push(dm); i++; continue; }
+
+            // Table: a row with pipes followed by a separator row
+            if (line.includes('|') && isTableSep(lines[i + 1])) {
+                const header = parseRow(line);
+                i += 2;
+                const rows = [];
+                while (i < lines.length && lines[i].includes('|') && lines[i].trim() !== '') {
+                    rows.push(parseRow(lines[i]));
+                    i++;
+                }
+                let t = '<table class="md-table"><thead><tr>' +
+                    header.map(h => `<th>${inline(h)}</th>`).join('') + '</tr></thead><tbody>';
+                for (const row of rows) {
+                    t += '<tr>' + header.map((_, c) => `<td>${inline(row[c] || '')}</td>`).join('') + '</tr>';
+                }
+                out.push(t + '</tbody></table>');
+                continue;
+            }
+
+            // Heading
+            const hm = trimmed.match(/^(#{1,6})\s+(.*)$/);
+            if (hm) { out.push(`<h${hm[1].length}>${inline(hm[2])}</h${hm[1].length}>`); i++; continue; }
+
+            // Horizontal rule
+            if (/^([-*_])\1{2,}$/.test(trimmed)) { out.push('<hr>'); i++; continue; }
+
+            // Blockquote
+            if (/^\s*&gt;\s?/.test(line)) {
+                const q = [];
+                while (i < lines.length && /^\s*&gt;\s?/.test(lines[i])) { q.push(lines[i].replace(/^\s*&gt;\s?/, '')); i++; }
+                out.push(`<blockquote>${inline(q.join(' '))}</blockquote>`);
+                continue;
+            }
+
+            // Unordered list
+            if (/^\s*[-*+]\s+/.test(line)) {
+                const items = [];
+                while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) { items.push(lines[i].replace(/^\s*[-*+]\s+/, '')); i++; }
+                out.push('<ul>' + items.map(it => `<li>${inline(it)}</li>`).join('') + '</ul>');
+                continue;
+            }
+
+            // Ordered list
+            if (/^\s*\d+[.)]\s+/.test(line)) {
+                const items = [];
+                while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) { items.push(lines[i].replace(/^\s*\d+[.)]\s+/, '')); i++; }
+                out.push('<ol>' + items.map(it => `<li>${inline(it)}</li>`).join('') + '</ol>');
+                continue;
+            }
+
+            // Blank line
+            if (trimmed === '') { i++; continue; }
+
+            // Paragraph: gather consecutive plain lines
+            const para = [];
+            while (i < lines.length) {
+                const l = lines[i];
+                if (l.trim() === '' || /^\x00\d+\x00$/.test(l.trim()) || displayMath(l) ||
+                    /^(#{1,6})\s+/.test(l.trim()) || /^\s*[-*+]\s+/.test(l) ||
+                    /^\s*\d+[.)]\s+/.test(l) || /^\s*&gt;\s?/.test(l) ||
+                    (l.includes('|') && isTableSep(lines[i + 1]))) break;
+                para.push(l);
+                i++;
+            }
+            out.push(`<p>${inline(para.join('<br>'))}</p>`);
+        }
+
+        let html = out.join('\n');
+        html = html.replace(/\x00(\d+)\x00/g, (m, n) => blocks[parseInt(n, 10)]);
+        html = html.replace(/\x02(\d+)\x02/g, (m, n) => math[parseInt(n, 10)].html);
+        return html;
+    },};

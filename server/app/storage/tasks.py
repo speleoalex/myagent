@@ -63,7 +63,9 @@ class TaskStore:
 
     # ------------------------------------------------------------------ write
     def save(self, task: Task) -> dict:
-        """Persist a task, (re)computing ``next_at`` from its schedule."""
+        """Persist a task, (re)computing ``next_at`` from its schedule. A task
+        with no id (the UI sends none on creation) gets one here."""
+        task.id = task.id or self.new_id()
         data = task.model_dump()
         data["created_at"] = data.get("created_at") or now_iso()
         data["next_at"] = self.compute_next(task) if task.enabled else ""

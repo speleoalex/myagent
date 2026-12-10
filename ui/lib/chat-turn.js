@@ -1,0 +1,313 @@
+'use strict';
+/* A chat answer as data, and the stream that fills it in.
+ *
+ * The page renders a list of messages; an answer is the one kind that grows
+ * while it streams. Its body is `flow`: text parts and tool groups in the
+ * order they happened, so a turn that writes, calls tools and writes again
+ * reads top to bottom as it ran. Nothing here touches the DOM: the stream
+ * mutates the answer, bumps `rev`, and the page draws it.
+ *
+ * A message:
+ *   {role: 'user', text, attachments, ts}
+ *   {role: 'error' | 'notice', text, ts}
+ *   {role: 'assistant', flow, reasoning, reasoningLive, context, resources,
+ *    ts, agentId, waiting, stopped, empty, hidden, rev}
+ * A tool call: {tool, arguments, running, result, sub, open, userToggled}
+ * A sub-agent: {agentId, live, reasoning, reply, items: [call | {error}]}
+ */
+
+let messageSeq = 0;
+
+/** A key that stays with a message for its whole life on the page. */
+const messageKey = () => ++messageSeq;
+
+/** Now, as the server writes it: local time without a zone. */
+function localIso() {
+    const now = new Date();
+    return new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+}
+
+function newAnswer(fields) {
+    return {
+        role: 'assistant', key: messageKey(), rev: 0, flow: [], reasoning: '', reasoningLive: false,
+        context: null, resources: [], ts: null, agentId: null, waiting: true, stopped: false, empty: false,
+        hidden: false, ...fields,
+    };
+}
+
+/** The answer's text without the tools: what copy and "show source" mean. */
+const answerText = answer => answer.flow.filter(part => part.type === 'text')
+    .map(part => part.text).filter(Boolean).join('\n\n');
+
+/** Tool results lead with their outcome (OK / ERROR), so this is the test. */
+const callFailed = call => !call.running && /^\s*ERROR\b/.test(call.result || '');
+
+function callFromStep(step) {
+    return {
+        tool: step.tool, arguments: step.arguments || {}, running: false,
+        result: step.result != null ? step.result : (step.result_preview || ''),
+        sub: step.sub_trace ? subFromTrace(step.sub_trace) : null, open: false,
+    };
+}
+
+function subFromTrace(trace) {
+    return { agentId: trace.agent_id || '', live: false, reasoning: '', reply: trace.reply || '',
+             items: (trace.steps || []).map(callFromStep) };
+}
+
+/** Files and links the tools delivered, sub-agents' included, once each.
+ *  Grows `list` in place when given (the live path adds one result at a time). */
+function collectResources(steps, list = []) {
+    const keyOf = resource => resource && (resource.path || resource.url);
+    const seen = new Set(list.map(keyOf));
+    const walk = steps => {
+        for (const step of steps || []) {
+            for (const resource of step.resources || []) {
+                if (keyOf(resource) && !seen.has(keyOf(resource))) {
+                    seen.add(keyOf(resource));
+                    list.push(resource);
+                }
+            }
+            if (step.sub_trace) walk(step.sub_trace.steps);
+        }
+    };
+    walk(steps);
+    return list;
+}
+
+/** A stored session as the list of messages the page shows. A stored turn
+ *  keeps no order between its tools and its text: tools first. */
+function messagesFromSession(session) {
+    const out = [];
+    let tools = [];
+    // Auto mode stores the agent that answered on the user message.
+    let lastAgent = null;
+    for (const message of session.messages || []) {
+        if (message.role === 'user') {
+            tools = [];
+            if (message.agent_id) lastAgent = message.agent_id;
+            out.push({ role: 'user', key: messageKey(), text: message.text || '',
+                       attachments: message.attachments || [], ts: message.ts });
+        } else if (message.role === 'tool') {
+            tools.push(message);
+        } else if (message.role === 'assistant') {
+            // A notification another agent pushed into this chat is signed,
+            // or it reads as something this chat's agent said.
+            const owner = lastAgent || session.agent_id;
+            const guest = message.notification && message.agent_id && message.agent_id !== owner;
+            const flow = tools.length ? [{ type: 'tools', calls: tools.map(callFromStep) }] : [];
+            flow.push({ type: 'text', text: message.text || '' });
+            out.push(newAnswer({
+                flow, waiting: false, reasoning: message.reasoning || '', context: message.context || null,
+                resources: collectResources(tools), ts: message.ts,
+                agentId: guest ? message.agent_id : (session.agent_auto && lastAgent) || null,
+            }));
+            tools = [];
+        } else if (message.role === 'error' || message.role === 'notice') {
+            out.push({ role: message.role, key: messageKey(), text: message.text || '', ts: message.ts });
+        }
+    }
+    return out;
+}
+
+/** The last running call of a list, which the next result settles. */
+const runningCall = calls => [...calls].reverse().find(call => call.running);
+
+function finishCall(calls, data) {
+    const call = runningCall(calls);
+    if (!call) {
+        calls.push({ tool: data.tool, arguments: data.arguments || {}, running: false,
+                     result: data.result_preview || '', sub: null, open: false });
+        return;
+    }
+    call.running = false;
+    // A delegation that streamed live already shows the sub-agent's reply.
+    if (call.sub) call.sub.live = false;
+    else call.result = data.result_preview || '';
+}
+
+/** The live sub-agent at a delegation path ("A" or "A/B"), created inside
+ *  the running call_agent that started it. */
+function subAgent(state, path) {
+    const key = path.join('/');
+    if (state.subs.has(key)) return state.subs.get(key);
+    const calls = path.length === 1 ? state.lastTools?.calls : subAgent(state, path.slice(0, -1))?.items;
+    const host = calls && runningCall(calls);
+    if (!host) return null;
+    host.sub = { agentId: path[path.length - 1], live: true, reasoning: '', reply: '', items: [] };
+    // Open while it works: watching it is the point. Closed again when the
+    // turn settles, unless the user opened it.
+    if (!host.userToggled) host.open = true;
+    state.subs.set(key, host.sub);
+    return host.sub;
+}
+
+/** Forget the live paths under `prefix`: a later call to the same agent
+ *  gets its own block instead of writing into the finished one. */
+function dropSubs(state, prefix) {
+    for (const key of [...state.subs.keys()]) if (key.startsWith(prefix)) state.subs.delete(key);
+}
+
+function applySubEvent(answer, state, { path = [], event = {} } = {}) {
+    const sub = path.length && subAgent(state, path);
+    if (!sub) return;
+    const data = event.data;
+    switch (event.type) {
+        case 'token': sub.reply += data || ''; break;
+        case 'clear_tokens': sub.reply = ''; break;
+        case 'reasoning': sub.reasoning += data || ''; break;
+        case 'tool_start':
+            sub.items.push({ tool: data.tool, arguments: data.arguments || {}, running: true, result: '', sub: null, open: false });
+            break;
+        case 'tool_result':
+            finishCall(sub.items, data || {});
+            if (data?.tool === 'call_agent') dropSubs(state, path.join('/') + '/');
+            if (data?.resources) collectResources([data], answer.resources);
+            break;
+        case 'error': sub.items.push({ error: String(data || '') }); break;
+    }
+}
+
+/** The trace that arrives with `done` is the full record: each live entry is
+ *  replaced by its step, in place, so the order streaming built survives.
+ *  The executor emits one tool_start per step, so they pair up in order. */
+function settleCalls(answer, steps) {
+    const groups = answer.flow.filter(part => part.type === 'tools');
+    const slots = groups.flatMap(group => group.calls.map((call, index) => [group, index]));
+    steps.forEach((step, n) => {
+        const settled = callFromStep(step);
+        if (slots[n]) {
+            const [group, index] = slots[n];
+            const live = group.calls[index];
+            settled.userToggled = live.userToggled;
+            settled.open = !!live.userToggled && live.open;
+            group.calls[index] = settled;
+            return;
+        }
+        // A step with no live entry (an attach that raced the event buffer).
+        if (!groups.length) {
+            groups.push({ type: 'tools', calls: [] });
+            answer.flow.push(groups[0]);
+        }
+        groups[groups.length - 1].calls.push(settled);
+    });
+}
+
+function applyEvent(answer, state, event, on) {
+    // Text and tools alternate: opening one closes the other. A text part
+    // never spans two model calls, since a call only continues after tools.
+    const text = () => {
+        if (!state.text) {
+            state.text = { type: 'text', text: '' };
+            answer.flow.push(state.text);
+            state.tools = null;
+        }
+        return state.text;
+    };
+    const tools = () => {
+        if (!state.tools) {
+            state.tools = state.lastTools = { type: 'tools', calls: [] };
+            answer.flow.push(state.tools);
+            state.text = null;
+        }
+        return state.tools;
+    };
+    const data = event.data;
+    if (event.type !== 'reasoning' && event.type !== 'notice' && event.type !== 'agent') answer.waiting = false;
+    if (event.type !== 'reasoning') answer.reasoningLive = false;
+    switch (event.type) {
+        case 'token':
+            text().text += data;
+            break;
+        case 'reasoning':
+            answer.reasoning += data;
+            answer.reasoningLive = true;
+            break;
+        case 'clear_tokens':
+            // What streamed as answer was thought. The open part is exactly
+            // the current call's text; earlier parts belong to earlier calls.
+            if (state.text) {
+                answer.flow.splice(answer.flow.indexOf(state.text), 1);
+                state.text = null;
+                state.tools = state.lastTools;
+            }
+            break;
+        case 'tool_start':
+            tools().calls.push({ tool: data.tool, arguments: data.arguments || {}, running: true, result: '', sub: null, open: false });
+            break;
+        case 'agent_event':
+            applySubEvent(answer, state, data);
+            break;
+        case 'tool_result':
+            finishCall((state.lastTools || tools()).calls, data || {});
+            if (data?.tool === 'call_agent') state.subs.clear();
+            if (data?.resources) collectResources([data], answer.resources);
+            break;
+        case 'done': {
+            if (state.errored) break;
+            if (!answerText(answer) && data?.reply) text().text = data.reply;
+            const trace = data?.trace;
+            if (trace?.steps?.length) {
+                settleCalls(answer, trace.steps);
+                answer.resources = collectResources(trace.steps);
+            }
+            answer.context = data?.context || null;
+            answer.ts = localIso();
+            if (on.auto() && trace?.agent_id) answer.agentId = answer.agentId || trace.agent_id;
+            break;
+        }
+        case 'stopped':
+            answer.stopped = true;
+            answer.ts = localIso();
+            break;
+        case 'error':
+            state.errored = true;
+            // Nothing was said yet: the error message alone tells it.
+            if (!answerText(answer) && !answer.flow.some(part => part.type === 'tools')) answer.hidden = true;
+            on.error(String(data));
+            break;
+        case 'agent':
+            // Auto mode names the agent before the first token.
+            answer.agentId = data;
+            break;
+        case 'notice':
+            on.notice(data);
+            break;
+        case 'idle':
+            state.idle = true;
+            break;
+    }
+}
+
+/** Read the server-sent events of `response` into `answer`. `on.changed()`
+ *  after each chunk, `on.error(text)` and `on.notice(text)` for the messages
+ *  that sit beside the answer, `on.auto()` true when the agent is picked per
+ *  message. Resolves to 'idle' when an attach found nothing running. */
+async function readAnswerStream(response, answer, on) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    const state = { text: null, tools: null, lastTools: null, subs: new Map(), errored: false, idle: false };
+    let buffer = '';
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+            if (!line.startsWith('data: ')) continue;
+            let event;
+            try { event = JSON.parse(line.slice(6)); } catch { continue; }
+            applyEvent(answer, state, event, on);
+        }
+        answer.rev++;
+        on.changed();
+    }
+    answer.waiting = false;
+    answer.reasoningLive = false;
+    if (state.idle) answer.hidden = true;
+    else if (!state.errored && !answer.stopped && !answerText(answer)) answer.empty = true;
+    answer.rev++;
+    on.changed();
+    return state.idle ? 'idle' : 'done';
+}

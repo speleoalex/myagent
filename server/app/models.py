@@ -261,7 +261,8 @@ class Task(BaseModel):
     @field_validator("id")
     @classmethod
     def validate_id(cls, v: str) -> str:
-        return _check_id(v)
+        # Empty only on creation: POST /tasks then picks one (TaskStore.new_id).
+        return v and _check_id(v)
 
     @model_validator(mode="after")
     def check_schedule(self) -> "Task":
