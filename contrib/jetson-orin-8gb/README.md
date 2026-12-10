@@ -44,28 +44,77 @@ tools as *modified*.
 | File | Goes to | Purpose |
 |---|---|---|
 | `sd-arbitrage-run` | `~/myagent/tools/{generate_image,edit_image}/run` | the wrapper; finds the tool id from its folder and the bundled script under `$MYAGENT_APP_DIR/tools` |
-| `install.sh` | — | copies the wrapper and derives each `tool.json` from the bundled one plus a sentence about this board's limits (for `edit_image`: write the prompt as an instruction) |
-| `systemd/sd-server.service` | `~/.config/systemd/user/` | example unit, localhost only, `Conflicts=llama-server.service`, **not enabled**; its comment explains the memory flags the Orin needs |
+| `install.sh` | — | installs the two tool overrides and the unit, checks the binary and the weights, registers the image model in MyAgent; re-runnable |
+| `systemd/sd-server.service` | `~/.config/systemd/user/` | the unit, localhost only, `Conflicts=llama-server.service`, **not enabled**; its comment explains the memory flags the Orin needs |
 
 ## Install
 
-Prerequisites on the board: MyAgent installed per-user (`./install.sh` as the
-user → `~/myagent/bin`), `llama-server` and `sd-server` as `systemctl --user`
-units named exactly so, stable-diffusion.cpp built with `sd-server`
-(`-DSD_CUDA=ON -DSD_CUDA_CUTLASS_PATH=`; build with llama-server **stopped**,
-next to it the board ran out of memory and reset), and an image model
-registered in MyAgent (kind *Image*, provider `openai`, base URL
-`http://127.0.0.1:7860`, options `{"width": 768, "height": 768}`) and chosen
-in Settings → *Image generation*.
+Prerequisites: MyAgent installed per-user (`./install.sh` as the user, code in
+`~/myagent/bin`) and running, and `llama-server` as a `systemctl --user` unit
+with exactly that name. The paths below are the ones the unit expects; if you
+use others, edit `~/.config/systemd/user/sd-server.service` after the first
+run of `install.sh`.
+
+Building and downloading are left out of `install.sh` on purpose: both take a
+long time, and the build must run with llama-server **stopped** (next to it the
+board ran out of memory and reset).
+
+### Build stable-diffusion.cpp
+
+Tested on commit `f93d45b`; Klein needs that or later.
 
 ```bash
-cd ~/src/myagent && ./update.sh            # bundled image tools present
-contrib/jetson-orin-8gb/install.sh         # writes the two overrides
-systemctl --user disable --now sd-server   # must NOT run on its own
+systemctl --user stop llama-server
+git clone --recursive https://github.com/leejet/stable-diffusion.cpp ~/src/stable-diffusion.cpp-new
+cd ~/src/stable-diffusion.cpp-new
+git checkout f93d45b && git submodule update --init --recursive
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DSD_CUDA=ON -DSD_CUDA_CUTLASS_PATH= \
+      -DCMAKE_CUDA_COMPILER=/usr/local/cuda/bin/nvcc -DCMAKE_CUDA_ARCHITECTURES=87
+cmake --build build -j4 --target sd-server
+systemctl --user start llama-server
 ```
 
-Re-run `install.sh` after a MyAgent update if the bundled `tool.json` changed.
+### Weights
+
+About 5.2 GB, none of them gated on Hugging Face.
+
+```bash
+mkdir -p ~/models/sd/flux2-klein && cd ~/models/sd/flux2-klein
+HF=https://huggingface.co
+curl -LC - -O $HF/leejet/FLUX.2-klein-4B-GGUF/resolve/main/flux-2-klein-4b-Q4_0.gguf
+curl -LC - -O $HF/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf
+curl -LC - -O $HF/black-forest-labs/FLUX.2-small-decoder/resolve/main/full_encoder_small_decoder.safetensors
+```
+
+### Install the tools, the unit and the model
+
+```bash
+cd ~/src/myagent && ./update.sh        # bundled image tools present
+contrib/jetson-orin-8gb/install.sh
+```
+
+The script:
+
+1. writes `~/myagent/tools/{generate_image,edit_image}` (wrapper + `tool.json`);
+2. copies the unit if there is none (an existing one is kept), runs
+   `daemon-reload` and disables `sd-server` if it was enabled: it must **not**
+   start on its own;
+3. checks the `sd-server` binary and the three weight files named in the
+   unit's `ExecStart`, and the `llama-server` unit;
+4. registers the image model `sd-local` (kind *Image*, provider `openai`, base
+   URL `http://127.0.0.1:7860`, options `{"width": 768, "height": 768}`) and
+   selects it in Settings → *Image generation* if no image model is selected.
+   A model with that id, or another image model already selected, is left
+   alone. Port and key come from the `myagent` unit (`MYAGENT_PORT`, default
+   8888) and `~/myagent/config/api_key`; `MYAGENT_URL` and `MYAGENT_API_KEY`
+   override them, `SD_MODEL_ID` changes the id.
+
+It ends with the list of what is still missing and exit status 1, and can be
+re-run once that is fixed. Re-run it after a MyAgent update too, if the bundled
+`tool.json` changed.
+
 To go back to the plain tools: `rm -r ~/myagent/tools/{generate_image,edit_image}`.
+The model stays registered: remove it from the Models page if you want.
 
 ## Tuning
 
