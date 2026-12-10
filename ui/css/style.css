@@ -1229,6 +1229,80 @@ details.page-section:not([open]) > summary {
     max-width: calc(100vw - 2rem);
 }
 
+/* ---- Code fields (components/code-field.js) ----------------------------
+   The textarea's text is transparent over a <pre> holding the coloured copy.
+   Everything that places a character must match in the two boxes: font,
+   padding, border, wrapping, and the scrollbar gutter, which the <pre> keeps
+   reserved even though it never scrolls by itself. */
+.code-field {
+    position: relative;
+}
+.code-field-colours,
+.code-field-input {
+    font-family: var(--bs-font-monospace);
+    font-size: 0.875rem;
+    line-height: 1.5;
+    padding: 0.375rem 0.75rem;
+    border: var(--bs-border-width) solid transparent;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: normal;
+    tab-size: 4;
+    scrollbar-gutter: stable;
+}
+.code-field-colours {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--bs-body-color);
+    background: var(--bs-body-bg);
+    border-radius: var(--bs-border-radius);
+    pointer-events: none;
+}
+.code-field-input.form-control {
+    position: relative;
+    border-color: var(--bs-border-color);
+    background: transparent;
+    color: transparent;
+    caret-color: var(--bs-body-color);
+}
+.code-field-input::selection {
+    color: transparent;
+    background: rgba(var(--bs-primary-rgb), 0.3);
+}
+/* Bootstrap's -text-emphasis shades are near black in the light theme, too
+   close to the plain text to tell a keyword apart: a palette of our own, one
+   per theme. Colour only: a weight or a slant can change a glyph's width and
+   push the copy out of step with the text being typed. */
+.code-field {
+    --tok-comment: #6e7781;
+    --tok-keyword: #0550ae;
+    --tok-string: #0a7a3e;
+    --tok-number: #b35900;
+    --tok-name: #8250df;
+    --tok-code: #cf222e;
+}
+[data-bs-theme="dark"] .code-field {
+    --tok-comment: #8b949e;
+    --tok-keyword: #79c0ff;
+    --tok-string: #7ee787;
+    --tok-number: #ffa657;
+    --tok-name: #d2a8ff;
+    --tok-code: #ff7b72;
+}
+.tok-comment { color: var(--tok-comment); }
+.tok-string { color: var(--tok-string); }
+.tok-keyword,
+.tok-heading { color: var(--tok-keyword); }
+.tok-number,
+.tok-list,
+.tok-strong { color: var(--tok-number); }
+.tok-variable,
+.tok-key,
+.tok-link { color: var(--tok-name); }
+.tok-code { color: var(--tok-code); }
+
 /* ---- Connector setup form: numbered steps, type cards, channel guide ----- */
 /* The number is a CSS counter over .setup-step, so a step hidden with d-none
    (display:none generates no box, hence no increment) leaves no gap: a device
@@ -1353,8 +1427,11 @@ details.page-section:not([open]) > summary {
 }
 
 @media (max-width: 576px) {
-    /* iOS Safari auto-zooms inputs below 16px — keep textareas at 1rem */
-    .system-prompt-textarea {
+    /* iOS Safari auto-zooms inputs below 16px — keep textareas at 1rem.
+       A code field's two boxes change together, or they fall out of step. */
+    .system-prompt-textarea,
+    .code-field-colours,
+    .code-field-input {
         font-size: 1rem;
     }
     /* A phone has no width to spare for a frame around the conversation and

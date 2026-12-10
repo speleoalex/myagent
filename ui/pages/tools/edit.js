@@ -14,15 +14,6 @@ const NEW_TOOL = {
     script: '#!/bin/bash\n# Read JSON from stdin\nINPUT=$(cat)\necho "Hello from tool"\n',
 };
 
-// Tab writes four spaces in the script instead of leaving the box.
-const indentOnTab = (event, onChange) => {
-    if (event.key !== 'Tab' || event.shiftKey) return;
-    event.preventDefault();
-    const area = event.target;
-    area.setRangeText('    ', area.selectionStart, area.selectionEnd, 'end');
-    onChange(area.value);
-};
-
 function ToolEdit({ args }) {
     const [id] = args;
     const [stored, setStored] = useState();
@@ -116,13 +107,10 @@ function ToolEdit({ args }) {
             <datalist id="tool-categories">${categories.map(name => html`<option value=${name} />`)}</datalist>
         <//>
         <${Field} label=${i18n('tools.scriptLabel')} hint=${i18n('tools.scriptHint')}>
-            <textarea class="form-control font-monospace" rows="14" spellcheck="false" value=${tool.script}
-                      onInput=${e => set({ script: e.target.value })}
-                      onKeyDown=${e => indentOnTab(e, script => set({ script }))}></textarea>
+            <${CodeField} rows="14" tabs value=${tool.script} onInput=${script => set({ script })} />
         <//>
         <${Field} label=${i18n('tools.parametersLabel')} hint=${i18n('tools.parametersHint')}>
-            <textarea class="form-control font-monospace" rows="8" spellcheck="false" value=${tool.parameters}
-                      onInput=${e => set({ parameters: e.target.value })}></textarea>
+            <${CodeField} rows="8" language="json" value=${tool.parameters} onInput=${parameters => set({ parameters })} />
         <//>
         <div class="row g-2">
             <${Field} class="col-6 mb-3" label=${i18n('tools.timeout')}>

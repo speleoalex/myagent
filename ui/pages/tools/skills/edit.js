@@ -66,8 +66,8 @@ function SkillEdit({ args }) {
                            autocomplete="off" placeholder="my-skill" onInput=${e => setSkill({ ...skill, id: e.target.value })} />
                 <//>`}
                 <${Field} label="SKILL.md" hint=${i18n('skills.contentHint')}>
-                    <textarea class="form-control font-monospace" rows="22" spellcheck="false" value=${skill.content}
-                              onInput=${e => setSkill({ ...skill, content: e.target.value })}></textarea>
+                    <${CodeField} rows="22" language="markdown" value=${skill.content}
+                                  onInput=${content => setSkill({ ...skill, content })} />
                 <//>
                 <p class=${'small ' + (bytes > PIN_LIMIT ? 'text-warning-emphasis' : 'text-secondary')}>
                     ${i18n(bytes > PIN_LIMIT ? 'skills.sizeTooLarge' : 'skills.sizePinnable', { kb: (bytes / 1024).toFixed(1) })}</p>
