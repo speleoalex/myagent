@@ -664,9 +664,15 @@ class LLMProvider:
         #
         # This matters beyond latency: Qwen3.5 reasons without limit by
         # default, so a turn whose entire output cap is spent reasoning returns
-        # EMPTY content. llama.cpp ignores a per-request `reasoning_budget`
-        # (verified 2026-09-23), which leaves the template switch as the only
-        # lever that does not require restarting the server.
+        # EMPTY content.
+        #
+        # The template switch alone is not enough: it only withholds the cue,
+        # and a model trained to think opens the thought channel anyway.
+        # MedGemma 2 (gemma4) with tools spent its whole 4096-token cap
+        # thinking with enable_thinking=false, no reply after 8 minutes. A
+        # zero `reasoning_budget_tokens` makes llama.cpp's sampler force the
+        # end-of-thought tag as soon as the start tag appears (209 tokens, the
+        # right tool call; 2026-12-10). Builds older than that field ignore it.
         if self.reasoning is not None and reasoning_kwarg:
             if remote:
                 # No off switch exists on this wire — a reasoning model reasons
@@ -677,6 +683,8 @@ class LLMProvider:
             else:
                 payload.setdefault("chat_template_kwargs", {})
                 payload["chat_template_kwargs"][reasoning_kwarg] = self.reasoning
+                if self.reasoning is False and self.config.provider == "llamacpp":
+                    payload["reasoning_budget_tokens"] = 0
 
         # Ollama allocates the KV cache for whatever num_ctx we ask for, so an
         # explicit context_window has to be requested to take effect. llama.cpp
