@@ -86,7 +86,7 @@ dependencies are present:
 
 | Feature | Tools | Needs |
 |---|---|---|
-| Web search & browsing | `web_search`, `browse_web`, `web_research` | Node.js + Chrome/Chromium (`PUPPETEER_EXECUTABLE_PATH` honored) |
+| Web search & browsing | `web_search`, `browse_web`, `web_research`, `browser` | Node.js + Chrome/Chromium (`PUPPETEER_EXECUTABLE_PATH` honored). `browser` keeps its profile in `~/myagent/state/browser` |
 | Document extraction (PDF, images) | `document_extract` | `poppler-utils`, `tesseract`, `pandoc` (each optional) |
 | Offline Wikipedia archives | `local_search`, `local_read` | `libzim`, installed by `install.sh` (`.zim` files only — Markdown/text notes need nothing). To repair it by hand: `server/.venv/bin/pip install libzim` |
 | Speech to text (audio files, Telegram voice notes, voice satellites) | `document_extract` | `ffmpeg` + `faster-whisper` (installed with the connectors plugin) |

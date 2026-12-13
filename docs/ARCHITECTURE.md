@@ -329,7 +329,7 @@ level deep (e.g. the bundled `file_management/` holds `file_read`,
 `file_write`, `file_edit`, `list_dir`, `file_search`, `file_append`,
 `make_dir`, `file_move`, `show_file`, `write_pdf`; `library/` holds `local_search` and `local_read`;
 `images/` holds `generate_image`, `edit_image` and `remove_background`;
-`web/` holds `web_search`, `browse_web` and `web_research`;
+`web/` holds `web_search`, `browse_web`, `web_research` and `browser`;
 `self_management/` holds `manage_agents` and `manage_tools`).
 The group name becomes the tools'
 `category`; ids stay global (the leaf folder name), so grouping a tool

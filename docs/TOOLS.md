@@ -133,10 +133,11 @@ Related tools can share a **group folder**: a subfolder of the tools dir
 │   ├── generate_image/
 │   ├── edit_image/
 │   └── remove_background/
-├── web/                    # search, browse, research
+├── web/                    # search, browse, research, act
 │   ├── web_search/
 │   ├── browse_web/
-│   └── web_research/
+│   ├── web_research/
+│   └── browser/
 ├── self_management/        # MyAgent editing MyAgent — see the warning below
 │   ├── manage_agents/
 │   └── manage_tools/

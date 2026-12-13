@@ -1,0 +1,790 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * browser - a persistent Chrome the agent drives, one call at a time.
+ *
+ * Input (JSON on stdin): { "action": "open" | "snapshot" | ... , ... }
+ * Output: a compact state block, "OK ..." first, plain text on stdout.
+ *
+ * The browser is NOT owned by this process: it is launched detached with a
+ * fixed --user-data-dir under MYAGENT_STATE_DIR and --remote-debugging-port=0,
+ * so every run ATTACHES to the same browser. Cookies and logins therefore
+ * survive between calls and between turns, which is the whole point of the
+ * tool. Chrome writes the real port to DevToolsActivePort inside the profile;
+ * reading it keeps two installations (or two agents, when the state folder
+ * differs) from fighting over a fixed port.
+ *
+ * No public-address guard here, unlike browse_web and web_screenshot: this
+ * browser exists to act on the user's own services too (router, NAS, the
+ * server itself), and MyAgent is meant to run on its own home, not to be a
+ * fence around it.
+ */
+
+const puppeteer = require('puppeteer-core');
+const crypto = require('crypto');
+const fs = require('fs');
+const http = require('http');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+
+const STATE_DIR = process.env.MYAGENT_STATE_DIR
+    || path.join(os.homedir(), '.myagent-browser');
+const PROFILE_DIR = path.join(STATE_DIR, 'profile');
+const STATE_FILE = path.join(STATE_DIR, 'state.json');
+const PORT_FILE = path.join(PROFILE_DIR, 'DevToolsActivePort');
+
+const ACTIONS = ['open', 'snapshot', 'click', 'type', 'press', 'select', 'scroll',
+                 'wait', 'read', 'screenshot', 'back', 'forward', 'reload',
+                 'tabs', 'tab_new', 'tab_switch', 'tab_close', 'close', 'status'];
+
+// ---------------------------------------------------------------------------
+// Chrome discovery (same set as browse_web / web_screenshot; a tool folder is
+// self-contained on purpose, it may be copied into the user layer alone).
+// ---------------------------------------------------------------------------
+
+function systemBrowserCandidates() {
+    if (process.platform === 'darwin') {
+        return [
+            '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+            '/Applications/Chromium.app/Contents/MacOS/Chromium',
+            '/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary',
+            '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+        ];
+    }
+    if (process.platform === 'win32') {
+        const pf = process.env['PROGRAMFILES'] || 'C:\\Program Files';
+        const pf86 = process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)';
+        const local = process.env['LOCALAPPDATA'] || '';
+        return [
+            path.join(pf, 'Google/Chrome/Application/chrome.exe'),
+            path.join(pf86, 'Google/Chrome/Application/chrome.exe'),
+            local && path.join(local, 'Google/Chrome/Application/chrome.exe'),
+            path.join(pf, 'Microsoft/Edge/Application/msedge.exe'),
+        ].filter(Boolean);
+    }
+    return [
+        '/usr/bin/chromium',
+        '/usr/bin/chromium-browser',
+        '/usr/bin/google-chrome-stable',
+        '/usr/bin/google-chrome',
+        // Ubuntu 24.04+ ships chromium ONLY as a snap: the apt package is a
+        // shim and /usr/bin/chromium never appears.
+        '/snap/bin/chromium',
+    ];
+}
+
+function puppeteerChromeInBase(basePath) {
+    const specs = process.platform === 'darwin'
+        ? [
+            { prefix: 'mac_arm-', inner: 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing' },
+            { prefix: 'mac-',     inner: 'chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing' },
+          ]
+        : process.platform === 'win32'
+        ? [{ prefix: 'win64-', inner: 'chrome-win64/chrome.exe' }]
+        : [{ prefix: 'linux-', inner: 'chrome-linux64/chrome' }];
+    let entries;
+    try { entries = fs.readdirSync(basePath); } catch (e) { return null; }
+    for (const { prefix, inner } of specs) {
+        const versions = entries.filter(f => f.startsWith(prefix));
+        if (versions.length > 0) {
+            const chromePath = path.join(basePath, versions[0], inner);
+            if (fs.existsSync(chromePath)) return chromePath;
+        }
+    }
+    return null;
+}
+
+function findChromePath() {
+    const candidates = [
+        process.env.PUPPETEER_EXECUTABLE_PATH,
+        ...systemBrowserCandidates(),
+    ];
+    for (const bin of candidates) {
+        if (bin && fs.existsSync(bin)) return bin;
+    }
+    const bases = [
+        path.join(os.homedir(), '.cache/puppeteer/chrome'),
+        path.join(__dirname, '.cache/puppeteer/chrome'),
+        '/root/.cache/puppeteer/chrome',
+        '/var/www/.cache/puppeteer/chrome',
+    ];
+    for (const base of bases) {
+        if (!fs.existsSync(base)) continue;
+        const found = puppeteerChromeInBase(base);
+        if (found) return found;
+    }
+    return null;
+}
+
+// ---------------------------------------------------------------------------
+// Persistent browser: launch, attach, state.
+// ---------------------------------------------------------------------------
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function readState() {
+    try { return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); }
+    catch (e) { return {}; }
+}
+
+function writeState(patch) {
+    try {
+        fs.mkdirSync(STATE_DIR, { recursive: true });
+        fs.writeFileSync(STATE_FILE, JSON.stringify({ ...readState(), ...patch }, null, 2));
+    } catch (e) { /* state is a convenience, never a reason to fail a call */ }
+}
+
+function readPort() {
+    try {
+        const port = parseInt(fs.readFileSync(PORT_FILE, 'utf8').split('\n')[0], 10);
+        return Number.isInteger(port) && port > 0 ? port : null;
+    } catch (e) { return null; }
+}
+
+function cdpAlive(port) {
+    return new Promise(resolve => {
+        const req = http.get(
+            { host: '127.0.0.1', port, path: '/json/version', timeout: 1500 },
+            res => { res.resume(); resolve(res.statusCode === 200); },
+        );
+        req.on('error', () => resolve(false));
+        req.on('timeout', () => { req.destroy(); resolve(false); });
+    });
+}
+
+async function runningPort() {
+    const port = readPort();
+    if (port && await cdpAlive(port)) return port;
+    return null;
+}
+
+async function waitForPort(timeoutMs) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        const port = readPort();
+        if (port && await cdpAlive(port)) return port;
+        await sleep(250);
+    }
+    return null;
+}
+
+function launchBrowser(headful) {
+    const chromePath = findChromePath();
+    if (!chromePath) {
+        throw new Error('No Chrome/Chromium found: install one or set PUPPETEER_EXECUTABLE_PATH');
+    }
+    fs.mkdirSync(PROFILE_DIR, { recursive: true, mode: 0o700 });
+    // Cookies and saved logins live here: keep the profile private even when
+    // the state folder itself was created with a looser umask.
+    try { fs.chmodSync(PROFILE_DIR, 0o700); } catch (e) { /* best effort */ }
+
+    const args = [
+        // 0 = Chrome picks a free port and writes it to DevToolsActivePort.
+        // A stale file is harmless: waitForPort checks that the port answers.
+        '--remote-debugging-port=0',
+        `--user-data-dir=${PROFILE_DIR}`,
+        '--no-first-run',
+        '--no-default-browser-check',
+        '--hide-crash-restore-bubble',
+        '--disable-dev-shm-usage',
+        // The profile is persistent (cookies, logins) and lives in the state
+        // folder, so cap the cache or it grows without bound.
+        '--disk-cache-size=104857600',
+        '--media-cache-size=52428800',
+        '--window-size=1280,900',
+        'about:blank',
+    ];
+    if (!headful) args.unshift('--headless=new', '--disable-gpu', '--hide-scrollbars');
+    // Chrome's own sandbox is the one thing standing between a hostile page
+    // and this machine: keep it, and drop it only when root cannot use it.
+    if (process.platform === 'linux' && typeof process.getuid === 'function'
+            && process.getuid() === 0) {
+        args.unshift('--no-sandbox');
+    }
+
+    const child = spawn(chromePath, args, { detached: true, stdio: 'ignore' });
+    child.on('error', () => { /* surfaced by the port timeout below */ });
+    child.unref();
+}
+
+async function connectBrowser(options = {}) {
+    let port = await runningPort();
+    if (!port) {
+        let mode = options.headful ? 'headful' : (readState().mode || 'headless');
+        // A service started by systemd has no seat: asking for a window would
+        // block the launch for the whole timeout and then fail.
+        if (mode === 'headful' && process.platform === 'linux'
+                && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
+            mode = 'headless';
+        }
+        writeState({ mode });
+        launchBrowser(mode === 'headful');
+        port = await waitForPort(90000);
+    }
+    if (!port) {
+        throw new Error('Chrome did not start (is another Chrome using this profile? '
+            + 'close it, or run action "close" first)');
+    }
+    const browser = await puppeteer.connect({
+        browserURL: `http://127.0.0.1:${port}`,
+        defaultViewport: null,
+        protocolTimeout: 60000,
+    });
+    return browser;
+}
+
+async function currentPage(browser) {
+    let pages = await browser.pages();
+    if (pages.length === 0) pages = [await browser.newPage()];
+    // browser.pages() does not promise a stable order between calls, so the
+    // current tab is remembered by TARGET ID, not by position.
+    const wanted = readState().tabId;
+    const page = (wanted && pages.find(p => p.target()._targetId === wanted))
+        || pages[pages.length - 1];
+    writeState({ tabId: page.target()._targetId });
+    return page;
+}
+
+// ---------------------------------------------------------------------------
+// Page reading and element addressing.
+// ---------------------------------------------------------------------------
+
+async function pageInfo(page) {
+    try {
+        return await page.evaluate(() => ({
+            url: location.href,
+            title: document.title || '',
+        }));
+    } catch (e) {
+        return { url: page.url(), title: '' };
+    }
+}
+
+async function pageText(page, selector, extract) {
+    const code = (sel, wantHtml) => {
+        const target = sel ? document.querySelector(sel) : document.body;
+        if (!target) return '';
+        if (wantHtml) return target.outerHTML || target.innerHTML || '';
+        // A field has no innerText: its text is its value.
+        if (typeof target.value === 'string'
+                && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) {
+            return target.value;
+        }
+        return target.innerText || target.textContent || '';
+    };
+    try {
+        return await page.evaluate(code, selector || '', extract === 'html');
+    } catch (e) {
+        return '';
+    }
+}
+
+async function collectElements(page, max) {
+    try {
+        return await page.evaluate((cap) => {
+            const out = [];
+            const seen = new Set();
+
+            const escape = value => (window.CSS && CSS.escape)
+                ? CSS.escape(String(value))
+                : String(value).replace(/[^a-zA-Z0-9_-]/g, c => '\\' + c);
+
+            const unique = sel => {
+                try { return document.querySelectorAll(sel).length === 1; }
+                catch (e) { return false; }
+            };
+
+            const selectorFor = el => {
+                const tag = el.tagName.toLowerCase();
+                if (el.id) {
+                    const idSel = '#' + escape(el.id);
+                    if (unique(idSel)) return idSel;
+                }
+                for (const attr of ['name', 'aria-label', 'placeholder', 'data-testid']) {
+                    const value = el.getAttribute(attr);
+                    if (value && value.trim()) {
+                        const sel = `${tag}[${attr}="${escape(value.trim())}"]`;
+                        if (unique(sel)) return sel;
+                    }
+                }
+                const parts = [];
+                let node = el;
+                while (node && node.nodeType === 1 && node !== document.documentElement) {
+                    let part = node.tagName.toLowerCase();
+                    const parent = node.parentElement;
+                    if (parent) {
+                        const same = [...parent.children].filter(c => c.tagName === node.tagName);
+                        if (same.length > 1) part += `:nth-of-type(${same.indexOf(node) + 1})`;
+                    }
+                    parts.unshift(part);
+                    node = parent;
+                }
+                return parts.join(' > ');
+            };
+
+            const visible = el => {
+                const rect = el.getBoundingClientRect();
+                if (rect.width < 2 || rect.height < 2) return false;
+                const style = getComputedStyle(el);
+                return style.visibility !== 'hidden' && style.display !== 'none'
+                    && Number(style.opacity) > 0.05;
+            };
+
+            const label = el => {
+                const text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                if (text) return text.slice(0, 80);
+                return (el.getAttribute('aria-label') || el.getAttribute('placeholder')
+                    || el.getAttribute('title') || el.getAttribute('name') || '').slice(0, 80);
+            };
+
+            const nodes = document.querySelectorAll(
+                'a[href],button,input,textarea,select,summary,'
+                + '[role="button"],[role="link"],[role="tab"],[role="checkbox"],'
+                + '[role="menuitem"],[contenteditable="true"]'
+            );
+            for (const el of nodes) {
+                if (out.length >= cap) break;
+                if (seen.has(el)) continue;
+                seen.add(el);
+                const tag = el.tagName.toLowerCase();
+                if (tag === 'input' && el.type === 'hidden') continue;
+                if (!visible(el)) continue;
+
+                const bits = [`[${out.length}] ${tag}${el.type ? ' type=' + el.type : ''}`];
+                const name = el.getAttribute('name');
+                if (name) bits.push('name=' + name);
+                const auto = el.getAttribute('autocomplete');
+                if (auto && auto !== 'off') bits.push('autocomplete=' + auto);
+                const placeholder = el.getAttribute('placeholder');
+                if (placeholder) bits.push('placeholder=' + JSON.stringify(placeholder.slice(0, 50)));
+                if (tag === 'select') {
+                    const options = [...el.options].slice(0, 6)
+                        .map(o => (o.text || o.value || '').trim()).filter(Boolean);
+                    if (options.length) bits.push('options=[' + options.join(', ') + ']');
+                }
+                if (tag === 'a') {
+                    const href = el.getAttribute('href') || '';
+                    if (href) bits.push('-> ' + href.slice(0, 90));
+                }
+                const text = label(el);
+                if (text) bits.push(JSON.stringify(text));
+                if (el.disabled) bits.push('(disabled)');
+                if (el.checked) bits.push('(checked)');
+
+                out.push({
+                    index: out.length,
+                    selector: selectorFor(el),
+                    text: bits.join(' '),
+                });
+            }
+            return out;
+        }, max);
+    } catch (e) {
+        return [];
+    }
+}
+
+function rememberElements(page, elements) {
+    writeState({
+        tabId: page.target()._targetId,
+        elements: elements.map(e => ({ index: e.index, selector: e.selector })),
+    });
+}
+
+async function elementSelector(page, args) {
+    if (Number.isInteger(args.index)) {
+        const stored = (readState().elements || []).find(e => e.index === args.index);
+        if (!stored) throw new Error(`element [${args.index}] is not known: run 'snapshot' first`);
+        return stored.selector;
+    }
+    if (args.selector) return String(args.selector);
+    const match = args.match || (args.action === 'click' ? args.text : '');
+    if (match) return `::-p-text(${String(match)})`;
+    throw new Error('give one of: index (from snapshot), selector, match');
+}
+
+// ---------------------------------------------------------------------------
+// Output formatting.
+// ---------------------------------------------------------------------------
+
+function say(lines) {
+    console.log(lines.join('\n'));
+}
+
+async function stateBlock(page, lead, options = {}) {
+    const info = await pageInfo(page);
+    const maxElements = options.elements ?? 25;
+    const maxText = options.text ?? 700;
+    const elements = maxElements > 0 ? await collectElements(page, maxElements) : [];
+    if (elements.length) rememberElements(page, elements);
+
+    const lines = [`OK ${lead}`, `URL: ${info.url}`];
+    if (info.title) lines.push(`TITLE: ${info.title}`);
+    if (elements.length) {
+        lines.push(`ELEMENTS (click/type by index):`);
+        for (const el of elements) lines.push(el.text);
+    } else if (maxElements > 0) {
+        lines.push('ELEMENTS: none visible');
+    }
+    if (maxText > 0) {
+        const text = (await pageText(page, '', 'text')).replace(/\n{3,}/g, '\n\n').trim();
+        if (text) {
+            lines.push('TEXT:');
+            lines.push(text.slice(0, maxText) + (text.length > maxText ? ' …' : ''));
+        }
+    }
+    say(lines);
+}
+
+// ---------------------------------------------------------------------------
+// Actions.
+// ---------------------------------------------------------------------------
+
+// Puppeteer's keyboard.press does not parse "Control+A" as a combination;
+// split the modifiers ourselves so the key the model was told to use works.
+async function pressKey(page, key) {
+    const aliases = {
+        ctrl: 'Control', control: 'Control',
+        alt: 'Alt', option: 'Alt',
+        shift: 'Shift',
+        meta: 'Meta', cmd: 'Meta', command: 'Meta', super: 'Meta',
+    };
+    const parts = String(key).split('+').map(p => p.trim()).filter(Boolean);
+    const modifiers = [];
+    while (parts.length > 1) {
+        const modifier = aliases[parts[0].toLowerCase()];
+        if (!modifier) break;
+        modifiers.push(modifier);
+        parts.shift();
+    }
+    if (!parts.length) throw new Error('key is required');
+    for (const modifier of modifiers) await page.keyboard.down(modifier);
+    try {
+        await page.keyboard.press(parts.join('+'));
+    } finally {
+        for (const modifier of modifiers.reverse()) await page.keyboard.up(modifier);
+    }
+}
+
+async function afterInteraction(page, beforeUrl) {
+    const deadline = Date.now() + 2000;
+    while (Date.now() < deadline) {
+        if (page.url() !== beforeUrl) {
+            await page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 15000 })
+                .catch(() => {});
+            break;
+        }
+        await sleep(100);
+    }
+    await sleep(700);
+}
+
+async function run(args) {
+    const action = String(args.action || (args.url ? 'open' : '')).trim();
+    if (!ACTIONS.includes(action)) {
+        return say([`ERROR: action must be one of: ${ACTIONS.join(', ')}`]);
+    }
+
+    if (action === 'status') {
+        const port = await runningPort();
+        if (!port) return say(['Browser: not running']);
+        const browser = await connectBrowser();
+        try {
+            const pages = await browser.pages();
+            const current = await currentPage(browser);
+            const info = await pageInfo(current);
+            say([
+                `Browser: running (${readState().mode || 'headless'}, port ${port})`,
+                `Tabs: ${pages.length}`,
+                `Current: ${info.url}${info.title ? ' — ' + info.title : ''}`,
+            ]);
+        } finally {
+            browser.disconnect();
+        }
+        return;
+    }
+
+    if (action === 'close') {
+        const port = await runningPort();
+        if (!port) {
+            writeState({ elements: [] });
+            return say(['Browser: not running']);
+        }
+        const browser = await connectBrowser();
+        try {
+            await browser.close();
+        } finally {
+            try { browser.disconnect(); } catch (e) { /* already closed */ }
+        }
+        writeState({ elements: [] });
+        return say(['OK closed']);
+    }
+
+    if (action === 'open') {
+        let url;
+        try {
+            url = new URL(String(args.url || ''));
+        } catch (e) {
+            return say(['ERROR: url must be a full address (https://...)']);
+        }
+        if (!['http:', 'https:', 'file:'].includes(url.protocol)) {
+            return say(['ERROR: url must be http, https or file']);
+        }
+        const browser = await connectBrowser({ headful: args.headful === true });
+        try {
+            const page = await currentPage(browser);
+            await page.bringToFront().catch(() => {});
+            let navError = '';
+            try {
+                await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 45000 });
+            } catch (e) {
+                // A page that never goes quiet is still usable; say so rather
+                // than pretending nothing loaded.
+                navError = e.message || String(e);
+            }
+            await sleep(500);
+            const lead = navError ? `open (navigation: ${navError.slice(0, 120)})` : 'open';
+            await stateBlock(page, lead, { elements: 40, text: 900 });
+        } finally {
+            browser.disconnect();
+        }
+        return;
+    }
+
+    // Every other action needs the browser already running; no implicit launch
+    // (an action without a page is a model mistake, and a surprise Chrome is
+    // worse than a clear error).
+    if (!(await runningPort())) {
+        return say(['ERROR: no browser open: run action "open" with a url first']);
+    }
+    const browser = await connectBrowser();
+    try {
+        const page = await currentPage(browser);
+        await page.bringToFront().catch(() => {});
+
+        if (action === 'snapshot') {
+            const info = await pageInfo(page);
+            const elements = await collectElements(page, 80);
+            rememberElements(page, elements);
+            const text = (await pageText(page, '', 'text'))
+                .replace(/\n{3,}/g, '\n\n').trim().slice(0, 5000);
+            const lines = [`OK snapshot`, `URL: ${info.url}`];
+            if (info.title) lines.push(`TITLE: ${info.title}`);
+            lines.push('ELEMENTS (click/type by index):');
+            for (const el of elements) lines.push(el.text);
+            if (!elements.length) lines.push('none visible');
+            if (text) {
+                lines.push('TEXT:');
+                lines.push(text + (text.length >= 5000 ? ' …' : ''));
+            }
+            return say(lines);
+        }
+
+        if (action === 'read') {
+            const text = (await pageText(page, args.selector, args.extract || 'text'))
+                .replace(/\n{3,}/g, '\n\n').trim();
+            const info = await pageInfo(page);
+            const cap = 11000;
+            const lines = ['OK read', `URL: ${info.url}`];
+            if (!text) lines.push('NOT shown: the page has no text');
+            else lines.push(text.slice(0, cap) + (text.length > cap ? '\n…' : ''));
+            return say(lines);
+        }
+
+        if (action === 'screenshot') {
+            const info = await pageInfo(page);
+            const fullPage = args.full_page === true;
+            const stamp = Date.now().toString(36)
+                + '-' + crypto.randomBytes(3).toString('hex');
+            const rel = `_resources/browser-${stamp}.png`;
+            fs.mkdirSync('_resources', { recursive: true });
+            await page.screenshot({ path: rel, fullPage });
+            const title = String(args.title || info.title || info.url || 'screenshot')
+                .replace(/\s+/g, ' ').trim().replace(/\|/g, '/').replace(/\]\]/g, ')');
+            return say([
+                `[[resource:${rel}|image/png|${title}]]`,
+                `OK screenshot: ${rel}${fullPage ? ' (full page)' : ''}`,
+            ]);
+        }
+
+        if (action === 'click') {
+            const selector = await elementSelector(page, args);
+            const before = page.url();
+            await page.click(selector, { timeout: 15000 });
+            await afterInteraction(page, before);
+            return await stateBlock(page, `click ${selector}`);
+        }
+
+        if (action === 'type') {
+            const selector = await elementSelector(page, args);
+            const text = String(args.text ?? '');
+            if (!text) return say(['ERROR: text is required']);
+            const before = page.url();
+            await page.click(selector, { timeout: 15000 });
+            if (args.clear !== false) {
+                await page.keyboard.down(process.platform === 'darwin' ? 'Meta' : 'Control');
+                await page.keyboard.press('KeyA');
+                await page.keyboard.up(process.platform === 'darwin' ? 'Meta' : 'Control');
+            }
+            await page.keyboard.type(text, { delay: 12 });
+            if (args.enter === true) await page.keyboard.press('Enter');
+            await afterInteraction(page, before);
+            return await stateBlock(page, `type into ${selector}`);
+        }
+
+        if (action === 'press') {
+            const key = String(args.key || '');
+            if (!key) return say(['ERROR: key is required (Enter, Tab, Escape, ...)']);
+            const before = page.url();
+            await pressKey(page, key);
+            await afterInteraction(page, before);
+            return await stateBlock(page, `press ${key}`);
+        }
+
+        if (action === 'select') {
+            const selector = await elementSelector(page, args);
+            const wanted = String(args.value ?? '');
+            if (!wanted) return say(['ERROR: value is required']);
+            const optionValue = await page.$eval(selector, (el, want) => {
+                if (!el.options) return null;
+                const hit = [...el.options].find(o => o.value === want)
+                    || [...el.options].find(o => (o.text || '').trim() === want)
+                    || [...el.options].find(o => (o.text || '').trim().includes(want));
+                return hit ? hit.value : null;
+            }, wanted);
+            if (optionValue === null) {
+                return say([`ERROR: no option "${wanted}" in ${selector}`]);
+            }
+            await page.select(selector, optionValue);
+            await sleep(500);
+            return await stateBlock(page, `select ${selector} = ${wanted}`);
+        }
+
+        if (action === 'scroll') {
+            const amount = Number.isInteger(args.amount) ? args.amount : 600;
+            await page.evaluate(y => window.scrollBy(0, y), amount);
+            await sleep(400);
+            return await stateBlock(page, `scroll ${amount}`);
+        }
+
+        if (action === 'wait') {
+            if (args.selector) {
+                await page.waitForSelector(String(args.selector), { timeout: 30000 })
+                    .catch(() => { throw new Error(`selector not found: ${args.selector}`); });
+            } else if (args.match) {
+                await page.waitForFunction(
+                    text => (document.body ? document.body.innerText : '').includes(text),
+                    { timeout: 30000 }, String(args.match),
+                ).catch(() => { throw new Error(`text not found: ${args.match}`); });
+            } else {
+                const seconds = Math.min(60, Math.max(1, Number(args.seconds) || 2));
+                await sleep(seconds * 1000);
+            }
+            return await stateBlock(page, 'wait');
+        }
+
+        if (action === 'back' || action === 'forward' || action === 'reload') {
+            if (action === 'back') await page.goBack({ waitUntil: 'domcontentloaded', timeout: 30000 });
+            else if (action === 'forward') await page.goForward({ waitUntil: 'domcontentloaded', timeout: 30000 });
+            else await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
+            await sleep(500);
+            return await stateBlock(page, action);
+        }
+
+        if (action === 'tabs') {
+            const pages = await browser.pages();
+            const current = await currentPage(browser);
+            const currentId = current.target()._targetId;
+            // Remember the ids behind the numbers we are about to print: the
+            // model acts on this list in a LATER call, and browser.pages() does
+            // not promise the same order twice.
+            writeState({ tabList: pages.map(p => p.target()._targetId) });
+            const lines = [`OK tabs: ${pages.length}`];
+            let i = 0;
+            for (const p of pages) {
+                const info = await pageInfo(p);
+                lines.push(`${p.target()._targetId === currentId ? '*' : ' '}[${i}] ${info.url}`
+                    + (info.title ? ` — ${info.title}` : ''));
+                i += 1;
+            }
+            return say(lines);
+        }
+
+        if (action === 'tab_new') {
+            if (args.url) {
+                let parsed;
+                try { parsed = new URL(String(args.url)); }
+                catch (e) { return say(['ERROR: url must be a full address (https://...)']); }
+                if (!['http:', 'https:', 'file:'].includes(parsed.protocol)) {
+                    return say(['ERROR: url must be http, https or file']);
+                }
+            }
+            const newPage = await browser.newPage();
+            await newPage.bringToFront().catch(() => {});
+            if (args.url) {
+                try { await newPage.goto(String(args.url), { waitUntil: 'domcontentloaded', timeout: 45000 }); }
+                catch (e) { /* reported in the state block below */ }
+            }
+            const pages = await browser.pages();
+            writeState({
+                tabId: newPage.target()._targetId,
+                tabList: pages.map(p => p.target()._targetId),
+            });
+            await sleep(500);
+            return await stateBlock(newPage, 'tab_new');
+        }
+
+        if (action === 'tab_switch' || action === 'tab_close') {
+            const pages = await browser.pages();
+            const index = Number.isInteger(args.tab) ? args.tab : -1;
+            if (index < 0) {
+                return say([`ERROR: tab must be 0-${pages.length - 1}`]);
+            }
+            const listed = readState().tabList || [];
+            const target = (listed[index]
+                && pages.find(p => p.target()._targetId === listed[index]))
+                || pages[index];
+            if (!target) {
+                return say([`ERROR: tab must be 0-${pages.length - 1}`]);
+            }
+            if (action === 'tab_switch') {
+                writeState({ tabId: target.target()._targetId });
+                await target.bringToFront().catch(() => {});
+                return await stateBlock(target, `tab_switch ${index}`);
+            }
+            const current = await currentPage(browser);
+            await target.close();
+            let rest = await browser.pages();
+            if (rest.length === 0) rest = [await browser.newPage()];
+            const next = rest[Math.min(index, rest.length - 1)];
+            writeState({
+                tabId: next.target()._targetId,
+                tabList: rest.map(p => p.target()._targetId),
+                elements: [],
+            });
+            if (target === current) await next.bringToFront().catch(() => {});
+            return await stateBlock(next, `tab_close ${index}`);
+        }
+
+        return say([`ERROR: unhandled action ${action}`]);
+    } finally {
+        try { browser.disconnect(); } catch (e) { /* closed above */ }
+    }
+}
+
+// ---------------------------------------------------------------------------
+
+let input = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', chunk => { input += chunk; });
+process.stdin.on('end', async () => {
+    try {
+        let args = {};
+        try { args = JSON.parse(input || '{}'); }
+        catch (e) { return say(['ERROR: arguments must be valid JSON']); }
+        await run(args || {});
+    } catch (err) {
+        say(['ERROR: ' + (err && err.message ? err.message : String(err))]);
+    }
+});

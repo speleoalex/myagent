@@ -1,0 +1,102 @@
+{
+  "name": "Browser",
+  "description": "A real Chrome that stays open between calls, so you can log in and act on a site. 'open' a page; 'snapshot' lists its text and interactive elements; then 'click', 'type', 'press' or 'select' by element index from the last output. 'read' returns the page text, 'screenshot' a picture, 'tabs' the open windows, 'close' shuts it down. It can reach this machine and the local network.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "open",
+          "snapshot",
+          "click",
+          "type",
+          "press",
+          "select",
+          "scroll",
+          "wait",
+          "read",
+          "screenshot",
+          "back",
+          "forward",
+          "reload",
+          "tabs",
+          "tab_new",
+          "tab_switch",
+          "tab_close",
+          "close",
+          "status"
+        ],
+        "description": "What to do"
+      },
+      "url": {
+        "type": "string",
+        "description": "Address to open, or to load in a new tab"
+      },
+      "index": {
+        "type": "integer",
+        "description": "Element index from the last snapshot/output"
+      },
+      "selector": {
+        "type": "string",
+        "description": "CSS selector, when you already know it"
+      },
+      "match": {
+        "type": "string",
+        "description": "Visible text of the link or button to act on"
+      },
+      "text": {
+        "type": "string",
+        "description": "The text to type (and, for 'click', a text to match)"
+      },
+      "key": {
+        "type": "string",
+        "description": "Key to press: Enter, Tab, Escape, ArrowDown, PageDown, Control+A"
+      },
+      "value": {
+        "type": "string",
+        "description": "Option to choose in a select, by value or visible label"
+      },
+      "extract": {
+        "type": "string",
+        "enum": ["text", "html"],
+        "description": "What 'read' returns (default text)"
+      },
+      "amount": {
+        "type": "integer",
+        "description": "Pixels to scroll, negative goes up (default 600)"
+      },
+      "seconds": {
+        "type": "integer",
+        "description": "How long 'wait' sleeps, 1-60 (default 2)"
+      },
+      "enter": {
+        "type": "boolean",
+        "description": "Press Enter after typing"
+      },
+      "clear": {
+        "type": "boolean",
+        "description": "Clear the field before typing (default true)"
+      },
+      "full_page": {
+        "type": "boolean",
+        "description": "Screenshot the whole page, not the window"
+      },
+      "title": {
+        "type": "string",
+        "description": "Short human title of the screenshot"
+      },
+      "tab": {
+        "type": "integer",
+        "description": "Tab index for tab_switch/tab_close, as 'tabs' lists them"
+      },
+      "headful": {
+        "type": "boolean",
+        "description": "On 'open': show a real window (needs a desktop session)"
+      }
+    },
+    "required": ["action"]
+  },
+  "timeout": 180,
+  "max_output": 12000
+}

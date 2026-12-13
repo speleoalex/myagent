@@ -92,8 +92,9 @@ Nothing in MyAgent implements a prohibited practice: no emotion inference, no
 biometric categorisation, no social scoring, no predictive policing. Two
 capabilities could be *misused* into one, and are worth naming:
 
-- `browse_web` plus scheduled autonomy could be pointed at untargeted scraping
-  of facial images to build a recognition database — art. 5(1)(e).
+- `browse_web`/`browser` plus scheduled autonomy could be pointed at
+  untargeted scraping of facial images to build a recognition database —
+  art. 5(1)(e).
 - An agent given `http_request` and a contact list could be aimed at
   manipulative or exploitative messaging — art. 5(1)(a)-(b).
 
