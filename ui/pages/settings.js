@@ -143,7 +143,9 @@ function Models({ s, models }) {
     // A config written before `kind` existed has always been a chat model.
     const ofKind = kind => models.filter(m => (m.kind || 'chat') === kind);
     const isLocal = m => m.provider === 'ollama' || m.provider === 'llamacpp';
-    const options = list => list.map(m => html`<option value=${m.id}>${m.name} (${m.provider})</option>`);
+    // The same mark as the lists and the other pickers: an <option> holds text
+    // only, so the badge becomes the emoji localityMark prefixes.
+    const options = list => list.map(m => html`<option value=${m.id}>${localityMark(m)}${m.name} (${m.provider})</option>`);
     const pick = key => e => save(key, e.target.value || null);
 
     // Only a local model can embed: indexing sends the content of every
