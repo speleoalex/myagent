@@ -76,6 +76,23 @@ def title_from(message: str, attachments=None) -> str:
     return "(attachment)" if attachments else "New chat"
 
 
+def derived_title(session: dict) -> str:
+    """A title for a session that has none: its first message holding text.
+
+    A channel session can be born from an outbound push — ``notify_user`` logs
+    what it sent (``tools/internal.py:_log_to_channel``) so the next inbound
+    turn knows the agent already said it — and no user turn ever set a title.
+    Those reached the history as "(untitled)" rows in droves (seen on the
+    Orin's mail and Telegram bots, 2026-12-13). Derived at read time, so the
+    files already on disk get a title too; the first real turn then persists
+    one from what the person wrote.
+    """
+    for m in session.get("messages", []):
+        if (m.get("text") or "").strip() or m.get("attachments"):
+            return title_from(m.get("text") or "", m.get("attachments"))
+    return ""
+
+
 def memory_context(session: dict) -> list | None:
     """This session's archived-turn summaries (injected at prompt build)."""
     return (session.get("memory") or {}).get("context")
@@ -303,7 +320,7 @@ def session_summary(s: dict, fallback_id: str = "") -> dict:
     different summaries for the same format."""
     return {
         "id": s.get("id") or fallback_id,
-        "title": s.get("title") or "(untitled)",
+        "title": s.get("title") or derived_title(s) or "(untitled)",
         "agent_id": s.get("agent_id", ""),
         "created_at": s.get("created_at", ""),
         "updated_at": s.get("updated_at", ""),
@@ -396,11 +413,8 @@ class SessionStore:
         s["id"] = sid
         if not s.get("title"):
             # Legacy light-format sessions carry no title: fall back to the
-            # first user message, then to the channel key.
-            first = next((m.get("text", "") for m in s.get("messages", [])
-                          if m.get("role") == "user" and m.get("text")), "")
-            title = title_from(first) if first.strip() else ""
-            s["title"] = title or s.get("channel") or "(channel)"
+            # first message with text, then to the channel key.
+            s["title"] = derived_title(s) or s.get("channel") or "(channel)"
         write_json(self.history_dir / f"{sid}.json", s)
         return sid
 
