@@ -403,6 +403,19 @@ const App = {
         return this.apiUrl('/files/' + p) + (q.length ? '?' + q.join('&') : '');
     },
 
+    /** URL of an agent's avatar, or the bundled neutral icon when it has none.
+     *  `agent.avatar` is the picture file's mtime (the server derives it), so
+     *  a new picture is a new URL and the browser drops the old one; the key
+     *  rides in the query for the same reason as fileUrl. The default is a
+     *  relative path: it comes from THIS copy of the UI, also when the page
+     *  talks to a remote server. */
+    avatarUrl(agent) {
+        if (!agent || !agent.avatar) return 'img/avatar.svg';
+        const q = ['v=' + encodeURIComponent(agent.avatar)];
+        if (this.apiKey) q.push('api_key=' + encodeURIComponent(this.apiKey));
+        return this.apiUrl('/agents/' + encodeURIComponent(agent.id) + '/avatar') + '?' + q.join('&');
+    },
+
     // API key handling (only enforced when the server sets MYAGENT_API_KEY):
     // accept ?api_key=... in the page URL once — stored locally, then stripped
     // from the address bar so it doesn't linger in bookmarks/history.

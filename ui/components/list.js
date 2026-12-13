@@ -1,7 +1,8 @@
 /** The list every screen uses: a title with the "add" button, a search box,
- *  and one row per thing. A row is { key, href, title, detail, badges, group,
- *  actions }: clicking it opens `href` (a row without one only shows itself),
- *  `actions` fill its "⋯" menu. With `groups` ([[id, label, hint], ...]) the
+ *  and one row per thing. A row is { key, href, title, lead, detail, badges,
+ *  group, actions }: clicking it opens `href` (a row without one only shows
+ *  itself), `lead` is drawn before the title (an avatar), `actions` fill its
+ *  "⋯" menu. With `groups` ([[id, label, hint], ...]) the
  *  rows are split under headings by their `group`, the hint saying what can be
  *  done with that group. `rows` undefined = still loading. */
 /** Where a model or an MCP server runs, as the server classifies it
@@ -28,7 +29,7 @@ function List({ icon, title, add, rows, groups, empty }) {
             const Main = row.href ? 'a' : 'div';
             return html`<div class="list-row" key=${row.key}>
                 <${Main} class="list-row-main" href=${row.href}>
-                    <strong>${row.title}</strong> ${row.badges}
+                    ${row.lead}<strong>${row.title}</strong> ${row.badges}
                     <div class="list-row-detail small text-secondary text-break">${row.detail}</div>
                 <//>
                 <${ActionMenu} actions=${row.actions || []} />

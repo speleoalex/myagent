@@ -665,6 +665,15 @@ occurrences, so the form never has to reimplement cron in JS). Task reads carry
 `DELETE /api/agents/{id}` removes the agent's autonomy state, run log and tasks
 (long-term memory is deliberately kept).
 
+An avatar is a file, not a field: `PUT /api/agents/{id}/avatar` takes a data URI
+(PNG, JPEG, WebP or GIF, sniffed by magic bytes and capped at 1 MB; the UI sends
+a 256 px square), `DELETE` removes it, `GET` serves it, and every agent read
+carries a read-only `avatar` — the file's mtime, "" when there is none — which
+the UI uses both as "has a picture" and as the image URL's cache key. Because
+nothing in the agent's JSON points at it, a cloned or exported agent cannot
+inherit somebody else's picture; the files live in `<avatars>/<id>.<ext>`
+(`MYAGENT_AVATARS`, default `$MYAGENT_HOME/avatars`) and go away with the agent.
+
 An agent travels as one file: `GET /api/agents/{id}/export` returns a .tar.gz
 with the agent, its tasks (definitions only), the user-layer tools it uses and
 their settings without secrets; `POST /api/agents/import` (raw body,

@@ -89,9 +89,14 @@ function Chat({ args }) {
         // One function for the page's life: the messages are memoized, and a
         // new one each render would redraw every message on every token.
         store.current.name = id => (store.current.agents || []).find(agent => agent.id === id)?.name || id || '';
+        // Same contract as name(): one stable function for the page's life,
+        // because the messages are memoized on it. No agent (the Auto
+        // sentinel) or no picture at all gives the bundled default icon.
+        store.current.avatar = id => App.avatarUrl((store.current.agents || []).find(agent => agent.id === id));
     }
     const chat = store.current;
     const name = chat.name;
+    const avatar = chat.avatar;
     const box = useRef();
     const input = useRef();
     const fileInput = useRef();
@@ -485,6 +490,7 @@ function Chat({ args }) {
             <div class="chat-head">
                 <button type="button" class="btn btn-outline-secondary history-open" title=${i18n('chat.historyTitle')} aria-label=${i18n('chat.historyTitle')}
                         onClick=${() => { chat.historyOpen = true; redraw(); }}><i class="bi bi-clock-history"></i></button>
+                <img class="agent-avatar me-1" src=${App.avatarUrl(chat.agents.find(agent => agent.id === chat.agentId))} alt="" />
                 <select class="form-select chat-agent-select" aria-label=${i18n('nav.agents')} value=${chat.agentId}
                         onChange=${event => { chat.agentId = event.target.value; redraw(); if (readOnly) location.hash = '#/chat'; }}>
                     <option value="auto">${i18n('chat.agentAuto')}</option>
@@ -514,7 +520,7 @@ function Chat({ args }) {
                  onScroll=${event => { const el = event.currentTarget; chat.stick = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
                 ${visible.map((message, index) => {
                     const turn = message.role === 'user' ? userTurn++ : null;
-                    return html`<${ChatMessage} key=${message.key} msg=${message} rev=${message.rev} name=${name}
+                    return html`<${ChatMessage} key=${message.key} msg=${message} rev=${message.rev} name=${name} avatar=${avatar}
                         actions=${!chat.sending} canEdit=${!readOnly && !chat.sending} followed=${index < visible.length - 1}
                         onEdit=${text => rewind(turn, text)}
                         canRegenerate=${!readOnly && message === lastAnswer} onRegenerate=${() => rewind(-1)} />`;

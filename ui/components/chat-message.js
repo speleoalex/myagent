@@ -266,7 +266,7 @@ function UserMessage({ msg, canEdit, followed, onEdit }) {
     </div>`;
 }
 
-function AssistantMessage({ msg, name, actions, canRegenerate, onRegenerate }) {
+function AssistantMessage({ msg, name, avatar, actions, canRegenerate, onRegenerate }) {
     const [source, setSource] = useState(false);
     const [copied, setCopied] = useState(false);
     const copy = async () => {
@@ -276,7 +276,7 @@ function AssistantMessage({ msg, name, actions, canRegenerate, onRegenerate }) {
     };
     const finished = !msg.waiting && msg.ts;
     return html`<div class="msg msg-assistant">
-        ${msg.agentId && html`<div class="msg-agent">${i18n('chat.viaAgent', { name: name(msg.agentId) })}</div>`}
+        ${msg.agentId && html`<div class="msg-agent"><img class="agent-avatar agent-avatar-xs me-1" src=${avatar(msg.agentId)} alt="" />${i18n('chat.viaAgent', { name: name(msg.agentId) })}</div>`}
         <${Reasoning} text=${msg.reasoning} live=${msg.reasoningLive} />
         <div class="msg-flow">
             ${msg.flow.map((part, index) => part.type === 'tools'
@@ -309,9 +309,10 @@ function MessageView(props) {
 }
 
 /** Props: msg, rev (msg.rev, so a streamed change redraws), name(id),
- *  actions (false while a turn runs), canEdit, followed, onEdit,
- *  canRegenerate, onRegenerate. */
+ *  avatar(id) (a URL, default icon included), actions (false while a turn
+ *  runs), canEdit, followed, onEdit, canRegenerate, onRegenerate. */
 const ChatMessage = memo(MessageView, (before, after) =>
     before.msg === after.msg && before.rev === after.rev && before.actions === after.actions
     && before.canEdit === after.canEdit && before.canRegenerate === after.canRegenerate
-    && before.followed === after.followed && before.name === after.name);
+    && before.followed === after.followed && before.name === after.name
+    && before.avatar === after.avatar);

@@ -130,6 +130,25 @@ details.page-section:not([open]) > summary {
 .list-row:hover {
     background: var(--bs-tertiary-bg);
 }
+/* An agent's picture (App.avatarUrl): round, cropped, and never squeezed by a
+   long name beside it. Sizes: 32 px in lists and the chat's agent picker,
+   18 px in the "via agent" line, 64 px in the agent form. */
+.agent-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex: 0 0 auto;
+    background: var(--bs-tertiary-bg);
+}
+.agent-avatar-xs {
+    width: 18px;
+    height: 18px;
+}
+.agent-avatar-lg {
+    width: 64px;
+    height: 64px;
+}
 /* A tool's description is written for the model and runs long: two lines
    are enough to tell rows apart, the whole text is one click away. */
 .list-row-detail {

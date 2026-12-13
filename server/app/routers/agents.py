@@ -1,7 +1,10 @@
 import asyncio
+import base64
+import binascii
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from app import agent_package, config, skills
@@ -33,9 +36,11 @@ def _public(data: dict) -> dict:
 
 
 async def _with_status(data: dict, registry: ToolRegistry) -> dict:
-    """``_public`` plus two read-only states, never stored (the PUT body
-    ignores them):
+    """``_public`` plus read-only states, never stored (the PUT body ignores
+    them):
 
+    - ``avatar``: the mtime of the agent's picture file, "" when it has none
+      (see the avatar block below).
     - ``folder_missing``: the agent's working folder is unreachable right now.
       A disk down for a minute is not a configuration error, but it must not
       stay invisible until a tool fails — observed on the Orin, an agent
@@ -44,6 +49,8 @@ async def _with_status(data: dict, registry: ToolRegistry) -> dict:
       (skills.pin_warnings); a skill deleted or switched off would otherwise
       vanish from the prompt without a word."""
     out = _public(data)
+    agent_id = out.get("id") if isinstance(out.get("id"), str) else ""
+    out["avatar"] = _avatar_stamp(agent_id)
     try:
         agent = Agent(**data)
     except Exception:
@@ -52,6 +59,105 @@ async def _with_status(data: dict, registry: ToolRegistry) -> dict:
     out["skill_warnings"] = (skills.pin_warnings(
         agent.skills, set(registry.expand_tool_ids(agent.tools))) if agent.skills else [])
     return out
+
+
+# --------------------------------------------------------------------- avatar
+# One image per agent, named after it (config.AVATARS_DIR). The FILE is the
+# state: an agent JSON carries no pointer that a clone or a package import
+# could leave dangling, and the API exposes the file's mtime as ``avatar`` so
+# the UI gets a new URL — and drops the browser's copy — when the picture
+# changes. Raster only, sniffed by magic bytes: an SVG served from this origin
+# is script when opened directly, and ``?api_key=`` would be in its URL.
+
+_AVATAR_TYPES = {".png": "image/png", ".jpg": "image/jpeg",
+                 ".webp": "image/webp", ".gif": "image/gif"}
+_AVATAR_MAGIC = ((b"\x89PNG\r\n\x1a\n", ".png"), (b"\xff\xd8\xff", ".jpg"),
+                 (b"GIF87a", ".gif"), (b"GIF89a", ".gif"))
+# The UI sends a 256x256 PNG (a few hundred KB at most). Generous, not open.
+AVATAR_MAX_BYTES = 1024 * 1024
+
+
+def _avatar_path(agent_id: str) -> Path | None:
+    if not is_valid_id(agent_id):
+        return None
+    for ext in _AVATAR_TYPES:
+        path = config.AVATARS_DIR / f"{agent_id}{ext}"
+        if path.is_file():
+            return path
+    return None
+
+
+def _avatar_stamp(agent_id: str) -> str:
+    path = _avatar_path(agent_id)
+    return str(int(path.stat().st_mtime)) if path else ""
+
+
+def _sniff_avatar(blob: bytes) -> str | None:
+    for magic, ext in _AVATAR_MAGIC:
+        if blob.startswith(magic):
+            return ext
+    # WebP: a RIFF container whose form type is WEBP (four bytes in).
+    return ".webp" if blob[:4] == b"RIFF" and blob[8:12] == b"WEBP" else None
+
+
+def _decode_avatar(data: str) -> bytes:
+    """The uploaded payload, from a ``data:`` URI or bare base64."""
+    payload = (data or "").strip()
+    if payload.startswith("data:"):
+        _, _, payload = payload.partition(",")
+    try:
+        return base64.b64decode(payload, validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(400, "Malformed image data")
+
+
+def _remove_avatar(agent_id: str) -> None:
+    for ext in _AVATAR_TYPES:
+        (config.AVATARS_DIR / f"{agent_id}{ext}").unlink(missing_ok=True)
+
+
+class AvatarUpload(BaseModel):
+    data: str  # data: URI or bare base64
+
+
+@router.get("/{agent_id}/avatar")
+async def get_avatar(agent_id: str, request: Request):
+    get_or_404(_store(request), agent_id, "Agent")
+    path = _avatar_path(agent_id)
+    if path is None:
+        raise HTTPException(404, "No avatar")
+    return FileResponse(path, media_type=_AVATAR_TYPES[path.suffix], headers={
+        "X-Content-Type-Options": "nosniff",
+        # The URL carries the mtime, so one picture is one immutable URL.
+        "Cache-Control": "private, max-age=31536000, immutable",
+    })
+
+
+@router.put("/{agent_id}/avatar")
+async def set_avatar(agent_id: str, body: AvatarUpload, request: Request):
+    get_or_404(_store(request), agent_id, "Agent")
+    blob = _decode_avatar(body.data)
+    if len(blob) > AVATAR_MAX_BYTES:
+        raise HTTPException(413, "Image too large (max 1 MB)")
+    ext = _sniff_avatar(blob)
+    if ext is None:
+        raise HTTPException(400, "Unsupported image: use PNG, JPEG, WebP or GIF")
+    config.AVATARS_DIR.mkdir(parents=True, exist_ok=True)
+    target = config.AVATARS_DIR / f"{agent_id}{ext}"
+    tmp = target.with_name(target.name + ".tmp")
+    tmp.write_bytes(blob)
+    # After the write, never before: a failed upload must leave the old
+    # picture in place rather than none.
+    _remove_avatar(agent_id)
+    tmp.replace(target)
+    return {"avatar": _avatar_stamp(agent_id)}
+
+
+@router.delete("/{agent_id}/avatar")
+async def delete_avatar(agent_id: str, request: Request):
+    get_or_404(_store(request), agent_id, "Agent")
+    _remove_avatar(agent_id)
+    return {"avatar": ""}
 
 
 def _native_agents_dir() -> Path:
@@ -321,6 +427,9 @@ async def delete_agent(agent_id: str, request: Request):
     store = _store(request)
     if not store.delete(agent_id):
         raise HTTPException(404, f"Agent not found: {agent_id}")
+    # The avatar is the agent's, not the state's: a new agent with the same
+    # id must not open on the old one's face.
+    _remove_avatar(agent_id)
     # Autonomy state (scheduler state, scheduled tasks) is operational data of
     # the deleted agent: remove it — drop_agent owns the on-disk layout. Deep
     # memory is deliberately KEPT: an agent recreated with the same id finds

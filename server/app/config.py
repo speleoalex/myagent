@@ -158,6 +158,15 @@ def ensure_sessions() -> Path:
     return SESSIONS_DIR
 
 
+# Agent avatars: one image per agent, named by its id. Alongside config/
+# rather than inside it (a picture is not configuration and would bloat every
+# backup of the small precious directory) and outside the workspace, so no
+# agent tool can rewrite one. The FILE is the state: no field in the agent's
+# JSON to go stale, and a cloned or imported agent cannot carry a pointer to
+# somebody else's picture.
+AVATARS_DIR = _runtime_dir("MYAGENT_AVATARS", "avatars")
+
+
 # Per-agent long-term memory (memory.md + Markdown summary chunks). Written
 # by the memory compactor and read by the memory_* tools; strictly one
 # subdirectory per agent id.

@@ -33,6 +33,21 @@ const NEW_AGENT = {
     history_share: 35, live: false, schedule_others: false, autonomous: null,
 };
 
+/** A picked file as a square PNG data URI, 256 px a side: one size for every
+ *  avatar, and a payload the upload endpoint accepts. Centre-cropped (cover),
+ *  never squashed; going through a canvas is also what turns an SVG or an
+ *  exotic format into the PNG the server takes. */
+async function squarePng(file, size = 256) {
+    const image = await createImageBitmap(file);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const scale = Math.max(size / image.width, size / image.height);
+    const w = image.width * scale, h = image.height * scale;
+    canvas.getContext('2d').drawImage(image, (size - w) / 2, (size - h) / 2, w, h);
+    image.close?.();
+    return canvas.toDataURL('image/png');
+}
+
 /** The stored agent as the form edits it. */
 function toForm(agent, tools) {
     const ids = category => tools.filter(tool => tool.category === category).map(tool => tool.id);
@@ -347,6 +362,9 @@ function AgentEdit({ args, query }) {
     const [data, setData] = useState();
     const [form, setForm] = useState();
     const [room, setRoom] = useState(null);
+    // A picture picked before the agent exists: there is no id to upload it
+    // to yet, so it waits here and goes up right after the create.
+    const [pending, setPending] = useState('');
     const set = patch => setForm(current => ({ ...current, ...(typeof patch === 'function' ? patch(current) : patch) }));
     const setAuto = patch => set(current => ({ auto: { ...current.auto, ...patch } }));
 
@@ -373,6 +391,7 @@ function AgentEdit({ args, query }) {
             const loaded = toForm(agent, tools);
             loaded.max_iterations = toAgent(loaded).max_iterations;
             setData({ stored: agent, baseline: JSON.stringify(toAgent(loaded)), models, tools, agents, status, mcpStatus, tasks, skills,
+                      avatar: agent.avatar || '',
                       modified: native.some(entry => entry.id === id && entry.modified),
                       reach: Array.isArray(reach) ? reach : null, contacts: Array.isArray(contacts) ? contacts : [] });
             setForm(loaded);
@@ -403,9 +422,45 @@ function AgentEdit({ args, query }) {
     const save = async () => {
         try {
             if (id) await App.api('PUT', `/agents/${encodeURIComponent(id)}`, payload);
-            else await App.api('POST', '/agents', payload);
+            else {
+                await App.api('POST', '/agents', payload);
+                // The agent exists now: the picture picked while it did not
+                // goes up here. Its failure must not block leaving — the agent
+                // was created, and a second Save would create another.
+                if (pending) await App.api('PUT', `/agents/${encodeURIComponent(payload.id)}/avatar`, { data: pending })
+                    .catch(error => App.toast(i18n('agents.avatarNotSaved', { error: error.message }), 'danger'));
+            }
             App.toast(i18n('agents.saved'));
             leave();
+        } catch (error) {
+            App.toast(error.message, 'danger');
+        }
+    };
+    const pickAvatar = async event => {
+        const file = event.target.files?.[0];
+        event.target.value = '';  // the same file picked twice must fire again
+        if (!file) return;
+        let dataUri;
+        try {
+            dataUri = await squarePng(file);
+        } catch {
+            return App.toast(i18n('agents.avatarBadType'), 'danger');
+        }
+        if (!id) return setPending(dataUri);
+        try {
+            const saved = await App.api('PUT', `/agents/${encodeURIComponent(id)}/avatar`, { data: dataUri });
+            setData(current => ({ ...current, avatar: saved.avatar }));
+            App.toast(i18n('agents.avatarSaved'));
+        } catch (error) {
+            App.toast(error.message, 'danger');
+        }
+    };
+    const clearAvatar = async () => {
+        setPending('');
+        if (!id) return;
+        try {
+            await App.api('DELETE', `/agents/${encodeURIComponent(id)}/avatar`);
+            setData(current => ({ ...current, avatar: '' }));
         } catch (error) {
             App.toast(error.message, 'danger');
         }
@@ -489,6 +544,15 @@ function AgentEdit({ args, query }) {
         ${from && html`<div class="alert alert-info mt-3 mb-0 small"><i class="bi bi-copy"></i> ${i18n('agents.cloneHint', { source: from })}</div>`}
 
         <${Section}>
+            <${Field} label=${i18n('agents.avatar')} hint=${i18n('agents.avatarHint')}>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <img class="agent-avatar agent-avatar-lg" src=${pending || App.avatarUrl({ id, avatar: data.avatar })} alt="" />
+                    <input type="file" class="form-control" accept="image/*" aria-label=${i18n('agents.avatar')}
+                           onChange=${pickAvatar} />
+                    ${(pending || data.avatar) && html`<button type="button" class="btn btn-outline-danger" onClick=${clearAvatar}>
+                        <i class="bi bi-trash"></i> ${i18n('agents.avatarRemove')}</button>`}
+                </div>
+            <//>
             <${Field} label=${i18n('common.name')}>
                 <input type="text" class="form-control" value=${form.name} required
                        onInput=${e => set({ name: e.target.value, ...(!id && { id: App.slugify(e.target.value) }) })} />
