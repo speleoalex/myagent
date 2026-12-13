@@ -88,7 +88,10 @@ serves them.
 - **Native tool calling is the default** — every provider is asked (the `tools`
   array is sent and the endpoint's answer decides); a 400 downgrades to the
   text protocol below, and the rejection is remembered process-wide so later
-  runs start in text mode directly. `ModelConfig.supports_tools` overrides
+  runs start in text mode directly. llama.cpp is asked first: a chat template
+  without tool support (`/props` → `chat_template_caps.supports_tools: false`)
+  makes the server drop `tools` and still answer 200, so such a model starts in
+  text mode too. `ModelConfig.supports_tools` overrides
   the probe (`null` = auto, `false` = text protocol, `true` = skip the probe);
   the model form exposes it as *Tool calling: Auto / Native / Text*.
 - **Text protocol (fallback)** — ONLY when the endpoint has no function calling
@@ -157,7 +160,9 @@ serves them.
 - **Thinking is a separate channel** (`server/app/engine/reasoning.py`) — a
   reasoning model's chain-of-thought arrives either in a dedicated delta field
   (`reasoning_content`, `reasoning`) or inline as `<think>…</think>` inside the
-  content, and `ReasoningSplitter` peels it off *while it streams* (the tags
+  content (Gemma 3 / MedGemma: `<unused94>…<unused95>`, special tokens that
+  reach the text only if llama-server runs with `--special -r '<end_of_turn>'`),
+  and `ReasoningSplitter` peels it off *while it streams* (the tags
   get cut in half by chunk boundaries, so the scan is stateful). It leaves as
   `reasoning` SSE events and as `ChatResponse.reasoning`, never as `token`
   text: the answer alone reaches `conversation[]` (and therefore the next

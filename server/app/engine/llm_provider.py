@@ -589,6 +589,26 @@ class LLMProvider:
                 self._reasoning = (False, model_probe.DEFAULT_REASONING_KWARG)
         return self._reasoning
 
+    async def _settle_tool_support(self, after_load: bool = False) -> None:
+        """Fall back to the text protocol when llama.cpp's chat template cannot
+        render `tools`: the server drops them and still answers 200, so the
+        model never sees them and invents their results. Auto mode only, an
+        explicit config value always wins.
+
+        ``after_load``: a router model not loaded at turn start showed no
+        template; the call that just loaded it lets the probe look again.
+        """
+        if self.supports_tools is not None or self.config.provider != "llamacpp":
+            return
+        try:
+            info = await model_probe.probe(self.config, client=self._client)
+            if after_load and info.get("loaded") is False:
+                info = await model_probe.probe(self.config, client=self._client, force=True)
+        except Exception:  # a probe must never break a turn
+            return
+        if info.get("tools") is False:
+            self.supports_tools = False
+
     @staticmethod
     def _local_output_cap(max_ctx: int) -> int:
         """The runaway backstop for a local model, sized to its window.
@@ -790,6 +810,9 @@ class LLMProvider:
         schemas and the room the answer needs. Deciding against the raw window
         is the bug `reserve=` was added to fix.
         """
+        # The executor asks this before building the system prompt, which is
+        # where the text protocol's instructions go.
+        await self._settle_tool_support()
         window = await self._context_budget()
         learned = _CTX_CAPS.get(self._caps_key)
         source = "served"
@@ -1194,7 +1217,11 @@ class LLMProvider:
                     resp.raise_for_status()
 
                 if self.supports_tools is None and "tools" in payload:
-                    self.supports_tools = True
+                    # A downgrade here makes the executor redo the round with
+                    # the text protocol (see its tools_downgrade_retried).
+                    await self._settle_tool_support(after_load=True)
+                    if self.supports_tools is None:
+                        self.supports_tools = True
                 # Anthropic streams typed events (the type is inside the data
                 # JSON; the SSE `event:` lines are redundant and ignored here).
                 tool_idx: dict[int, int] = {}

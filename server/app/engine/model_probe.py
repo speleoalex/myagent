@@ -9,7 +9,8 @@ user to type that number into the model form, we ask the server:
     llama.cpp   GET  /props     -> default_generation_settings.n_ctx: the
                                    PER-SLOT window (``-c`` divided by
                                    ``--parallel``), i.e. the real budget of a
-                                   single request.
+                                   single request; chat_template_caps.
+                                   supports_tools: whether tools reach the model.
     llama.cpp   GET  /v1/models -> in ROUTER mode (several models, loaded on
       router                       demand) the configured name picks the entry:
                                    its preset's ``-c`` is the window even while
@@ -174,6 +175,9 @@ async def _probe_now(c: dict, client: httpx.AsyncClient | None) -> dict:
         "max_output": None,
         "reasoning": None,
         "reasoning_kwarg": None,
+        # Whether the chat template renders `tools` (llama.cpp only). None =
+        # not known: the provider then tries native tool calling.
+        "tools": None,
     }
     if c.get("provider") == claude_cli.PROVIDER:
         # Nothing to ask over HTTP: "reachable" means the CLI is installed.
@@ -353,6 +357,13 @@ async def _probe_llamacpp_props(client, base: str, params: dict | None, out: dic
     if kwarg and "thinking" not in out["capabilities"]:
         # Report it the way Ollama does, so one badge covers both.
         out["capabilities"] = list(out["capabilities"]) + ["thinking"]
+    # A template without tool support makes llama.cpp DROP `tools` and still
+    # answer 200: the model never sees them and invents their results.
+    tools = (props.get("chat_template_caps") or {}).get("supports_tools")
+    if isinstance(tools, bool):
+        out["tools"] = tools
+        if tools and "tools" not in out["capabilities"]:
+            out["capabilities"] = list(out["capabilities"]) + ["tools"]
 
 
 def _arg_int(args: list, flag: str) -> int | None:
