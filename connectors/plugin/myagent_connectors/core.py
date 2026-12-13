@@ -32,7 +32,9 @@ def collect_resources(trace) -> list[dict]:
     """Files the turn delivered through the resource channel — walked
     RECURSIVELY through sub-agent traces, so a page master delegated to
     another agent still reaches the Telegram user. Mirrors the UI's
-    collectResources (ui/js/chat.js); dedup by path, document order."""
+    collectDelivered (ui/lib/chat-turn.js); dedup by path, document order.
+    Reads `resources` only: a step's `sources` are citations the web chat
+    lists, never files to send."""
     out: list[dict] = []
     seen: set = set()
 

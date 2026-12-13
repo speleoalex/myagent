@@ -625,6 +625,45 @@ details.page-section:not([open]) > summary {
 .msg-resources:empty {
     display: none;
 }
+/* The documents the turn read ("Fonti consultate"), under the answer: a
+   footnote, so smaller and quieter than the answer and its files. */
+.msg-sources {
+    margin: 0.2rem 0 0.4rem;
+    padding-top: 0.35rem;
+    border-top: 1px solid var(--bs-border-color);
+    font-size: 0.85rem;
+    color: var(--bs-secondary-color);
+}
+.msg-sources-title {
+    font-weight: 600;
+    margin-bottom: 0.15rem;
+}
+.msg-sources ol {
+    margin: 0;
+    padding-left: 1.4rem;
+}
+.msg-sources li {
+    overflow-wrap: anywhere;
+}
+.msg-sources li a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+}
+.msg-source-images {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-bottom: 0.3rem;
+}
+.msg-source-images .res-thumb img {
+    max-height: 64px;
+}
+.msg-sources-more {
+    min-height: 44px;
+    padding-left: 0;
+    font-size: inherit;
+}
 .res-thumb img {
     max-height: 200px;
     max-width: 100%;

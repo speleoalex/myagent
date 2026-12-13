@@ -349,6 +349,35 @@ How the user receives it depends on where they are:
   the picture it was asked to send and then sends a caption alone, which is
   what happened on 2026-09-17.
 
+### Declaring a source
+
+A tool that READS a document to answer (a library article, a PDF, a web page)
+can declare it as a source. The web chat lists the sources under the reply,
+as "Sources consulted", each one a link to the whole document. Same shape as a
+resource, another keyword:
+
+```text
+[[source:<workspace-relative-path or http(s) URL>|<mime type>|<title>]]
+```
+
+- the path rules are the resource ones (a file under the workspace, or an
+  `http(s)` URL with a host); for a document outside the workspace, save a
+  copy under `_resources/` with a content-addressed name, as `local_read`
+  does;
+- print it on every call that reads the document, not only the first: the
+  chat keeps one entry per document;
+- the marker leaves **nothing** in the text the model reads. The tool's own
+  output already says what was read, so the list costs the model no tokens;
+- sources are never sent as files: Telegram and the other channels get the
+  reply text only, which cites its sources in prose when the agent's prompt
+  asks for it;
+- images a tool delivers in the same call as a source are shown under that
+  source, not with the answer's own files.
+
+`library/local_read` declares every document it reads: a ZIM article as the
+same self-contained HTML page `export=true` writes, a PDF, Office or text file
+as a copy of the original (up to 25 MB; a larger one is read without a link).
+
 ## Minimal example
 
 ```bash

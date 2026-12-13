@@ -11,7 +11,7 @@
  *   {role: 'user', text, attachments, ts}
  *   {role: 'error' | 'notice', text, ts}
  *   {role: 'assistant', flow, reasoning, reasoningLive, context, resources,
- *    ts, agentId, waiting, stopped, empty, hidden, rev}
+ *    sources, ts, agentId, waiting, stopped, empty, hidden, rev}
  * A tool call: {tool, arguments, running, result, sub, open, userToggled}
  * A sub-agent: {agentId, live, reasoning, reply, items: [call | {error}]}
  */
@@ -30,7 +30,7 @@ function localIso() {
 function newAnswer(fields) {
     return {
         role: 'assistant', key: messageKey(), rev: 0, flow: [], reasoning: '', reasoningLive: false,
-        context: null, resources: [], ts: null, agentId: null, waiting: true, stopped: false, empty: false,
+        context: null, resources: [], sources: [], ts: null, agentId: null, waiting: true, stopped: false, empty: false,
         hidden: false, ...fields,
     };
 }
@@ -55,24 +55,35 @@ function subFromTrace(trace) {
              items: (trace.steps || []).map(callFromStep) };
 }
 
-/** Files and links the tools delivered, sub-agents' included, once each.
- *  Grows `list` in place when given (the live path adds one result at a time). */
-function collectResources(steps, list = []) {
-    const keyOf = resource => resource && (resource.path || resource.url);
-    const seen = new Set(list.map(keyOf));
+/** What the tools delivered, sub-agents' included, once each: `resources`
+ *  (files and links for the user) and `sources` (documents read to answer,
+ *  each with the `images` that came with its reading). An image delivered by
+ *  the step that read a source belongs to that source: it illustrates the
+ *  document, not the answer. Grows `into` in place when given (the live path
+ *  adds one result at a time). */
+function collectDelivered(steps, into = { resources: [], sources: [] }) {
+    const keyOf = item => item && (item.path || item.url);
+    const seen = new Set([...into.resources, ...into.sources,
+                          ...into.sources.flatMap(source => source.images)].map(keyOf));
+    const add = (list, item) => {
+        if (!keyOf(item) || seen.has(keyOf(item))) return;
+        seen.add(keyOf(item));
+        list.push(item);
+    };
     const walk = steps => {
         for (const step of steps || []) {
+            for (const source of step.sources || []) add(into.sources, { ...source, images: [] });
+            const read = step.sources?.[0];
+            const owner = read && into.sources.find(source => keyOf(source) === keyOf(read));
             for (const resource of step.resources || []) {
-                if (keyOf(resource) && !seen.has(keyOf(resource))) {
-                    seen.add(keyOf(resource));
-                    list.push(resource);
-                }
+                const image = String(resource.mime || '').startsWith('image/');
+                add(owner && image ? owner.images : into.resources, resource);
             }
             if (step.sub_trace) walk(step.sub_trace.steps);
         }
     };
     walk(steps);
-    return list;
+    return into;
 }
 
 /** A stored session as the list of messages the page shows. A stored turn
@@ -99,7 +110,7 @@ function messagesFromSession(session) {
             flow.push({ type: 'text', text: message.text || '' });
             out.push(newAnswer({
                 flow, waiting: false, reasoning: message.reasoning || '', context: message.context || null,
-                resources: collectResources(tools), ts: message.ts,
+                ...collectDelivered(tools), ts: message.ts,
                 agentId: guest ? message.agent_id : (session.agent_auto && lastAgent) || null,
             }));
             tools = [];
@@ -174,7 +185,7 @@ function applySubEvent(answer, state, { path = [], event = {} } = {}) {
         case 'tool_result':
             finishCall(sub.items, data || {});
             if (data?.tool === 'call_agent') dropSubs(state, path.join('/') + '/');
-            if (data?.resources) collectResources([data], answer.resources);
+            collectDelivered([data || {}], answer);
             break;
         case 'error': sub.items.push({ error: String(data || '') }); break;
     }
@@ -253,7 +264,7 @@ function applyEvent(answer, state, event, on) {
         case 'tool_result':
             finishCall((state.lastTools || tools()).calls, data || {});
             if (data?.tool === 'call_agent') state.subs.clear();
-            if (data?.resources) collectResources([data], answer.resources);
+            collectDelivered([data || {}], answer);
             break;
         case 'done': {
             if (state.errored) break;
@@ -261,7 +272,7 @@ function applyEvent(answer, state, event, on) {
             const trace = data?.trace;
             if (trace?.steps?.length) {
                 settleCalls(answer, trace.steps);
-                answer.resources = collectResources(trace.steps);
+                Object.assign(answer, collectDelivered(trace.steps));
             }
             answer.context = data?.context || null;
             answer.ts = localIso();

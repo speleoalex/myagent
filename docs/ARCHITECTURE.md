@@ -421,6 +421,20 @@ renders Markdown to a PDF and flags it, and
 `library/local_read` delivers a ZIM article's images through the same
 channel. See [TOOLS.md](TOOLS.md), "Returning files to the user".
 
+**Sources (documents read to answer)** — a second marker of the same shape,
+`[[source:<path or URL>|<mime>|<title>]]`, parsed by the same regex in
+`resources.py`. `extract()` returns it in a third list, which rides the step as
+`sources` next to `resources` (SSE summary, trace, stored tool message), and
+replaces it with nothing in the model-facing text: the list is built by the
+tools and the UI, so a small model pays nothing for it and a large one loses
+nothing. Being a separate key is what keeps it out of every consumer that
+sends files (connectors, `call_agent`'s note, `notify_user`) without a filter.
+`collectDelivered` in `ui/lib/chat-turn.js` walks the steps (sub-agent traces
+included, so a librarian called by master still lists what it read), keeps one
+entry per document and moves the images of the step that read a source under
+it; the chat draws them under the reply as "Sources consulted". `local_read`
+declares every document it reads, linking the same file `export=true` writes.
+
 **Native agent catalog** — agents follow a different (older) model: the bundled
 `server/config/agents/` seeds `~/myagent/config/agents/` on first run, and
 `GET /api/agents/native` / `POST /api/agents/native/{id}/import` list, import

@@ -24,6 +24,9 @@ extracted plain text (extraction is deterministic, so offsets stay valid
 across calls). ``path`` must be the same root passed to local_search, if any.
 ``export`` delivers the FULL document to the user as a file through the
 resource channel instead of printing a page (see the export section below).
+Every page read also declares its document as a SOURCE (``[[source:...]]``,
+docs/TOOLS.md): the same standalone file an export writes, which the chat
+links under the reply. The model reads nothing more for it.
 
 NOTE: the helpers marked "duplicated" are copied from
 ../local_search/search.py — keep them in sync (CoW overrides copy one
@@ -462,10 +465,14 @@ def read_zim(root, rid, n, entry_path, offset, images, path_given=True,
         if mime and not mime.startswith("text/"):
             fail(f"entry '{entry_path}' is {mime}, not a readable document — "
                  f"read the article that references it instead")
+        title = entry.title or posixpath.basename(entry_path)
         if export:
             # Full document to the user, nothing to the conversation; the
             # exported HTML embeds its own images, so emit_images is skipped.
-            export_zim_entry(archive, entry, entry_path, rid, zim_path)
+            data, stem, ext, out_mime = zim_document(archive, entry,
+                                                     entry_path, title)
+            deliver_export(rid, title, os.path.basename(zim_path), data, stem,
+                           ext, out_mime)
             return
         html = bytes(item.content).decode("utf-8", "replace")
         parser = _TextExtractor()
@@ -481,6 +488,8 @@ def read_zim(root, rid, n, entry_path, offset, images, path_given=True,
         # footer — the registry drops stderr of a clean exit.
         if images is not False and (offset == 0 or images is True):
             emit_images(archive, entry_path, parser.images, entry.title)
+        emit_source(title, lambda: zim_document(archive, entry, entry_path,
+                                                title))
         return
     fail(f"entry '{entry_path}' not found in any ZIM archive under "
          f"{root}.{wrong_root_hint(path_given, certain=False)}")
@@ -569,36 +578,71 @@ def safe_stem(name, fallback="document"):
 def write_resource(data, stem, ext):
     """Write content-addressed under <workspace>/_resources/ (same naming
     scheme as emit_images; existing file = re-export is a no-op) and return
-    the workspace-relative path for the marker."""
+    the workspace-relative path for the marker. Raises OSError."""
     workdir = os.environ.get("MYAGENT_WORKSPACE") or os.getcwd()
     out_dir = os.path.join(workdir, "_resources")
     fname = f"{stem}-{hashlib.md5(data).hexdigest()[:8]}{ext}"
-    try:
-        os.makedirs(out_dir, exist_ok=True)
-        dest = os.path.join(out_dir, fname)
-        if not os.path.exists(dest):
-            with open(dest, "wb") as f:
-                f.write(data)
-    except OSError as e:
-        fail_export(f"could not write into the workspace: {e}")
+    os.makedirs(out_dir, exist_ok=True)
+    dest = os.path.join(out_dir, fname)
+    if not os.path.exists(dest):
+        with open(dest, "wb") as f:
+            f.write(data)
     return f"_resources/{fname}"
 
 
-def print_export(rid, title, label, relpath, mime, size):
-    """The ENTIRE tool result for an export: header + marker + one coaching
-    line, NO document body. The executor swaps the marker for its own "file
-    delivered" note; the one thing that note does not say is the one thing a
-    small model needs told — don't paste."""
+def marker_title(title):
+    """A title safe inside a marker line (the pipe is its separator)."""
     title = " ".join((title or "").split()) or "document"
+    return title.replace("|", "/").replace("]]", ")")
+
+
+def deliver_export(rid, title, label, data, stem, ext, mime):
+    """Write the export and print the ENTIRE tool result for it: header +
+    marker + one coaching line, NO document body. The executor swaps the
+    marker for its own "file delivered" note; the one thing that note does not
+    say is the one thing a small model needs told — don't paste."""
+    try:
+        relpath = write_resource(data, stem, ext)
+    except OSError as e:
+        fail_export(f"could not write into the workspace: {e}")
+    title = marker_title(title)
     header = title
     if label:
         header += f"  [{label}]"
-    header += f"  — id {rid} — full document exported ({size:,} bytes)"
-    safe_title = title.replace("|", "/").replace("]]", ")")
+    header += f"  — id {rid} — full document exported ({len(data):,} bytes)"
     print(header)
-    print(f"[[resource:{relpath}|{mime}|{safe_title}]]")
+    print(f"[[resource:{relpath}|{mime}|{title}]]")
     print("The document was delivered to the user as a file. Do not paste its "
           "contents — answer by referring to it.")
+
+
+def emit_source(title, produce):
+    """Declare the document just read as a source: the file an export would
+    write, saved under _resources/ and flagged with a [[source:...]] marker,
+    which the chat lists under the reply as a link to the whole document.
+
+    Repeated on EVERY page read, not only the first: a tool is a stateless
+    subprocess and cannot know what this turn already read, so the dedup is
+    the collector's job (the executor per result, the UI per answer). The
+    write is content-addressed, so a second page rewrites nothing; measured
+    on the Orin, rebuilding the export of a 212k-char article costs 0.25 s.
+
+    *produce* returns ``(data, stem, ext, mime)`` and runs only here, so its
+    cost and its failures stay inside the guard: a source that cannot be
+    written is a missing link, never a failed read. Silent on purpose, the
+    model reads nothing about sources either way.
+
+    Skipped when MYAGENT_WORKSPACE is unset, i.e. run by hand: no chat will
+    list the source, and unlike an export or an image nobody asked for the
+    copy, so it must not land in whatever the current directory is."""
+    if not os.environ.get("MYAGENT_WORKSPACE"):
+        return
+    try:
+        data, stem, ext, mime = produce()
+        relpath = write_resource(data, stem, ext)
+    except Exception:
+        return
+    print(f"[[source:{relpath}|{mime}|{marker_title(title)}]]")
 
 
 def sanitize_html(html):
@@ -670,48 +714,58 @@ def inline_images(archive, entry_path, html):
     return re.sub(r"<img\b[^>]*>", repl, html, flags=re.I)
 
 
-def export_zim_entry(archive, entry, entry_path, rid, zim_path):
-    """Write the full article into _resources/ and print the marker. HTML is
-    exported self-contained (sanitized, images inlined, reading style
-    injected); other text/* entries (zimgit-style plain text) go as-is."""
+def zim_document(archive, entry, entry_path, title):
+    """``(data, stem, ext, mime)`` of one article as a standalone file: what an
+    export hands over and what a source links to. HTML comes out
+    self-contained (sanitized, images inlined, reading style injected); other
+    text/* entries (zimgit-style plain text) go as-is."""
     item = entry.get_item()
     mime = (item.mimetype or "").lower().split(";")[0].strip()
     raw = bytes(item.content)
-    title = entry.title or posixpath.basename(entry_path)
-    if mime == "text/html":
-        html = sanitize_html(raw.decode("utf-8", "replace"))
-        html = inline_images(archive, entry_path, html)
-        head = re.search(r"<head\b[^>]*>", html, flags=re.I)
-        if head:
-            html = html[:head.end()] + EXPORT_STYLE + html[head.end():]
-        else:
-            html = EXPORT_STYLE + html
-        data, ext, out_mime = html.encode("utf-8"), ".html", "text/html"
+    if mime != "text/html":
+        return raw, safe_stem(title), ".txt", "text/plain"
+    html = sanitize_html(raw.decode("utf-8", "replace"))
+    html = inline_images(archive, entry_path, html)
+    head = re.search(r"<head\b[^>]*>", html, flags=re.I)
+    if head:
+        html = html[:head.end()] + EXPORT_STYLE + html[head.end():]
     else:
-        data, ext, out_mime = raw, ".txt", "text/plain"
-    relpath = write_resource(data, safe_stem(title), ext)
-    print_export(rid, title, os.path.basename(zim_path), relpath, out_mime,
-                 len(data))
+        html = EXPORT_STYLE + html
+    return html.encode("utf-8"), safe_stem(title), ".html", "text/html"
 
 
-def export_copy(target, rid, rel, mime):
-    """Copy an f:/p: source file into _resources/ and print the marker."""
-    try:
-        size = os.path.getsize(target)
-    except OSError as e:
-        fail_export(f"cannot read '{rel}': {e}")
+def original_file(target, rel, mime):
+    """``(data, stem, ext, mime)`` of an f:/p: file as it is on disk: what an
+    export hands over and what a source links to. Raises OSError when the file
+    cannot be read and ValueError when it is over MAX_EXPORT_BYTES."""
+    size = os.path.getsize(target)
     if size > MAX_EXPORT_BYTES:
-        fail_export(
+        raise ValueError(
             f"'{rel}' is {size / 1_000_000:.0f} MB, over the "
             f"{MAX_EXPORT_BYTES // 1_000_000} MB export limit — read it in "
             f"pages with local_read instead, or tell the user the file is at "
             f"{os.path.abspath(target)}")
     with open(target, "rb") as f:
         data = f.read()
-    name = os.path.basename(rel)
-    stem, ext = os.path.splitext(name)
-    relpath = write_resource(data, safe_stem(stem), ext.lower())
-    print_export(rid, name, "", relpath, mime, size)
+    stem, ext = os.path.splitext(os.path.basename(rel))
+    return data, safe_stem(stem), ext.lower(), mime
+
+
+def export_copy(target, rid, rel, mime):
+    """Copy an f:/p: source file into _resources/ and print the marker."""
+    try:
+        data, stem, ext, mime = original_file(target, rel, mime)
+    except OSError as e:
+        fail_export(f"cannot read '{rel}': {e}")
+    except ValueError as e:
+        fail_export(str(e))
+    deliver_export(rid, os.path.basename(rel), "", data, stem, ext, mime)
+
+
+def file_mime(rel):
+    """The mime an f: file is exported and linked with."""
+    ext = os.path.splitext(rel)[1].lower()
+    return EXPORT_MIME.get(ext) or mimetypes.guess_type(rel)[0] or "text/plain"
 
 
 def wrong_root_hint(path_given, certain=True):
@@ -795,6 +849,8 @@ def read_pdf(root, rid, rel, page, offset, offset_given, path_given=True,
     else:
         note = f"page {page} is past the end ({len(pages)} pages)"
     render(rid, rel, f"PDF, {len(pages)} pages", text, offset, note, start)
+    emit_source(os.path.basename(rel),
+                lambda: original_file(target, rel, "application/pdf"))
 
 
 # --------------------------------------------------------------------------- #
@@ -1251,10 +1307,7 @@ def read_file(root, rid, rel, line, offset, offset_given, path_given=True,
     if export:
         # Before the MAX_TEXT_BYTES guard: that cap protects the model's
         # context, which an export never enters (its cap is MAX_EXPORT_BYTES).
-        ext = os.path.splitext(rel)[1].lower()
-        export_copy(target, rid, rel,
-                    EXPORT_MIME.get(ext) or mimetypes.guess_type(rel)[0]
-                    or "text/plain")
+        export_copy(target, rid, rel, file_mime(rel))
         return
     text = read_text_file(target)
     if text is None:
@@ -1276,6 +1329,8 @@ def read_file(root, rid, rel, line, offset, offset_given, path_given=True,
         if not offset_given:
             offset = start
     render(rid, rel, "", text, offset, note, start)
+    emit_source(os.path.basename(rel),
+                lambda: original_file(target, rel, file_mime(rel)))
 
 
 def main():

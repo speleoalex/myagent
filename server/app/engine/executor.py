@@ -176,11 +176,13 @@ def _tool_call_args(tc: dict) -> dict:
 def _step_summary(step: dict) -> dict:
     """The lightweight projection of a trace step used for SSE tool_result
     events and ChatResponse.tool_results (full results stay in the trace).
-    `resources` rides along when present: it IS the lightweight form (path +
-    metadata, never content) and the UI renders it live from this event."""
+    `resources` and `sources` ride along when present: they ARE the lightweight
+    form (path + metadata, never content) and the UI renders them live from
+    this event."""
     out = {k: step[k] for k in ("tool", "arguments", "result_preview")}
-    if step.get("resources"):
-        out["resources"] = step["resources"]
+    for key in ("resources", "sources"):
+        if step.get(key):
+            out[key] = step[key]
     return out
 
 
@@ -561,7 +563,8 @@ class AgentExecutor:
                 if self.agent.response_temperature is not None else self.agent.temperature)
 
     def _make_step(self, tool: str, arguments, result: str,
-                   resources: list[dict] | None = None) -> dict:
+                   resources: list[dict] | None = None,
+                   sources: list[dict] | None = None) -> dict:
         """Build one rich trace step (full result + nested sub-agent trace for
         call_agent). Consumes the next queued sub-trace when tool == call_agent."""
         step = {
@@ -573,6 +576,8 @@ class AgentExecutor:
         }
         if resources:
             step["resources"] = resources
+        if sources:
+            step["sources"] = sources
         if tool == "call_agent" and self._sub_traces:
             step["sub_trace"] = self._sub_traces.pop(0)
         return step
@@ -2880,7 +2885,8 @@ class AgentExecutor:
                 # Resource markers come out HERE, before the result flows
                 # anywhere: the model (and the text protocol's replay) sees the
                 # short note, the UI gets {path, mime, title, size} on the step.
-                result, step_resources = resource_channel.extract(
+                # Source markers too, leaving no note at all.
+                result, step_resources, step_sources = resource_channel.extract(
                     result, config.workspace_dir(), unattended=self.unattended
                 )
 
@@ -2940,7 +2946,8 @@ class AgentExecutor:
                 # single source of truth.
                 self.seen_texts.append(result)
                 step = self._make_step(func_name, func_args, result,
-                                       resources=step_resources)
+                                       resources=step_resources,
+                                       sources=step_sources)
                 trace_steps.append(step)
                 yield {"type": "tool_result", "data": _step_summary(step)}
                 self._debug_log(f"  Tool result: {func_name} -> {trace.content(result)}")

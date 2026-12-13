@@ -212,6 +212,53 @@ function Resource({ resource }) {
                         hint=${i18n('chat.resourceDownload') + (resource.size ? ' · ' + formatBytes(resource.size) : '')} />`;
 }
 
+/* ---- Sources ------------------------------------------------------------- */
+
+// The first few stay in sight; a turn that read many documents shows the rest
+// on request. Not a cap: every source the turn read is reachable.
+const SOURCES_SHOWN = 5;
+
+/** Where a source opens: an HTML page in the sandboxed viewer (the api key
+ *  stays out of its URL), text inline, anything else (PDF, Office) as the
+ *  file, which the browser or the OS opens. Null for a URL that is not
+ *  http(s): the entry may come from a session file. */
+function sourceHref(source) {
+    if (source.url) {
+        let url = null;
+        try { url = new URL(source.url); } catch { url = null; }
+        return url && ['http:', 'https:'].includes(url.protocol) ? url.href : null;
+    }
+    const mime = String(source.mime || '');
+    if (mime === 'text/html') {
+        return `viewer.html?path=${encodeURIComponent(source.path)}&title=${encodeURIComponent(source.title || '')}`;
+    }
+    return App.fileUrl(source.path, !mime.startsWith('text/'));
+}
+
+/** The documents the turn READ, not the ones the answer used: the server
+ *  cannot tell the two apart, hence the label. Each one carries the images
+ *  its reading delivered, minus those the answer already shows inline. */
+function Sources({ sources, text }) {
+    const [all, setAll] = useState(false);
+    const shown = all ? sources : sources.slice(0, SOURCES_SHOWN);
+    return html`<div class="msg-sources">
+        <div class="msg-sources-title">${i18n('chat.sources')}</div>
+        <ol>${shown.map(source => {
+            const href = sourceHref(source);
+            const title = source.title || String(source.path || source.url || '').split('/').pop();
+            const images = source.images.filter(image => !text.includes(image.path));
+            return html`<li key=${source.path || source.url}>
+                ${href ? html`<a href=${href} target="_blank" rel=${source.url ? 'noopener noreferrer' : 'noopener'}>${title}</a>`
+                       : html`<span>${title}</span>`}
+                ${images.length > 0 && html`<div class="msg-source-images">${images.map(image =>
+                    html`<${Thumb} key=${image.path} resource=${image} title=${image.title || title} />`)}</div>`}
+            </li>`;
+        })}</ol>
+        ${sources.length > shown.length && html`<button type="button" class="btn btn-sm btn-link msg-sources-more" onClick=${() => setAll(true)}>
+            ${i18n('chat.sourcesMore', { n: sources.length - shown.length })}</button>`}
+    </div>`;
+}
+
 /* ---- Messages ------------------------------------------------------------ */
 
 function UserMessage({ msg, canEdit, followed, onEdit }) {
@@ -289,6 +336,7 @@ function AssistantMessage({ msg, name, avatar, actions, canRegenerate, onRegener
         </div>
         ${msg.resources.length > 0 && html`<div class="msg-resources">${msg.resources.map(resource =>
             html`<${Resource} key=${resource.path || resource.url} resource=${resource} />`)}</div>`}
+        ${msg.sources.length > 0 && html`<${Sources} sources=${msg.sources} text=${answerText(msg)} />`}
         ${msg.context?.demoted > 0 && html`<div class="msg-compacted" title=${i18n('chat.contextCompactedTitle')}>
             <i class="bi bi-scissors"></i> ${i18n('chat.contextCompacted', { n: msg.context.demoted })}</div>`}
         ${finished && html`<${Time} ts=${msg.ts} />`}

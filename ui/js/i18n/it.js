@@ -803,6 +803,8 @@ I18n.translations.it = {
     'chat.imageClose': 'Chiudi',
     'chat.imageNewTab': 'Apri in una nuova scheda',
     'chat.resourceMissing': 'file non più disponibile',
+    'chat.sources': 'Fonti consultate',
+    'chat.sourcesMore': 'Mostra le altre {n}',
     'chat.errorPrefix': 'Errore: {msg}',
     'chat.copyMarkdown': 'Copia in Markdown',
     'chat.copied': 'Copiato',
