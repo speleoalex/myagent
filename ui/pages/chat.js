@@ -129,11 +129,27 @@ function Chat({ args }) {
         if (at >= 0) chat.messages.splice(at, 0, message);
         else chat.messages.push(message);
     };
+    /* The server stores an error or notice in the session the moment it is
+     * emitted, and an attach replays the run's events from the start: a page
+     * opened mid-turn would draw it once from the session and once from the
+     * replay. Already in this turn (after the last user message) = skip. */
+    const inThisTurn = (role, texts) => {
+        for (let i = chat.messages.length - 1; i >= 0 && chat.messages[i].role !== 'user'; i--) {
+            if (chat.messages[i].role === role && texts.includes(chat.messages[i].text)) return true;
+        }
+        return false;
+    };
     const hooks = answer => ({
         changed: redraw,
-        error: text => pushMessage({ role: 'error', key: messageKey(), text: i18n('chat.errorPrefix', { msg: text }), ts: localIso() }),
+        error: text => {
+            const shown = i18n('chat.errorPrefix', { msg: text });
+            // The session keeps the bare text, the live line the prefixed one.
+            if (!inThisTurn('error', [text, shown])) pushMessage({ role: 'error', key: messageKey(), text: shown, ts: localIso() });
+        },
         // Above the answer it explains (e.g. the default model was down).
-        notice: text => pushMessage({ role: 'notice', key: messageKey(), text: text || '', ts: localIso() }, answer),
+        notice: text => {
+            if (!inThisTurn('notice', [text || ''])) pushMessage({ role: 'notice', key: messageKey(), text: text || '', ts: localIso() }, answer);
+        },
         auto: () => chat.agentId === 'auto',
     });
     /** Stream one answer from `request()` (a fetch promise) into the chat. */
