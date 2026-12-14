@@ -1,4 +1,5 @@
-"""Markdown → HTML for outgoing mail and for write_pdf. Standard library only.
+"""Markdown → HTML for outgoing mail, for write_pdf and, reshaped to the tags
+the Bot API accepts, for Telegram. Standard library only.
 
 Why it exists. Models write their answers in Markdown — every chat UI renders
 it — and a mail client shows it as source. Observed 2026-11-05 on the catasto
@@ -184,7 +185,11 @@ def _blocks(lines: list[str], tight: bool = False) -> str:
                     break
                 body.append(lines[i])
                 i += 1
-            out.append(f'<pre style="{_S_PRE}"><code>'
+            # The language travels as CommonMark's class: Telegram labels the
+            # block with it, a mail client ignores it.
+            lang = (f' class="language-{html.escape(m.group(2), quote=True)}"'
+                    if m.group(2) else "")
+            out.append(f'<pre style="{_S_PRE}"><code{lang}>'
                        f'{html.escape(chr(10).join(body))}</code></pre>')
             continue
         m = _HEADING.match(line)

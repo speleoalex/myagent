@@ -3,18 +3,23 @@
 Uses raw httpx calls to https://api.telegram.org/bot<token>/<method>. Runs a
 getUpdates long-poll loop; each text message is fed to the shared inbound
 pipeline in BaseConnector and the reply is sent back (chunked to Telegram's
-4096-char limit).
+4096-char limit). A reply written in Markdown goes out as the subset of HTML
+Telegram renders (``telegram_messages``).
 """
 from __future__ import annotations
 
 import asyncio
 import base64
+import html
 import logging
 import os
+import re
 from datetime import datetime
+from html.parser import HTMLParser
 
 import httpx
 
+from app import markdown_html
 from myagent_connectors import config
 from myagent_connectors.channels.base import (BaseConnector, Unreachable,
                                              redact)
@@ -77,6 +82,239 @@ _AUDIO_EXTS = {
 }
 
 
+# ------------------------------------------------------ Markdown -> Telegram
+# Telegram's HTML parse mode draws inline tags, <pre> and one level of
+# <blockquote>, and nothing else: no headings, lists, rules, tables or images,
+# and a tag it does not know gets the whole message refused. So a reply is
+# parsed once by the shared renderer (markdown_html, the one Markdown
+# definition) and its output is reshaped here into what Telegram draws.
+_INLINE_TAGS = {"strong": "b", "em": "i", "del": "s", "code": "code"}
+_HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
+# Widest table drawn as a grid: about one phone line of monospace. Wider tables
+# wrap into noise there, so their rows become records instead.
+_TABLE_GRID_MAX = 34
+_RULE = "──────────"
+_TAG = re.compile(r"<[^>]+>")
+_PRE_BLOCK = re.compile(r"^(<pre>(?:<code[^>]*>)?)(.*?)((?:</code>)?</pre>)$", re.S)
+
+
+class _TelegramHTML(HTMLParser):
+    """markdown_html.render() output -> top-level blocks, each balanced
+    Telegram HTML, so a long reply is split between messages without
+    cutting a tag in half."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.blocks: list[str] = []
+        self.buf: list[str] = []
+        self.depth = 0                 # open lists and quotes
+        self.lists: list[list] = []    # [ordered, next number] per open list
+        self.quotes = 0
+        self.pre_code = False
+        self.pre = False
+        self.rows: list[list[str]] | None = None
+        self.cell: list[str] | None = None
+        # len(buf) right after a list marker or <blockquote>: the paragraph
+        # that follows belongs on that same line.
+        self.line_start = 0
+
+    def _newline(self) -> None:
+        if (self.buf and len(self.buf) != self.line_start
+                and not self.buf[-1].endswith("\n")):
+            self.buf.append("\n")
+
+    def _flush(self) -> None:
+        if self.depth == 0:
+            text = "".join(self.buf).strip("\n")
+            if text:
+                self.blocks.append(text)
+            self.buf = []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "table":
+            self.rows = []
+        elif tag == "tr" and self.rows is not None:
+            self.rows.append([])
+        elif tag in ("th", "td"):
+            self.cell = []
+        elif self.cell is not None:
+            return                     # a cell is plain text: grid or record
+        elif tag == "p" or tag in _HEADINGS:
+            self._newline()
+            if tag != "p":
+                self.buf.append("<b>")
+        elif tag == "br":
+            self.buf.append("\n")
+        elif tag in ("ul", "ol"):
+            self._newline()
+            self.depth += 1
+            self.lists.append([tag == "ol", int(a.get("start") or 1)])
+        elif tag == "li" and self.lists:
+            self._newline()
+            item = self.lists[-1]
+            self.buf.append("   " * (len(self.lists) - 1)
+                            + (f"{item[1]}. " if item[0] else "• "))
+            item[1] += 1
+            self.line_start = len(self.buf)
+        elif tag == "blockquote":
+            self._newline()
+            self.depth += 1
+            self.quotes += 1
+            if self.quotes == 1:       # Telegram refuses nested quotes
+                self.buf.append("<blockquote>")
+                self.line_start = len(self.buf)
+        elif tag == "pre":
+            self._newline()
+            self.pre = True
+            self.buf.append("<pre>")
+        elif tag == "code" and self.pre:
+            lang = a.get("class") or ""
+            if lang.startswith("language-"):
+                self.pre_code = True
+                self.buf.append(f'<code class="{html.escape(lang)}">')
+        elif tag in _INLINE_TAGS:
+            self.buf.append(f"<{_INLINE_TAGS[tag]}>")
+        elif tag == "a":
+            self.buf.append(f'<a href="{html.escape(a.get("href") or "")}">')
+        elif tag == "img":
+            src = a.get("src") or ""
+            self.buf.append(f'<a href="{html.escape(src)}">'
+                            f'{html.escape(a.get("alt") or src)}</a>')
+        elif tag == "hr":
+            self._newline()
+            self.buf.append(_RULE)
+            self._flush()
+
+    def handle_endtag(self, tag):
+        if tag in ("th", "td") and self.cell is not None:
+            if self.rows:
+                self.rows[-1].append("".join(self.cell).strip())
+            self.cell = None
+        elif tag == "table" and self.rows is not None:
+            self._table([r for r in self.rows if r])
+            self.rows = None
+            self._flush()
+        elif self.cell is not None:
+            return
+        elif tag == "p":
+            self._flush()
+        elif tag in _HEADINGS:
+            self.buf.append("</b>")
+            self._flush()
+        elif tag in ("ul", "ol") and self.lists:
+            self.lists.pop()
+            self.depth -= 1
+            self._flush()
+        elif tag == "blockquote" and self.quotes:
+            self.quotes -= 1
+            self.depth -= 1
+            if self.quotes == 0:
+                if self.buf and self.buf[-1] == "\n":
+                    self.buf.pop()
+                self.buf.append("</blockquote>")
+            self._flush()
+        elif tag == "code" and self.pre:
+            if self.pre_code:
+                self.buf.append("</code>")
+            self.pre_code = False
+        elif tag == "pre":
+            self.buf.append("</pre>")
+            self.pre = False
+            self._flush()
+        elif tag in _INLINE_TAGS:
+            self.buf.append(f"</{_INLINE_TAGS[tag]}>")
+        elif tag == "a":
+            self.buf.append("</a>")
+
+    def handle_data(self, data):
+        if self.cell is not None:
+            self.cell.append(data.replace("\n", " "))
+            return
+        if not self.pre:
+            # The renderer puts a newline after every tag it closes and every
+            # <br>; the line breaks Telegram should show come from the tags.
+            data = data.replace("\n", "")
+        self.buf.append(html.escape(data, quote=False))
+
+    def _table(self, rows: list[list[str]]) -> None:
+        if not rows:
+            return
+        widths = [max(len(r[k]) if k < len(r) else 0 for r in rows)
+                  for k in range(len(rows[0]))]
+        if sum(widths) + 3 * (len(widths) - 1) <= _TABLE_GRID_MAX:
+            lines = [" │ ".join(c.ljust(w) for c, w in zip(r, widths)).rstrip()
+                     for r in rows]
+            lines.insert(1, "─┼─".join("─" * w for w in widths))
+            self._newline()
+            self.buf.append("<pre>" + html.escape("\n".join(lines), quote=False)
+                            + "</pre>")
+            return
+        head, esc = rows[0], (lambda t: html.escape(t, quote=False))
+        records = ["\n".join([f"<b>{esc(r[0])}</b>"]
+                             + [f"{esc(h)}: {esc(v)}"
+                                for h, v in zip(head[1:], r[1:]) if v])
+                   for r in rows[1:]]
+        if self.depth == 0:
+            self.blocks.extend(records)   # each record can travel alone
+        else:
+            self._newline()
+            self.buf.append("\n\n".join(records))
+
+
+def _plain_text(fragment: str) -> str:
+    return html.unescape(_TAG.sub("", fragment))
+
+
+def _length(text: str) -> int:
+    """Length as Telegram counts it against MAX_MSG: UTF-16 units."""
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _cut(text: str, limit: int) -> list[str]:
+    """Plain text in pieces of at most ``limit``, cut at a line when there is one."""
+    pieces = []
+    while text:
+        n = min(len(text), limit)
+        while _length(text[:n]) > limit:
+            n -= max(1, (_length(text[:n]) - limit) // 2)
+        if n < len(text) and text.rfind("\n", 0, n) > 0:
+            n = text.rfind("\n", 0, n) + 1
+        pieces.append(text[:n])
+        text = text[n:]
+    return pieces
+
+
+def telegram_messages(text: str, limit: int = MAX_MSG) -> list[str]:
+    """Markdown -> Telegram HTML, packed into messages of at most ``limit``
+    visible characters, splitting only between blocks. A block that alone is
+    over the limit is cut at lines: a code block keeps its <pre> in every part,
+    anything else loses its formatting rather than its text."""
+    parser = _TelegramHTML()
+    parser.feed(markdown_html.render(text))
+    parser.close()
+    parser.depth = 0
+    parser._flush()
+    pieces = []
+    for block in parser.blocks:
+        if _length(_plain_text(block)) <= limit:
+            pieces.append(block)
+            continue
+        m = _PRE_BLOCK.match(block)
+        head, body, tail = m.groups() if m else ("", block, "")
+        room = limit - 1 if m else limit   # a cut code line keeps its newline
+        pieces += [head + html.escape(p, quote=False) + tail
+                   for p in _cut(_plain_text(body), room)]
+    messages: list[str] = []
+    for piece in pieces:
+        if messages and (_length(_plain_text(messages[-1])) + 2
+                         + _length(_plain_text(piece))) <= limit:
+            messages[-1] += "\n\n" + piece
+        else:
+            messages.append(piece)
+    return messages
+
+
 class TelegramConnector(BaseConnector):
     type = "telegram"
 
@@ -126,19 +364,35 @@ class TelegramConnector(BaseConnector):
 
     # -------------------------------------------------------------- transport
     async def send(self, chat_id, text: str) -> bool:
-        # Split long replies to respect Telegram's per-message limit.
-        n = len(text) or 1
+        # Markdown goes as Telegram HTML; prose as written, with no parse mode,
+        # so nothing in it can be misread as markup.
+        if markdown_html.looks_like_markdown(text):
+            chunks, mode = telegram_messages(text) or [" "], "HTML"
+        else:
+            chunks, mode = [text[i:i + MAX_MSG]
+                            for i in range(0, len(text) or 1, MAX_MSG)], None
         show_menu = chat_id not in self._menu_shown
         ok = True
-        for i in range(0, n, MAX_MSG):
-            chunk = text[i:i + MAX_MSG] or " "
-            params = {"chat_id": chat_id, "text": chunk}
+        for k, chunk in enumerate(chunks):
+            params = {"chat_id": chat_id, "text": chunk or " "}
+            if mode:
+                params["parse_mode"] = mode
             # Attach the persistent command keyboard once per chat, on the last
             # chunk only (it stays visible client-side after that).
-            if show_menu and i + MAX_MSG >= n:
+            if show_menu and k == len(chunks) - 1:
                 params["reply_markup"] = MENU_KEYBOARD
             try:
-                await self._call("sendMessage", **params)
+                try:
+                    await self._call("sendMessage", **params)
+                except RuntimeError as e:
+                    # "can't parse entities": a tag combination Telegram
+                    # refuses must not cost the message, so it goes again as
+                    # plain text.
+                    if not mode or "entities" not in str(e):
+                        raise
+                    del params["parse_mode"]
+                    params["text"] = _plain_text(chunk) or " "
+                    await self._call("sendMessage", **params)
             except Exception as e:
                 # Redacted: the failure text can quote a URL holding the token.
                 log.warning("sendMessage failed (%s): %s", self.binding.id,
