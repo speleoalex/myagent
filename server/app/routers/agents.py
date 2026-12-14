@@ -68,6 +68,9 @@ async def _with_status(data: dict, registry: ToolRegistry) -> dict:
 # the UI gets a new URL — and drops the browser's copy — when the picture
 # changes. Raster only, sniffed by magic bytes: an SVG served from this origin
 # is script when opened directly, and ``?api_key=`` would be in its URL.
+# A native agent's picture ships in config.DEFAULT_AVATARS_DIR, read under the
+# user's: uploading replaces it, removing the upload brings it back. Its .svg
+# sources sit next to the PNGs and are never served (raster only, as above).
 
 _AVATAR_TYPES = {".png": "image/png", ".jpg": "image/jpeg",
                  ".webp": "image/webp", ".gif": "image/gif"}
@@ -80,10 +83,11 @@ AVATAR_MAX_BYTES = 1024 * 1024
 def _avatar_path(agent_id: str) -> Path | None:
     if not is_valid_id(agent_id):
         return None
-    for ext in _AVATAR_TYPES:
-        path = config.AVATARS_DIR / f"{agent_id}{ext}"
-        if path.is_file():
-            return path
+    for folder in (config.AVATARS_DIR, config.DEFAULT_AVATARS_DIR):
+        for ext in _AVATAR_TYPES:
+            path = folder / f"{agent_id}{ext}"
+            if path.is_file():
+                return path
     return None
 
 
@@ -157,7 +161,8 @@ async def set_avatar(agent_id: str, body: AvatarUpload, request: Request):
 async def delete_avatar(agent_id: str, request: Request):
     get_or_404(_store(request), agent_id, "Agent")
     _remove_avatar(agent_id)
-    return {"avatar": ""}
+    # A native agent falls back to its bundled picture, not to none.
+    return {"avatar": _avatar_stamp(agent_id)}
 
 
 def _native_agents_dir() -> Path:

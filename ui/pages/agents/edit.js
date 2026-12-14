@@ -459,8 +459,8 @@ function AgentEdit({ args, query }) {
         setPending('');
         if (!id) return;
         try {
-            await App.api('DELETE', `/agents/${encodeURIComponent(id)}/avatar`);
-            setData(current => ({ ...current, avatar: '' }));
+            const saved = await App.api('DELETE', `/agents/${encodeURIComponent(id)}/avatar`);
+            setData(current => ({ ...current, avatar: saved.avatar }));
         } catch (error) {
             App.toast(error.message, 'danger');
         }

@@ -695,6 +695,9 @@ the UI uses both as "has a picture" and as the image URL's cache key. Because
 nothing in the agent's JSON points at it, a cloned or exported agent cannot
 inherit somebody else's picture; the files live in `<avatars>/<id>.<ext>`
 (`MYAGENT_AVATARS`, default `$MYAGENT_HOME/avatars`) and go away with the agent.
+The native agents ship a picture each in `server/avatars/` (PNG, with the SVG
+it is rendered from), read under the user's folder like the tools' two layers:
+an upload replaces it, `DELETE` brings it back, and nothing is copied.
 
 An agent travels as one file: `GET /api/agents/{id}/export` returns a .tar.gz
 with the agent, its tasks (definitions only), the user-layer tools it uses and

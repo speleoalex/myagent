@@ -165,6 +165,10 @@ def ensure_sessions() -> Path:
 # JSON to go stale, and a cloned or imported agent cannot carry a pointer to
 # somebody else's picture.
 AVATARS_DIR = _runtime_dir("MYAGENT_AVATARS", "avatars")
+# The native agents' pictures, under AVATARS_DIR like the tools' two layers:
+# served in place, never copied, and a user picture with the same id wins.
+# Not inside DEFAULT_CONFIG_DIR, which the first run copies wholesale.
+DEFAULT_AVATARS_DIR = APP_DIR / "avatars"
 
 
 # Per-agent long-term memory (memory.md + Markdown summary chunks). Written
