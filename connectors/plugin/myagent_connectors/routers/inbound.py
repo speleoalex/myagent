@@ -41,7 +41,8 @@ class InboundReq(BaseModel):
     # stored on the binding because the device already holds it (in its own
     # config.json, which is where it is edited) and mirroring it here would be a
     # second copy free to disagree with the one the microphone actually uses.
-    # Empty = let whisper detect, which is what happened before this existed.
+    # A hint: a confident detection of another language still wins (see
+    # pick_language in the document_extract tool). Empty = let whisper detect.
     language: str = ""
 
 

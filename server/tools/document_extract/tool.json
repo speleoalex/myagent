@@ -9,7 +9,7 @@
       },
       "language": {
         "type": "string",
-        "description": "Audio only: ISO code (e.g. 'it') to skip auto-detection."
+        "description": "Audio only: ISO code (e.g. 'it') of the likely language. Used unless detection is confident."
       },
       "image_dir": {
         "type": "string",

@@ -394,7 +394,8 @@ async def chat_transcribe(req: TranscribeRequest, request: Request) -> dict:
     container = re.match(r"data:audio/([\w.+-]+)", head)
     ext = _VOICE_EXT.get(container.group(1).lower() if container else "", ".webm")
     try:
-        text = await speech.transcribe(registry, content, "voice" + ext)
+        text = await speech.transcribe(registry, content, "voice" + ext,
+                                      req.language.strip()[:8] or None)
     except Exception as e:
         log.warning("Chat transcription failed: %s", e)
         raise HTTPException(502, "Transcription failed")

@@ -735,7 +735,10 @@ class TelegramConnector(BaseConnector):
         except Exception as e:
             return None, f"⚠️ Could not download the voice message: {redact(str(e), self.binding.token)}"
         try:
-            transcript = await self.client.transcribe(content, "voice.oga")
+            # The sender's app language as the hint: on a short note whisper
+            # guesses wrong ("Ciao!" came out as Portuguese).
+            transcript = await self.client.transcribe(
+                content, "voice.oga", (msg.get("from") or {}).get("language_code"))
         except Exception as e:
             log.warning("transcription failed (%s): %s", self.binding.id, e)
             return None, "⚠️ Voice transcription is not available."

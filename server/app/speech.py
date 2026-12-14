@@ -36,7 +36,9 @@ def transcription_available(tool_registry) -> bool:
 async def transcribe(tool_registry, content: bytes, name: str,
                      language: str | None = None) -> str:
     """The text spoken in ``content``, or "" when no speech was recognized.
-    Raises RuntimeError when the transcription itself fails."""
+    ``language`` is the one the speaker most likely uses; a confident
+    detection of another wins. Raises RuntimeError when the transcription
+    itself fails."""
     path = store_attachment(content, name, "audio")
     if not path:
         raise RuntimeError("could not store the audio file")

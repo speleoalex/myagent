@@ -969,8 +969,13 @@ attachment and `transcribed: true` buys the model the `SECTION_VOICE` note
 (answer, or ask to repeat, never guess). One transcription path serves the
 chat, the voice satellite and Telegram: `app/speech.py`, which runs the
 `document_extract` tool as a subprocess, with whisper's VAD filter on (without
-it, silence comes back as a stock subtitle line). No language is sent: whisper
-told the wrong one translates instead of transcribing.
+it, silence comes back as a stock subtitle line). The caller sends the
+language the speaker most likely uses (the chat its UI language, Telegram the
+sender's app language, the satellite its configured one) as a hint, not a
+command: whisper forced into the wrong language translates instead of
+transcribing, so a detection at 0.9 or above wins. Below that the hint wins,
+because short clips are where detection fails: a 6 s "Ciao, come stai?" came
+out as Portuguese at 0.70.
 
 The server decides what the model gets, because only it knows which model will
 answer. With `supports_audio` the recording is inlined as `input_audio`,

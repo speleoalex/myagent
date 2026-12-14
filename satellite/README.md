@@ -97,7 +97,7 @@ read at startup, so restart after editing by hand.
 | key | what it does |
 | --- | --- |
 | `name` | how the device introduces itself, and the sender the agent sees |
-| `language` | what is SPOKEN here (`it`, `en`, …). Sent with the audio so the server transcribes in that language instead of guessing; empty = auto-detect |
+| `language` | what is SPOKEN here (`it`, `en`, …). Sent with the audio as the likely language: the server uses it unless whisper confidently hears another one; empty = auto-detect |
 | `voice` | path to the Piper `.onnx` that speaks the replies; empty = replies are printed only |
 | `volume` | playback volume 0-100, applied to the ALSA mixer at startup and whenever it changes. A device with no mixer reports that and the slider disappears — set the volume on the speaker instead. Setting it also lifts back any card playback control PulseAudio has parked at zero (see *A silent speaker* below) |
 | `myagent_url`, `binding_id`, `key` | pairing: which server, which binding, the shared key |

@@ -941,6 +941,26 @@ def extract_image(path: Path, out_dir: Path, ocr: bool) -> str:
 
 
 # ------------------------------------------------------------------------- audio
+# Detection above this wins over the caller's preferred language. Whisper is
+# confident on real foreign speech (Italian TTS: it 0.998) and unsure on short
+# clips, where it guesses wrong: "Ciao, come stai?" over 6 s came out as
+# Portuguese at 0.70, and a 2.4 s "Ciao!" put Italian at 0.04.
+CONFIDENT_DETECTION = 0.9
+
+
+def pick_language(detected: str, probability: float, preferred: str | None,
+                  supported) -> str | None:
+    """The language to transcribe in when it is not the detected one, else
+    None. ``preferred`` is a hint (the UI's language, a Telegram user's app
+    language), never a command: whisper forced into the wrong language does
+    not fail, it translates, so a confident detection overrides it."""
+    preferred = (preferred or "").split("-")[0].strip().lower()
+    if (not preferred or preferred not in supported or preferred == detected
+            or probability >= CONFIDENT_DETECTION):
+        return None
+    return preferred
+
+
 def extract_audio(path: Path, out_dir: Path, language: str | None) -> str:
     """Transcribe an audio file to text with faster-whisper. Any codec is first
     normalized to 16 kHz mono WAV via ffmpeg so we don't depend on the Whisper
@@ -968,14 +988,20 @@ def extract_audio(path: Path, out_dir: Path, language: str | None) -> str:
     # from its training subtitles ("Sottotitoli e revisione a cura di QTSS",
     # measured on 3 s of silence), which then reaches an agent as a message.
     # Silero ships inside faster-whisper: nothing to download.
-    segments, info = model.transcribe(audio_path, language=(language or None),
-                                      vad_filter=True)
+    segments, info = model.transcribe(audio_path, vad_filter=True)
+    # faster-whisper detects the language before returning and decodes
+    # lazily, so a second call costs one detection, not a transcription.
+    preferred = pick_language(info.language, info.language_probability,
+                              language, model.supported_languages)
+    if preferred:
+        segments, info = model.transcribe(audio_path, language=preferred,
+                                          vad_filter=True)
     text = "".join(seg.text for seg in segments).strip()
 
     header = f"# {path.name}\n\n_Audio transcription"
     lang = getattr(info, "language", None)
     if lang:
-        header += f" · detected language: {lang}"
+        header += f" · language: {lang}"
     header += "_\n"
     return header + "\n" + (text if text else "_(no speech recognized)_") + "\n"
 

@@ -511,10 +511,12 @@ class Attachment(BaseModel):
 class TranscribeRequest(BaseModel):
     """A recording from the chat's microphone (POST /api/chat/transcribe).
 
-    No language field, on purpose: whisper told the wrong language does not
-    fail, it TRANSLATES (Italian speech under an English UI came back in
-    English), so detection is safer than any guess the page could make."""
+    ``language`` is the UI's, a hint and not a command: whisper told the wrong
+    language does not fail, it TRANSLATES (Italian speech forced to English
+    came back in English), so a confident detection overrides it
+    (``pick_language`` in the document_extract tool)."""
     data: str            # data:audio/...;base64,... as the attachment carries it
+    language: str = ""
 
 
 class ChatRequest(BaseModel):

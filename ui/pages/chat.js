@@ -479,7 +479,9 @@ function Chat({ args }) {
     const transcribe = async (voice, blob) => {
         try {
             const data = await readFile(blob, true);
-            const result = await App.api('POST', '/chat/transcribe', { data });
+            // The UI's language as a hint: whisper misreads short clips
+            // ("Ciao!" came out as Portuguese) unless told what to expect.
+            const result = await App.api('POST', '/chat/transcribe', { data, language: I18n.locale });
             const text = (result?.text || '').trim();
             if (!text) return App.toast(i18n('chat.voiceNoSpeech'), 'warning');
             const mime = blob.type.split(';')[0];
