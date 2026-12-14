@@ -103,6 +103,11 @@ because the caller here is a language model. The same tool then calls the
 connector's `notify(chat_id, text, subject, files)` — optional, looked up with
 `getattr`, so a plugin that predates it still works through `send` — and reads
 the names of the files the transport could not carry from its return value.
+When one call names several recipients on the same bot, it first looks for
+`notify_group(chat_ids, text, subject, files)`, with the same return value: ONE
+message to all of them (the mail channel puts every address in `To:`). A
+connector without it gets one `notify` per recipient, which is the right thing
+for a chat transport.
 
 These are internal APIs, not a frozen surface: a plugin that imports them is
 choosing to follow the core. Keep the list short and stated, so a core

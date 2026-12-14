@@ -675,6 +675,10 @@ class AgentExecutor:
                 if isinstance(pinfo.get("enum"), list) and pinfo["enum"]:
                     values = "|".join(str(v) for v in pinfo["enum"][:20])
                     desc = (desc + " " if desc else "") + f"(one of: {values})"
+                items_enum = (pinfo.get("items") or {}).get("enum")
+                if isinstance(items_enum, list) and items_enum:
+                    values = "|".join(str(v) for v in items_enum[:20])
+                    desc = (desc + " " if desc else "") + f"(any of: {values})"
                 parts.append(f'{pname} ({pinfo.get("type", "string")}{opt}): {desc}')
             params_desc = ", ".join(parts)
             # Concrete example using this tool's real parameter names so small
@@ -1005,8 +1009,12 @@ class AgentExecutor:
                 continue
             td = copy.deepcopy(td)
             props = td.get("parameters", {}).get("properties", {})
-            if names and isinstance(props.get("to"), dict):
-                props["to"]["enum"] = names
+            to = props.get("to")
+            if names and isinstance(to, dict):
+                # On the elements when 'to' is a list; on 'to' itself when an
+                # older user-layer tool.json still declares a string.
+                items = to.get("items") if to.get("type") == "array" else None
+                (items if isinstance(items, dict) else to)["enum"] = names
             if channels and isinstance(props.get("channel"), dict):
                 props["channel"]["enum"] = channels
             out.append(td)

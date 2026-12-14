@@ -713,6 +713,16 @@ the recipient moved last. `notify_user`'s `channel` takes a kind of channel
 apart is the call refused, and the error lists the values `channel` accepts.
 There is no per-agent default bot.
 
+`notify_user`'s `to` is a list (a comma-separated string is split the same way).
+Each name keeps the bot it resolved to, so one call can reach one person on
+Telegram and another by mail. A name the model wrote that does not resolve sends
+nothing; the configured `notify_to` delivers what resolves and names the rest.
+Several recipients on a bot that has `notify_group` (mail) get ONE message: every
+address in `To:`, unthreaded. Inside the turn answering one of them, it joins
+that reply and the others go in `Cc:`. Elsewhere it is one send each. Each
+recipient's history records the message with `[also to: …]`. A reply-all that
+comes back is answered to its sender only, since a session is one person.
+
 A notification is appended to the conversation of the bot it left from, signed
 with the sending agent. The reply is always answered by the bot's own agent:
 when that is a different one, `mark_guest_notifications` has the executor quote

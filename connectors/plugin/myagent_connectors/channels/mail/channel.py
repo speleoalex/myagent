@@ -23,6 +23,10 @@ How a conversation maps onto the shared pipeline:
   experience that makes people stop writing to a bot. An unsolicited
   ``notify_user`` WITH a subject is the one exception: it is a new mail under
   that subject, in a thread of its own (``notify`` / ``_build_reply``).
+* **Several people, one mail**: ``notify_group`` puts every address in
+  ``To:``, visible to all, unthreaded. Inside the turn answering one of them
+  it becomes that reply instead, with the others in ``Cc:``. A reply-all
+  that comes back is answered to its sender only: a session is one person.
 * **A body is sent the way it was written** (``compose_body``): Markdown — what
   models write — as HTML rendered by ``markdown_html`` with the source as the
   text/plain twin, HTML as HTML, prose as a single text/plain part.
@@ -933,6 +937,8 @@ class _Pending:
     def __init__(self):
         self.texts: list[str] = []
         self.files: list[tuple[str, bytes, str]] = []
+        # Copied on the reply: the others of a notify_group that joined it.
+        self.cc: list[str] = []
 
 
 class MailConnector(BaseConnector):
@@ -1174,7 +1180,8 @@ class MailConnector(BaseConnector):
             _ANSWERING.reset(answering)
             pending = self._pending.pop(chat_id, None)
         if pending and (pending.texts or pending.files):
-            await self._compose_and_send(chat_id, pending.texts, pending.files)
+            await self._compose_and_send(chat_id, pending.texts, pending.files,
+                                         cc=pending.cc)
 
     # ------------------------------------------------------------ transport
     async def send(self, chat_id, text: str) -> bool:
@@ -1227,9 +1234,38 @@ class MailConnector(BaseConnector):
         ok = await self._compose_and_send(chat_id, text or "", files, subject=subject)
         return ok, ([] if ok else [name for name, _, _ in files])
 
+    async def notify_group(self, chat_ids: list[str], text: str, subject: str = "",
+                           files: list[tuple[str, bytes, str]] | None = None,
+                           ) -> tuple[bool, list[str]]:
+        """ONE mail to several people, every address in ``To:``: the core's
+        hook for a ``notify_user`` naming more than one recipient on this
+        bot. Without it the core sends one mail each, and the readers cannot
+        see — or reply-all to — each other.
+
+        Unthreaded: the last mail of one of them is not the others' thread.
+        The exception is the turn answering one of them: the message joins
+        that reply (the rule ``notify`` applies), in the thread they wrote in,
+        and the others go in ``Cc:`` — "answer Mario, copy Lucia"."""
+        ids = list(dict.fromkeys(str(c).strip().lower() for c in chat_ids if str(c).strip()))
+        files = list(files or [])
+        answering = _ANSWERING.get()
+        pending = self._pending.get(answering) if answering in ids else None
+        if pending is not None:
+            pending.texts.append(text or "")
+            pending.files.extend(files)
+            pending.cc += [c for c in ids if c != answering and c not in pending.cc]
+            return True, []
+        if not ids:
+            return False, [name for name, _, _ in files]
+        ok = await self._compose_and_send(ids[0], text or "", files,
+                                          subject=(subject or "").strip(),
+                                          also_to=ids[1:])
+        return ok, ([] if ok else [name for name, _, _ in files])
+
     def _build_reply(self, chat_id: str, text: str | list[str],
                      files: list[tuple[str, bytes, str]],
-                     subject: str = "") -> EmailMessage:
+                     subject: str = "", also_to: list[str] = (),
+                     cc: list[str] = ()) -> EmailMessage:
         """The outgoing message. Without ``subject`` it is a REPLY: ``Re:`` the
         last inbound subject and threaded onto that mail. With one, it is a
         NEW mail under exactly that subject and deliberately NOT threaded — an
@@ -1238,12 +1274,18 @@ class MailConnector(BaseConnector):
         the opposite of what a subject is for.
 
         ``text`` is one body or the list of parts a turn buffered (see
-        ``compose_body`` for why they are not joined first)."""
+        ``compose_body`` for why they are not joined first).
+
+        ``also_to`` makes it a mail to several people (``notify_group``):
+        never threaded, for the same reason as a subject. ``cc`` is copied on
+        a reply that stays threaded."""
         s = self.settings
-        thread = {} if subject else (self._threads.get(chat_id) or {})
+        thread = {} if subject or also_to else (self._threads.get(chat_id) or {})
         msg = EmailMessage()
         msg["From"] = s["from_addr"]
-        msg["To"] = chat_id
+        msg["To"] = ", ".join([chat_id, *also_to])
+        if cc:
+            msg["Cc"] = ", ".join(cc)
         if subject:
             msg["Subject"] = subject
         elif thread.get("subject"):
@@ -1275,12 +1317,17 @@ class MailConnector(BaseConnector):
 
     async def _compose_and_send(self, chat_id: str, text: str | list[str],
                                 files: list[tuple[str, bytes, str]],
-                                subject: str = "") -> bool:
-        if not chat_id or "@" not in chat_id:
+                                subject: str = "", also_to: list[str] = (),
+                                cc: list[str] = ()) -> bool:
+        bad = [a for a in (chat_id, *also_to, *cc) if not a or "@" not in a]
+        if bad:
             log.warning("[%s] refusing to mail an address without '@': %r",
-                        self.binding.id, chat_id)
+                        self.binding.id, bad)
             return False
-        msg = self._build_reply(chat_id, text, files, subject=subject)
+        msg = self._build_reply(chat_id, text, files, subject=subject,
+                                also_to=also_to, cc=cc)
+        # Every address, for the two log lines and the Sent copy's.
+        chat_id = ", ".join([chat_id, *also_to, *cc])
         # Logged BEFORE the attempt as well as after: with only the failure
         # line, a silent journal could mean "never got here" and "went out
         # fine" at the same time, and telling the two apart took hours of

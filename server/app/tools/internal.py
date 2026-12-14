@@ -409,23 +409,6 @@ def _split_chat_ids(raw) -> list[str]:
     return out
 
 
-def _split_recipients(raw) -> list[str]:
-    """One or more configured recipients, comma- or semicolon-separated.
-
-    Deliberately NOT _split_chat_ids: that one also splits on whitespace, which
-    is right for ids and fatal for people — "Alessandro Vernassa" would arrive
-    at the address book as two unknown names. Same placeholder and duplicate
-    handling, since the value comes from the same field.
-    """
-    parts = [p.strip() for p in re.split(r"[,;]+", str(raw or ""))]
-    out, seen = [], set()
-    for p in parts:
-        if p and p.lower() not in _PLACEHOLDER_ARGS and p not in seen:
-            seen.add(p)
-            out.append(p)
-    return out
-
-
 def _connector_for(state, binding_id: str):
     """The running connector for a binding, or a message explaining why not.
 
@@ -495,36 +478,42 @@ def _resolve_by_name(state, to: str, channel: str, binding_id: str = "",
     return found[0].binding_id, list(found), note, ""
 
 
-def _resolve_configured(state, raw, channel: str, binding_id: str,
-                        agent_id: str = ""):
-    """The agent's configured recipients, through the same resolver as ``to``.
+def _resolve_names(state, names: list[str], channel: str, binding_id: str,
+                   agent_id: str = "", partial: bool = True):
+    """Several names through the resolver: ``(targets, note, error)``, each
+    target ``(binding_id, chat_id, display)``.
 
-    Returns ``(binding_id, targets, note, error)``. Each entry is resolved on its
-    own, so one bad name cannot silence a notification the others can still
-    carry: what resolves is delivered, and what does not is NAMED in the note —
-    the treatment ``_broadcast`` gives a contact with no handle, for the same
-    reason (the reader is a model that then reports this to a human). Only when
-    NOTHING resolves is it an error, and then it is the resolver's own, which
-    lists the contacts that do exist so the configuration can be corrected.
+    Each target keeps the bot ITS name resolved to. One bot for the whole list
+    — the last one resolved, as this used to keep — sent "Alessandro, Mario"
+    through Mario's mail bot when Alessandro lives on Telegram.
+
+    ``partial`` is for the agent's configured ``notify_to``: what resolves is
+    delivered and what does not is NAMED in the note — the treatment
+    ``_broadcast`` gives a contact with no handle — because nobody in the turn
+    can fix a configuration. A ``to`` the model wrote is all-or-nothing
+    instead: the model CAN fix it, and "sent to Mario" with Lucia unknown is
+    the sentence a small model reports as "done". Only when nothing resolves
+    is a partial list an error, the resolver's own, which lists who exists.
     """
     targets, unknown, notes, first_error = [], [], [], ""
-    for one in _split_recipients(raw):
-        found_binding, found, note, error = _resolve_by_name(
+    for one in names:
+        _, found, note, error = _resolve_by_name(
             state, one, channel, binding_id, agent_id)
         if error:
+            if not partial:
+                return [], "", error
             first_error = first_error or error
             unknown.append(one)
             continue
-        binding_id = found_binding or binding_id
-        targets += [(r.chat_id, r.display) for r in found]
+        targets += [(r.binding_id, r.chat_id, r.display) for r in found]
         if note:
             notes.append(note)
     if not targets:
-        return binding_id, [], "", first_error
+        return [], "", first_error
     if unknown:
         notes.append(f"the agent's configured target names nobody reachable: "
                      f"{', '.join(unknown)}")
-    return binding_id, targets, "; ".join(notes), ""
+    return targets, "; ".join(notes), ""
 
 
 # Caps on what one notification may carry. Same numbers as the connectors
@@ -532,6 +521,10 @@ def _resolve_configured(state, raw, channel: str, binding_id: str,
 # MAX_FILE_BYTES in channels/base.py): the two live on opposite sides of the
 # plugin boundary, so neither can import the other's constant.
 MAX_NOTIFY_FILES = 5
+# A guard against a runaway list, not a design limit: the same number the
+# executor shows as the address book enum (_NOTIFY_TARGETS_MAX). A broadcast
+# ("all") is one name here, so it is not counted against it.
+MAX_NOTIFY_RECIPIENTS = 20
 MAX_NOTIFY_FILE_BYTES = 15 * 1024 * 1024
 
 # A text that tells the reader a file is attached. Observed 2026-11-05: the
@@ -548,13 +541,15 @@ _CLAIMS_ATTACHMENT = re.compile(
     re.IGNORECASE)
 
 
-def _split_paths(raw) -> list[str]:
-    """The ``attachments`` argument as a list of path strings.
+def _split_list(raw) -> list[str]:
+    """An array argument — ``attachments``, ``to``, the configured
+    ``notify_to`` — as a list of strings.
 
     A JSON array is the schema; a small model writing a text-based tool call
     also produces one string with newlines or commas, and the file names it
-    quotes come straight from file_write's output — so whitespace INSIDE a path
-    is kept (no split on spaces, unlike _split_chat_ids)."""
+    quotes come straight from file_write's output. Whitespace INSIDE a value is
+    kept (no split on spaces, unlike _split_chat_ids): "Alessandro Vernassa"
+    is one person and "my report.pdf" one file."""
     if raw is None:
         return []
     if isinstance(raw, (list, tuple)):
@@ -752,7 +747,7 @@ def _resolve_notify_files(raw, executor) -> tuple[list[tuple[str, bytes, str]], 
     thread."""
     files, problems, origins = [], [], []
     roots = _notify_roots(executor)
-    for one in _split_paths(raw):
+    for one in _split_list(raw):
         if len(files) >= MAX_NOTIFY_FILES:
             problems.append(f"'{one}' not attached: at most {MAX_NOTIFY_FILES} files per notification")
             continue
@@ -827,6 +822,11 @@ async def _deliver(connector, chat_id, text: str, subject: str,
 _SENT_ALL, _SENT_FILES, _SENT_NOTHING = "all", "files", "nothing"
 
 
+def _said_key(chat_id, text: str) -> tuple[str, str]:
+    """What the per-turn dedup remembers a send by: the chat and the text."""
+    return str(chat_id), " ".join(text.split())
+
+
 async def _deliver_once(connector, chat_id, text: str, subject: str,
                         files: list[tuple[str, bytes, str]], delivered_texts
                         ) -> tuple[bool, list[str], str, list[str]]:
@@ -845,7 +845,7 @@ async def _deliver_once(connector, chat_id, text: str, subject: str,
 
     ``delivered_texts`` is the executor's per-turn ``notified``; None = no turn
     to remember, everything goes out."""
-    key = (str(chat_id), " ".join(text.split()))
+    key = _said_key(chat_id, text)
     already = None if delivered_texts is None else delivered_texts.get(key)
     if already is None:
         delivered, lost = await _deliver(connector, chat_id, text, subject, files)
@@ -868,7 +868,7 @@ async def _deliver_once(connector, chat_id, text: str, subject: str,
 
 async def notify_user_handler(
     text: str = "", binding_id: str = "", chat_id: str = "",
-    to: str = "", channel: str = "", subject: str = "", attachments=None,
+    to: str | list[str] = "", channel: str = "", subject: str = "", attachments=None,
     executor=None, _named=None, _state=None, **kwargs,
 ) -> str:
     """Push a message to a person through a messaging channel.
@@ -884,9 +884,11 @@ async def notify_user_handler(
 
     Three ways to say where it goes, in this order of precedence:
 
-    1. ``to`` (+ optional ``channel``) — a name from the address book, resolved
-       by the connectors plugin. This is what makes *"message Alessandro on
-       Telegram"* work without the model knowing any numeric id.
+    1. ``to`` (+ optional ``channel``) — one or more names from the address
+       book, resolved by the connectors plugin. This is what makes *"message
+       Alessandro on Telegram"* work without the model knowing any numeric id.
+       Several names on one bot that has ``notify_group`` (mail) become ONE
+       message to all of them; elsewhere, one send each.
     2. ``chat_id`` passed in this call — the caller already knows the id. This
        one and ``binding_id`` are NOT in the schema the model sees any more:
        together they were 141 tokens whose whole content was "do not use this",
@@ -919,7 +921,7 @@ async def notify_user_handler(
     # and the bad one is named in the result.
     files, file_problems, origins = await asyncio.to_thread(
         _resolve_notify_files, attachments, executor)
-    if file_problems and not files and _split_paths(attachments):
+    if file_problems and not files and _split_list(attachments):
         return "ERROR: " + "; ".join(file_problems)
     if not files:
         claim = _CLAIMS_ATTACHMENT.search(f"{subject}\n{text}")
@@ -933,17 +935,19 @@ async def notify_user_handler(
     cfg = getattr(agent, "autonomous", None)
     agent_id = getattr(agent, "id", "") or ""
     binding_id = _or_configured(binding_id, "")
-    to = _or_configured(to, "")
     channel = _or_configured(channel, "")
+    names = _split_list(to)
+    if len(names) > MAX_NOTIFY_RECIPIENTS:
+        return (f"ERROR: nothing was sent: {len(names)} names in 'to', at most "
+                f"{MAX_NOTIFY_RECIPIENTS} per call.")
 
     note = ""
     ids = _split_chat_ids(chat_id)
-    if to:
-        binding_id, found, note, error = _resolve_by_name(
-            _state, to, channel, binding_id, agent_id)
+    if names:
+        targets, note, error = _resolve_names(
+            _state, names, channel, binding_id, agent_id, partial=False)
         if error:
             return error
-        targets = [(r.chat_id, r.display) for r in found]
     elif ids:
         # The model already knows the id, so its own id is all the display there
         # is — there is no name to report. The bot is still the plugin's pick.
@@ -952,54 +956,41 @@ async def notify_user_handler(
                 _state, ids[0], channel, "", agent_id)
             if error:
                 return error
-        targets = [(one, one) for one in ids]
+        targets = [(binding_id, one, one) for one in ids]
     else:
-        binding_id, targets, note, error = _resolve_configured(
-            _state, cfg and cfg.notify_to, channel, binding_id, agent_id)
+        targets, note, error = _resolve_names(
+            _state, _split_list(cfg and cfg.notify_to), channel, binding_id,
+            agent_id, partial=True)
         if error:
             return error
     # The same person can be reached twice — two contacts sharing a handle, or a
-    # broadcast overlapping an explicit id. One send per chat, always.
-    targets = list({one: (one, display) for one, display in targets}.values())
-    if not binding_id or not targets:
+    # broadcast overlapping an explicit name. One send per chat, always.
+    targets = list({(b, one): (b, one, d) for b, one, d in targets}.values())
+    if not targets:
         # Only what the model can do is said to the model: 'to' and 'channel'
         # are its whole schema. The rest is the operator's, and reads as such in
         # the Tasks page (see autonomy._delivery_error).
         return ("ERROR: no notification target. Pass 'to' with a contact name "
                 "(optionally 'channel'). The agent has no default recipient "
                 "configured.")
+    groups: dict[str, list[tuple[str, str]]] = {}
+    for b, one, display in targets:
+        groups.setdefault(b, []).append((one, display))
 
-    connector, error = _connector_for(_state, binding_id)
-    if connector is None:
-        return error
-
-    # One send per recipient. Never hand a comma-joined string to the transport:
-    # Telegram ACCEPTS "123456789,987654321", parses the leading digits,
-    # delivers to the first chat only and returns ok:true. No error, no warning,
-    # second recipient silently dropped (verified against the live API).
-    sent, failed, undelivered, answering, repeated, files_only = [], [], [], [], [], []
+    sent_by: dict[str, list[str]] = {}
+    together: set[str] = set()      # bots that carried ONE message to several
+    failed, undelivered, answering, repeated, files_only = [], [], [], [], []
+    lone_error = ""
     # What this turn already put in front of each person (see _deliver_once).
     # None on a caller that keeps no turn (notify_agent_owner): no dedup there.
     delivered_texts = getattr(executor, "notified", None)
-    for one, display in targets:
-        try:
-            # A connector's send() is best-effort for inbound replies, so it
-            # REPORTS failure instead of raising. Ignoring that return told the
-            # agent "message sent" over a dead token.
-            delivered, lost, what, arrived = await _deliver_once(
-                connector, one, text, subject, files, delivered_texts)
-        except Exception as e:
-            # Detail to the log, not to the model: a transport error can quote a
-            # URL that embeds the bot token.
-            log.warning("notify_user: send to %s failed: %s", one, e)
-            failed.append(f"{display} ({type(e).__name__})")
-            continue
-        if delivered is False:
-            failed.append(f"{display} (the channel rejected it — see the server log)")
-            continue
+
+    async def record(connector, b, one, display, what, lost, arrived, others=()):
+        """The bookkeeping of one delivered recipient: the result's lists and
+        the append to their own conversation."""
         if what == _SENT_NOTHING:
             repeated.append(display)
-            continue
+            return
         if lost:
             undelivered.append(f"{display}: {', '.join(lost)}")
         if what == _SENT_FILES:
@@ -1010,7 +1001,7 @@ async def notify_user_handler(
         # knows how to build it.
         sid = connector.session_id_for(one)
         said = (_as_said("", "", arrived).strip() if what == _SENT_FILES
-                else _as_said(text, subject, arrived))
+                else _as_said(text, subject, arrived, others))
         if sid and _named is not None and held_by_caller(_named, sid):
             # The recipient is the person THIS turn is answering: the turn holds
             # their session's lock and will save the session when it ends, so
@@ -1018,18 +1009,84 @@ async def notify_user_handler(
             # behind the turn instead — it still lands if the turn fails.
             _log_after_turn(sid, said, executor, _named)
             answering.append(display)
-            sent.append(display)
-            continue
+            sent_by.setdefault(b, []).append(display)
+            return
         logged = await _log_to_channel(sid, said, executor, _named)
-        sent.append(display if logged else f"{display} (not added to its history)")
+        sent_by.setdefault(b, []).append(
+            display if logged else f"{display} (not added to its history)")
 
+    for b, members in groups.items():
+        connector, error = _connector_for(_state, b)
+        if connector is None:
+            lone_error = error
+            failed += [f"{display} (bot '{b}' is not running)" for _, display in members]
+            continue
+        # Several recipients the text is new to, on a transport that can carry
+        # them in ONE message (mail: everyone in To:): one call. Everyone else —
+        # one recipient, a chat transport, an older plugin, someone this turn
+        # already told — goes through the per-recipient loop below.
+        group_send = getattr(connector, "notify_group", None)
+        fresh = [m for m in members if delivered_texts is None
+                 or _said_key(m[0], text) not in delivered_texts]
+        if group_send is not None and len(fresh) > 1:
+            members = [m for m in members if m not in fresh]
+            try:
+                delivered, lost = await group_send(
+                    [one for one, _ in fresh], text, subject=subject, files=files)
+            except Exception as e:
+                log.warning("notify_user: group send via %s failed: %s", b, e)
+                failed += [f"{display} ({type(e).__name__})" for _, display in fresh]
+            else:
+                if delivered is False:
+                    failed += [f"{display} (the channel rejected it — see the "
+                               "server log)" for _, display in fresh]
+                else:
+                    together.add(b)
+                    arrived = [n for n, _, _ in files if n not in set(lost)]
+                    for one, display in fresh:
+                        if delivered_texts is not None:
+                            delivered_texts[_said_key(one, text)] = set(arrived)
+                        others = [d for o, d in fresh if o != one]
+                        await record(connector, b, one, display, _SENT_ALL,
+                                     lost, arrived, others)
+        # One send per recipient. Never hand a comma-joined string to a chat
+        # transport: Telegram ACCEPTS "123456789,987654321", parses the leading
+        # digits, delivers to the first chat only and returns ok:true. No error,
+        # no warning, second recipient silently dropped (verified against the
+        # live API).
+        for one, display in members:
+            try:
+                # A connector's send() is best-effort for inbound replies, so it
+                # REPORTS failure instead of raising. Ignoring that return told
+                # the agent "message sent" over a dead token.
+                delivered, lost, what, arrived = await _deliver_once(
+                    connector, one, text, subject, files, delivered_texts)
+            except Exception as e:
+                # Detail to the log, not to the model: a transport error can
+                # quote a URL that embeds the bot token.
+                log.warning("notify_user: send to %s failed: %s", one, e)
+                failed.append(f"{display} ({type(e).__name__})")
+                continue
+            if delivered is False:
+                failed.append(f"{display} (the channel rejected it — see the server log)")
+                continue
+            await record(connector, b, one, display, what, lost, arrived)
+
+    sent = [d for ds in sent_by.values() for d in ds]
     if repeated and not sent and not failed:
         return (f"Already delivered earlier in this turn to: {', '.join(repeated)} — "
                 "the same text was NOT sent again. Do not send it again; go on "
                 "with the next task or write your final answer.")
     if not sent:
-        return f"ERROR: nothing was sent via binding '{binding_id}': {'; '.join(failed)}"
-    out = f"Message sent via binding '{binding_id}' to: {', '.join(sent)}."
+        if lone_error and len(groups) == 1:
+            return lone_error
+        bots = ", ".join(f"'{b}'" for b in groups)
+        return f"ERROR: nothing was sent via binding {bots}: {'; '.join(failed)}"
+    # "(one message)": told, or the model reports "I sent two emails".
+    out = "Message sent " + "; ".join(
+        f"via binding '{b}' to: {', '.join(ds)}"
+        + (" (one message)" if b in together else "")
+        for b, ds in sent_by.items()) + "."
     if subject:
         out += f" Subject: {subject}."
     if files:
@@ -1089,7 +1146,8 @@ async def notify_agent_owner(agent, text: str, named=None, state=None) -> str:
         text=text, executor=_AgentOnly(agent), _named=named, _state=state)
 
 
-def _as_said(text: str, subject: str, attached: list[str]) -> str:
+def _as_said(text: str, subject: str, attached: list[str],
+             also_to: list[str] = ()) -> str:
     """What goes into the chat's history for a notification: the text, with the
     subject as its first line and the files that arrived named at the end. The
     history is what the model replays next turn, so it has to record the whole
@@ -1099,6 +1157,9 @@ def _as_said(text: str, subject: str, attached: list[str]) -> str:
     out = f"{subject}\n\n{text}" if subject else text
     if attached:
         out += f"\n\n[attached: {', '.join(attached)}]"
+    # One message to several people: whoever replies next may mean the others.
+    if also_to:
+        out += f"\n\n[also to: {', '.join(also_to)}]"
     return out
 
 

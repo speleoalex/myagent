@@ -11,8 +11,11 @@
         "description": "The message to send. Markdown (bold, lists, tables, links) is fine: email renders it as formatted HTML."
       },
       "to": {
-        "type": "string",
-        "description": "Who gets it: a name from the address book, person or device. Pick one of the listed values when there are any, otherwise write the name and the error will list who exists. \"all\" sends to everyone on that channel, only when you were asked to tell everyone. Omit to use the agent's configured target. Never invent a numeric id."
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Who gets it: names from the address book, persons or devices. Pick listed values when there are any, otherwise write the name and the error will list who exists. \"all\" sends to everyone on that channel, only when you were asked to tell everyone. Omit to use the agent's configured target. Never invent a numeric id."
       },
       "channel": {
         "type": "string",
