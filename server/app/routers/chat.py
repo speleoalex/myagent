@@ -342,10 +342,12 @@ async def chat_capabilities(request: Request, agent_id: str = "",
     # effective model yet; the models it routes between are the user's own, so
     # fall back to the chat's own default rather than promising nothing.
     agent_data = stores.agents.get(agent_id) if agent_id else None
+    agent = None
     try:
         if agent_data is not None:
+            agent = Agent(**agent_data)
             cfg, _ = await resolve_model_for_agent(
-                Agent(**agent_data), stores, model_override or None)
+                agent, stores, model_override or None)
         elif model_override:
             data = stores.models.get(model_override)
             if data is None:
@@ -360,7 +362,10 @@ async def chat_capabilities(request: Request, agent_id: str = "",
         out["model_name"] = cfg.name or cfg.id
         info = await model_probe.probe(cfg)
         out["reasoning"] = model_probe.reasoning_support(cfg, info)["supported"]
-        out["reasoning_default"] = cfg.reasoning
+        # The agent's own setting first, as create_for_agent applies it: the
+        # lightbulb must show what the turn will do when left alone.
+        out["reasoning_default"] = (agent.reasoning if agent is not None
+                                    and agent.reasoning is not None else cfg.reasoning)
     except Exception as e:
         log.debug("Chat capabilities for '%s': %s", agent_id, e)
     return out

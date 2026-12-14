@@ -172,7 +172,15 @@ serves them.
   `<think>`, so the model emits only the closing tag — text already streamed as
   the answer is then reclaimed with a `clear_tokens` event; and an unterminated
   block (token cap hit mid-thought) stays reasoning rather than being promoted
-  to an answer.
+  to an answer. Whether a turn thinks at all is decided in this order: the
+  chat's lightbulb when the user touched it (`ChatRequest.reasoning`), then
+  `Agent.reasoning`, then `ModelConfig.reasoning`; `None` at every level leaves
+  the model's template alone. `call_agent` forwards only the first
+  (`AgentExecutor.reasoning_choice`): a router's own setting does not reach
+  its specialists, which apply theirs. "Off" is said in each provider's own
+  words (`_build_payload`): the template argument plus a zero thinking budget
+  on llama.cpp, `reasoning_effort: "none"` on remote APIs and on Ollama, whose
+  `/v1` endpoint ignores `chat_template_kwargs` without an error.
 - **Live runs** — generation is decoupled from the HTTP client
   (`server/app/engine/live.py`): you can close the tab, re-attach to the
   stream later, or stop a run. In-flight runs live in memory only; finished

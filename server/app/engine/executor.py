@@ -431,6 +431,11 @@ class AgentExecutor:
         # Carried for the same reason though — a sub-agent that reasons when
         # the user switched reasoning off spends the turn on what was declined.
         self.reasoning = None
+        # The turn's EXPLICIT choice only, which is what call_agent passes on.
+        # `reasoning` above also holds this agent's own default
+        # (Agent.reasoning), and that must not travel: a router that reasons
+        # would switch it back on for a sub-agent configured without.
+        self.reasoning_choice: bool | None = None
         # True when nothing renders this turn: an autonomous wake, where the
         # reply is only logged and a file produced by a tool reaches the user
         # ONLY through notify_user(attachments=[...]). Set by the caller that
@@ -657,7 +662,8 @@ class AgentExecutor:
         # apply): call_agent passes it down, so a "default" sub-agent behind a
         # pinned router still follows the chat's model choice.
         executor.model_override = model_override
-        executor.reasoning = reasoning
+        executor.reasoning_choice = reasoning
+        executor.reasoning = agent.reasoning if reasoning is None else reasoning
         return executor
 
     @property

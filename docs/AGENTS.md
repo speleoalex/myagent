@@ -117,6 +117,13 @@ catalogue of the categories the agent holds, and the full schemas arrive when
 the model asks for one. It pays off on small local models, where the tool
 schemas can be half the context window.
 
+*Reasoning* (General tab, under the model) decides whether a thinking model
+reasons for this agent: *as the model* keeps the model's own setting, *off*
+suits agents with a mechanical job. On the 4B local model a proofreader spent
+2,600 tokens thinking about one garbled sentence before correcting it. The
+chat's lightbulb, once touched, still decides for that turn. An agent's own
+setting is not passed on to the agents it delegates to: each follows its own.
+
 *Pinned skills* (Tools tab, under the tool list) puts the whole text of the
 chosen [skills](SKILLS.md#pinning-a-skill-to-an-agent) into the agent's
 instructions at every turn. A red *Skill problem* badge in the agent list means

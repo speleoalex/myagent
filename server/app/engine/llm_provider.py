@@ -694,10 +694,14 @@ class LLMProvider:
         # end-of-thought tag as soon as the start tag appears (209 tokens, the
         # right tool call; 2026-12-10). Builds older than that field ignore it.
         if self.reasoning is not None and reasoning_kwarg:
-            if remote:
+            if remote or self.config.provider == "ollama":
                 # No off switch exists on this wire — a reasoning model reasons
                 # — so only the "don't" is expressible. Gateways that refuse
                 # the field drop it via DROPPABLE_PARAMS and carry on.
+                # Ollama too: its /v1 endpoint ignores chat_template_kwargs
+                # without a word, so the lightbulb switched nothing there
+                # (measured on 0.40: 22 output tokens with the kwarg, 2 with
+                # this), and a thinking model already thinks when not told.
                 if self.reasoning is False:
                     payload["reasoning_effort"] = "none"
             else:

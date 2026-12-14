@@ -391,6 +391,13 @@ class Agent(BaseModel):
     max_tool_calls: int = 5  # hard cap on total tool executions per turn
     temperature: float | None = None
     response_temperature: float | None = None
+    # Whether THIS agent reasons by default. None follows the model's own
+    # policy (ModelConfig.reasoning). A specialist with a mechanical job
+    # (correcting, translating) answers as well without a chain of thought, in
+    # a fraction of the time: measured on the 4B, 2,600 tokens of thinking over
+    # one garbled sentence. The chat's lightbulb, when the user touches it,
+    # still wins for that turn.
+    reasoning: bool | None = None
     enabled: bool = True
     callable: bool = True             # can be called/selected by others (delegation + pickers)
     callable_agents: list[str] = ["*"]  # agents this agent may delegate to via call_agent; ["*"] = all

@@ -27,7 +27,7 @@ const AUTO_DEFAULTS = { max_wakes_per_hour: 12, max_consecutive_errors: 5, wake_
 const NEW_AGENT = {
     id: '', name: '', description: '', model_id: 'default', system_prompt: '', tools: [], skills: [], folder: null,
     lazy_tools: false, sticky_tools_share: 10, date_in_prompt: false, time_in_prompt: false, timezone: '',
-    max_iterations: 10, max_tool_calls: 5, temperature: 0.7, response_temperature: null, enabled: true,
+    max_iterations: 10, max_tool_calls: 5, temperature: 0.7, response_temperature: null, reasoning: null, enabled: true,
     // A new agent delegates to nobody until told to.
     callable: true, callable_agents: [], memory_enabled: false, memory_threshold: 4000, memory_share: 15,
     history_share: 35, live: false, schedule_others: false, autonomous: null,
@@ -567,6 +567,14 @@ function AgentEdit({ args, query }) {
                     ${modelMissing && html`<option value=${form.model_id}>${form.model_id} — ${i18n('agents.modelMissing')}</option>`}
                 </select>
                 <${Warn} when=${modelMissing}>${i18n('agents.modelMissingHint')}<//>
+            <//>
+            <${Field} label=${i18n('agents.reasoning')} hint=${i18n('agents.reasoningHelp')}>
+                <select class="form-select" value=${form.reasoning === null || form.reasoning === undefined ? '' : String(form.reasoning)}
+                        onChange=${e => set({ reasoning: e.target.value === '' ? null : e.target.value === 'true' })}>
+                    <option value="">${i18n('agents.reasoningModel')}</option>
+                    <option value="true">${i18n('agents.reasoningOn')}</option>
+                    <option value="false">${i18n('agents.reasoningOff')}</option>
+                </select>
             <//>
             <${Field} label=${i18n('agents.systemPrompt')} class="mb-0">
                 <textarea class="form-control system-prompt-textarea" rows="8" value=${form.system_prompt}

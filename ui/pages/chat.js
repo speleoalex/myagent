@@ -596,7 +596,12 @@ function Chat({ args }) {
                         onClick=${() => { chat.historyOpen = true; redraw(); }}><i class="bi bi-clock-history"></i></button>
                 <img class="agent-avatar me-1" src=${App.avatarUrl(chat.agents.find(agent => agent.id === chat.agentId))} alt="" />
                 <select class="form-select chat-agent-select" aria-label=${i18n('nav.agents')} value=${chat.agentId}
-                        onChange=${event => { chat.agentId = event.target.value; redraw(); if (readOnly) location.hash = '#/chat'; }}>
+                        onChange=${event => {
+                            // The lightbulb starts again from the new agent's own
+                            // setting: a choice made for one agent is not one for all.
+                            chat.agentId = event.target.value; chat.reasoning = null; redraw();
+                            if (readOnly) location.hash = '#/chat';
+                        }}>
                     <option value="auto">${i18n('chat.agentAuto')}</option>
                     ${chat.agents.map(agent => html`<option value=${agent.id}>${agent.name}</option>`)}
                 </select>
