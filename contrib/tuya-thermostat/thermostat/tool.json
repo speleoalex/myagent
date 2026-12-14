@@ -1,0 +1,30 @@
+{
+  "name": "Thermostat",
+  "description": "Read and set the home thermostat. action=status returns power, target temperature and room temperature. action=set changes the target temperature and/or switches the heating on or off, then returns the new status.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": ["status", "set"],
+        "description": "status = read the thermostat; set = change it"
+      },
+      "temperature": {
+        "type": "number",
+        "description": "set: target temperature in degrees Celsius"
+      },
+      "power": {
+        "type": "boolean",
+        "description": "set: true = heating on, false = heating off"
+      }
+    },
+    "required": ["action"]
+  },
+  "config": [
+    {"key": "address", "label": "Thermostat address", "description": "IP address of the thermostat on the local network. Reserve it on the router so it does not change."},
+    {"key": "device_id", "label": "Device ID"},
+    {"key": "local_key", "label": "Local key", "secret": true, "description": "16 characters. It changes every time the thermostat is paired again with the app."},
+    {"key": "datapoints", "label": "Datapoints", "description": "Which datapoint is what, as name=number or name=number/divisor: power, target, current, then any other to show in the status. Leave empty to see the raw datapoints of the device."}
+  ],
+  "timeout": 30
+}
