@@ -304,6 +304,14 @@ SECTION_VOICE = (
     "If it is garbled or makes no sense, do not guess: reply only with a brief "
     "request, in the user's language, to repeat."
 )
+#: Appended to SECTION_VOICE when the recording itself travels with the message
+#: (the chat's microphone, to a model with supports_audio). The transcript stays
+#: the message because history, title and memory live on text; the recording is
+#: what was really said, so it wins where whisper misheard.
+VOICE_RECORDING_NOTE = (
+    " The original recording is attached: where it and the transcription "
+    "differ, trust the recording."
+)
 
 #: A pinned skill (Agent.skills): its body, whole, every turn.
 SECTION_PINNED_SKILL = "\n\n## Skill: {id}\n"

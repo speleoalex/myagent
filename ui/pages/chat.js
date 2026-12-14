@@ -21,8 +21,16 @@ const MAX_FILE = 20 * 1024 * 1024;
 // the question, and a file keeps its own name in the turn.
 const PASTE_AS_FILE = 4000;
 const ATTACH_ACCEPT = 'image/*,text/*,.txt,.md,.csv,.json,.log,.py,.js,.html,.css,.xml,.yaml,.yml';
+// A voice message stops by itself here: whisper on a CPU takes about a third of
+// the recording's length, and a forgotten microphone should not cost minutes.
+const MAX_VOICE_SECONDS = 120;
+// What MediaRecorder can produce, in order of preference: Chrome and Firefox
+// record webm/opus, Safari mp4/aac. The name's extension follows the container.
+const VOICE_TYPES = [['audio/webm;codecs=opus', 'webm'], ['audio/ogg;codecs=opus', 'ogg'], ['audio/mp4', 'm4a']];
+// The browser lets a page open the microphone only on https or localhost.
+const canRecord = () => window.isSecureContext && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
 
-/* Messages written while an answer is still coming: {key, text, attachments},
+/* Messages written while an answer is still coming: {key, text, attachments, transcribed},
  * sent one by one as each answer ends. Outside the component, so leaving the
  * page and coming back keeps them; they belong to the current chat. */
 const queue = [];
@@ -83,7 +91,7 @@ function Chat({ args }) {
             agents: undefined, models: [], sessions: undefined, current: null,
             agentId: 'auto', urlAgentApplied: null, modelOverride: null, reasoning: null, caps: null,
             messages: [], sessionId: null, live: false, sending: false,
-            attachments: [], pasted: 0, text: '', historyOpen: false, dragging: false,
+            attachments: [], pasted: 0, text: '', historyOpen: false, dragging: false, voice: null,
             turn: null, watch: null, stick: true, view: null, loaded: false,
         };
         // One function for the page's life: the messages are memoized, and a
@@ -170,16 +178,16 @@ function Chat({ args }) {
         }
         return answer;
     };
-    const send = async (message, attachments = []) => {
+    const send = async (message, attachments = [], transcribed = false) => {
         if (chat.sending || !chat.loaded || viewing() || (!message && !attachments.length)) return;
-        pushMessage({ role: 'user', key: messageKey(), text: message, attachments, ts: localIso() });
+        pushMessage({ role: 'user', key: messageKey(), text: message, attachments, transcribed, ts: localIso() });
         chat.sending = true;
         const controller = chat.turn = new AbortController();
         await runAnswer(fetch(App.apiUrl('/chat/stream'), {
             method: 'POST', signal: controller.signal,
             headers: { 'Content-Type': 'application/json', ...App.authHeaders() },
             body: JSON.stringify({
-                agent_id: chat.agentId, message, attachments: attachments.map(forSend),
+                agent_id: chat.agentId, message, attachments: attachments.map(forSend), transcribed,
                 model_override: chat.modelOverride, reasoning: chat.reasoning,
             }),
         }), controller);
@@ -295,7 +303,10 @@ function Chat({ args }) {
             chat.models = models.filter(model => (model.kind || 'chat') === 'chat');
             redraw();
         });
-        return dropStreams;
+        return () => {
+            dropStreams();
+            stopVoice(true);
+        };
     }, []);
 
     useEffect(() => {
@@ -391,7 +402,7 @@ function Chat({ args }) {
     const sendQueued = () => {
         if (chat.sending || !chat.loaded || viewing() || !queue.length) return;
         const next = queue.shift();
-        send(next.text, next.attachments);
+        send(next.text, next.attachments, next.transcribed);
     };
     /** Stop the answer and send `draft` at once: first in the queue, then
      *  Stop, and the answer's end sends it. The part already written stays,
@@ -413,7 +424,79 @@ function Chat({ args }) {
             .catch(error => { App.toast(i18n('chat.errorPrefix', { msg: error.message }), 'danger'); });
         if (!result) return;
         chat.messages = messagesFromSession(result.session);
-        send(text ?? result.message.text, (result.message.attachments || []).map(forSend));
+        // An edited voice message is typed text now: its recording no longer
+        // says the same thing, so it stays behind. Regenerating keeps both.
+        const original = result.message;
+        const voice = !!original.transcribed && text === undefined;
+        const attachments = (original.attachments || [])
+            .filter(attachment => voice || !original.transcribed || attachment.kind !== 'audio');
+        send(text ?? original.text, attachments.map(forSend), voice);
+    };
+
+    /* ---- voice message -------------------------------------------------
+     * Record, transcribe on the server, send at once: the transcript is the
+     * message and the recording rides along, for a model that can hear it.
+     * `transcribed` tells the model the text may be misheard. */
+
+    const record = async () => {
+        if (chat.voice || viewing()) return;
+        const type = VOICE_TYPES.find(([mime]) => MediaRecorder.isTypeSupported(mime));
+        let stream;
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        } catch (error) {
+            App.toast(i18n('chat.voiceDenied', { error: error.message || error.name }), 'danger');
+            return;
+        }
+        // 32 kbps is plenty for speech, as voice notes use; Chrome's default of
+        // 128 kbps made every message four times heavier in the session file.
+        const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 32000, ...(type ? { mimeType: type[0] } : {}) });
+        const chunks = [];
+        const voice = chat.voice = { state: 'recording', recorder, started: Date.now(), cancelled: false,
+                                     extension: type ? type[1] : 'webm', ticker: setInterval(redraw, 1000) };
+        recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+        recorder.onstop = () => {
+            stream.getTracks().forEach(track => track.stop());
+            clearInterval(voice.ticker);
+            if (voice.cancelled) return;
+            transcribe(voice, new Blob(chunks, { type: recorder.mimeType || (type ? type[0] : 'audio/webm') }));
+        };
+        recorder.start();
+        voice.limit = setTimeout(() => stopVoice(false), MAX_VOICE_SECONDS * 1000);
+        redraw();
+    };
+    /** Stop recording: `cancel` throws the recording away. */
+    const stopVoice = cancel => {
+        const voice = chat.voice;
+        if (!voice || voice.state !== 'recording') return;
+        clearTimeout(voice.limit);
+        voice.cancelled = cancel;
+        if (cancel) chat.voice = null;
+        else voice.state = 'transcribing';
+        voice.recorder.stop();
+        redraw();
+    };
+    const transcribe = async (voice, blob) => {
+        try {
+            const data = await readFile(blob, true);
+            const result = await App.api('POST', '/chat/transcribe', { data });
+            const text = (result?.text || '').trim();
+            if (!text) return App.toast(i18n('chat.voiceNoSpeech'), 'warning');
+            const mime = blob.type.split(';')[0];
+            const draft = { key: messageKey(), text, transcribed: true,
+                            attachments: [{ name: `${i18n('chat.voiceFile')}.${voice.extension}`, kind: 'audio', data, mime }] };
+            // Same road as a typed message: now, or after the answer coming.
+            if (!chat.sending && chat.loaded && !viewing()) send(draft.text, draft.attachments, true);
+            else {
+                queue.push(draft);
+                chat.stick = true;
+            }
+        } catch (error) {
+            App.toast(i18n('chat.voiceFailed', { error: error.message }), 'danger');
+        } finally {
+            if (chat.voice === voice) chat.voice = null;
+            redraw();
+        }
     };
     const addFiles = async files => {
         for (const file of files) {
@@ -496,6 +579,9 @@ function Chat({ args }) {
     const visible = chat.messages.filter(message => !message.hidden);
     const lastAnswer = [...visible].reverse().find(message => message.role === 'assistant');
     const hasDraft = !!(chat.text.trim() || chat.attachments.length);
+    const voice = chat.voice;
+    const showMic = !readOnly && !!caps?.transcribe && canRecord();
+    const elapsed = voice ? Math.floor((Date.now() - voice.started) / 1000) : 0;
     let userTurn = 0;
 
     return html`<div class="chat-layout mx-auto">
@@ -545,7 +631,7 @@ function Chat({ args }) {
             ${!readOnly && queue.length > 0 && html`<div class="chat-queue mb-2">
                 ${queue.map(item => html`<div class="msg msg-user msg-queued" key=${'queued-' + item.key}>
                     ${item.attachments.length > 0 && html`<div class="small mb-1">${item.attachments.map(attachment =>
-                        html`<span class="me-2"><i class="bi bi-paperclip"></i> ${attachment.name}</span>`)}</div>`}
+                        html`<span class="me-2"><i class=${'bi ' + (attachment.kind === 'audio' ? 'bi-mic' : 'bi-paperclip')}></i> ${attachment.name}</span>`)}</div>`}
                     ${item.text && html`<div class="msg-text">${item.text}</div>`}
                     <div class="msg-actions msg-queued-bar">
                         <span class="me-auto"><i class="bi bi-hourglass-split"></i> ${i18n('chat.queued')}</span>
@@ -567,6 +653,16 @@ function Chat({ args }) {
             <div class="input-group chat-composer">
                 <button class="btn btn-outline-secondary" type="button" title=${i18n('chat.attachTitle')} aria-label=${i18n('chat.attachTitle')}
                         disabled=${readOnly} onClick=${() => fileInput.current.click()}><i class="bi bi-paperclip"></i></button>
+                ${showMic && (!voice
+                    ? html`<button class="btn btn-outline-secondary" type="button" title=${i18n('chat.voiceTitle')} aria-label=${i18n('chat.voiceTitle')}
+                                   onClick=${record}><i class="bi bi-mic"></i></button>`
+                    : voice.state === 'recording'
+                    ? html`<button class="btn btn-danger voice-recording" type="button" title=${i18n('chat.voiceStop')} aria-label=${i18n('chat.voiceStop')}
+                                   onClick=${() => stopVoice(false)}><i class="bi bi-mic-fill"></i> <span class="voice-time">${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}</span></button>
+                           <button class="btn btn-outline-secondary" type="button" title=${i18n('chat.voiceCancel')} aria-label=${i18n('chat.voiceCancel')}
+                                   onClick=${() => stopVoice(true)}><i class="bi bi-x-lg"></i></button>`
+                    : html`<button class="btn btn-outline-secondary" type="button" disabled title=${i18n('chat.voiceTranscribing')} aria-label=${i18n('chat.voiceTranscribing')}>
+                                   <span class="spinner-border spinner-border-sm"></span></button>`)}
                 <textarea ref=${input} class="form-control" rows="1" value=${chat.text} disabled=${readOnly}
                           placeholder=${i18n(readOnly ? 'chat.archivedPlaceholder' : 'chat.inputPlaceholder')} aria-label=${i18n('chat.inputPlaceholder')}
                           onInput=${event => { chat.text = event.target.value; redraw(); }} onKeyDown=${keys} onPaste=${paste}></textarea>

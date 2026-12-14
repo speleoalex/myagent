@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Librarian: an open book. -->
+  <defs>
+    <!-- userSpaceOnUse: anything filled with url(#bg) matches the disc behind it exactly. -->
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="256">
+      <stop offset="0" stop-color="#a1887f"/>
+      <stop offset="1" stop-color="#5d4037"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="128" fill="url(#bg)"/>
+  <g fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M122 86 C104 74 82 72 58 76 V178 C82 174 104 176 122 188 Z" fill="#fff" stroke="#fff" stroke-width="8"/>
+    <path d="M134 86 C152 74 174 72 198 76 V178 C174 174 152 176 134 188 Z" fill="#fff" stroke="#fff" stroke-width="8"/>
+    <path d="M76 102 L106 106 M76 124 L106 128 M76 146 L106 150 M150 106 L180 102 M150 128 L180 124 M150 150 L180 146" stroke="url(#bg)" stroke-width="7"/>
+  </g>
+</svg>

@@ -109,7 +109,7 @@ anni. Anche quando internet no.
 | **File nella chat** | i tool consegnano immagini, pagine HTML e download nella conversazione per riferimento, mai attraverso il modello; gli agenti costruiscono così pagine e report autocontenuti, seguendo la skill `html-page` ([dettagli](docs/TOOLS.md#returning-files-to-the-user-resources)) |
 | **Server MCP** | server via stdio o HTTP si aggiungono all'elenco dei tool; incolla una configurazione di Claude Desktop per importarli ([dettagli](docs/MCP.md)) |
 | **IoT e domotica** | gli agenti chiamano le API HTTP locali dei tuoi dispositivi (Home Assistant, Shelly, Tasmota, ESPHome, Hue …) sulla LAN ([dettagli](docs/AGENTS.md#local-devices--home-automation)) |
-| **Chat dal vivo** | streaming dei token, generazione in background che puoi lasciare e riprendere, pulsante di stop, cronologia, rigenerazione, modifica del prompt |
+| **Chat dal vivo** | streaming dei token, generazione in background che puoi lasciare e riprendere, pulsante di stop, cronologia, rigenerazione, modifica del prompt, messaggi vocali dal microfono (trascritti sul tuo server; un modello che accetta audio sente anche la registrazione) |
 | **Modelli che ragionano** | il ragionamento viene separato mentre scorre e mostrato richiuso: non finisce mai nella risposta, nel prompt successivo o in un altoparlante |
 | **Telegram e voce** | collega un agente a un bot Telegram ([connettori](connectors/README.md)) o a un satellite vocale, con il riconoscimento vocale sul tuo server ([satellite](satellite/README.md)) |
 | **UI installabile** | si installa come app e viene messa in cache, quindi si apre anche senza rete; inglese e italiano inclusi |

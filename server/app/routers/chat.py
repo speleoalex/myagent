@@ -1,10 +1,12 @@
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 import asyncio
+import base64
 import json
 import logging
+import re
 
-from app import config
+from app import config, speech
 from app.engine import prompts
 from app.engine.agent_router import AUTO, mark_foreign, resolve_auto
 from app.engine.channel_turn import run_channel_turn
@@ -15,7 +17,7 @@ from app.engine.memory_compactor import cancel_compaction, schedule_compaction
 from app.ids import is_valid_id
 from app.storage.channel_sessions import mark_operator_turn
 from app.models import (Agent, ChatRequest, ChatResponse, ChatMessage,
-                        ModelConfig)
+                        ModelConfig, TranscribeRequest)
 from app.storage.sessions import (delegation_history, memory_context, now_iso,
                                   recent_tools, record_turn, record_user_turn, steps_from,
                                   tool_history)
@@ -39,7 +41,8 @@ def _sse(agen):
 
 def _record_user(session: dict, req: ChatRequest) -> None:
     record_user_turn(session, req.message,
-                     [a.model_dump() for a in req.attachments], req.agent_id)
+                     [a.model_dump() for a in req.attachments], req.agent_id,
+                     req.transcribed)
 
 
 def _remember_model_override(session: dict, req: ChatRequest) -> None:
@@ -161,6 +164,7 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
     mark_operator_turn()
     response = await executor.run(req.message, prior, attachments,
                                   memory_context=memory_context(session),
+                                  transcribed=req.transcribed,
                                   delegations=delegation_history(session),
                                   tool_results=tool_history(session),
                                   recent_tools=recent_tools(session))
@@ -178,7 +182,7 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
 
 
 def _make_drive(executor, message, prior, attachments, session, session_store, live=None,
-                announce_agent: str | None = None):
+                announce_agent: str | None = None, transcribed: bool = False):
     """Build the async routine that drives one turn: stream events from the
     executor, persist the turn, and emit each event into the LiveRun. On Stop
     (task cancellation) it persists the partial answer instead of losing it.
@@ -198,6 +202,7 @@ def _make_drive(executor, message, prior, attachments, session, session_store, l
         try:
             async for event in executor.run_stream(
                     message, prior, attachments, memory_context(session),
+                    transcribed=transcribed,
                     delegations=delegation_history(session),
                     tool_results=tool_history(session),
                     recent_tools=recent_tools(session)):
@@ -306,7 +311,8 @@ async def chat_stream(req: ChatRequest, request: Request):
 
     drive = _make_drive(executor, req.message, prior, attachments, session,
                         session_store, live,
-                        announce_agent=req.agent_id if req.agent_auto else None)
+                        announce_agent=req.agent_id if req.agent_auto else None,
+                        transcribed=req.transcribed)
     run = live.start(sid, drive)
     return _sse(run.subscribe())
 
@@ -329,7 +335,9 @@ async def chat_capabilities(request: Request, agent_id: str = "",
     """
     stores: Stores = request.app.state.stores
     out = {"model_id": None, "model_name": None, "reasoning": False,
-           "reasoning_default": None}
+           "reasoning_default": None,
+           # The microphone button: shown only where a recording can become text.
+           "transcribe": speech.transcription_available(request.app.state.tool_registry)}
     # Auto mode picks the agent only once the message is known, so there is no
     # effective model yet; the models it routes between are the user's own, so
     # fall back to the chat's own default rather than promising nothing.
@@ -356,6 +364,41 @@ async def chat_capabilities(request: Request, agent_id: str = "",
     except Exception as e:
         log.debug("Chat capabilities for '%s': %s", agent_id, e)
     return out
+
+
+# The container a browser records in -> the extension of the stored file.
+# document_extract picks the audio path by extension, and ".mp4" would read as
+# a video: Safari's recording becomes .m4a.
+_VOICE_EXT = {"webm": ".webm", "ogg": ".ogg", "mp4": ".m4a", "x-m4a": ".m4a",
+              "aac": ".aac", "mpeg": ".mp3", "wav": ".wav", "x-wav": ".wav"}
+
+
+@router.post("/transcribe")
+async def chat_transcribe(req: TranscribeRequest, request: Request) -> dict:
+    """A voice message from the chat's microphone, as text. The client then
+    sends the turn with it, the recording attached and ``transcribed`` set.
+    ``text`` is "" when no speech was recognized."""
+    registry = request.app.state.tool_registry
+    if not speech.transcription_available(registry):
+        raise HTTPException(503, "Speech transcription is not installed")
+    head, _, b64 = (req.data.partition(",") if req.data.startswith("data:")
+                    else ("", "", req.data))
+    try:
+        content = base64.b64decode(b64, validate=True)
+    except ValueError:
+        raise HTTPException(400, "data is not valid base64")
+    if not content:
+        raise HTTPException(400, "Empty recording")
+    if len(content) > speech.MAX_AUDIO:
+        raise HTTPException(413, "Recording too large")
+    container = re.match(r"data:audio/([\w.+-]+)", head)
+    ext = _VOICE_EXT.get(container.group(1).lower() if container else "", ".webm")
+    try:
+        text = await speech.transcribe(registry, content, "voice" + ext)
+    except Exception as e:
+        log.warning("Chat transcription failed: %s", e)
+        raise HTTPException(502, "Transcription failed")
+    return {"text": text}
 
 
 def _live_session_id(request: Request, session_id: str) -> str:

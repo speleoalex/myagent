@@ -508,6 +508,15 @@ class Attachment(BaseModel):
     mime: str | None = None
 
 
+class TranscribeRequest(BaseModel):
+    """A recording from the chat's microphone (POST /api/chat/transcribe).
+
+    No language field, on purpose: whisper told the wrong language does not
+    fail, it TRANSLATES (Italian speech under an English UI came back in
+    English), so detection is safer than any guess the page could make."""
+    data: str            # data:audio/...;base64,... as the attachment carries it
+
+
 class ChatRequest(BaseModel):
     agent_id: str
     message: str
@@ -529,11 +538,13 @@ class ChatRequest(BaseModel):
     # display message stays exactly what the person typed. Per message, not per
     # session, because in a group chat the sender changes at every turn.
     sender: str | None = None
-    # True when `message` arrived as SPEECH and was machine-transcribed (voice
-    # satellite, Telegram voice note). The executor adds a turn-scoped system
-    # note (prompts.SECTION_VOICE): a garbled transcript should earn a short
-    # "please repeat", not a best guess. Per message, like `sender` — the next
-    # turn may well be typed.
+    # True when `message` arrived as SPEECH and was machine-transcribed (the
+    # chat's microphone, voice satellite, Telegram voice note). The executor
+    # adds a turn-scoped system note (prompts.SECTION_VOICE): a garbled
+    # transcript should earn a short "please repeat", not a best guess. Per
+    # message, like `sender` — the next turn may well be typed. An audio
+    # attachment on such a message is its recording: inlined for a model with
+    # supports_audio, left out of the turn for any other.
     transcribed: bool = False
     # Model id to use FOR THIS CHAT in place of the configured default. Applies
     # only to agents whose model is the "default" sentinel — an agent pinned to

@@ -793,7 +793,7 @@ thresholds. Three properties hold this together:
   fixed over.
 - **The language is sent per request, not stored twice.** The device puts its
   `language` in each inbound payload and the plugin passes it to
-  `CoreClient.transcribe` → `document_extract` → Whisper, which transcribes
+  `CoreClient.transcribe` → `app.speech` → `document_extract` → Whisper, which transcribes
   measurably better told than guessing. Mirroring the value onto the binding
   would create a second copy free to disagree with the one the microphone
   actually uses.
@@ -959,6 +959,29 @@ serving the static files. The server side of the split is
 same-origin only). The CORS middleware is added AFTER the API-key middleware,
 which makes it the outer layer: a CORS preflight carries no `Authorization`
 header, so the key check must not see it first.
+
+### Voice messages
+
+The chat's microphone records with `MediaRecorder` (webm/opus, mp4 on Safari,
+32 kbps), posts the recording to `POST /api/chat/transcribe` and sends the turn
+at once: the transcript is the message, the recording rides along as an audio
+attachment and `transcribed: true` buys the model the `SECTION_VOICE` note
+(answer, or ask to repeat, never guess). One transcription path serves the
+chat, the voice satellite and Telegram: `app/speech.py`, which runs the
+`document_extract` tool as a subprocess, with whisper's VAD filter on (without
+it, silence comes back as a stock subtitle line). No language is sent: whisper
+told the wrong one translates instead of transcribing.
+
+The server decides what the model gets, because only it knows which model will
+answer. With `supports_audio` the recording is inlined as `input_audio`,
+converted to wav by ffmpeg (OpenAI and llama.cpp take wav or mp3 only), and
+the note adds that the recording wins over the transcript. Without it the
+recording is dropped from the turn, so it never appears in the attachment
+manifest as a file for `document_extract` to transcribe a second time. The
+transcript is kept in every case: history, title, memory and the auto-router
+live on text, and the next turns re-read text, not audio. The session stores
+the flag, so the history marks the message and regenerating it runs it as voice
+again; editing its text makes it a typed message and leaves the recording out.
 
 ### Installable (PWA)
 

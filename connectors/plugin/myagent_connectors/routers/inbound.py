@@ -20,6 +20,8 @@ import logging
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from app import speech
+
 from myagent_connectors.models import Binding
 from myagent_connectors.services import Connectors, services
 
@@ -27,9 +29,6 @@ log = logging.getLogger("connectors.inbound")
 
 router = APIRouter()
 
-# Decoded audio cap — mirrors the Telegram channel's MAX_FILE reasoning: a
-# push-to-talk utterance is seconds long, anything bigger is a mistake.
-MAX_AUDIO = 15 * 1024 * 1024
 
 
 class InboundReq(BaseModel):
@@ -82,7 +81,7 @@ async def inbound(binding_id: str, req: InboundReq, request: Request):
             content = base64.b64decode(req.audio_b64, validate=True)
         except Exception:
             raise HTTPException(400, "audio_b64 is not valid base64")
-        if len(content) > MAX_AUDIO:
+        if len(content) > speech.MAX_AUDIO:
             raise HTTPException(400, "audio too large")
         try:
             text = await svc.core.transcribe(content, req.filename,

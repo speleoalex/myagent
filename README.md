@@ -118,7 +118,7 @@ years. Even when the internet doesn't.
 | **Files into the chat** | tools deliver images, HTML pages and downloads into the conversation by reference, never through the model; agents build self-contained pages and reports this way, following the `html-page` skill ([details](docs/TOOLS.md#returning-files-to-the-user-resources)) |
 | **MCP servers** | stdio and HTTP servers join the tool list; paste a Claude Desktop config to import ([details](docs/MCP.md)) |
 | **IoT & home automation** | agents call your devices' local HTTP APIs (Home Assistant, Shelly, Tasmota, ESPHome, Hue …) over the LAN ([details](docs/AGENTS.md#local-devices--home-automation)) |
-| **Live chat** | token streaming, background generation you can leave and re-attach to, stop button, history, regenerate, prompt editing |
+| **Live chat** | token streaming, background generation you can leave and re-attach to, stop button, history, regenerate, prompt editing, voice messages from the microphone (transcribed on your server; a model that takes audio also hears the recording) |
 | **Thinking models** | chain-of-thought is separated as it streams and shown collapsed: it never reaches the reply, the next prompt, or a speaker |
 | **Telegram and voice** | bridge an agent to a Telegram bot ([connectors](connectors/README.md)) or to a voice satellite, with speech recognised on your own server ([satellite](satellite/README.md)) |
 | **Installable UI** | installs as an app and is cached, so it opens with the network down; English and Italian out of the box |

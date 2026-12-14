@@ -288,12 +288,15 @@ function UserMessage({ msg, canEdit, followed, onEdit }) {
             setEditing(false);
         }
     };
+    // Editing a voice message turns it into typed text: its recording stays
+    // behind (rewind in pages/chat.js), so it is not counted as resent.
+    const resent = msg.transcribed ? msg.attachments.filter(attachment => attachment.kind !== 'audio') : msg.attachments;
     if (editing) {
         return html`<div class="msg msg-user editing">
             <textarea ref=${area} class="form-control form-control-sm msg-edit" value=${draft}
                       rows=${Math.min(12, Math.max(2, draft.split('\n').length))}
                       onInput=${event => setDraft(event.target.value)} onKeyDown=${keys}></textarea>
-            ${msg.attachments.length > 0 && html`<div class="msg-edit-note">${i18n('chat.editAttachments', { n: msg.attachments.length })}</div>`}
+            ${resent.length > 0 && html`<div class="msg-edit-note">${i18n('chat.editAttachments', { n: resent.length })}</div>`}
             ${followed && html`<div class="msg-edit-note">${i18n('chat.editWarning')}</div>`}
             <div class="msg-actions">
                 <button type="button" class="btn btn-sm btn-light" onClick=${submit}>${i18n('chat.editSend')}</button>
@@ -305,9 +308,12 @@ function UserMessage({ msg, canEdit, followed, onEdit }) {
         ${msg.attachments.length > 0 && html`<div class="d-flex flex-wrap gap-2 mb-1">
             ${msg.attachments.map((attachment, index) => attachment.kind === 'image'
                 ? html`<img key=${index} class="msg-attachment" src=${attachment.data} alt=${attachment.name} />`
+                : attachment.kind === 'audio' && attachment.data
+                ? html`<audio key=${index} class="msg-audio" controls preload="none" src=${attachment.data} aria-label=${attachment.name}></audio>`
                 : html`<span key=${index} class="badge text-bg-secondary"><i class="bi bi-file-earmark-text"></i> ${attachment.name}</span>`)}
         </div>`}
-        ${msg.text && html`<div class="msg-text">${msg.text}</div>`}
+        ${msg.text && html`<div class="msg-text">${msg.transcribed && html`<i class="bi bi-mic-fill msg-voice me-1" title=${i18n('chat.voiceTranscribed')}
+            aria-label=${i18n('chat.voiceTranscribed')}></i>`}${msg.text}</div>`}
         <${Time} ts=${msg.ts} />
         ${canEdit && html`<div class="msg-actions"><${Act} icon="pencil" title=${i18n('chat.editPrompt')} onClick=${start} /></div>`}
     </div>`;

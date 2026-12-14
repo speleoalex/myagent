@@ -963,7 +963,13 @@ def extract_audio(path: Path, out_dir: Path, language: str | None) -> str:
 
     model_size = os.environ.get("MYAGENT_WHISPER_MODEL", "small")
     model = WhisperModel(model_size, device="cpu", compute_type="int8")
-    segments, info = model.transcribe(audio_path, language=(language or None))
+    # The VAD filter drops what is not speech before whisper sees it. Without it
+    # whisper does not return nothing on silence, it returns a stock phrase
+    # from its training subtitles ("Sottotitoli e revisione a cura di QTSS",
+    # measured on 3 s of silence), which then reaches an agent as a message.
+    # Silero ships inside faster-whisper: nothing to download.
+    segments, info = model.transcribe(audio_path, language=(language or None),
+                                      vad_filter=True)
     text = "".join(seg.text for seg in segments).strip()
 
     header = f"# {path.name}\n\n_Audio transcription"

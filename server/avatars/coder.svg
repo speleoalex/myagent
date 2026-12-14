@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Coder: angle brackets and a slash. -->
+  <defs>
+    <!-- userSpaceOnUse: anything filled with url(#bg) matches the disc behind it exactly. -->
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="256">
+      <stop offset="0" stop-color="#66bb6a"/>
+      <stop offset="1" stop-color="#2e7d32"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="128" fill="url(#bg)"/>
+  <g fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M98 88 L58 128 L98 168" stroke-width="16"/>
+    <path d="M158 88 L198 128 L158 168" stroke-width="16"/>
+    <path d="M142 74 L114 182" stroke-width="16"/>
+  </g>
+</svg>

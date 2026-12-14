@@ -16,12 +16,12 @@ import asyncio
 import logging
 
 from app import config as app_config
+from app import speech
 from app.engine.agent_router import AUTO, resolve_auto
 from app.engine.channel_turn import run_channel_turn
 from app.engine.default_model import resolve_default
 from app.engine.executor import AgentExecutor, resolve_model_for_agent
 from app.models import CHAT_KIND, Agent, ChatRequest, ModelConfig
-from app.storage.attachments import store_attachment
 
 from myagent_connectors import config
 
@@ -151,33 +151,11 @@ class CoreClient:
 
     async def transcribe(self, content: bytes, name: str,
                          language: str | None = None) -> str:
-        """Transcribe a voice message, via the bundled document_extract tool.
-
-        The plugin used to carry its own faster-whisper wrapper. Running it here
-        would put a heavy native library (ctranslate2) inside the agent's own
-        process, where a segfault takes down every chat — precisely the isolation
-        a separate service used to provide for free. document_extract already
-        does the identical job (same ffmpeg normalization, same model, same
-        MYAGENT_WHISPER_MODEL) and the registry runs it as a subprocess with a
-        timeout and a guaranteed kill, so this both deletes a duplicate
-        implementation and buys the isolation back.
-
-        Called directly rather than through the agent's granted tools: this is
-        transport plumbing, like the executor writing attachments to disk, not
-        something the model decided to do.
-        """
-        path = store_attachment(content, name, "audio")
-        if not path:
-            raise RuntimeError("could not store the audio file")
-        args = {"path": path}
-        if language:
-            args["language"] = language
-        out = await self._state.tool_registry.execute("document_extract", args)
-        if out.startswith("ERROR"):
-            raise RuntimeError(out[:200])
-        # Output is "# <name>\n\n_Audio transcription…_\n\n<text>" — keep the text.
-        parts = out.split("\n\n", 2)
-        return (parts[2] if len(parts) > 2 else out).strip()
+        """Transcribe a voice message: the server's one speech-to-text path
+        (``app.speech``), which the chat's microphone uses too. "" when no
+        speech was recognized."""
+        return await speech.transcribe(self._state.tool_registry, content, name,
+                                       language)
 
     def last_activity(self, session_id: str) -> str:
         """When a channel session last moved (``updated_at``), "" if it does not

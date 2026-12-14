@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Web Researcher: the globe under a magnifying glass. -->
+  <defs>
+    <!-- userSpaceOnUse: anything filled with url(#bg) matches the disc behind it exactly. -->
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="256">
+      <stop offset="0" stop-color="#42a5f5"/>
+      <stop offset="1" stop-color="#0d47a1"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="128" fill="url(#bg)"/>
+  <g fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M154 154 L194 194" stroke-width="24"/>
+    <circle cx="114" cy="114" r="54" fill="url(#bg)"/>
+    <ellipse cx="114" cy="114" rx="22" ry="54" stroke-width="8"/>
+    <path d="M60 114 H168 M68 88 H160 M68 140 H160" stroke-width="8"/>
+  </g>
+</svg>

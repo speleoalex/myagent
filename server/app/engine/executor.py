@@ -6,10 +6,13 @@ import copy
 import json
 import logging
 import re
+import shutil
+import tempfile
 import time
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 
 from app import config, skills
 from app.engine import embedding, imagegen, prompts, trace
@@ -159,6 +162,30 @@ def newest_turns(messages: list[dict], budget: int, estimate) -> list[dict]:
 def _cut(text: str, scale: float) -> str:
     keep = int(len(text) * scale)
     return text if keep >= len(text) else text[:keep].rstrip() + " … [cut]"
+
+
+async def _to_wav(raw: bytes) -> bytes | None:
+    """``raw`` audio in any container as 16 kHz mono wav, or None. The output
+    goes to a file, not a pipe: on a pipe ffmpeg cannot seek back to write the
+    sizes in the wav header, and decoders read the result differently."""
+    if not shutil.which("ffmpeg"):
+        return None
+    with tempfile.TemporaryDirectory() as tmp:
+        src, dst = Path(tmp) / "in", Path(tmp) / "out.wav"
+        src.write_bytes(raw)
+        proc = await asyncio.create_subprocess_exec(
+            "ffmpeg", "-nostdin", "-v", "error", "-i", str(src),
+            "-ar", "16000", "-ac", "1", str(dst),
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=60)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+            return None
+        if proc.returncode != 0 or not dst.exists():
+            return None
+        return dst.read_bytes()
 
 
 def _tool_call_args(tc: dict) -> dict:
@@ -1559,6 +1586,27 @@ class AgentExecutor:
         parts.extend(media_parts)
         return parts
 
+    async def _audio_for_model(self, attachments: list[dict] | None):
+        """input_audio takes wav or mp3 only (OpenAI, llama.cpp): a recording
+        in another container, the browser's webm/opus or Telegram's ogg, is
+        converted to 16 kHz mono wav before it is inlined. Without ffmpeg, or
+        when it fails, the original goes and the backend's error says why."""
+        out = []
+        for att in attachments or []:
+            att = att or {}
+            if att.get("kind") == "audio" and att.get("data"):
+                _, fmt = self._audio_inline(att["data"], att.get("mime"))
+                raw = (self._decode_attachment_data(att["data"])
+                       if fmt not in ("wav", "mp3") else None)
+                wav = await _to_wav(raw) if raw else None
+                if wav:
+                    att = {**att, "mime": "audio/wav",
+                           "name": Path(att.get("name") or "audio").stem + ".wav",
+                           "data": "data:audio/wav;base64,"
+                                   + base64.b64encode(wav).decode("ascii")}
+            out.append(att)
+        return out or None
+
     @staticmethod
     def _audio_inline(data: str, mime: str | None) -> tuple[str | None, str]:
         """Return (base64_without_prefix, format) for an OpenAI input_audio part.
@@ -2202,6 +2250,10 @@ class AgentExecutor:
             suffix += self._build_attachments_manifest(attachments)
         if transcribed:
             suffix += prompts.SECTION_VOICE
+            # Only reachable with supports_audio: otherwise _run_stream_inner
+            # took the recording out of the turn.
+            if any((a or {}).get("kind") == "audio" for a in attachments or []):
+                suffix += prompts.VOICE_RECORDING_NOTE
         if foreign_context:
             suffix += prompts.SECTION_FOREIGN_HISTORY.format(
                 transcript=foreign_context)
@@ -2361,6 +2413,15 @@ class AgentExecutor:
         # Same contract: handed in per run by whoever owns the session, so the
         # executor stays session-agnostic. Sub-agents get nothing here either.
         self._tool_results = list(tool_results or [])
+        if transcribed and not getattr(self.model_config, "supports_audio", False):
+            # In a dictated message an audio attachment is its own recording,
+            # already here as the transcript. A model that cannot hear it would
+            # find it in the manifest as a "file only" item and spend a tool
+            # round transcribing what it has already read.
+            attachments = [a for a in attachments or []
+                           if (a or {}).get("kind") != "audio"] or None
+        elif getattr(self.model_config, "supports_audio", False):
+            attachments = await self._audio_for_model(attachments)
         # Write attachments to workspace files (stamping a `path` on each) so the
         # model can reach any file via a tool, independently of what it can read
         # inline. Done once here; forwarded sub-agent attachments carry the path.

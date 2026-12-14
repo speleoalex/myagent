@@ -8,7 +8,7 @@
  * mutates the answer, bumps `rev`, and the page draws it.
  *
  * A message:
- *   {role: 'user', text, attachments, ts}
+ *   {role: 'user', text, attachments, transcribed, ts}   transcribed: a voice message
  *   {role: 'error' | 'notice', text, ts}
  *   {role: 'assistant', flow, reasoning, reasoningLive, context, resources,
  *    sources, ts, agentId, waiting, stopped, empty, hidden, rev}
@@ -98,7 +98,7 @@ function messagesFromSession(session) {
             tools = [];
             if (message.agent_id) lastAgent = message.agent_id;
             out.push({ role: 'user', key: messageKey(), text: message.text || '',
-                       attachments: message.attachments || [], ts: message.ts });
+                       attachments: message.attachments || [], transcribed: !!message.transcribed, ts: message.ts });
         } else if (message.role === 'tool') {
             tools.push(message);
         } else if (message.role === 'assistant') {

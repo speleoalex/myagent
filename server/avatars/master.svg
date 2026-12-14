@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Master Agent: the hub that routes to the other agents. -->
+  <defs>
+    <!-- userSpaceOnUse: anything filled with url(#bg) matches the disc behind it exactly. -->
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="256">
+      <stop offset="0" stop-color="#5c6bc0"/>
+      <stop offset="1" stop-color="#283593"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="128" fill="url(#bg)"/>
+  <g fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M128 128 L76 78 M128 128 L180 78 M128 128 L76 178 M128 128 L180 178" stroke-width="10"/>
+    <circle cx="76" cy="78" r="17" fill="#fff" stroke="none"/>
+    <circle cx="180" cy="78" r="17" fill="#fff" stroke="none"/>
+    <circle cx="76" cy="178" r="17" fill="#fff" stroke="none"/>
+    <circle cx="180" cy="178" r="17" fill="#fff" stroke="none"/>
+    <circle cx="128" cy="128" r="30" fill="#fff" stroke="none"/>
+    <circle cx="128" cy="128" r="11" fill="url(#bg)" stroke="none"/>
+  </g>
+</svg>

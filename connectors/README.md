@@ -204,7 +204,8 @@ Worth knowing:
 
 ## Voice notes: size and first run
 
-Transcription runs through the bundled `document_extract` tool, which the tool
+Transcription runs through the bundled `document_extract` tool (via
+`app/speech.py`, the same path as the chat's microphone), which the tool
 registry executes as a **subprocess** with a timeout. That matters: the Whisper
 runtime is a heavy native library, and a crash inside it would otherwise take
 down every chat in the agent's process.

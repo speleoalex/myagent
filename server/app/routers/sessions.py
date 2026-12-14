@@ -106,6 +106,9 @@ async def rewind_current(req: RewindReq, request: Request):
         "message": {
             "text": removed.get("text") or "",
             "attachments": removed.get("attachments") or [],
+            # A voice message regenerates as one: the model is told again
+            # that the text may be misheard.
+            "transcribed": bool(removed.get("transcribed")),
         },
         "session": session,
     }

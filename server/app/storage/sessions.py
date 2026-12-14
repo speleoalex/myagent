@@ -99,15 +99,20 @@ def memory_context(session: dict) -> list | None:
 
 
 def record_user_turn(session: dict, message: str, attachments: list[dict],
-                     agent_id: str) -> None:
-    """Append the user turn to the session and set the title on first message."""
-    session.setdefault("messages", []).append({
+                     agent_id: str, transcribed: bool = False) -> None:
+    """Append the user turn to the session and set the title on first message.
+    ``transcribed`` is kept so the history can mark a dictated message, and
+    regenerating it runs as one again."""
+    entry = {
         "role": "user",
         "text": message,
         "attachments": attachments or [],
         "agent_id": agent_id,
         "ts": now_iso(),
-    })
+    }
+    if transcribed:
+        entry["transcribed"] = True
+    session.setdefault("messages", []).append(entry)
     session["agent_id"] = agent_id
     if not session.get("title"):
         session["title"] = title_from(message, attachments)

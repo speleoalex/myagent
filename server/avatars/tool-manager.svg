@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Tool Manager: a wrench, it builds and maintains tools. -->
+  <defs>
+    <!-- userSpaceOnUse: anything filled with url(#bg) matches the disc behind it exactly. -->
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="256">
+      <stop offset="0" stop-color="#ffa726"/>
+      <stop offset="1" stop-color="#e65100"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="128" fill="url(#bg)"/>
+  <g fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <mask id="cut">
+      <rect width="256" height="256" fill="#fff" stroke="none"/>
+      <rect x="149" y="40" width="22" height="56" rx="4" transform="rotate(45 160 96)" fill="#000" stroke="none"/>
+      <circle cx="84" cy="172" r="6" fill="#000" stroke="none"/>
+    </mask>
+    <g mask="url(#cut)">
+      <path d="M84 172 L150 106" stroke-width="28"/>
+      <circle cx="160" cy="96" r="38" fill="#fff" stroke="none"/>
+    </g>
+  </g>
+</svg>
