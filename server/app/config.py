@@ -220,6 +220,9 @@ LIBRARY_DIR = _runtime_dir("MYAGENT_LIBRARY", "library")
 # Derived data, safe to delete: currently the PDF text layers the library
 # search extracts. Losing it costs one re-extraction, never information.
 CACHE_DIR = _runtime_dir("MYAGENT_CACHE", "cache")
+# Piper voices (<name>.onnx + <name>.onnx.json) the chat reads replies with.
+# Downloaded models like the others in the cache: deleting one costs a fetch.
+VOICES_DIR = CACHE_DIR / "voices"
 
 # What a tool must remember from one run to the next (ids already seen, a
 # cursor), one subfolder per tool, handed to it as MYAGENT_STATE_DIR. Not the

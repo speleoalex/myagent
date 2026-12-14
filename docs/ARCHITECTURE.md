@@ -999,6 +999,37 @@ live on text, and the next turns re-read text, not audio. The session stores
 the flag, so the history marks the message and regenerating it runs it as voice
 again; editing its text makes it a typed message and leaves the recording out.
 
+### Spoken replies
+
+The chat's *read replies* switch (stored in the browser: it belongs to the
+device) and the *listen* button under each answer read a reply aloud. The page
+does the work, in `ui/lib/speech.js`: it cuts the streamed tokens at sentence
+ends, strips the Markdown (a port of the satellite's `speakable()`, kept in
+step by hand because the satellite is a standalone client), and fetches each
+sentence from `POST /api/chat/speak` as soon as it is complete. The WAVs are
+scheduled back to back on one `AudioContext`, so the first sentence plays while
+the model is still writing and there is no gap between the next ones. The server
+reads with Piper (`piper-tts`, installed by `install.sh`) and a voice from
+`$MYAGENT_HOME/cache/voices` (offered by `install.sh` for the machine's
+language): the first voice, by name, of the UI's language. Without one, the
+page uses the browser's `speechSynthesis`, and only if the browser has a voice
+(Chromium on Linux may expose the API with none behind it, and an utterance
+there never ends). `capabilities.speak` lists the languages the server reads.
+
+Piper runs inside the server process, unlike whisper: loading a voice costs
+0.9 s and reading a sentence 0.07-0.3 s, so a subprocess per sentence would
+triple the wait for the first word. The voice is dropped after 10 minutes
+unused (`VOICE_IDLE_S`), for the Orin's memory. A turn started with the switch
+on sends `spoken: true`, and the executor adds `SECTION_SPOKEN`: the user
+hears this reply, you are already speaking, never use a tool for it, plain
+sentences without tables, lists, links or code. The page strips the markup
+either way, so a model that ignores the note still sounds right; what the note
+adds is the shape, and the fact itself. Without "already" and "no tool" a
+model asked for "an audio reply" went looking for a way to make one: a cloud
+model ran espeak from the shell in 3 runs of 3, none with the current wording. A voice satellite turn sets it too. `call_agent` does not pass
+it on: a sub-agent's reply goes to its caller, not to a speaker. `clear_tokens`
+can only silence what is still queued; a sentence already heard stays heard.
+
 ### Installable (PWA)
 
 `ui/manifest.webmanifest` + `ui/sw.js` + `ui/js/pwa.js` make the UI installable

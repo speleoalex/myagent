@@ -305,7 +305,8 @@ function applyEvent(answer, state, event, on) {
 /** Read the server-sent events of `response` into `answer`. `on.changed()`
  *  after each chunk, `on.error(text)` and `on.notice(text)` for the messages
  *  that sit beside the answer, `on.auto()` true when the agent is picked per
- *  message. Resolves to 'idle' when an attach found nothing running. */
+ *  message, `on.event(event)` (optional) for every top-level event as it
+ *  arrives. Resolves to 'idle' when an attach found nothing running. */
 async function readAnswerStream(response, answer, on) {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -322,6 +323,7 @@ async function readAnswerStream(response, answer, on) {
             let event;
             try { event = JSON.parse(line.slice(6)); } catch { continue; }
             applyEvent(answer, state, event, on);
+            on.event?.(event);
         }
         answer.rev++;
         on.changed();

@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 import asyncio
 import base64
 import json
@@ -17,7 +17,7 @@ from app.engine.memory_compactor import cancel_compaction, schedule_compaction
 from app.ids import is_valid_id
 from app.storage.channel_sessions import mark_operator_turn
 from app.models import (Agent, ChatRequest, ChatResponse, ChatMessage,
-                        ModelConfig, TranscribeRequest)
+                        ModelConfig, SpeakRequest, TranscribeRequest)
 from app.storage.sessions import (delegation_history, memory_context, now_iso,
                                   recent_tools, record_turn, record_user_turn, steps_from,
                                   tool_history)
@@ -139,7 +139,8 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
     try:
         executor = await AgentExecutor.create_for_agent(
             req.agent_id, tool_registry, stores,
-            model_override=req.model_override, reasoning=req.reasoning)
+            model_override=req.model_override, reasoning=req.reasoning,
+            spoken=req.spoken)
     except ValueError as e:
         raise HTTPException(404, str(e))
     if routed_note:
@@ -290,7 +291,8 @@ async def chat_stream(req: ChatRequest, request: Request):
     try:
         executor = await AgentExecutor.create_for_agent(
             req.agent_id, tool_registry, stores,
-            model_override=req.model_override, reasoning=req.reasoning)
+            model_override=req.model_override, reasoning=req.reasoning,
+            spoken=req.spoken)
     except ValueError as e:
         raise HTTPException(404, str(e))
     if routed_note:
@@ -337,7 +339,10 @@ async def chat_capabilities(request: Request, agent_id: str = "",
     out = {"model_id": None, "model_name": None, "reasoning": False,
            "reasoning_default": None,
            # The microphone button: shown only where a recording can become text.
-           "transcribe": speech.transcription_available(request.app.state.tool_registry)}
+           "transcribe": speech.transcription_available(request.app.state.tool_registry),
+           # Languages the server reads replies in; the page uses the browser's
+           # voice for any other.
+           "speak": speech.voice_languages()}
     # Auto mode picks the agent only once the message is known, so there is no
     # effective model yet; the models it routes between are the user's own, so
     # fall back to the chat's own default rather than promising nothing.
@@ -405,6 +410,30 @@ async def chat_transcribe(req: TranscribeRequest, request: Request) -> dict:
         log.warning("Chat transcription failed: %s", e)
         raise HTTPException(502, "Transcription failed")
     return {"text": text}
+
+
+@router.post("/speak")
+async def chat_speak(req: SpeakRequest) -> Response:
+    """Read ``text`` aloud with the server's Piper voice for ``language``:
+    the WAV the page plays. 404 when no voice speaks that language, so the
+    page falls back to the browser's own."""
+    text = req.text.strip()
+    # Piper writes no audio for text without a letter or a digit, and an empty
+    # WAV is an error to the browser's decoder rather than silence.
+    if not any(ch.isalnum() for ch in text):
+        raise HTTPException(400, "Nothing to read")
+    if len(text) > speech.MAX_SPEAK_CHARS:
+        raise HTTPException(413, "Text too long")
+    if not speech.voice_languages():
+        raise HTTPException(503, "Speech synthesis is not installed")
+    try:
+        audio = await asyncio.to_thread(speech.synthesize, text, req.language)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except Exception as e:
+        log.warning("Speech synthesis failed: %s", e)
+        raise HTTPException(502, "Speech synthesis failed")
+    return Response(audio, media_type="audio/wav")
 
 
 def _live_session_id(request: Request, session_id: str) -> str:

@@ -417,6 +417,18 @@ if ! "$VENV/bin/python" -c "import onnxruntime, PIL" >/dev/null 2>&1; then
     fi
 fi
 
+# piper-tts: the chat reads replies aloud with it (POST /api/chat/speak). Same
+# rule as onnxruntime, which it runs on: wheels that only complete OUR install,
+# so installed; the voice is the download, and that is offered below. Without
+# either, the chat reads with the browser's own voice.
+if ! "$VENV/bin/python" -c "import piper" >/dev/null 2>&1; then
+    echo "  Installing piper-tts (spoken replies in the chat)..."
+    if ! "$VENV/bin/pip" install -q piper-tts; then
+        echo "  piper-tts could not be installed — the chat reads replies with the"
+        echo "  browser's voice. Retry: $VENV/bin/pip install piper-tts"
+    fi
+fi
+
 # fastembed: embeddings computed IN THIS PROCESS, so semantic search needs no
 # endpoint, no pulled model and no registered config — one dropdown entry in
 # Settings and it works. OFFERED rather than installed, unlike libzim and numpy
@@ -494,6 +506,58 @@ if "$VENV/bin/python" -c "import onnxruntime, PIL, numpy" >/dev/null 2>&1; then
         [ -n "$BG_OK" ] || echo "  Could not fetch it now — the first remove_background call will try again."
     else
         echo "  Skipped: the first remove_background call downloads it (about a minute)."
+    fi
+fi
+
+# A Piper voice in this machine's language ($LANG), offered like the models
+# above: 60-110 MB from Hugging Face. More voices are files dropped next to it
+# (<name>.onnx + <name>.onnx.json from rhasspy/piper-voices); the chat reads in
+# the UI's language and uses the first voice, by name, of that language. Python
+# resolves the folder, because config.py is the one place that computes paths.
+if "$VENV/bin/python" -c "import piper" >/dev/null 2>&1; then
+    case "${LANG%%_*}" in
+        it) VOICE="it_IT-paola-medium" ;;
+        de) VOICE="de_DE-thorsten-medium" ;;
+        fr) VOICE="fr_FR-siwis-medium" ;;
+        es) VOICE="es_ES-davefx-medium" ;;
+        *)  VOICE="en_US-lessac-medium" ;;
+    esac
+    # argv: install dir, voice name, and "check" to only ask whether it is there.
+    FETCH_VOICE='
+import sys, urllib.request
+sys.path.insert(0, sys.argv[1] + "/server")
+from app import config
+name = sys.argv[2]
+target = config.VOICES_DIR / (name + ".onnx")
+if target.exists() or sys.argv[3:] == ["check"]:
+    sys.exit(0 if target.exists() else 1)
+locale, speaker, quality = name.split("-", 2)
+lang = locale.split("_")[0]
+base = ("https://huggingface.co/rhasspy/piper-voices/resolve/main/"
+        f"{lang}/{locale}/{speaker}/{quality}/{name}")
+config.VOICES_DIR.mkdir(parents=True, exist_ok=True)
+# The .json first and the .onnx through a .part: a voice is found by its .onnx,
+# so an interrupted download must never leave one behind.
+urllib.request.urlretrieve(base + ".onnx.json", str(target) + ".json")
+part = config.VOICES_DIR / (name + ".onnx.part")
+urllib.request.urlretrieve(base + ".onnx", str(part))
+part.rename(target)
+'
+    if MYAGENT_HOME="$STATE_HOME" "$VENV/bin/python" -c "$FETCH_VOICE" \
+            "$INSTALL_DIR" "$VOICE" check 2>/dev/null; then
+        echo "  Voice $VOICE already present (spoken replies)."
+    elif ask "Download the voice $VOICE for spoken replies (60-110 MB)?"; then
+        VOICE_OK=1
+        if [ "$RUN_USER" != "$(id -un)" ]; then
+            sudo -u "$RUN_USER" MYAGENT_HOME="$STATE_HOME" \
+                "$VENV/bin/python" -c "$FETCH_VOICE" "$INSTALL_DIR" "$VOICE" || VOICE_OK=""
+        else
+            MYAGENT_HOME="$STATE_HOME" \
+                "$VENV/bin/python" -c "$FETCH_VOICE" "$INSTALL_DIR" "$VOICE" || VOICE_OK=""
+        fi
+        [ -n "$VOICE_OK" ] || echo "  Could not fetch it — the chat reads with the browser's voice."
+    else
+        echo "  Skipped: the chat reads replies with the browser's voice."
     fi
 fi
 

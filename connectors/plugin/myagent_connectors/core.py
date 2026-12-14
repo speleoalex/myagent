@@ -73,7 +73,8 @@ class CoreClient:
                    source: str | None = None,
                    sender_id: str = "", sender_username: str = "",
                    sender_name: str = "",
-                   transcribed: bool = False) -> tuple[str, list[dict]]:
+                   transcribed: bool = False,
+                   spoken: bool = False) -> tuple[str, list[dict]]:
         """Run one agent turn; return ``(reply text, delivered resources)``.
 
         The resources are the files the turn flagged for the user (the
@@ -90,7 +91,8 @@ class CoreClient:
         ``transcribed`` says the message arrived as SPEECH and is a machine
         transcription (satellite /listen, Telegram voice note): the executor
         adds a turn-scoped system note so a garbled transcript earns a short
-        "please repeat" instead of a best guess.
+        "please repeat" instead of a best guess. ``spoken`` says the reply
+        will be read aloud (a voice satellite): the executor tells the model.
 
         Raises on failure (a bad agent id, a model that is down, a turn that
         exceeds CHAT_TIMEOUT); the caller turns that into a message to the user.
@@ -114,6 +116,7 @@ class CoreClient:
             source=source,
             sender=sender or None,
             transcribed=transcribed,
+            spoken=spoken,
         )
         override = self.model_override(session_id)
         if override and state.stores.models.get(override) is None:
@@ -142,7 +145,7 @@ class CoreClient:
                     log.info("%s: %s", session_id, note)
             executor = await AgentExecutor.create_for_agent(
                 agent_id, state.tool_registry, state.stores,
-                model_override=override or None)
+                model_override=override or None, spoken=spoken)
             response = await asyncio.wait_for(
                 run_channel_turn(req, state.named_sessions, executor),
                 timeout=config.CHAT_TIMEOUT,

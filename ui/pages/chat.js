@@ -126,6 +126,7 @@ function Chat({ args }) {
 
     /** Stop reading what is streaming here; the server goes on. */
     const dropStreams = () => {
+        Voice.stop();
         chat.turn?.abort();
         chat.turn = null;
         chat.watch?.abort();
@@ -159,11 +160,20 @@ function Chat({ args }) {
             if (!inThisTurn('notice', [text || ''])) pushMessage({ role: 'notice', key: messageKey(), text: text || '', ts: localIso() }, answer);
         },
         auto: () => chat.agentId === 'auto',
+        // Read aloud while it streams, when this page started the turn with
+        // "read replies" on (an attach replays from the start: never read).
+        event: event => {
+            if (Voice.current !== answer.key) return;
+            if (event.type === 'token') Voice.feed(event.data || '');
+            else if (event.type === 'clear_tokens') Voice.discard();
+            else if (event.type === 'stopped') Voice.stop();
+        },
     });
     /** Stream one answer from `request()` (a fetch promise) into the chat. */
-    const runAnswer = async (request, controller) => {
+    const runAnswer = async (request, controller, speak = false) => {
         const answer = newAnswer();
         pushMessage(answer);
+        if (speak) Voice.begin(answer.key);
         chat.stick = true;
         redraw();
         try {
@@ -176,6 +186,7 @@ function Chat({ args }) {
             if (error.name !== 'AbortError' && !controller.attach) hooks(answer).error(error.message);
             answer.rev++;
         }
+        if (Voice.current === answer.key) Voice.end();
         return answer;
     };
     const send = async (message, attachments = [], transcribed = false) => {
@@ -183,14 +194,15 @@ function Chat({ args }) {
         pushMessage({ role: 'user', key: messageKey(), text: message, attachments, transcribed, ts: localIso() });
         chat.sending = true;
         const controller = chat.turn = new AbortController();
+        const speak = Voice.enabled && Voice.available();
         await runAnswer(fetch(App.apiUrl('/chat/stream'), {
             method: 'POST', signal: controller.signal,
             headers: { 'Content-Type': 'application/json', ...App.authHeaders() },
             body: JSON.stringify({
                 agent_id: chat.agentId, message, attachments: attachments.map(forSend), transcribed,
-                model_override: chat.modelOverride, reasoning: chat.reasoning,
+                model_override: chat.modelOverride, reasoning: chat.reasoning, spoken: speak,
             }),
-        }), controller);
+        }), controller, speak);
         finishTurn(controller);
     };
     /** A turn still running for the current chat: replay it, follow the tail. */
@@ -293,6 +305,7 @@ function Chat({ args }) {
     };
 
     useEffect(() => {
+        Voice.onchange = redraw;
         Promise.all([
             App.api('GET', '/agents?selectable=true').catch(() => []),
             // Image generators and embedders share the store and cannot chat.
@@ -306,6 +319,7 @@ function Chat({ args }) {
         return () => {
             dropStreams();
             stopVoice(true);
+            Voice.onchange = null;
         };
     }, []);
 
@@ -338,6 +352,7 @@ function Chat({ args }) {
         const query = `agent_id=${encodeURIComponent(chat.agentId)}&model_override=${encodeURIComponent(chat.modelOverride || '')}`;
         App.api('GET', '/chat/capabilities?' + query).catch(() => null).then(caps => {
             chat.caps = caps;
+            Voice.serverLanguages = caps?.speak || [];
             // A model with no switch: stop sending a stale preference to it.
             if (!caps?.reasoning) chat.reasoning = null;
             redraw();
@@ -440,6 +455,8 @@ function Chat({ args }) {
 
     const record = async () => {
         if (chat.voice || viewing()) return;
+        // A gesture: the spoken reply to this message plays long after it.
+        Voice.unlock();
         const type = VOICE_TYPES.find(([mime]) => MediaRecorder.isTypeSupported(mime));
         let stream;
         try {
@@ -583,6 +600,7 @@ function Chat({ args }) {
     const hasDraft = !!(chat.text.trim() || chat.attachments.length);
     const voice = chat.voice;
     const showMic = !readOnly && !!caps?.transcribe && canRecord();
+    const canListen = Voice.available();
     const elapsed = voice ? Math.floor((Date.now() - voice.started) / 1000) : 0;
     let userTurn = 0;
 
@@ -632,7 +650,8 @@ function Chat({ args }) {
                     return html`<${ChatMessage} key=${message.key} msg=${message} rev=${message.rev} name=${name} avatar=${avatar}
                         actions=${!chat.sending} canEdit=${!readOnly && !chat.sending} followed=${index < visible.length - 1}
                         onEdit=${text => rewind(turn, text)}
-                        canRegenerate=${!readOnly && message === lastAnswer} onRegenerate=${() => rewind(-1)} />`;
+                        canRegenerate=${!readOnly && message === lastAnswer} onRegenerate=${() => rewind(-1)}
+                        canListen=${canListen} reading=${Voice.current === message.key} />`;
                 })}
             </div>
             ${!readOnly && queue.length > 0 && html`<div class="chat-queue mb-2">
@@ -676,11 +695,14 @@ function Chat({ args }) {
                 ${caps?.reasoning && !readOnly && html`<button type="button" class=${'btn ' + (reasoningOn ? 'btn-outline-warning active' : 'btn-outline-secondary')}
                         aria-pressed=${reasoningOn} title=${i18n('chat.reasoningTitle')} aria-label=${i18n('chat.reasoning')}
                         onClick=${() => { chat.reasoning = !reasoningOn; redraw(); }}><i class=${'bi ' + (reasoningOn ? 'bi-lightbulb-fill' : 'bi-lightbulb')}></i></button>`}
+                ${canListen && !readOnly && html`<button type="button" class=${'btn ' + (Voice.enabled ? 'btn-outline-primary active' : 'btn-outline-secondary')}
+                        aria-pressed=${Voice.enabled} title=${i18n('chat.readRepliesTitle')} aria-label=${i18n('chat.readReplies')}
+                        onClick=${() => { Voice.setEnabled(!Voice.enabled); redraw(); }}><i class=${'bi ' + (Voice.enabled ? 'bi-volume-up-fill' : 'bi-volume-mute')}></i></button>`}
                 ${!chat.sending
                     ? html`<button type="button" class="btn btn-primary" aria-label=${i18n('chat.send')} disabled=${readOnly} onClick=${submit}><i class="bi bi-send"></i></button>`
                     : !hasDraft
                     ? html`<button type="button" class="btn btn-danger" title=${i18n('chat.stop')} aria-label=${i18n('chat.stop')}
-                                   onClick=${() => App.api('POST', '/chat/stop').catch(() => null)}><i class="bi bi-stop-fill"></i></button>`
+                                   onClick=${() => { Voice.stop(); App.api('POST', '/chat/stop').catch(() => null); }}><i class="bi bi-stop-fill"></i></button>`
                     // Something written while the answer comes: queue it
                     // (Enter does the same), or stop the answer and send it now.
                     : html`<button type="button" class="btn btn-primary" title=${i18n('chat.queue')} aria-label=${i18n('chat.queue')}

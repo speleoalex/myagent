@@ -304,6 +304,22 @@ SECTION_VOICE = (
     "If it is garbled or makes no sense, do not guess: reply only with a brief "
     "request, in the user's language, to repeat."
 )
+#: Turn-scoped note for a reply that will be READ ALOUD (the chat's "read
+#: replies" switch, a voice satellite). The markup is stripped before the
+#: synthesizer anyway, so a model that ignores this still sounds right; what
+#: the note adds is the shape (a table read aloud is a list of cells even
+#: without its pipes) and the fact itself. "Already" and "no tool" are there
+#: because a first wording ("will be read aloud by a speech synthesizer") did
+#: not say where: asked to "send an audio reply", a cloud model ran espeak
+#: from the shell (3 runs of 3) and another went looking for a satellite with
+#: notify_user, while the reply was being read to the user all along.
+SECTION_SPOKEN = (
+    "\n\n## Voice output\n"
+    "You are speaking: the user hears this reply, its text is read aloud to "
+    "them automatically. If asked to speak or to send audio, say that you "
+    "already are. Never use a tool for it. Write plain spoken sentences: no "
+    "tables, lists, headings, links, code or emoji."
+)
 #: Appended to SECTION_VOICE when the recording itself travels with the message
 #: (the chat's microphone, to a model with supports_audio). The transcript stays
 #: the message because history, title and memory live on text; the recording is

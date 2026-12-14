@@ -373,6 +373,10 @@ def close_kiosk() -> int:
 # reply verbatim and the device's page renders it, so what is SHOWN keeps its
 # formatting and only what is SPOKEN is flattened.
 #
+# The web chat reads replies aloud too and keeps a JavaScript port of these
+# rules in ui/lib/speech.js (this client cannot share code with the server's
+# UI): a change here belongs there as well.
+#
 # Every rule below removes MARKUP and keeps CONTENT, because a spoken answer that
 # quietly drops a sentence is worse than one that reads a stray character. Code
 # blocks included: "python test-clock/clock.py" is exactly what someone who asked

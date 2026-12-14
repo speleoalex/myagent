@@ -436,6 +436,9 @@ class AgentExecutor:
         # (Agent.reasoning), and that must not travel: a router that reasons
         # would switch it back on for a sub-agent configured without.
         self.reasoning_choice: bool | None = None
+        # The reply will be read aloud (ChatRequest.spoken). Not passed on by
+        # call_agent: a sub-agent's reply goes to its caller, not a speaker.
+        self.spoken = False
         # True when nothing renders this turn: an autonomous wake, where the
         # reply is only logged and a file produced by a tool reaches the user
         # ONLY through notify_user(attachments=[...]). Set by the caller that
@@ -648,6 +651,7 @@ class AgentExecutor:
         depth: int = 0,
         model_override: str | None = None,
         reasoning: bool | None = None,
+        spoken: bool = False,
     ) -> AgentExecutor:
         agent_data = stores.agents.get(agent_id)
         if agent_data is None:
@@ -664,6 +668,7 @@ class AgentExecutor:
         executor.model_override = model_override
         executor.reasoning_choice = reasoning
         executor.reasoning = agent.reasoning if reasoning is None else reasoning
+        executor.spoken = spoken
         return executor
 
     @property
@@ -2260,6 +2265,8 @@ class AgentExecutor:
             # took the recording out of the turn.
             if any((a or {}).get("kind") == "audio" for a in attachments or []):
                 suffix += prompts.VOICE_RECORDING_NOTE
+        if self.spoken:
+            suffix += prompts.SECTION_SPOKEN
         if foreign_context:
             suffix += prompts.SECTION_FOREIGN_HISTORY.format(
                 transcript=foreign_context)

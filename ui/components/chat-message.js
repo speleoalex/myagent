@@ -319,7 +319,7 @@ function UserMessage({ msg, canEdit, followed, onEdit }) {
     </div>`;
 }
 
-function AssistantMessage({ msg, name, avatar, actions, canRegenerate, onRegenerate }) {
+function AssistantMessage({ msg, name, avatar, actions, canRegenerate, onRegenerate, canListen, reading }) {
     const [source, setSource] = useState(false);
     const [copied, setCopied] = useState(false);
     const copy = async () => {
@@ -350,6 +350,8 @@ function AssistantMessage({ msg, name, avatar, actions, canRegenerate, onRegener
             <${Act} icon=${copied ? 'check-lg' : 'clipboard'} title=${i18n(copied ? 'chat.copied' : 'chat.copyMarkdown')} onClick=${copy} />
             <${Act} icon=${source ? 'eye' : 'markdown'} title=${i18n(source ? 'chat.viewRendered' : 'chat.viewMarkdown')} onClick=${() => setSource(!source)} />
             ${canRegenerate && html`<${Act} icon="arrow-clockwise" title=${i18n('chat.regenerate')} onClick=${onRegenerate} />`}
+            ${canListen && html`<${Act} icon=${reading ? 'stop-fill' : 'volume-up'} title=${i18n(reading ? 'chat.listenStop' : 'chat.listen')}
+                                        onClick=${() => Voice.read(msg.key, answerText(msg))} />`}
         </div>`}
     </div>`;
 }
@@ -364,9 +366,11 @@ function MessageView(props) {
 
 /** Props: msg, rev (msg.rev, so a streamed change redraws), name(id),
  *  avatar(id) (a URL, default icon included), actions (false while a turn
- *  runs), canEdit, followed, onEdit, canRegenerate, onRegenerate. */
+ *  runs), canEdit, followed, onEdit, canRegenerate, onRegenerate, canListen,
+ *  reading (this answer is being read aloud). */
 const ChatMessage = memo(MessageView, (before, after) =>
     before.msg === after.msg && before.rev === after.rev && before.actions === after.actions
     && before.canEdit === after.canEdit && before.canRegenerate === after.canRegenerate
     && before.followed === after.followed && before.name === after.name
-    && before.avatar === after.avatar);
+    && before.avatar === after.avatar && before.canListen === after.canListen
+    && before.reading === after.reading);

@@ -526,6 +526,14 @@ class TranscribeRequest(BaseModel):
     language: str = ""
 
 
+class SpeakRequest(BaseModel):
+    """Text to read aloud (POST /api/chat/speak), already plain: the page
+    strips the Markdown, because it also needs plain text for the browser's
+    own voice when the server has none for ``language`` (the UI's)."""
+    text: str
+    language: str = ""
+
+
 class ChatRequest(BaseModel):
     agent_id: str
     message: str
@@ -555,6 +563,10 @@ class ChatRequest(BaseModel):
     # attachment on such a message is its recording: inlined for a model with
     # supports_audio, left out of the turn for any other.
     transcribed: bool = False
+    # True when the reply will be read aloud (the chat's "read replies" switch;
+    # a voice satellite always). The executor adds prompts.SECTION_SPOKEN, so
+    # the model writes sentences instead of tables and knows it is speaking.
+    spoken: bool = False
     # Model id to use FOR THIS CHAT in place of the configured default. Applies
     # only to agents whose model is the "default" sentinel — an agent pinned to
     # a specific model keeps it — and rides the executor into call_agent, so a
