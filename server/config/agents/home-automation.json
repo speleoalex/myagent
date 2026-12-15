@@ -11,7 +11,7 @@
   "max_tool_calls": 5,
   "temperature": 0.1,
   "response_temperature": 0.4,
-  "enabled": true,
+  "enabled": false,
   "callable": true,
   "callable_agents": []
 }

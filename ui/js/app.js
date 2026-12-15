@@ -732,6 +732,18 @@ const App = {
             nextRun ? `<a href="#/tasks">${this.esc(i18n('home.nextRun', { when: formatWhen(nextRun) }))}</a>` : '',
         ].filter(Boolean).join(' · ');
 
+        // Autonomous agents first: they work on their own, and their card is
+        // where that shows. Then the ones that really delegate (call_agent and
+        // someone to call): they reach every other agent. Last, the agents no
+        // other agent may call (Tool Manager, Agent Manager): picked on
+        // purpose, to configure. An autonomous agent is often kept out of
+        // delegation too, which is why `live` is tested before `callable`.
+        const delegates = (a) => (a.tools || []).includes('call_agent')
+            && (a.callable_agents || []).length > 0;
+        const rank = (a) => a.live ? 0 : delegates(a) ? 1 : a.callable === false ? 3 : 2;
+        agents.sort((x, y) => rank(x) - rank(y)
+            || (x.name || x.id).localeCompare(y.name || y.id));
+
         // The page is about what can be done here: one card per agent, each
         // opening a chat with it. The question box above is the shortcut for
         // "I don't know which one": a new chat in auto mode.

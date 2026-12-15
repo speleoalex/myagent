@@ -1,6 +1,7 @@
 {
   "name": "Edit Image",
   "description": "Modify an EXISTING workspace image by a text instruction and save the result as a new file, shown to the user automatically. Without a mask the whole picture is redrawn guided by the original; with a mask only its white area is repainted. Write the prompt in English as a description of the WANTED result, not a command: the image model does not see this conversation.",
+  "needs": "image_model",
   "parameters": {
     "type": "object",
     "properties": {

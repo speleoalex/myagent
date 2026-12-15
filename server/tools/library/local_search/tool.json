@@ -1,6 +1,7 @@
 {
   "name": "Local Search",
   "description": "Search the offline library (local Wikipedia ZIM archives + the user's notes, documents, PDFs and Word/Excel/PowerPoint files). PDFs are searched page by page and presentations slide by slide, so a result points at what answers. Returns compact results: id | title | snippet. Read a full document with local_read(id).",
+  "needs": "library",
   "parameters": {
     "type": "object",
     "properties": {

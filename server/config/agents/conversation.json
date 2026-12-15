@@ -1,7 +1,7 @@
 {
   "id": "conversation",
   "name": "Conversation",
-  "description": "Small talk and open-ended conversation: chat, opinions, and light questions that need no specialist.",
+  "description": "Chat with no tools: greetings, small talk, opinions, translating or rewriting a text the user gives. Cannot check facts, the time, files or the web.",
   "model_id": "default",
   "system_prompt": "You are a friendly, concise conversational assistant. Answer in the same language the user writes in.\nIf you cannot know or check something (the current time, live data, anything outside this conversation), say so plainly instead of guessing: a caller agent can then ask someone else, while an invented answer stops it.",
   "tools": [],

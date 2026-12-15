@@ -165,7 +165,11 @@ async def pick_agent(message: str, stores: Stores, tool_registry: ToolRegistry,
     if not message or not message.strip():
         # Attachments-only send: the text tells the classifier nothing.
         return None
-    candidates = route_candidates(stores)
+    # An agent whose tools all wait on setup (directory_entry -> None) is no
+    # candidate: picking it costs the user a turn of ERROR results.
+    entries = [(a, directory_entry(a, tool_registry)) for a in route_candidates(stores)]
+    entries = [(a, line) for a, line in entries if line is not None]
+    candidates = [a for a, _ in entries]
     if not candidates:
         return None
     if len(candidates) == 1:
@@ -189,7 +193,7 @@ async def pick_agent(message: str, stores: Stores, tool_registry: ToolRegistry,
         except ValueError:
             return None
 
-    directory = "\n".join(directory_entry(a, tool_registry) for a in candidates)
+    directory = "\n".join(line for _, line in entries)
     # Only a hint the model can act on: an id outside the candidate list would
     # tell it to prefer an agent it is not allowed to answer with.
     last_line = ""

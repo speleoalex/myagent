@@ -1,6 +1,7 @@
 {
   "name": "Generate Image",
   "description": "Generate an image from a text description and save it in the workspace; it is shown to the user automatically. Write the prompt in English: the image model does not see this conversation.",
+  "needs": "image_model",
   "parameters": {
     "type": "object",
     "properties": {

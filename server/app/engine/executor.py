@@ -5,6 +5,7 @@ import base64
 import copy
 import json
 import logging
+import os
 import re
 import shutil
 import tempfile
@@ -236,17 +237,45 @@ def _tool_call_key(tc: dict) -> tuple[str, str]:
         return (name, str(raw))
 
 
-def directory_entry(a: dict, tool_registry: ToolRegistry) -> str:
+def _need_met(need: str, agent: dict) -> bool:
+    """Whether the setup a tool declares in tool.json ``needs`` is in place.
+
+    Without it the tool can only answer ERROR, so it is no capability to route
+    on (measured on a fresh install: "who was Leonardo da Vinci" went to the
+    librarian, which spent five calls and 66 s on an empty library). The
+    agent's OWN turn still gets the tool: its error says what to set up. An
+    unknown need never hides a tool, a typo must not make one vanish."""
+    if need == "library":
+        # local_search/local_read search the agent's folder before the library.
+        folder = agent.get("folder")
+        if isinstance(folder, dict) and folder.get("path"):
+            return True
+        try:
+            with os.scandir(config.LIBRARY_DIR) as entries:
+                return any(not e.name.startswith(".") for e in entries)
+        except OSError:
+            return False
+    if need == "image_model":
+        return bool(imagegen.image_model_id())
+    return True
+
+
+def directory_entry(a: dict, tool_registry: ToolRegistry) -> str | None:
     """One ``- {id}: {desc} [tools: ...]`` line for a raw agent dict — shared
     by the delegation directory (_build_agents_directory) and the auto-route
     classifier (engine.agent_router), so the two never describe the same agent
     differently. Tool resolution goes through ``get_definitions_for_agent()``,
     the same call the agent's own turn uses: disabled or uninstalled tools drop
     out, and MCP wildcards are expanded — a tool the agent cannot actually run
-    is not a capability."""
+    is not a capability. Nor is one whose ``needs`` is unmet (_need_met), and
+    an agent left with none of its tools for that reason is no target at all:
+    None, and both callers leave it out."""
     desc = a.get("description") or a.get("name", "")
     declared = a.get("tools") or []
-    defs = tool_registry.get_definitions_for_agent(declared)
+    resolved = tool_registry.get_definitions_for_agent(declared)
+    defs = [d for d in resolved if _need_met(d.get("needs", ""), a)]
+    if resolved and not defs:
+        return None
     if defs:
         # Capped: one MCP wildcard can expand to dozens of tools.
         # The reader only needs enough to choose an agent.
@@ -752,8 +781,12 @@ class AgentExecutor:
         return "*" in allow or target.get("id") in allow
 
     def _delegation_targets(self) -> list[dict]:
-        """Raw agent dicts this agent is allowed to delegate to."""
-        return [a for a in self.stores.agents.list_all() if self._agent_can_call(self.agent, a)]
+        """Raw agent dicts this agent is allowed to delegate to, and that
+        directory_entry lists: the call_agent enum and the directory must
+        name the same agents."""
+        return [a for a in self.stores.agents.list_all()
+                if self._agent_can_call(self.agent, a)
+                and directory_entry(a, self.tool_registry) is not None]
 
     @staticmethod
     def _agent_can_schedule(caller_agent, target: dict) -> bool:
@@ -935,7 +968,7 @@ class AgentExecutor:
         auto-route classifier. This block lands in the router's prompt on
         every turn, so it stays as small as it can be."""
         entries = [directory_entry(a, self.tool_registry)
-                   for a in self._delegation_targets()]
+                   for a in self._delegation_targets()]  # never None here
         if not entries:
             return ""
         return "\n".join([

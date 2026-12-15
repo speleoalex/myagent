@@ -14,7 +14,7 @@ First run seeds ten, each running on the model chosen in **Settings**:
 | **Master** | orchestrator: routes your question to the right agent, and schedules reminders and recurring jobs for itself | no |
 | **Librarian** | answers from the offline library | no |
 | **Illustrator** | draws pictures from a description, edits existing ones in the workspace, cuts the subject of a photo out onto a new background, and shows them in the chat | only if the image model chosen in Settings is remote |
-| **Home Automation** | drives IoT devices over their local HTTP APIs — fill in with your own | no |
+| **Home Automation** | drives IoT devices over their local HTTP APIs: ships **disabled**, enable it after listing your devices | no |
 | **System Administrator** | shell and file operations on the machine; converts PDFs, images and audio to text | no |
 | **Coder** | writes scripts and programs in the workspace, runs them, and fixes what fails; builds HTML pages and reports for the chat and publishes web pages, following the `html-page` [skill](SKILLS.md) | no |
 | **Conversation** | plain chat, no tools | no |
@@ -75,7 +75,25 @@ message like "try again" or "more detail" goes back to the agent that just
 answered. When the classifier can't decide, the chat's last-used agent answers
 instead, and a notice above the answer says so. Auto respects the same opt-out as delegation: agents with
 *callable* off (Tool Manager, Agent Manager) are never auto-picked — except
-Master, which stays the natural target for general questions.
+Master, which stays the natural target for general questions. Nor are agents
+whose tools all wait on setup: the Librarian with an empty library (and no
+folder of its own) is left out of Auto and of Master's directory until there
+is something to search. A tool declares that setup in `tool.json`
+([`needs`](TOOLS.md#tooljson)).
+
+## The home page
+
+![The home page: a question box, then one card per agent](images/home.png)
+
+The home page opens on a question box, which starts a chat in **Auto** mode,
+and a card for every enabled agent with its picture: one click opens a chat
+with it. The cards come in this order, by name within each group:
+
+1. autonomous agents (*live* on), marked with a badge;
+2. agents that delegate: they have `call_agent` and someone to call (Master);
+3. all the others;
+4. agents no other agent may call (*callable* off): Tool Manager and Agent
+   Manager, which you open on purpose to configure MyAgent.
 
 ## Editing never loses anything
 
@@ -229,9 +247,11 @@ Assistant, Shelly, Tasmota, ESPHome, Philips Hue, ESP32 sketches, a Raspberry
 Pi you wrote yourself. This all happens inside your network: no vendor cloud,
 no internet.
 
-The bundled **Home Automation** agent is a template. Open it in **Agents → Home
-Automation** and list your devices in the *My devices* section of its system
-prompt, one line each with the exact URL to call:
+The bundled **Home Automation** agent is a template, and ships disabled so that
+neither Auto nor Master sends requests to devices that are only examples. Open
+it in **Agents → Home Automation**, list your devices in the *My devices*
+section of its system prompt, one line each with the exact URL to call, then
+switch it on:
 
 ```text
 - Living room light (Shelly): ON -> GET http://192.168.1.50/relay/0?turn=on
