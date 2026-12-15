@@ -194,7 +194,7 @@ function Models({ s, models }) {
             </select>
         <//>
 
-        <div class="row g-3">
+        <div class="row g-3 mb-3">
             ${[['ollama_base_url', 'settings.ollamaUrl'], ['llamacpp_base_url', 'settings.llamacppUrl']].map(([key, label]) => html`
                 <${Field} class="col-sm-6" label=${i18n(label)} state=${state[key]}>
                     <input type="text" class="form-control" value=${settings[key] || DEFAULTS[key]}
