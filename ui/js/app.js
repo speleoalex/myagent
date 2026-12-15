@@ -738,12 +738,15 @@ const App = {
         const card = (a) => `
             <div class="col-12 col-sm-6 col-lg-4">
                 <a href="#/chat/${this.escAttr(a.id)}" class="card h-100 home-agent text-decoration-none">
-                    <div class="card-body">
-                        <div class="fw-semibold mb-1">
-                            <i class="bi bi-chat-dots text-primary me-1" aria-hidden="true"></i>${this.esc(a.name || a.id)}
-                            ${a.live ? `<span class="badge text-bg-success ms-1">${this.esc(i18n('home.liveBadge'))}</span>` : ''}
+                    <div class="card-body d-flex gap-3">
+                        <img class="agent-avatar agent-avatar-lg" src="${this.escAttr(this.avatarUrl(a))}" alt="">
+                        <div class="home-agent-text">
+                            <div class="fw-semibold mb-1">
+                                ${this.esc(a.name || a.id)}
+                                ${a.live ? `<span class="badge text-bg-success ms-1">${this.esc(i18n('home.liveBadge'))}</span>` : ''}
+                            </div>
+                            ${a.description ? `<div class="small text-secondary home-agent-desc">${this.esc(a.description)}</div>` : ''}
                         </div>
-                        ${a.description ? `<div class="small text-secondary home-agent-desc">${this.esc(a.description)}</div>` : ''}
                     </div>
                 </a>
             </div>`;

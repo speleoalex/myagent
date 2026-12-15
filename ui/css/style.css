@@ -132,7 +132,8 @@ details.page-section:not([open]) > summary {
 }
 /* An agent's picture (App.avatarUrl): round, cropped, and never squeezed by a
    long name beside it. Sizes: 32 px in lists and the chat's agent picker,
-   18 px in the "via agent" line, 64 px in the agent form. */
+   18 px in the "via agent" line, 64 px in the agent form and on the home
+   cards. */
 .agent-avatar {
     width: 32px;
     height: 32px;
@@ -260,6 +261,12 @@ details.page-section:not([open]) > summary {
 .home-agent:focus-visible {
     border-color: var(--bs-primary);
     transform: translateY(-2px);
+}
+/* Beside the picture: without this a long unbroken name pushes the card wider
+   than its column. */
+.home-agent-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 /* Seed descriptions run to several sentences: three lines say what the agent
    is for, the rest is for the agent's own page. */
