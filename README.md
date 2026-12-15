@@ -152,6 +152,8 @@ and offers to install the optional pieces that are missing, and MyAgent answers
 on whichever local model is reachable — so the first message works before you
 have configured anything. Machine-wide installs, a dedicated service account and
 running it by hand (`./install.sh --dev`) are in [INSTALL.md](docs/INSTALL.md).
+To try it without installing anything there is a
+[Docker image](docs/INSTALL.md#docker), built with `docker compose up -d --build`.
 
 Then fill the library, which is what makes it useful offline:
 

@@ -3,8 +3,9 @@
 The short version is in the [README](../README.md#quickstart): one `curl` line,
 or clone and run `./install.sh`, then open the URL it prints. This page covers
 everything around it — getting the code, requirements, optional dependencies,
-the install modes (per-user, service account, root, macOS, development),
-installing the UI as an app, and hosting that UI somewhere else.
+the install modes (per-user, service account, root, macOS, development), the
+Docker alternative, installing the UI as an app, and hosting that UI somewhere
+else.
 
 ## Getting the code
 
@@ -221,6 +222,56 @@ instance under the `myagent` account. Everyone who has its API key is the same
 user: same agents, same conversations, same memory. Use it when one person, or
 a team that trusts each other, wants the agents kept out of real users' files.
 When people must not see each other's chats, use per-user installs.
+
+## Docker
+
+The native install above stays the reference: a dedicated account whose home
+is all the agents can touch, or your own user, knowing that the agents can then
+change whatever you can. The container is an alternative, for trying MyAgent
+without installing anything or for a setup that needs it: a machine where
+nothing may be installed, a host with no supported service manager, a tighter
+box around the shell tools.
+
+```bash
+git clone https://github.com/speleoalex/myagent.git
+cd myagent
+docker compose up -d --build
+```
+
+Then open <http://localhost:8888>. The image is built from the clone by
+`install.sh --dev` and carries what the bundled tools shell out to (Node,
+Chromium, poppler, tesseract, pandoc, ffmpeg). It holds no model: the LLM
+backend runs outside the container, as in every other setup.
+
+What differs from a native install:
+
+- **State** is the volume `myagent-home`, the container's `~/myagent`. It
+  survives `docker compose down` and a rebuild, and `docker compose down -v`
+  deletes it. A native install on the same machine has its own `~/myagent`:
+  the two share nothing.
+- **The agents see the container, not your machine.** They run as an
+  unprivileged user (uid 1000) and their shell and file tools reach the volume
+  and nothing else. To give them a host folder, mount it: there is a commented
+  example in `docker-compose.yml`.
+- **Network.** The compose file uses the host's network, so MyAgent listens on
+  the host's `127.0.0.1:8888` and finds Ollama or llama.cpp on `localhost`
+  with nothing to configure. That needs Linux, or Docker Desktop with *Enable
+  host networking* turned on. Without it, switch to the commented lines in
+  `docker-compose.yml`: the port is published on the host's loopback, an API
+  key becomes mandatory (`MYAGENT_API_KEY=... docker compose up -d`), and the
+  backend is at `http://host.docker.internal:<port>`, to be set under
+  **Models** and **Settings**. On a Linux host the backend must then listen on
+  more than `127.0.0.1`, or the container cannot reach it.
+- **Clock.** Scheduled tasks follow the container's clock, UTC unless you set
+  `TZ` (`TZ=Europe/Rome docker compose up -d`, or a `.env` file next to the
+  compose file).
+- **Updating** is rebuilding: `git pull && docker compose up -d --build`.
+  `update.sh` and *Settings → Server → Updates* do not apply.
+- **Plugins** installed from Settings keep their code in the volume, but their
+  Python requirements go into the image's virtualenv and are gone after a
+  rebuild: install the plugin again.
+- **The library** is fetched inside the container:
+  `docker compose exec myagent library/fetch.py --preset base`.
 
 ## Updating
 

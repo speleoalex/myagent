@@ -1,0 +1,16 @@
+# An allow-list: the image gets what a native install gets (see the exclude
+# list in install.sh), plus install.sh itself, which builds it.
+*
+!server
+!ui
+!library
+!docs
+!README*.md
+!LICENSE
+!install.sh
+
+# Build products and local data inside those folders.
+**/.venv
+**/node_modules
+**/__pycache__
+server/config/mcp

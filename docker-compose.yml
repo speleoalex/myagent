@@ -1,0 +1,36 @@
+# MyAgent in a container: an alternative to the native install, for trying it
+# out or for a setup that needs the isolation. See docs/INSTALL.md#docker.
+#
+#   docker compose up -d --build        then open http://localhost:8888
+
+services:
+  myagent:
+    build: .
+    image: myagent
+    restart: unless-stopped
+
+    # The host's network: MyAgent listens on the host's 127.0.0.1:8888 and
+    # finds Ollama or llama.cpp on localhost, exactly as a native install does.
+    # Works on Linux, and on Docker Desktop once "Enable host networking" is on.
+    network_mode: host
+
+    # Without host networking: comment the line above and uncomment these, plus
+    # the two variables below. The models are then at
+    # http://host.docker.internal:<port>, to be set under Models and Settings.
+    # ports: ["127.0.0.1:8888:8888"]
+    # extra_hosts: ["host.docker.internal:host-gateway"]
+
+    environment:
+      # Scheduled tasks run on this clock. Example: TZ=Europe/Rome
+      TZ: ${TZ:-UTC}
+      # Listening on every address of the container needs an API key.
+      # MYAGENT_HOST: 0.0.0.0
+      # MYAGENT_API_KEY: ${MYAGENT_API_KEY:?set MYAGENT_API_KEY}
+
+    volumes:
+      - myagent-home:/home/myagent/myagent
+      # A host folder for the agents to work on. They run as uid 1000.
+      # - /path/on/host:/home/myagent/myagent/workspace/shared
+
+volumes:
+  myagent-home:

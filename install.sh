@@ -346,8 +346,10 @@ if [ -z "$IN_PLACE" ]; then
         # Checkout-side tooling: it operates ON a git clone, so in the install
         # dir it can only mislead (install.sh would install the install onto
         # itself — the guard above —, update.sh needs a .git that is not there,
-        # tests/ is for developing this repo). Anchored: top level only.
-        printf '%s\n' '/install.sh' '/uninstall.sh' '/update.sh' '/.gitignore' '/tests'
+        # tests/ is for developing this repo, the Docker files build an image
+        # from the clone). Anchored: top level only.
+        printf '%s\n' '/install.sh' '/uninstall.sh' '/update.sh' '/.gitignore' '/tests' \
+            '/Dockerfile' '/docker-compose.yml' '/.dockerignore'
         # What DOES stay: library/ (fetch.py is what the report below tells the
         # user to run), docs/, README*.md and LICENSE.
         printf '%s\n' '.venv' '__pycache__' '*.pyc' 'node_modules' '.env' \

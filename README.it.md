@@ -143,6 +143,9 @@ mancano, e MyAgent risponde con il modello locale che risulta raggiungibile —
 quindi il primo messaggio funziona prima ancora che tu abbia configurato
 qualcosa. Installazione per tutta la macchina, utente di servizio dedicato e
 avvio a mano (`./install.sh --dev`) sono in [INSTALL.md](docs/INSTALL.md).
+Per provarlo senza installare nulla c'è
+un'[immagine Docker](docs/INSTALL.md#docker), che si costruisce con
+`docker compose up -d --build`.
 
 Poi riempi la biblioteca, che è ciò che lo rende utile offline:
 
