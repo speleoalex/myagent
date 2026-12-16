@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import inspect
 import json
 import logging
 import os
 import re
 import shutil
+import signal
 import time
 from pathlib import Path, PurePosixPath
 from typing import Callable
@@ -900,6 +902,8 @@ class ToolRegistry:
 
         # A broken shebang / missing interpreter must come back to the model as
         # an in-band tool error, not blow up the whole chat turn with a 500.
+        # A session of its own makes the tool the leader of a process group,
+        # which is what gets killed below.
         try:
             proc = await asyncio.create_subprocess_exec(
                 *argv,
@@ -908,6 +912,7 @@ class ToolRegistry:
                 stderr=asyncio.subprocess.PIPE,
                 cwd=str(cwd),
                 env=env,
+                start_new_session=True,
             )
         except OSError as e:
             return f"ERROR: Cannot execute tool '{tool_id}': {e}"
@@ -918,9 +923,16 @@ class ToolRegistry:
                 timeout=timeout,
             )
         except asyncio.TimeoutError:
-            proc.kill()
-            await proc.communicate()
             return f"ERROR: Tool '{tool_id}' timed out after {timeout}s"
+        finally:
+            # Still running here means a timeout or a cancelled turn (Stop).
+            # The whole group dies, not only `run`: a child left alive keeps
+            # working after the user stopped, and holds the pipes open. For
+            # that reason nothing is awaited after the kill (asyncio reaps the
+            # process): a child that left the group would hold the turn.
+            if proc.returncode is None:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(proc.pid, signal.SIGKILL)
 
         result = stdout.decode(errors="replace")
 

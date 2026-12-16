@@ -60,7 +60,7 @@ changes, and setting `enabled: false` hides a tool from the agents.
 | `name` | — | human-readable name shown in the UI |
 | `description` | `""` | what the tool does — this is what the model reads to decide when to call it, so make it precise |
 | `parameters` | empty object schema | JSON Schema of the arguments (OpenAI function-calling format) |
-| `timeout` | `30` | seconds before the subprocess is killed |
+| `timeout` | `30` | seconds before the tool is killed, together with every process it started. The same happens when the user stops the turn. A process meant to outlive the call must leave the tool's session (`setsid`, Node's `detached: true`) and not keep its stdout or stderr |
 | `max_output` | `10000` | output characters beyond which the result is truncated |
 | `enabled` | `true` | disabled tools are hidden from agents |
 | `internal` | `false` | `true` = handled by a Python handler in-process, no `run` script (only `call_agent` today) |
