@@ -819,6 +819,25 @@ class AgentExecutor:
         expanded — the wildcard-aware form of ``x in self.agent.tools``."""
         return set(self.tool_registry.expand_tool_ids(self.agent.tools))
 
+    def _may_call(self, tool_id: str) -> bool:
+        """Whether this agent may RUN ``tool_id``: the permission check.
+
+        The definitions sent to the model are not one. A native provider can
+        return a structured call to any name, and ToolRegistry.execute only
+        asks whether the tool exists and is enabled, so without this an agent
+        could run a tool it was never granted (shell_exec named by a prompt
+        injected through a web page). The turn's definitions cover the MCP
+        tools a ``mcp:<server>/*`` grant expands to; the grant, expanded again
+        after a forced rescan, covers a tool created this turn inside a granted
+        category (the scan is debounced). The gate is held by no one: it is
+        callable when the turn offers it."""
+        if tool_id == _ACTIVATE_TOOLS and (self._lazy_catalogue or self._turn_skills):
+            return True
+        if any(d["id"] == tool_id for d in self._full_tool_defs):
+            return True
+        self.tool_registry.mark_dirty()
+        return tool_id in self._granted_tools()
+
     def tool_env_overrides(self) -> dict[str, str]:
         """Per-agent environment for tool subprocesses.
 
@@ -924,6 +943,13 @@ class AgentExecutor:
         or a delegated sub-agent would keep generating headless after the
         user stopped the turn — hence the finally.
         """
+        if not self._may_call(func_name):
+            # Same text as a name the registry does not know: whether the tool
+            # exists elsewhere is none of this agent's business.
+            log.warning("Agent '%s' called '%s', which it does not hold — refused",
+                        self.agent.id, func_name)
+            yield ("result", f"ERROR: Unknown tool '{func_name}'")
+            return
         # The lazy-tools safety net, on the single funnel every execution
         # passes through. A model that names a tool its agent HOLDS gets it run
         # whether or not it remembered to switch the category on first — the
