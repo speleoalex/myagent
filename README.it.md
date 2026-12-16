@@ -160,7 +160,8 @@ dei problemi: **[docs/INSTALL.md](docs/INSTALL.md)**.
 ## Sicurezza
 
 > **MyAgent include tool che eseguono comandi shell come utente del server, e
-> non c'è nessuna sandbox.** Di default l'API non ha autenticazione e ascolta su
+> di default niente li confina** (una sandbox si può attivare sui singoli
+> agenti). Di default l'API non ha autenticazione e ascolta su
 > `127.0.0.1` — lascialo così, a meno che la rete non sia fidata. Prima di
 > esporlo, imposta una chiave API in *Impostazioni → Chiave API* (o fissane una
 > con `MYAGENT_API_KEY`); su http in chiaro, tieni il traffico dentro una VPN

@@ -168,7 +168,8 @@ troubleshooting: **[docs/INSTALL.md](docs/INSTALL.md)**.
 ## Security
 
 > **MyAgent includes tools that execute shell commands as the server user, and
-> there is no sandbox.** By default the API has no authentication and binds to
+> by default nothing confines them** (a sandbox can be switched on for single
+> agents). By default the API has no authentication and binds to
 > `127.0.0.1` — keep it that way unless the network is trusted. Before exposing
 > it, set an API key in *Settings → API key* (or pin one with
 > `MYAGENT_API_KEY`); over plain http, keep the traffic inside a VPN or let

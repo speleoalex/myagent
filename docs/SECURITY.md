@@ -1,9 +1,11 @@
 # Security
 
 > **MyAgent includes tools that execute shell commands as the server user, and
-> there is no sandbox.** That is what makes "a tool is a folder with a `run`
-> script" powerful, and it is why the API binds to `127.0.0.1` by default.
-> Treat the API as equivalent to a shell on the machine.
+> by default nothing confines them.** That is what makes "a tool is a folder
+> with a `run` script" powerful, and it is why the API binds to `127.0.0.1` by
+> default. Treat the API as equivalent to a shell on the machine. A
+> [sandbox](#sandboxed-agents) can be switched on for single agents: it limits
+> what that agent's tools can do, not what someone who reaches the API can do.
 
 ## The threat model
 

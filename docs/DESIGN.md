@@ -74,7 +74,9 @@ ever a command it prints, onto a disk only you can choose.
   operating system — see
   [INSTALL.md](INSTALL.md#several-users-on-one-machine) and
   [SECURITY.md](SECURITY.md).
-- **No sandbox.** Tools run as the server user. That's what makes "a folder
-  with a `run` script" powerful, and it's why the API binds to `127.0.0.1`.
+- **No sandbox by default.** Tools run as the server user. That's what makes
+  "a folder with a `run` script" powerful, and it's why the API binds to
+  `127.0.0.1`. A sandbox exists as a switch on single agents, see
+  [SECURITY.md](SECURITY.md#sandboxed-agents).
 - **Nothing to compile.** Python standard library + FastAPI on the backend,
   vanilla JS + Bootstrap on the frontend, four runtime dependencies.
