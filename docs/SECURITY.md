@@ -78,7 +78,7 @@ their own system user.
 
 ## Sandboxed agents
 
-*Run its tools in a sandbox* (agent form, Advanced) is off by default. Switched
+*Run its tools in a sandbox* (agent form, under the tool list) is off by default. Switched
 on, every tool that agent calls runs confined by the operating system:
 bubblewrap on Linux, `sandbox-exec` on macOS. No root and no second account are
 needed, so it works in the default per-user install.

@@ -135,7 +135,7 @@ catalogue of the categories the agent holds, and the full schemas arrive when
 the model asks for one. It pays off on small local models, where the tool
 schemas can be half the context window.
 
-*Run its tools in a sandbox* (Advanced) confines what the agent's tools can
+*Run its tools in a sandbox* (Tools, under the tool list) confines what the agent's tools can
 touch: MyAgent's own data becomes unreadable and writes are limited to the
 workspace and the agent's folder. It suits agents that read what strangers
 wrote (web research, incoming mail) and agents that run code. What it covers

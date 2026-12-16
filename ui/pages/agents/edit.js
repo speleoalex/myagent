@@ -593,7 +593,12 @@ function AgentEdit({ args, query }) {
                     <${ToolPicker} tools=${tools} mcpStatus=${mcpStatus} picked=${form.picked} onChange=${setPicked} />
                 </div>
             </details>
-            <div class="form-text"><i class="bi bi-magic"></i> ${i18n('agents.toolsManagedElsewhere')}</div>
+            <div class="form-text mb-3"><i class="bi bi-magic"></i> ${i18n('agents.toolsManagedElsewhere')}</div>
+            <${Switch} label=${i18n('agents.sandbox')} hint=${i18n('agents.sandboxHelp')} checked=${form.sandbox}
+                       onChange=${on => set({ sandbox: on })}>
+                <${Warn} when=${form.sandbox && sandbox && !sandbox.available}>${i18n('agents.sandboxUnavailable', { reason: sandbox?.reason })}<//>
+                <${Warn} when=${form.sandbox && sandbox?.available && !sandbox.api_key}>${i18n('agents.sandboxNoKey')}<//>
+            <//>
         <//>
 
         <${Capability} icon="bi-folder2-open" label=${i18n('agents.folder')} hint=${i18n('agents.folderHint')}
@@ -683,10 +688,6 @@ function AgentEdit({ args, query }) {
             <${Switch} label=${i18n('agents.lazyTools')} hint=${i18n('agents.lazyToolsHelp')} checked=${form.lazy_tools}
                        onChange=${lazy_tools => set({ lazy_tools })} />
             ${slider('sticky_tools_share')}
-            <${Switch} label=${i18n('agents.sandbox')} hint=${i18n('agents.sandboxHelp')} checked=${form.sandbox}
-                       onChange=${on => set({ sandbox: on })} />
-            <${Warn} when=${form.sandbox && sandbox && !sandbox.available}>${i18n('agents.sandboxUnavailable', { reason: sandbox?.reason })}<//>
-            <${Warn} when=${form.sandbox && sandbox?.available && !sandbox.api_key}>${i18n('agents.sandboxNoKey')}<//>
             <div class="form-label">${i18n('agents.skills')}</div>
             <div class="form-text mt-0 mb-2">${i18n('agents.skillsHelp')}</div>
             <div class="mb-3"><${SkillPicker} skills=${skills} pinned=${form.skills || []} onChange=${skillIds => set({ skills: skillIds })} /></div>
