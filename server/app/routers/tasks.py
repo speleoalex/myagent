@@ -65,6 +65,8 @@ async def task_runs(task_id: str, request: Request):
 @router.post("", status_code=201)
 async def create_task(task: Task, request: Request):
     store = _tasks(request)
+    if task.job is not None:
+        raise HTTPException(400, "A background job is started by call_agent, not here")
     require_absent(store.store, task.id, "Task")
     _require_agent(request, task.agent_id)
     return store.save(task)
@@ -74,6 +76,9 @@ async def create_task(task: Task, request: Request):
 async def update_task(task_id: str, task: Task, request: Request):
     store = _tasks(request)
     require_exists(store.store, task_id, "Task")
+    _refuse_job(store, task_id)
+    if task.job is not None:
+        raise HTTPException(400, "A background job is started by call_agent, not here")
     _require_agent(request, task.agent_id)
     task.id = task_id                       # the path wins over the body
     # Runtime fields belong to the scheduler, not to the client: keep what is
@@ -88,6 +93,7 @@ async def update_task(task_id: str, task: Task, request: Request):
 
 @router.delete("/{task_id}")
 async def delete_task(task_id: str, request: Request):
+    _refuse_job(_tasks(request), task_id)
     if not _tasks(request).delete(task_id):
         raise HTTPException(404, f"Task not found: {task_id}")
     return {"ok": True}
@@ -107,6 +113,7 @@ async def run_task(task_id: str, request: Request):
     restarts used up the hour, and the button answered "queued" for a task
     that then sat there (2026-11-25). ``started`` is False when a wake is
     already running: the task stays due and follows it."""
+    _refuse_job(_tasks(request), task_id)
     data = _tasks(request).run_now(task_id)
     if data is None:
         raise HTTPException(404, f"Task not found: {task_id}")
@@ -116,6 +123,15 @@ async def run_task(task_id: str, request: Request):
     live = bool(agent.get("enabled", True) and agent.get("live"))
     started = live and await autonomy.wake_now(data["agent_id"])
     return {"ok": True, "next_at": data["next_at"], "live": live, "started": started}
+
+
+def _refuse_job(store, task_id: str) -> None:
+    """A background job belongs to the job runner, which removes it once its
+    result is delivered; it is stopped from the chat that launched it
+    (POST /api/chat/stop with the job's session)."""
+    if (store.get(task_id) or {}).get("job"):
+        raise HTTPException(409, "A background job is managed by the scheduler: "
+                                 "stop it from the chat that launched it")
 
 
 def _require_agent(request: Request, agent_id: str) -> None:

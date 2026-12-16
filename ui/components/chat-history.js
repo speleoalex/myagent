@@ -38,7 +38,7 @@ function ChatHistory({ sessions, current, active, name, open, onClose, onDelete 
         if (day) lastDay = day;
         return html`${heading}<div class=${'history-item' + (isActive ? ' active' : '')} key=${session.id || 'current'}>
             <a class="hi-main" href=${href} onClick=${onClose} aria-current=${isActive ? 'page' : null}>
-                <div class="hi-title">${session.title || i18n('chat.untitled')}</div>
+                <div class="hi-title">${session.unread && html`<span class="badge text-bg-primary me-1">${i18n('chat.unread')}</span>`}${session.title || i18n('chat.untitled')}</div>
                 <div class="hi-meta">
                     <i class="bi bi-cpu"></i> ${name(session.agent_id)} · ${i18n('chat.messagesCount', { n: session.message_count || 0 })}
                     ${source && html` · <span class="hi-source" title=${session.channel || ''}><i class=${'bi ' + (SOURCE_ICONS[session.source] || 'bi-broadcast-pin')}></i> ${source}</span>`}

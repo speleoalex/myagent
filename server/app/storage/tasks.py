@@ -41,17 +41,27 @@ class TaskStore:
 
     # ------------------------------------------------------------------- read
     def list_all(self, agent_id: str = "") -> list[dict]:
-        """All tasks (optionally of one agent), soonest first. Tasks with no
-        next occurrence (a one-shot already run) sort last, not first: an empty
-        ``next_at`` would win a plain string comparison."""
+        """All scheduled tasks (optionally of one agent), soonest first. Tasks
+        with no next occurrence (a one-shot already run) sort last, not first:
+        an empty ``next_at`` would win a plain string comparison.
+
+        Background jobs are not listed: they are a delegation in flight, owned
+        by the job runner, and a scheduled task is something the user or the
+        agent may edit (see jobs())."""
         rows = [t for t in self.store.list_all()
-                if not agent_id or t.get("agent_id") == agent_id]
+                if not t.get("job")
+                and (not agent_id or t.get("agent_id") == agent_id)]
         return sorted(rows, key=lambda t: (not t.get("next_at"),
                                            t.get("next_at") or "",
                                            t.get("id") or ""))
 
     def get(self, task_id: str) -> dict | None:
         return self.store.get(task_id)
+
+    def jobs(self) -> list[dict]:
+        """The background jobs, oldest first: the order they run in."""
+        return sorted((t for t in self.store.list_all() if t.get("job")),
+                      key=lambda t: (t.get("created_at") or "", t.get("id") or ""))
 
     def due(self, agent_id: str, now: str | None = None) -> list[dict]:
         """Enabled tasks of one agent whose time has come, soonest first.
@@ -72,6 +82,17 @@ class TaskStore:
         self.store.save(task.id, data)
         self._changed(task.agent_id)
         return data
+
+    def save_job(self, task: dict) -> None:
+        """Write a background job back as the job runner left it. Raw, unlike
+        save(): ``next_at`` of a job is the runner's (the next turn now, a
+        report when the session is free), not a schedule's."""
+        self.store.save(task["id"], task)
+        self._changed(task.get("agent_id", ""))
+
+    def kick(self) -> None:
+        """Have the scheduler look again now, without waiting for its scan."""
+        self._changed("")
 
     def delete(self, task_id: str) -> bool:
         task = self.store.get(task_id)

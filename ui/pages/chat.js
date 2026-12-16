@@ -119,13 +119,15 @@ function Chat({ args }) {
         redraw();
     };
     const setCurrentMeta = session => {
-        chat.current = { title: session.title, agent_id: session.agent_id, count: (session.messages || []).length };
+        chat.current = { id: session.id, title: session.title, agent_id: session.agent_id, count: (session.messages || []).length };
     };
 
     /* ---- streams ------------------------------------------------------- */
 
     /** Stop reading what is streaming here; the server goes on. */
     const dropStreams = () => {
+        clearTimeout(chat.jobsTimer);
+        chat.jobsTimer = null;
         Voice.stop();
         chat.turn?.abort();
         chat.turn = null;
@@ -225,6 +227,51 @@ function Chat({ args }) {
         const session = await App.api('GET', '/sessions/current').catch(() => null);
         if (session && !viewing()) setCurrentMeta(session);
         loadSessions();
+        watchJobs();
+    };
+    /** Every job not yet reported; the current chat's are shown above the
+     *  composer. One that ended for another chat left it an unread result:
+     *  the history is reloaded to show it. */
+    const loadJobs = async () => {
+        const all = await App.api('GET', '/chat/jobs').catch(() => null);
+        if (!all) return chat.jobIds || [];   // unreachable for now: keep looking
+        if ((chat.jobIds || []).some(id => !all.some(job => job.id === id))) loadSessions();
+        chat.jobIds = all.map(job => job.id);
+        chat.jobs = viewing() ? [] : all.filter(job => job.reply_to === chat.current?.id);
+        redraw();
+        return all;
+    };
+    /** While there are jobs, look every few seconds for the turn that reports
+     *  one to this chat: the server starts it with nobody asking, so nothing
+     *  streams here unless the page attaches to it. */
+    const watchJobs = () => {
+        if (chat.jobsTimer) return;
+        const view = chat.view;
+        const poll = async () => {
+            chat.jobsTimer = null;
+            if (chat.view !== view) return;
+            const all = await loadJobs();
+            if (chat.view !== view) return;
+            if (!viewing() && !chat.sending) {
+                const live = await App.api('GET', '/chat/live').catch(() => null);
+                if (chat.view !== view) return;
+                if (live?.active) {
+                    await attach();
+                    // The report's own row is written when its turn ends.
+                    const session = await App.api('GET', '/sessions/current').catch(() => null);
+                    if (session && chat.view === view && !chat.sending) {
+                        chat.messages = messagesFromSession(session);
+                        redraw();
+                    }
+                }
+            }
+            if (all.length && chat.view === view && !chat.jobsTimer) chat.jobsTimer = setTimeout(poll, 4000);
+        };
+        chat.jobsTimer = setTimeout(poll, 0);
+    };
+    const stopJob = async job => {
+        await App.api('POST', '/chat/stop?session_id=' + encodeURIComponent(job.session_id)).catch(() => null);
+        await loadJobs();
     };
     /** Follow, read only, a session something else drives (an autonomous
      *  agent's wakes, a messaging bot): its file is written when a run ends,
@@ -287,6 +334,7 @@ function Chat({ args }) {
         // queued goes now, otherwise when the attached answer ends.
         if (live?.active) attach();
         else sendQueued();
+        watchJobs();
     };
     const showStored = async id => {
         const view = newView();
@@ -298,12 +346,16 @@ function Chat({ args }) {
         chat.sessionId = id;
         // A live channel session is read only because its channel is still
         // writing it: there is nothing to resume, and it is watched instead.
-        chat.live = !!(chat.sessions || []).find(row => row.id === id)?.live;
+        const row = (chat.sessions || []).find(entry => entry.id === id);
+        chat.live = !!row?.live;
+        chat.jobs = [];
+        if (row?.unread) App.api('POST', '/sessions/' + encodeURIComponent(id) + '/seen').then(loadSessions).catch(() => null);
         chat.messages = messagesFromSession(session);
         chat.loaded = true;
         chat.stick = true;
         redraw();
         if (chat.live) watchLive(id);
+        watchJobs();
     };
 
     useEffect(() => {
@@ -604,6 +656,9 @@ function Chat({ args }) {
     const lastContext = [...chat.messages].reverse().find(message => message.role === 'assistant' && message.context)?.context;
     const visible = chat.messages.filter(message => !message.hidden);
     const lastAnswer = [...visible].reverse().find(message => message.role === 'assistant');
+    // Regenerating re-sends the last user turn: not a job's report, which
+    // nobody typed and which a second run would not reproduce.
+    const lastAsked = [...visible].reverse().find(message => message.role === 'user');
     const hasDraft = !!(chat.text.trim() || chat.attachments.length);
     const voice = chat.voice;
     const showMic = !readOnly && !!caps?.transcribe && canRecord();
@@ -663,7 +718,7 @@ function Chat({ args }) {
                     return html`<${ChatMessage} key=${message.key} msg=${message} rev=${message.rev} name=${name} avatar=${avatar}
                         actions=${!chat.sending} canEdit=${!readOnly && !chat.sending} followed=${index < visible.length - 1}
                         onEdit=${text => rewind(turn, text)}
-                        canRegenerate=${!readOnly && message === lastAnswer} onRegenerate=${() => rewind(-1)}
+                        canRegenerate=${!readOnly && message === lastAnswer && !lastAsked?.job} onRegenerate=${() => rewind(-1)}
                         canListen=${canListen} reading=${Voice.current === message.key} />`;
                 })}
             </div>
@@ -680,6 +735,15 @@ function Chat({ args }) {
                                 onClick=${() => { queue.splice(queue.indexOf(item), 1); redraw(); }}><i class="bi bi-x-lg"></i></button>
                     </div>
                 </div>`)}
+            </div>`}
+            ${!readOnly && chat.jobs?.length > 0 && html`<div class="chat-jobs mb-2">
+                <span class="text-secondary"><i class="bi bi-hourglass-split"></i> ${i18n('chat.jobsRunning')}:</span>
+                ${chat.jobs.map(job => html`<span class="chat-job" key=${job.id} title=${job.prompt}>
+                    <a href=${'#/chat/session/' + encodeURIComponent(job.session_id)}>${name(job.agent_id)}</a>
+                    ${job.turns > 0 && html` <span class="text-secondary">${i18n('chat.jobTurn', { n: job.turns + 1 })}</span>`}
+                    ${job.phase === 'work' && html`<button type="button" class="btn btn-sm btn-outline-danger chat-job-stop"
+                            title=${i18n('chat.jobStop')} aria-label=${i18n('chat.jobStop')} onClick=${() => stopJob(job)}><i class="bi bi-stop-fill"></i></button>`}
+                </span>`)}
             </div>`}
             ${chat.attachments.length > 0 && html`<div class="d-flex flex-wrap gap-2 mb-2">
                 ${chat.attachments.map((attachment, index) => html`<span class="badge text-bg-light border d-inline-flex align-items-center p-1 attach-chip" key=${index}>

@@ -11,6 +11,7 @@ import shutil
 import tempfile
 import time
 import uuid
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -189,16 +190,54 @@ async def _to_wav(raw: bytes) -> bytes | None:
         return dst.read_bytes()
 
 
-def _tool_call_args(tc: dict) -> dict:
-    """A tool call's arguments as a dict — {} when they don't parse."""
+def _parsed_args(tc: dict) -> dict | None:
+    """A tool call's arguments, None when they are not a JSON object."""
     raw = tc["function"].get("arguments", "{}")
     if isinstance(raw, dict):
         return raw
     try:
         args = json.loads(raw)
     except (json.JSONDecodeError, TypeError):
-        return {}
-    return args if isinstance(args, dict) else {}
+        return None
+    return args if isinstance(args, dict) else None
+
+
+def _tool_call_args(tc: dict) -> dict:
+    """A tool call's arguments as a dict — {} when they don't parse."""
+    return _parsed_args(tc) or {}
+
+
+# How many delegations of one round run at the same time. A guard, not a
+# design limit: a model that fans out to more gets them in batches of this size.
+_DELEGATIONS_AT_ONCE = 4
+
+#: The number of the tool call the current task is running, unique in its
+#: turn (the index of the trace step it becomes). Delegations of one round run
+#: together, so what a sub-agent sends back — its events, its trace — must say
+#: which call it answers; the handler reaches the executor with no call in
+#: hand, and each call is its own task. Same shape as channel_sessions._HELD.
+_CALL: ContextVar[int | None] = ContextVar("myagent_tool_call", default=None)
+
+#: The events of a sub-agent its caller's stream shows (see push_sub_event).
+#: `done` is dropped (its payload is the returned reply + record_sub_trace) and
+#: `notice` never fires below depth 0. `error` IS forwarded so the user sees a
+#: sub-agent fail while it happens, not only in the parent's tool result.
+_FORWARDED_SUB_EVENTS = {"token", "reasoning", "clear_tokens",
+                         "tool_start", "tool_result", "error"}
+
+
+def _started_together(tool_calls: list[dict], index: int) -> list[dict]:
+    """The calls to start when the round reaches ``index``: that one and, when
+    it is a delegation, the delegations right after it. Only delegations: any
+    other two tools may depend on each other (write a file, then read it). One
+    whose arguments do not parse ends the run, and is refused at its own turn."""
+    batch = [tool_calls[index]]
+    if _tool_call_name(batch[0]) == DELEGATION_TOOL:
+        for tc in tool_calls[index + 1:index + _DELEGATIONS_AT_ONCE]:
+            if _tool_call_name(tc) != DELEGATION_TOOL or _parsed_args(tc) is None:
+                break
+            batch.append(tc)
+    return batch
 
 
 def _step_summary(step: dict) -> dict:
@@ -408,15 +447,17 @@ class AgentExecutor:
         # id -> the device that runs it (this turn's, or a satellite).
         self._device_tools: dict[str, str | None] = {}
         self._device_of: dict = {}
-        # Live sub-agent events (agent_event envelopes pushed by
-        # call_agent_handler's event_sink); drained by _execute_streaming's
-        # race WHILE the call_agent tool task runs, so the user watches the
-        # sub-agent work instead of a frozen spinner.
+        # The tool calls running now, by call number (see _CALL): one, or
+        # the delegations of a round that were started together.
+        self._calls: dict[int, asyncio.Task] = {}
+        # Live sub-agent events (agent_event envelopes, see push_sub_event);
+        # drained by _follow WHILE the call_agent tool task runs, so the user
+        # watches the sub-agent work instead of a frozen spinner.
         self._sub_events: asyncio.Queue[dict] = asyncio.Queue()
-        # Full traces of sub-agents invoked via call_agent this turn, in call
-        # order. Consumed (popped) when building the parent's trace steps so the
-        # whole flow is captured recursively.
-        self._sub_traces: list[dict] = []
+        # Full traces of the sub-agents called this turn, by call number.
+        # Popped when building the parent's trace steps so the whole flow is
+        # captured recursively.
+        self._sub_traces: dict[int, dict] = {}
         # Attachments of the CURRENT user turn, kept so call_agent can forward
         # them to a sub-agent by index (see call_agent_handler). The tool-call
         # JSON only carries small indices — never the base64 blobs themselves.
@@ -495,6 +536,20 @@ class AgentExecutor:
         # mid-run it says the job is done. Set alongside `unattended`, by the
         # same caller and for the same reason.
         self.due_task_ids: set[str] = set()
+        # Where a background job launched in this turn reports, set by whoever
+        # starts a turn that HAS a session (app.engine.jobs.reply_address).
+        # None = no session to come back to (a sub-agent, a job's own turn):
+        # call_agent is then never offered `background`.
+        self.reply_to: dict | None = None
+        # A report turn (app.engine.jobs): steps already done, which open the
+        # trace as if this turn had made them (the job's delegation step), and
+        # what the user message becomes in the history handed back — its first
+        # line, the body being in that step.
+        self.opening_steps: list[dict] = []
+        self.history_message: str | None = None
+        # A job turn that another turn will continue (B5): cut by the budget, it
+        # writes a note for the next turn instead of a final answer.
+        self.continues = False
         # Set by run_stream: which limit cut the last turn short, "" if none.
         self.budget_hit: str = ""
         # Tools whose schemas must be in the payload from the FIRST iteration,
@@ -628,11 +683,21 @@ class AgentExecutor:
         # reads. The cut's own words go first — a turn stopped by the round
         # limit cannot be fixed by spending differently, and the model should
         # not be told otherwise — the "answer now" rule last.
-        cut = {"max_tool_calls": prompts.BUDGET_EXHAUSTED,
-               "max_iterations": prompts.TURN_CUT}.get(
-                   getattr(self, "budget_hit", ""))
-        tail = (cut + "\n\n" + _FORCE_ANSWER_PROMPT) if cut else _FORCE_ANSWER_PROMPT
+        cut = self._cut_prompt(getattr(self, "budget_hit", ""))
+        tail = (cut if self.continues else cut + "\n\n" + _FORCE_ANSWER_PROMPT) \
+            if cut else _FORCE_ANSWER_PROMPT
         return clean + [{"role": "user", "content": tail}]
+
+    def _cut_prompt(self, budget_hit: str) -> str | None:
+        """What the model is told when a limit cut its turn, None if none did.
+        A job that another turn continues gets JOB_CUT: told to wrap up for
+        the user, it would write a final answer the next turn cannot work from."""
+        if not budget_hit:
+            return None
+        if self.continues:
+            return prompts.JOB_CUT
+        return {"max_tool_calls": prompts.BUDGET_EXHAUSTED,
+                "max_iterations": prompts.TURN_CUT}.get(budget_hit)
 
     def _synthesis_temp(self):
         return (self.agent.response_temperature
@@ -640,9 +705,10 @@ class AgentExecutor:
 
     def _make_step(self, tool: str, arguments, result: str,
                    resources: list[dict] | None = None,
-                   sources: list[dict] | None = None) -> dict:
+                   sources: list[dict] | None = None,
+                   call: int | None = None) -> dict:
         """Build one rich trace step (full result + nested sub-agent trace for
-        call_agent). Consumes the next queued sub-trace when tool == call_agent."""
+        call_agent). Takes the sub-trace recorded for call number ``call``."""
         step = {
             "tool": tool,
             "arguments": arguments,
@@ -654,8 +720,9 @@ class AgentExecutor:
             step["resources"] = resources
         if sources:
             step["sources"] = sources
-        if tool == "call_agent" and self._sub_traces:
-            step["sub_trace"] = self._sub_traces.pop(0)
+        sub_trace = self._sub_traces.pop(call, None)
+        if sub_trace:
+            step["sub_trace"] = sub_trace
         return step
 
     def _debug_log(self, msg: str):
@@ -973,70 +1040,88 @@ class AgentExecutor:
         return sorted(a["id"] for a in self._scheduling_targets())
 
     def record_sub_trace(self, trace: dict) -> None:
-        """Queue a called agent's full trace; consumed by the next call_agent
-        step so the whole multi-agent flow is persisted recursively."""
-        self._sub_traces.append(trace)
+        """Keep a called agent's full trace for the step of the call that ran
+        it, so the whole multi-agent flow is persisted recursively."""
+        self._sub_traces[_CALL.get()] = trace
 
-    def push_sub_event(self, event: dict) -> None:
-        """Queue one wrapped sub-agent event ({"type": "agent_event", ...})
-        for live forwarding; drained by _execute_streaming while the
-        call_agent tool task runs (the envelope is built in
-        internal._forward_sub_event, the only producer)."""
-        self._sub_events.put_nowait(event)
+    def push_sub_event(self, agent_id: str, event: dict) -> None:
+        """Queue one event of the sub-agent a call_agent is running, wrapped
+        as agent_event, for live forwarding (drained by _follow).
 
-    async def _execute_streaming(self, func_name: str, func_args: dict):
-        """Run one tool concurrently and yield ("event", ev) for every
-        sub-agent event pushed while it runs; the final item is
-        ("result", str).
-
-        tool_registry.execute() never raises (its outer guard returns an
-        ERROR string), so task.result() is safe. Cancellation (Stop button →
-        GeneratorExit/CancelledError at our await) must reach the tool task,
-        or a delegated sub-agent would keep generating headless after the
-        user stopped the turn — hence the finally.
-        """
-        if not self._may_call(func_name):
-            # Same text as a name the registry does not know: whether the tool
-            # exists elsewhere is none of this agent's business.
-            log.warning("Agent '%s' called '%s', which it does not hold — refused",
-                        self.agent.id, func_name)
-            yield ("result", f"ERROR: Unknown tool '{func_name}'")
+        ``path`` names the agents from this level down and ``calls`` the call
+        each was started by, so two delegations running at once — to the same
+        agent, even — stay apart downstream. An event that is already an
+        agent_event (a deeper delegation) is re-rooted, never double-wrapped:
+        consumers see one envelope shape at any depth."""
+        et = event.get("type")
+        if et == "agent_event":
+            inner = event.get("data") or {}
+        elif et in _FORWARDED_SUB_EVENTS:
+            inner = {"event": event}
+        else:
             return
-        # The lazy-tools safety net, on the single funnel every execution
-        # passes through. A model that names a tool its agent HOLDS gets it run
-        # whether or not it remembered to switch the category on first — the
-        # registry never gated execution on the definitions, and this keeps a
-        # missed activation a round trip instead of a refusal. Loading it here
-        # also means the schema is in the next payload, so the model can correct
-        # a bad argument.
-        self._lazy_autoload(func_name)
-        task = asyncio.create_task(
-            self._device_of[func_name].call(func_name, func_args)
-            if func_name in self._device_of
-            else self.tool_registry.execute(func_name, func_args, executor=self))
-        try:
-            while True:
-                getter = asyncio.create_task(self._sub_events.get())
-                done, _ = await asyncio.wait(
-                    {task, getter}, return_when=asyncio.FIRST_COMPLETED)
-                if getter in done:
-                    # If task finished in the same wait, the next iteration's
-                    # wait returns immediately — no event is ever lost.
-                    yield ("event", getter.result())
-                    continue
-                getter.cancel()
-                try:
-                    await getter
-                except asyncio.CancelledError:
-                    pass
-                break
-            # Flush events queued between the last wait wake-up and now.
-            while not self._sub_events.empty():
-                yield ("event", self._sub_events.get_nowait())
-            yield ("result", task.result())
-        finally:
-            if not task.done():
-                task.cancel()
+        self._sub_events.put_nowait({"type": "agent_event", "data": {
+            "path": [agent_id] + list(inner.get("path") or []),
+            "calls": [_CALL.get()] + list(inner.get("calls") or []),
+            "event": inner.get("event"),
+        }})
+
+    def _launch(self, call: int, func_name: str, func_args: dict) -> None:
+        """Start one tool call as a task, numbered ``call``; _follow waits for
+        it. tool_registry.execute() never raises (its outer guard returns an
+        ERROR string), so the task's result is always a string."""
+        async def run() -> str:
+            _CALL.set(call)
+            if not self._may_call(func_name):
+                # Same text as a name the registry does not know: whether the
+                # tool exists elsewhere is none of this agent's business.
+                log.warning("Agent '%s' called '%s', which it does not hold — refused",
+                            self.agent.id, func_name)
+                return f"ERROR: Unknown tool '{func_name}'"
+            # The lazy-tools safety net, on the single funnel every execution
+            # passes through. A model that names a tool its agent HOLDS gets it
+            # run whether or not it remembered to switch the category on first
+            # — the registry never gated execution on the definitions, and this
+            # keeps a missed activation a round trip instead of a refusal.
+            # Loading it here also means the schema is in the next payload, so
+            # the model can correct a bad argument.
+            self._lazy_autoload(func_name)
+            if func_name in self._device_of:
+                return await self._device_of[func_name].call(func_name, func_args)
+            return await self.tool_registry.execute(func_name, func_args, executor=self)
+        self._calls[call] = asyncio.create_task(run())
+
+    async def _follow(self, call: int):
+        """Wait for a launched call, yielding ("event", ev) for every
+        sub-agent event pushed meanwhile; the final item is ("result", str).
+
+        The queue is one for the whole executor: while delegations run
+        together, following the first also streams what the others send, each
+        event naming its call. Cancellation (Stop button → CancelledError at
+        our await) is answered in run_stream, which cancels every call still
+        running — a delegated sub-agent must not keep generating headless
+        after the user stopped the turn."""
+        task = self._calls[call]
+        while True:
+            getter = asyncio.create_task(self._sub_events.get())
+            done, _ = await asyncio.wait(
+                {task, getter}, return_when=asyncio.FIRST_COMPLETED)
+            if getter in done:
+                # If task finished in the same wait, the next iteration's
+                # wait returns immediately — no event is ever lost.
+                yield ("event", getter.result())
+                continue
+            getter.cancel()
+            try:
+                await getter
+            except asyncio.CancelledError:
+                pass
+            break
+        # Flush events queued between the last wait wake-up and now.
+        while not self._sub_events.empty():
+            yield ("event", self._sub_events.get_nowait())
+        del self._calls[call]
+        yield ("result", task.result())
 
     def _build_agents_directory(self) -> str:
         """Compact directory of the agents this one may call: one line per
@@ -1072,14 +1157,25 @@ class AgentExecutor:
                 out.append(td)
                 continue
             td = copy.deepcopy(td)
-            prop = td.get("parameters", {}).get("properties", {}).get("agent_id")
+            props = td.get("parameters", {}).get("properties", {})
+            prop = props.get("agent_id")
             if isinstance(prop, dict):
                 prop["enum"] = ids
                 # The ids live in the enum and in the Available Agents block —
                 # repeating them here would be a third copy on every turn.
                 prop["description"] = "Agent to call (see Available Agents)"
+            if self.may_background():
+                props["background"] = {
+                    "type": "boolean",
+                    "description": "true for a long task: returns at once, the result arrives later"}
             out.append(td)
         return out
+
+    def may_background(self) -> bool:
+        """Is call_agent's ``background`` offered, and honoured, in this turn?
+        Only to an agent granted it, and only in a turn whose session the
+        result can come back to (see ``reply_to``)."""
+        return bool(self.agent.background_jobs and self.reply_to and self.depth == 0)
 
     def _with_scheduling_targets(self, tool_defs: list[dict]) -> list[dict]:
         """Add the optional ``agent_id`` to manage_tasks / autonomy_control when
@@ -1186,7 +1282,7 @@ class AgentExecutor:
     # It is a VISIBILITY filter and nothing else. ToolRegistry.execute is not
     # gated by the definitions, _granted_tools() keeps returning the full
     # expanded grant, and a call to a tool that is held but not yet loaded is
-    # honoured (see _execute_streaming). A mistake here costs a round trip,
+    # honoured (see _launch). A mistake here costs a round trip,
     # never a capability.
 
     def _lazy_begin_turn(self, full_defs: list[dict]) -> None:
@@ -1389,6 +1485,9 @@ class AgentExecutor:
         notify_user is excluded from the attended candidates on purpose: the
         reply already reaches the user, so an attended turn that can no longer
         work should say so in the reply, not open a second channel."""
+        if self.continues:
+            # Nothing is delivered halfway: the next turn goes on with the work.
+            return None
         held = {d["id"]: d for d in tool_defs}
         if self.unattended:
             meta = held.get(NOTIFY_USER)
@@ -2497,9 +2596,12 @@ class AgentExecutor:
 
         Event types: token, clear_tokens, tool_start, tool_result, notice,
         error, done, plus agent_event — a delegated sub-agent's live activity,
-        wrapped as {"path": [agent ids from the top level down], "event":
-        {inner event}}. The path is flattened (never nested envelopes): each
-        delegation level prepends its sub-agent's id.
+        wrapped as {"path": [agent ids from the top level down], "calls": [the
+        number of the call that started each], "event": {inner event}}. The
+        path is flattened (never nested envelopes): each delegation level
+        prepends its sub-agent's id. tool_start and tool_result carry the same
+        number as ``call``: delegations of one round run together, so their
+        events interleave.
         """
         try:
             # Depth 0 only: every sub-agent resolves the same fallback from the
@@ -2516,7 +2618,11 @@ class AgentExecutor:
                 yield event
         finally:
             # Runs on normal completion AND on generator abort (Stop button /
-            # client gone -> GeneratorExit), so the httpx client never leaks.
+            # client gone -> GeneratorExit), so the httpx client never leaks —
+            # and no tool call outlives the turn that made it.
+            for task in self._calls.values():
+                task.cancel()
+            self._calls.clear()
             await self.provider.close()
 
     async def _run_stream_inner(
@@ -2650,6 +2756,15 @@ class AgentExecutor:
         # most _DELIVERY_CALLS_MAX times.
         delivery_tool: str | None = None
         delivery_round = False
+        # A report turn starts from the job's delegation step: shown first,
+        # numbered first, recorded first.
+        for step in self.opening_steps:
+            yield {"type": "tool_start", "data": {"tool": step["tool"],
+                                                  "arguments": step.get("arguments") or {},
+                                                  "call": len(trace_steps)}}
+            yield {"type": "tool_result", "data": {**_step_summary(step),
+                                                   "call": len(trace_steps)}}
+            trace_steps.append(step)
         delivery_offered = False
         delivery_calls = 0
         # Which countdown notes already rode a tool result this turn (see the
@@ -3029,8 +3144,7 @@ class AgentExecutor:
                                     "forcing the answer", self.agent.id, self.budget_hit)
                         self._append_refused(
                             messages, refused_calls, full_content, pair_with=None)
-                        add_control(prompts.BUDGET_EXHAUSTED if budget_out
-                                    else prompts.TURN_CUT)
+                        add_control(self._cut_prompt(self.budget_hit))
                         system_content, tool_defs, openai_tools = self._prepare_turn(
                             [], attachments, memory_context,
                             transcribed=transcribed, foreign_context=foreign_context)
@@ -3062,21 +3176,14 @@ class AgentExecutor:
             round_images: list[dict] = []
             for call_idx, tc in enumerate(tool_calls):
                 func_name = tc["function"]["name"]
-                raw_args = tc["function"].get("arguments", "{}")
                 call_id = tc.get("id", "")
 
                 # Malformed arguments: report the error instead of silently
                 # running the tool with empty args (which can do the wrong thing,
                 # e.g. file_write with no path).
-                if isinstance(raw_args, str):
-                    try:
-                        func_args = json.loads(raw_args)
-                    except json.JSONDecodeError:
-                        func_args = None
-                else:
-                    func_args = raw_args
-
-                if not isinstance(func_args, dict):
+                func_args = _parsed_args(tc)
+                if func_args is None:
+                    raw_args = tc["function"].get("arguments", "{}")
                     result = f"ERROR: Could not parse tool arguments: {raw_args}"
                     if not self._is_gate_call(tc):
                         total_tool_calls += 1
@@ -3091,13 +3198,27 @@ class AgentExecutor:
                         messages.append({"role": "tool", "tool_call_id": call_id, "content": result})
                     continue
 
-                yield {"type": "tool_start", "data": {"tool": func_name, "arguments": func_args}}
+                # The step this call becomes numbers it. Delegations that
+                # follow one another start together: each announces itself
+                # here, in order, and is waited for at its own turn in this
+                # loop, so results and steps keep the order of the calls.
+                call = len(trace_steps)
+                if call not in self._calls:
+                    batch = _started_together(tool_calls, call_idx)
+                    if len(batch) > 1:
+                        self._debug_log(f"  PARALLEL: {len(batch)} delegations started together")
+                    for number, started in enumerate(batch, call):
+                        yield {"type": "tool_start", "data": {
+                            "tool": _tool_call_name(started),
+                            "arguments": _tool_call_args(started), "call": number}}
+                        self._launch(number, _tool_call_name(started),
+                                     _tool_call_args(started))
 
                 # Concurrent execution: agent_event envelopes pushed by a
-                # delegated sub-agent stream out HERE, between this step's
+                # delegated sub-agent stream out HERE, between its step's
                 # tool_start and tool_result — exactly where the UI nests them.
                 result = ""
-                async for kind, item in self._execute_streaming(func_name, func_args):
+                async for kind, item in self._follow(call):
                     if kind == "event":
                         yield item
                     else:
@@ -3140,9 +3261,15 @@ class AgentExecutor:
                 # approach" read as a verdict on a send that had succeeded:
                 # Orin, 2026-12-02, the model went on to try another bot and
                 # Sylvia got the evening message twice.
+                #
+                # Nor on call_agent: three delegations are an orchestrator
+                # fanning out, and "different search terms or a different
+                # document" says nothing true about them. Its own guards are
+                # the dedup on (agent, message) and the turn's budget.
                 tool_repeats[func_name] = tool_repeats.get(func_name, 0) + 1
                 if (tool_repeats[func_name] >= _REPEAT_TOOL_NUDGE_AT
                         and func_name not in repeat_nudged
+                        and func_name != DELEGATION_TOOL
                         and not (self.tool_registry.get_definition(func_name)
                                  or {}).get("delivery")):
                     repeat_nudged.add(func_name)
@@ -3168,17 +3295,16 @@ class AgentExecutor:
                         if deliver_with
                         else prompts.BUDGET_WARNING_NO_RESERVE)
                     self._debug_log(f"  BUDGET WARNING: {left} of {max_tool_calls} left")
-                # Rich trace step (full result + nested sub-agent trace). Built
-                # here so the call_agent sub-trace queued by call_agent_handler
-                # is consumed in the same order it was produced. The SSE/
+                # Rich trace step (full result + the sub-agent trace
+                # call_agent_handler recorded for this call). The SSE/
                 # tool_results summary is a projection of the same step —
                 # single source of truth.
                 self.seen_texts.append(result)
                 step = self._make_step(func_name, func_args, result,
                                        resources=step_resources,
-                                       sources=step_sources)
+                                       sources=step_sources, call=call)
                 trace_steps.append(step)
-                yield {"type": "tool_result", "data": _step_summary(step)}
+                yield {"type": "tool_result", "data": {**_step_summary(step), "call": call}}
                 self._debug_log(f"  Tool result: {func_name} -> {trace.content(result)}")
 
                 if self.provider.supports_tools is False:
@@ -3327,6 +3453,8 @@ class AgentExecutor:
         # the caller persists and what the next turn reads back as dialogue.
         tail = [m for i, m in enumerate(messages[history_end:], history_end)
                 if i not in control_indices]
+        if self.history_message is not None and tail and tail[0].get("role") == "user":
+            tail[0] = {**tail[0], "content": self.history_message}
         clean_messages = []
         for m in messages[:1] + history + tail:
             clean_messages.append(ChatMessage(

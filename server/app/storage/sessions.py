@@ -99,10 +99,12 @@ def memory_context(session: dict) -> list | None:
 
 
 def record_user_turn(session: dict, message: str, attachments: list[dict],
-                     agent_id: str, transcribed: bool = False) -> None:
+                     agent_id: str, transcribed: bool = False, job: str = "") -> None:
     """Append the user turn to the session and set the title on first message.
     ``transcribed`` is kept so the history can mark a dictated message, and
-    regenerating it runs as one again."""
+    regenerating it runs as one again. ``job`` marks the turn as the report of
+    that background job (app.engine.jobs): nobody typed it, and the chat shows
+    it as such."""
     entry = {
         "role": "user",
         "text": message,
@@ -110,6 +112,8 @@ def record_user_turn(session: dict, message: str, attachments: list[dict],
         "agent_id": agent_id,
         "ts": now_iso(),
     }
+    if job:
+        entry["job"] = job
     if transcribed:
         entry["transcribed"] = True
     session.setdefault("messages", []).append(entry)
@@ -206,6 +210,8 @@ def delegation_history(session: dict) -> list[dict]:
         if m.get("role") != "tool" or m.get("tool") != DELEGATION_TOOL:
             continue
         args = m.get("arguments") if isinstance(m.get("arguments"), dict) else {}
+        if args.get("background"):
+            continue        # a job's launch: its result is the report's own step
         sub = m.get("sub_trace") if isinstance(m.get("sub_trace"), dict) else {}
         out.append({
             "id": f"d{len(out) + 1}",
@@ -335,6 +341,8 @@ def session_summary(s: dict, fallback_id: str = "") -> dict:
         # legacy spelling written by older archives).
         "channel": s.get("channel") or s.get("channel_id") or "",
         "source": s.get("source", ""),
+        # A background job reported here while the chat was not open.
+        "unread": bool(s.get("unread")),
     }
 
 
@@ -376,6 +384,10 @@ class SessionStore:
         write_json(self.current_file, session)
         return session
 
+    def is_current(self, session_id: str) -> bool:
+        cur = read_json(self.current_file) if self.current_file.exists() else None
+        return cur is not None and cur.get("id") == session_id
+
     def persist(self, session: dict) -> dict:
         """Write a session back to wherever it currently lives: current.json if
         it is still the active chat, otherwise history/<id>.json. Used by
@@ -383,8 +395,7 @@ class SessionStore:
         started/opened a different chat (so current.json must not be clobbered)."""
         session["updated_at"] = now_iso()
         sid = session.get("id")
-        cur = read_json(self.current_file) if self.current_file.exists() else None
-        if cur is not None and cur.get("id") == sid:
+        if self.is_current(sid):
             write_json(self.current_file, session)
         else:
             write_json(self.history_dir / f"{sid}.json", session)
@@ -445,6 +456,7 @@ class SessionStore:
         if s is None:
             return None
         self.archive_current()          # park whatever is active now
+        s.pop("unread", None)           # opened: whatever was reported is seen
         write_json(self.current_file, s)
         src.unlink(missing_ok=True)     # it is now the current chat, not history
         return s
@@ -485,6 +497,18 @@ class SessionStore:
             return read_json(f)
         cur = self.get_current()
         return cur if cur.get("id") == session_id else None
+
+    def mark_seen(self, session_id: str) -> bool:
+        """Clear ``unread`` on an archived chat that was opened. Its mtime is
+        kept: reading a chat is not a change, and the history sorts by it."""
+        if not is_valid_id(session_id):
+            return False
+        f = self.history_dir / f"{session_id}.json"
+        s = read_json(f) if f.exists() else None
+        if s is None or not s.pop("unread", None):
+            return False
+        write_json(f, s)
+        return True
 
     def delete(self, session_id: str) -> bool:
         if not is_valid_id(session_id):

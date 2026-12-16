@@ -30,7 +30,7 @@ const NEW_AGENT = {
     max_iterations: 10, max_tool_calls: 5, temperature: 0.7, response_temperature: null, reasoning: null, enabled: true,
     // A new agent delegates to nobody until told to.
     callable: true, callable_agents: [], memory_enabled: false, memory_threshold: 4000, memory_share: 15,
-    history_share: 35, live: false, schedule_others: false, autonomous: null,
+    history_share: 35, live: false, schedule_others: false, background_jobs: false, autonomous: null,
 };
 
 /** A picked file as a square PNG data URI, 256 px a side: one size for every
@@ -643,6 +643,8 @@ function AgentEdit({ args, query }) {
                 </label>`)}
             </div>
             <${Warn} when=${!form.callableAll && !form.callableList.length}>${i18n('agents.delegateNoTargets')}<//>
+            <${Switch} label=${i18n('agents.backgroundJobs')} hint=${i18n('agents.backgroundJobsHelp')}
+                       checked=${form.background_jobs} onChange=${background_jobs => set({ background_jobs })} />
         <//>
 
         ${byCategory('messaging').length > 0 && html`<${Section} icon="bi-send" title=${i18n('agents.messagingTools')}>

@@ -222,6 +222,45 @@ class McpServer(BaseModel):
 TASK_HISTORY_MAX = 10
 
 
+class TaskJob(BaseModel):
+    """What makes a Task a background job: a delegation that runs on its own
+    (``call_agent`` with ``background``) and reports to the session that
+    launched it. Written by call_agent and the job runner only
+    (``app.engine.jobs``): the tasks API and ``manage_tasks`` refuse it, and
+    neither the Tasks page nor the scheduler of live agents sees these tasks.
+
+    ``phase`` is the life of a job: ``work`` (the called agent's turns, in the
+    session ``job_<task id>``), then ``report`` (one turn of the caller in
+    ``reply_to``), then the task and its session are removed.
+    """
+
+    caller_id: str
+    reply_to: str                   # session id the result goes back to
+    reply_kind: str = "web"         # web (SessionStore) | named (NamedSessionStore)
+    # A messaging chat: where the connector delivers the report's reply,
+    # {"binding_id", "chat_id"}. Empty for the web chat and the wakes.
+    origin: dict = {}
+    # Carried from the turn that launched it, as call_agent carries them.
+    unattended: bool = False
+    sandboxed: bool = False
+    model_override: str | None = None
+    reasoning: bool | None = None
+    # Jobs launched one after another (a report turn launching the next one):
+    # the guard against a model that feeds itself between turns.
+    chain: int = 0
+    phase: str = "work"             # work | report
+    turns: int = 0                  # turns of the called agent run so far
+    # When the turn now running started, "" between turns: a restart that
+    # finds it set knows that turn died with the process.
+    started: str = ""
+    # done | failed | stopped | timeout | blocked | interrupted | turn_limit
+    outcome: str = ""
+    detail: str = ""                # why, when it did not finish
+    # The calls of the last turn, to tell a continuation that only repeats
+    # itself (B5's stall guard).
+    last_calls: list[str] = []
+
+
 class Task(BaseModel):
     """One scheduled job: an agent, what it must do, and when.
 
@@ -257,6 +296,8 @@ class Task(BaseModel):
     history_runs: int = Field(default=0, ge=0, le=TASK_HISTORY_MAX)
     source: str = "user"            # user | agent | api
     created_at: str = ""
+    # Set: a background job, not a scheduled task (see TaskJob).
+    job: TaskJob | None = None
 
     @field_validator("id")
     @classmethod
@@ -445,6 +486,11 @@ class Agent(BaseModel):
     # (AgentExecutor._agent_can_schedule) — one flag, so the capability is
     # granted deliberately and is visible in the agent file.
     schedule_others: bool = False
+    # May this agent run a delegation in the background? On, the executor adds
+    # an optional ``background`` to call_agent, on the turns that have a
+    # session to report to (app.engine.jobs). Off, the schema does not mention
+    # it: a small model is never asked to choose.
+    background_jobs: bool = False
     # Optional autonomy knobs; None = all defaults (live alone is enough).
     autonomous: AutonomousConfig | None = None
     # Run this agent's tools in a sandbox (app/tools/sandbox.py): MyAgent's

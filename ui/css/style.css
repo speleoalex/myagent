@@ -1901,3 +1901,34 @@ details.page-section:not([open]) > summary {
     border-color: rgba(var(--accent-rgb), 0.6);
     box-shadow: 0 0 0 0.25rem rgba(var(--accent-rgb), 0.25);
 }
+
+/* Background jobs of this chat (app.engine.jobs): what is still working, each
+   with a link to follow it and a stop. Between the messages and the composer,
+   like the queue, so it stays in reach while an answer grows. */
+.chat-jobs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    font-size: 0.85rem;
+    flex-shrink: 0;
+}
+.chat-job {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+.chat-job-stop {
+    padding: 0 0.4rem;
+}
+@media (pointer: coarse) {
+    .chat-job-stop {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
+/* A job's report: the turn it opened is the caller's answer below it. */
+.msg-job {
+    background: var(--bs-info-bg-subtle);
+    color: var(--bs-info-text-emphasis);
+}

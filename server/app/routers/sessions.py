@@ -129,6 +129,12 @@ async def resume_session(session_id: str, request: Request):
     return s
 
 
+@router.post("/{session_id}/seen")
+async def mark_seen(session_id: str, request: Request):
+    """The chat was opened: what a background job reported there is seen."""
+    return {"ok": await asyncio.to_thread(request.app.state.sessions.mark_seen, session_id)}
+
+
 @router.get("/{session_id}")
 async def get_session(session_id: str, request: Request):
     s = request.app.state.sessions.get(session_id)

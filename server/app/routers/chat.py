@@ -8,10 +8,11 @@ import re
 from functools import partial
 
 from app import config, speech
-from app.engine import prompts
-from app.engine.agent_router import AUTO, mark_foreign, resolve_auto
+from app.engine.agent_router import AUTO, resolve_auto
 from app.engine.channel_turn import run_channel_turn
+from app.engine.session_turn import make_web_drive, mark_foreign_if_auto
 from app.engine.device_tools import DeviceTools
+from app.engine.jobs import reply_address
 from app.engine.executor import AgentExecutor, Stores, resolve_model_for_agent
 from app.engine import model_probe
 from app.engine.default_model import resolve_default
@@ -20,8 +21,7 @@ from app.ids import is_valid_id
 from app.storage.channel_sessions import mark_operator_turn
 from app.models import (Agent, ChatRequest, ChatResponse, ChatMessage,
                         DeviceResult, ModelConfig, SpeakRequest, TranscribeRequest)
-from app.storage.sessions import (delegation_history, memory_context, now_iso,
-                                  recent_tools, record_turn, record_user_turn, steps_from,
+from app.storage.sessions import (delegation_history, memory_context, recent_tools, record_turn, record_user_turn, steps_from,
                                   tool_history)
 
 log = logging.getLogger(__name__)
@@ -101,15 +101,6 @@ async def _route_auto(req: ChatRequest, request: Request, session: dict,
     return note
 
 
-def _mark_foreign(prior: list[ChatMessage], session: dict, agent_id: str) -> None:
-    """Auto mode only: flag the history turns another agent answered (see
-    agent_router.mark_foreign). Outside Auto mode nothing is flagged — a
-    manual agent switch mid-chat keeps its long-standing verbatim context
-    ("traduci quello sopra" needs it)."""
-    if session.get("agent_auto"):
-        mark_foreign(prior, session, agent_id)
-
-
 @router.post("")
 async def chat(req: ChatRequest, request: Request) -> ChatResponse:
     stores: Stores = request.app.state.stores
@@ -150,15 +141,19 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
                            if executor.notice else routed_note)
 
     # External connectors address their own persistent, per-channel session.
+    # No origin over HTTP: a job launched here reports into the session, and
+    # nothing knows where to deliver it beyond.
     if req.session_id:
-        return await run_channel_turn(req, request.app.state.named_sessions, executor)
+        return await run_channel_turn(req, request.app.state.named_sessions, executor,
+                                      reply_to=reply_address("named", req.session_id))
+    executor.reply_to = reply_address("web", session["id"])
 
     # A compaction still running for this chat would compete with THIS turn for
     # the model, and phase C would discard its result anyway.
     cancel_compaction(session["id"])
     _remember_model_override(session, req)
     prior = [ChatMessage(**m) for m in session.get("conversation", [])]
-    _mark_foreign(prior, session, req.agent_id)
+    mark_foreign_if_auto(prior, session, req.agent_id)
     attachments = [a.model_dump() for a in req.attachments] or None
 
     _record_user(session, req)
@@ -182,90 +177,6 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
     schedule_compaction(executor, session["id"], session_store=session_store,
                         live=live)
     return response
-
-
-def _make_drive(executor, message, prior, attachments, session, session_store, live=None,
-                announce_agent: str | None = None, transcribed: bool = False):
-    """Build the async routine that drives one turn: stream events from the
-    executor, persist the turn, and emit each event into the LiveRun. On Stop
-    (task cancellation) it persists the partial answer instead of losing it.
-
-    ``announce_agent`` (Auto mode): the RESOLVED agent id, emitted as the very
-    first event so the UI can label the bubble before the first token — the
-    ``done`` trace carries it too, but only at the end of the turn. Not
-    persisted: the reload path reads the id from the recorded user turn."""
-    async def drive(run):
-        tool_events: list[dict] = []
-        reply_text = ""
-        reasoning_text = ""
-        recorded = False  # the completed turn has been recorded to `session`
-        mark_operator_turn()
-        if announce_agent:
-            run.emit({"type": "agent", "data": announce_agent})
-        try:
-            async for event in executor.run_stream(
-                    message, prior, attachments, memory_context(session),
-                    transcribed=transcribed,
-                    delegations=delegation_history(session),
-                    tool_results=tool_history(session),
-                    recent_tools=recent_tools(session)):
-                et = event.get("type")
-                # agent_event (a sub-agent's live tokens/tools) is deliberately
-                # pass-through: it must reach SSE via run.emit below but never
-                # touch reply_text/tool_events — the sub-agent's activity is
-                # persisted via the trace's sub_trace, not here.
-                if et == "tool_result":
-                    tool_events.append(event.get("data", {}))
-                elif et == "token":
-                    reply_text += event.get("data", "")
-                elif et == "reasoning":
-                    reasoning_text += event.get("data", "")
-                elif et == "clear_tokens":
-                    reply_text = ""
-                elif et in ("error", "notice"):
-                    # A notice ("answering with X because the default is down")
-                    # is recorded like an error so it survives a reload: it
-                    # explains an answer the user is about to read, and losing
-                    # it makes that answer look like it came from the model
-                    # they configured.
-                    session["messages"].append(
-                        {"role": et, "text": str(event.get("data", "")), "ts": now_iso()}
-                    )
-                    await asyncio.to_thread(session_store.persist, session)
-                elif et == "done":
-                    data = event.get("data", {})
-                    steps = steps_from(data.get("trace"), tool_events)
-                    # Record + persist BEFORE emitting 'done' so a client that
-                    # reacts to 'done' by reloading reads the fully-recorded
-                    # turn. Sessions grow large (full traces) so the write runs
-                    # off the event loop, but shielded: a Stop landing in this
-                    # window must not lose the completed turn or trigger the
-                    # partial-answer path below on top of it.
-                    record_turn(session, steps, data.get("reply") or reply_text,
-                                data.get("conversation"),
-                                data.get("reasoning") or reasoning_text,
-                                data.get("context"))
-                    recorded = True
-                    await asyncio.shield(asyncio.to_thread(session_store.persist, session))
-                    schedule_compaction(executor, session["id"],
-                                        session_store=session_store, live=live)
-                run.emit(event)
-        except asyncio.CancelledError:
-            # Stop pressed mid-generation: keep the partial answer, unless the
-            # turn already completed (Stop raced the final write). Persist
-            # synchronously — no new awaits in an already-cancelled task.
-            # The partial answer goes into the conversation too, not only on
-            # screen: "stop and write" means the next message builds on it.
-            if not recorded:
-                partial = (f"{reply_text}\n\n{prompts.INTERRUPTED}" if reply_text
-                           else prompts.INTERRUPTED)
-                record_turn(session, steps_from(None, tool_events), partial, None,
-                            reasoning_text)
-                session.setdefault("conversation", []).extend(
-                    executor.interrupted_turn(message, attachments, partial))
-                session_store.persist(session)
-            raise
-    return drive
 
 
 @router.post("/stream")
@@ -299,7 +210,7 @@ async def chat_stream(req: ChatRequest, request: Request):
         raise HTTPException(404, str(e))
     if routed_note:
         # Rides the existing notice machinery: emitted once at depth 0,
-        # recorded in the session by _make_drive, drawn above the bubble.
+        # recorded in the session by make_web_drive, drawn above the bubble.
         executor.notice = (f"{executor.notice} {routed_note}"
                            if executor.notice else routed_note)
     if req.device and req.device.tools:
@@ -311,16 +222,17 @@ async def chat_stream(req: ChatRequest, request: Request):
                     lambda event: live.get(sid).emit(event), req.device.id))
 
     cancel_compaction(sid)  # same reason as in chat() above
+    executor.reply_to = reply_address("web", sid)
     _remember_model_override(session, req)
 
     prior = [ChatMessage(**m) for m in session.get("conversation", [])]
-    _mark_foreign(prior, session, req.agent_id)
+    mark_foreign_if_auto(prior, session, req.agent_id)
     attachments = [a.model_dump() for a in req.attachments] or None
 
     _record_user(session, req)
     await asyncio.to_thread(session_store.save_current, session)
 
-    drive = _make_drive(executor, req.message, prior, attachments, session,
+    drive = make_web_drive(executor, req.message, prior, attachments, session,
                         session_store, live,
                         announce_agent=req.agent_id if req.agent_auto else None,
                         transcribed=req.transcribed)
@@ -489,13 +401,19 @@ async def chat_attach(request: Request, session_id: str = ""):
 
 
 @router.post("/stop")
-async def chat_stop(request: Request):
-    """Stop the generation in progress for the current chat."""
-    session_store = request.app.state.sessions
-    live = request.app.state.live
-    session = session_store.get_current()
-    stopped = await live.stop(session["id"])
+async def chat_stop(request: Request, session_id: str = ""):
+    """Stop the generation in progress for the current chat, or for
+    ``session_id`` (a background job's: ``job_<id>``)."""
+    stopped = await request.app.state.live.stop(_live_session_id(request, session_id))
     return {"stopped": stopped}
+
+
+@router.get("/jobs")
+async def chat_jobs(request: Request):
+    """The background jobs not yet reported, with the chat each reports to:
+    the chat shows its own as running, and reloads its history when one of
+    another chat ends (that chat then has an unread result)."""
+    return request.app.state.jobs.running()
 
 
 @router.get("/live")

@@ -98,7 +98,8 @@ function messagesFromSession(session) {
             tools = [];
             if (message.agent_id) lastAgent = message.agent_id;
             out.push({ role: 'user', key: messageKey(), text: message.text || '',
-                       attachments: message.attachments || [], transcribed: !!message.transcribed, ts: message.ts });
+                       attachments: message.attachments || [], transcribed: !!message.transcribed, ts: message.ts,
+                       job: message.job || null });
         } else if (message.role === 'tool') {
             tools.push(message);
         } else if (message.role === 'assistant') {
@@ -121,11 +122,18 @@ function messagesFromSession(session) {
     return out;
 }
 
-/** The last running call of a list, which the next result settles. */
-const runningCall = calls => [...calls].reverse().find(call => call.running);
+/** The running call a result or a sub-agent belongs to: the one the server
+ *  numbered (delegations of one round run together), else the last started. */
+const runningCall = (calls, id) =>
+    (id != null && calls.find(call => call.running && call.id === id))
+    || [...calls].reverse().find(call => call.running);
+
+/** A call as it starts, from its tool_start. */
+const startedCall = data => ({ id: data.call, tool: data.tool, arguments: data.arguments || {},
+                               running: true, result: '', sub: null, open: false });
 
 function finishCall(calls, data) {
-    const call = runningCall(calls);
+    const call = runningCall(calls, data.call);
     if (!call) {
         calls.push({ tool: data.tool, arguments: data.arguments || {}, running: false,
                      result: data.result_preview || '', sub: null, open: false });
@@ -138,12 +146,14 @@ function finishCall(calls, data) {
 }
 
 /** The live sub-agent at a delegation path ("A" or "A/B"), created inside
- *  the running call_agent that started it. */
-function subAgent(state, path) {
-    const key = path.join('/');
+ *  the running call_agent that started it. `ids` are the numbers of the calls
+ *  along the path: they name it, since one agent can be called twice at once. */
+function subAgent(state, path, ids) {
+    const key = ids.join('/');
     if (state.subs.has(key)) return state.subs.get(key);
-    const calls = path.length === 1 ? state.lastTools?.calls : subAgent(state, path.slice(0, -1))?.items;
-    const host = calls && runningCall(calls);
+    const calls = path.length === 1 ? state.lastTools?.calls
+        : subAgent(state, path.slice(0, -1), ids.slice(0, -1))?.items;
+    const host = calls && runningCall(calls, ids[ids.length - 1]);
     if (!host) return null;
     host.sub = { agentId: path[path.length - 1], live: true, reasoning: '', reply: '', items: [] };
     // Open while it works: watching it is the point. Closed again when the
@@ -165,14 +175,8 @@ function endCalls(calls) {
     }
 }
 
-/** Forget the live paths under `prefix`: a later call to the same agent
- *  gets its own block instead of writing into the finished one. */
-function dropSubs(state, prefix) {
-    for (const key of [...state.subs.keys()]) if (key.startsWith(prefix)) state.subs.delete(key);
-}
-
-function applySubEvent(answer, state, { path = [], event = {} } = {}) {
-    const sub = path.length && subAgent(state, path);
+function applySubEvent(answer, state, { path = [], calls: ids = path, event = {} } = {}) {
+    const sub = path.length && subAgent(state, path, ids);
     if (!sub) return;
     const data = event.data;
     switch (event.type) {
@@ -180,11 +184,10 @@ function applySubEvent(answer, state, { path = [], event = {} } = {}) {
         case 'clear_tokens': sub.reply = ''; break;
         case 'reasoning': sub.reasoning += data || ''; break;
         case 'tool_start':
-            sub.items.push({ tool: data.tool, arguments: data.arguments || {}, running: true, result: '', sub: null, open: false });
+            sub.items.push(startedCall(data));
             break;
         case 'tool_result':
             finishCall(sub.items, data || {});
-            if (data?.tool === 'call_agent') dropSubs(state, path.join('/') + '/');
             collectDelivered([data || {}], answer);
             break;
         case 'error': sub.items.push({ error: String(data || '') }); break;
@@ -256,14 +259,13 @@ function applyEvent(answer, state, event, on) {
             }
             break;
         case 'tool_start':
-            tools().calls.push({ tool: data.tool, arguments: data.arguments || {}, running: true, result: '', sub: null, open: false });
+            tools().calls.push(startedCall(data));
             break;
         case 'agent_event':
             applySubEvent(answer, state, data);
             break;
         case 'tool_result':
             finishCall((state.lastTools || tools()).calls, data || {});
-            if (data?.tool === 'call_agent') state.subs.clear();
             collectDelivered([data || {}], answer);
             break;
         case 'done': {

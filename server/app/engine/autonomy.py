@@ -52,6 +52,7 @@ from pathlib import Path
 
 from app.engine import prompts
 from app.engine.executor import NOTIFY_USER, AgentExecutor, newest_turns
+from app.engine.jobs import reply_address
 from app.engine.memory_compactor import cancel_compaction, schedule_compaction
 from app.models import Agent, AutonomousConfig, ChatMessage
 from app.storage.sessions import (memory_context, now_iso, read_json,
@@ -347,10 +348,15 @@ class AutonomyService:
         # app.state — the connectors plugin that delivers registers itself later,
         # exactly like ToolRegistry.notify_targets. None = no channel installed.
         self.send_notification = None
+        # The background jobs (app.engine.jobs.JobRunner), set in main.py. They
+        # ride this loop: one scan, one kick, whatever made the task list move.
+        self.jobs = None
         tasks.on_change = self.notify
 
     # ------------------------------------------------------------- lifecycle
     def start(self) -> None:
+        if self.jobs is not None:
+            self.jobs.recover()
         if self._loop_task is None:
             self._loop_task = asyncio.create_task(self._loop())
             log.info("Autonomy scheduler started")
@@ -363,6 +369,8 @@ class AutonomyService:
             except (asyncio.CancelledError, Exception):
                 pass
             self._loop_task = None
+        if self.jobs is not None:
+            await self.jobs.aclose()
         # Stop in-flight wakes (their drives persist the partial turn).
         for agent_id, task in list(self._wakes.items()):
             if not task.done():
@@ -421,6 +429,8 @@ class AutonomyService:
 
     def _tick(self) -> None:
         now = now_iso()
+        if self.jobs is not None:
+            self.jobs.tick()
         for data in self.stores.agents.list_all():
             if not (data.get("enabled", True) and data.get("live")):
                 continue
@@ -487,6 +497,8 @@ class AutonomyService:
             # this identical prompt, which already says so.
             executor.unattended = True
             executor.due_task_ids = due_ids
+            # A job launched by this wake reports in this session, as a wake.
+            executor.reply_to = reply_address("named", sid)
             executor.preload_tools = {t for t in WAKE_PROMPT_TOOLS
                                       if t in granted}
             prompt = build_wake_prompt(

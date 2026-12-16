@@ -461,7 +461,8 @@ class BaseConnector:
                 sender_id=user_id,
                 sender_username=username or "",
                 sender_name=sender_name or "",
-                transcribed=transcribed)
+                transcribed=transcribed,
+                origin={"binding_id": self.binding.id, "chat_id": chat_id})
         except Exception as e:
             log.exception("agent call failed (%s): %s", self.binding.id, e)
             await self.send(chat_id, "⚠️ Error generating the reply. Please try again later.")
@@ -473,6 +474,12 @@ class BaseConnector:
             self._busy.discard(chat_id)
 
         self.status.messages += 1
+        await self.deliver_reply(chat_id, reply, resources)
+
+    async def deliver_reply(self, chat_id, reply: str, resources: list[dict]) -> None:
+        """Send an agent's reply and the files its turn delivered. Also how
+        the server delivers the report of a background job launched from this
+        chat (app.engine.jobs), which arrives with no message to answer."""
         await self.send(chat_id, reply or "(no reply)")
         # Text first, then the files it talks about ("here's your report" and
         # THEN the report). Best-effort: the reply already went out.

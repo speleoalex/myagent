@@ -35,6 +35,7 @@ from app.config import (
     ensure_autonomy,
 )
 from app.engine.autonomy import AutonomyService
+from app.engine.jobs import JobRunner
 from app.engine.index_service import IndexService
 from app.engine.executor import Stores
 from app.engine.device_tools import DeviceCalls, remote_devices
@@ -219,7 +220,8 @@ log.info("Tools: user dir %s over bundled catalog %s", TOOLS_DIR, DEFAULT_TOOLS_
 tool_registry = ToolRegistry(TOOLS_DIR, workdir=config.workspace_dir, app_dir=APP_DIR,
                              bundled_dir=DEFAULT_TOOLS_DIR,
                              tool_env=config.tool_env(), state_dir=config.STATE_DIR)
-tool_registry.register_internal("call_agent", call_agent_handler)
+# call_agent is registered further down, once the job runner it hands
+# background delegations to exists.
 # The other half of delegation: what a sub-agent reported in a PAST turn is
 # nowhere in conversation[] (a `tool` message never survives the scaffolding
 # filter), so it is read back from the session on demand.
@@ -266,6 +268,13 @@ autonomy_service = AutonomyService(
     stores, tool_registry, named_sessions,
     live_runs, task_store, AUTONOMY_DIR,
 )
+# Background jobs: call_agent with `background` saves a task the scheduler's
+# loop hands to this runner, which reports to the session that launched it.
+job_runner = JobRunner(stores, tool_registry, session_store, named_sessions,
+                       live_runs, task_store, state=app.state)
+autonomy_service.jobs = job_runner
+tool_registry.register_internal(
+    "call_agent", functools.partial(call_agent_handler, _jobs=job_runner))
 # The semantic-index builder. Constructed here, started in the lifespan, and
 # deliberately given the registry rather than the tool path: semindex.py ships
 # INSIDE local_search, which the user may have overridden copy-on-write, and
@@ -334,6 +343,7 @@ app.state.device_calls = DeviceCalls()
 app.state.memory = memory_store
 app.state.tasks = task_store
 app.state.autonomy = autonomy_service
+app.state.jobs = job_runner
 app.state.index = index_service
 
 # Include API routers

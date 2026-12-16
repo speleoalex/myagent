@@ -20,15 +20,26 @@ from app.storage.sessions import (delegation_history, memory_context,
                                   tool_history)
 
 
-async def run_channel_turn(req: ChatRequest, named, executor) -> ChatResponse:
+async def run_channel_turn(req: ChatRequest, named, executor, *,
+                           event_sink=None, reply_to: dict | None = None,
+                           report_of: str = "") -> ChatResponse:
     """Run one turn against a channel-scoped named session (external
     connectors). Serialized per session_id so concurrent messages from the same
     external chat can't interleave their conversation writes.
 
     Turns are recorded with the same storage helpers as web chats
     (record_user_turn / record_turn), so channel sessions share the web
-    session format — title, attachments and the recursive tool trace included."""
+    session format — title, attachments and the recursive tool trace included.
+
+    Also the turn of every other named session: a background job's own turns
+    (``event_sink`` streams them into the job's live run) and the report of a
+    job (``report_of``, its id: the user message is recorded as the report's
+    first line, AgentExecutor.history_message). ``reply_to`` is where a job
+    launched in this turn reports (app.engine.jobs.reply_address); None = this
+    turn may not launch one."""
     sid = req.session_id
+    if reply_to is not None:
+        executor.reply_to = reply_to
     async with named.lock(sid):
         session = await asyncio.to_thread(named.get, sid, req.agent_id)
         # A compaction still running for this session would compete with THIS
@@ -77,12 +88,14 @@ async def run_channel_turn(req: ChatRequest, named, executor) -> ChatResponse:
                                           transcribed=req.transcribed,
                                           delegations=delegation_history(session),
                                           tool_results=tool_history(session),
-                                          recent_tools=recent_tools(session))
+                                          recent_tools=recent_tools(session),
+                                          event_sink=event_sink)
 
         conv = [m.model_dump(exclude_none=True) for m in response.conversation]
-        record_user_turn(session, req.message,
+        record_user_turn(session,
+                         executor.history_message if report_of else req.message,
                          [a.model_dump() for a in req.attachments], req.agent_id,
-                         req.transcribed)
+                         req.transcribed, job=report_of)
         record_turn(session, steps_from(response.trace, response.tool_results),
                     response.reply, conv, response.reasoning, response.context)
         await asyncio.to_thread(named.save_rotating, sid, session)

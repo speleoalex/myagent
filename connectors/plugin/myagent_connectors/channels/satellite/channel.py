@@ -230,7 +230,8 @@ class SatelliteConnector(BaseConnector):
                 source=self.type,
                 sender_id=chat_key,
                 sender_name=sender_name or self.binding.name,
-                transcribed=transcribed, spoken=True)
+                transcribed=transcribed, spoken=True,
+                origin={"binding_id": self.binding.id, "chat_id": chat_key})
         finally:
             self._busy.discard(chat_key)
         self.status.messages += 1

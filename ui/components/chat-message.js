@@ -261,6 +261,19 @@ function Sources({ sources, text }) {
 
 /* ---- Messages ------------------------------------------------------------ */
 
+/** The report of a background job (app.engine.jobs): stored as the user turn
+ *  that started the caller's answer, so the turns keep their count for edit
+ *  and regenerate, but nobody typed it. Its first line is
+ *  "JOB DONE|FAILED|STOPPED <id> (agent '<id>')". */
+const JOB_LINE = /^JOB (DONE|FAILED|STOPPED) \S+ \(agent '([^']+)'\)/;
+
+function JobReport({ msg, name }) {
+    const [, outcome = 'DONE', agentId = ''] = JOB_LINE.exec(msg.text || '') || [];
+    const icon = { DONE: 'bi-check2-circle', FAILED: 'bi-x-circle', STOPPED: 'bi-pause-circle' }[outcome];
+    return html`<div class="msg msg-notice msg-job"><i class=${'bi ' + icon}></i>
+        ${i18n('chat.job' + outcome[0] + outcome.slice(1).toLowerCase(), { agent: name(agentId) || agentId })}<${Time} ts=${msg.ts} /></div>`;
+}
+
 function UserMessage({ msg, canEdit, followed, onEdit }) {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState('');
@@ -358,7 +371,7 @@ function AssistantMessage({ msg, name, avatar, actions, canRegenerate, onRegener
 
 function MessageView(props) {
     const { msg } = props;
-    if (msg.role === 'user') return html`<${UserMessage} ...${props} />`;
+    if (msg.role === 'user') return msg.job ? html`<${JobReport} ...${props} />` : html`<${UserMessage} ...${props} />`;
     if (msg.role === 'assistant') return msg.hidden ? null : html`<${AssistantMessage} ...${props} />`;
     // Errors and notices: server text, drawn as text.
     return html`<div class=${'msg msg-' + msg.role}>${msg.text}<${Time} ts=${msg.ts} /></div>`;

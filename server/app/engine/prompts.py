@@ -242,6 +242,33 @@ TURN_CUT = (
     "sentence, then give the rest of your answer normally."
 )
 
+# --- Background jobs (app.engine.jobs) -------------------------------------
+
+#: call_agent's result when the delegation was sent to the background. The
+#: caller's turn goes on; the result comes back as a later turn of this session.
+JOB_STARTED = ("OK: job {job_id} started on agent '{agent_id}'. Its result "
+               "arrives in this chat in a later turn.")
+JOB_REFUSED = "ERROR: job not started: {why}. Call without background, or answer yourself."
+
+#: The first line of a report turn, and the only part of it the session's
+#: history keeps: the body is the delegation step, recalled like any other.
+#: {outcome} is DONE, FAILED or STOPPED.
+JOB_REPORT = "JOB {outcome} {job_id} (agent '{agent_id}')"
+
+#: A job turn cut by its budget while another turn will continue it (B5). It
+#: replaces BUDGET_EXHAUSTED / TURN_CUT, whose "do not promise to do it later"
+#: would be false here: the note IS what the next turn works from.
+JOB_CUT = (
+    "TOOL BUDGET EXHAUSTED for this turn: those calls were not run. Another "
+    "turn will continue this job. Write a note for it, nothing else:\n"
+    "DONE: what is finished, with file names and results found.\n"
+    "NEXT: what is left to do, in order."
+)
+
+#: The message of every job turn after the first.
+JOB_CONTINUE = ("CONTINUE (turn {turn} of {total}). Do NEXT from your note above. "
+                "When nothing is left, reply with the complete result of the whole job.")
+
 #: Shown as the reply when the loop ran out of iterations without answering.
 NO_FINAL_RESPONSE = "[Agent reached maximum iterations without a final response]"
 

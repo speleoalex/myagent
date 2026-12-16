@@ -68,10 +68,13 @@ SSE events emitted: `token`, `reasoning`, `tool_start`, `tool_result`,
 the first token so the UI can label the bubble immediately), `error`, `done`
 (plus `stopped` from the live-run manager),
 and `agent_event` — a delegated sub-agent's live activity, wrapped as
-`{"path": ["agent", "ids"], "event": {inner event}}`. The `path` is the
-delegation chain seen from the top level and is *flattened*: each delegation
-level prepends its sub-agent's id to an inner `agent_event` instead of
-re-wrapping it, so consumers handle exactly one envelope shape at any depth.
+`{"path": ["agent", "ids"], "calls": [0, 2], "event": {inner event}}`. The
+`path` is the delegation chain seen from the top level and is *flattened*: each
+delegation level prepends its sub-agent's id to an inner `agent_event` instead
+of re-wrapping it, so consumers handle exactly one envelope shape at any depth.
+`calls` holds, for each agent of the path, the number of the call that started
+it; `tool_start` and `tool_result` carry the same number as `call`. A consumer
+pairs events by that number, not by arrival order.
 A `tool_result` may carry `resources` — files the tool delivered to the chat
 (see *Resources* under [Tool system](#tool-system)); `GET /api/files/{path}`
 serves them.
@@ -135,11 +138,49 @@ serves them.
   `event_sink` to the sub-executor's `run()`, which forwards every token /
   tool event as an `agent_event` envelope onto the parent's queue
   (`push_sub_event`), and the parent's tool loop drains that queue *while*
-  the tool task runs (`_execute_streaming` races the task against the queue).
+  the tool task runs (`_follow` races the task against the queue).
   The events land between the parent's `tool_start` and `tool_result` for the
   `call_agent` step — exactly where the UI nests them in a collapsible
   sub-agent block — and the forwarded `tool_result` events are the real
   `_step_summary` projections, so live and persisted views cannot drift.
+- **Delegations that follow one another run together.** When a model emits
+  several `call_agent` calls in a row in one message, the loop starts them at
+  once (`_started_together`, four at a time) and waits for each at its own
+  turn, so results and trace steps keep the order of the calls. Only
+  delegations: any other two tools may depend on each other. Each call is
+  numbered by the trace step it becomes (`_CALL`, a context variable set in the
+  call's own task), which is how a sub-agent's events and trace find their
+  call. Sub-agents on one local model with a single slot still queue there.
+- **A delegation can also run in the background** (`server/app/engine/jobs.py`).
+  An agent with `background_jobs: true` sees one more optional parameter on
+  `call_agent`, `background`. The parameter is only there at the top level of a
+  turn that has a chat to report to (`AgentExecutor.may_background`: the web
+  chat, a connector chat or an autonomous agent's own session), so an agent
+  without the switch pays no token for it. With `background: true` the call
+  returns at once (`JOB_STARTED`) and the work becomes a *job*: a task with a
+  `job` block (`TaskJob` in `models.py`) that the task list and the task tools
+  never show, run by `JobRunner` on the autonomy tick in a session of its own
+  (`job_<task id>`). Each job is watchable and stoppable like a chat turn,
+  since its turns go through `LiveRunManager`
+  (`/chat/stream/attach?session_id=job_…`, `/chat/stop?session_id=job_…`).
+  A job turn cut by the tool budget is not forced to answer. It writes a
+  DONE/NEXT note (`JOB_CUT`) and the next turn continues from it
+  (`JOB_CONTINUE`), up to `MAX_TURNS`. A turn that only repeats the calls of
+  the previous one ends the job as blocked.
+  When the job ends, its result goes back as a new turn of the caller in the
+  chat that launched it, *report* in `reply_to`: the web chat (marked
+  `unread` if it is no longer the current one), a connector chat (the reply is
+  delivered through the channel, `deliver_reply`), or an autonomous agent's
+  session (that report waits until the agent is live). In that turn only the
+  `JOB DONE|FAILED|STOPPED` header stays in the conversation, and the job's
+  delegation step opens the trace, so the UI draws it as a sub-agent block
+  under a notice row. Then the task and the job session are deleted.
+  Limits are constants: `MAX_RUNNING` jobs at once, `MAX_PER_CHAT` waiting per
+  chat, and `MAX_CHAIN` jobs each launched from the report of the one before. On
+  restart a job that was working is reported as interrupted. The chat polls
+  `GET /chat/jobs` (every job not yet reported, with its `reply_to`) to draw
+  its own jobs above the composer and to reload the history when another
+  chat's job ends; `POST /sessions/{id}/seen` clears `unread`.
 - **What a sub-agent reported survives the turn** — its reply is the only
   record of what it found, and no `tool` message ever enters `conversation[]`
   (the scaffolding predicate drops them, or the model would mimic the protocol
@@ -536,7 +577,7 @@ every turn of an agent with the flag. The user-facing side and the wire contract
   `GET /tools`, cached for a minute, and carries a call as `POST /tool`.
 - `AgentExecutor._device_defs()` adds the definitions after the agent's own,
   the turn's device first, when `Agent.device_tools` is on. They are never
-  behind the lazy-tools gate. `_execute_streaming` sends a call to the device
+  behind the lazy-tools gate. `_launch` sends a call to the device
   that declared it instead of the registry.
 - `call_agent` hands the device to the called agent, whose own flag decides.
 - A picture comes back through the resource channel, so the user sees it, and

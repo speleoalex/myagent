@@ -19,7 +19,7 @@ from pathlib import Path
 # Module-level on purpose (no import cycle: executor -> registry, and neither
 # imports this module; main.py wires the handlers after both are loaded).
 from app import config as app_config
-from app.engine import cron as cron_parser
+from app.engine import cron as cron_parser, prompts
 from app.engine.executor import AgentExecutor
 from app.models import Task
 from app.storage.channel_sessions import held_by_caller
@@ -28,31 +28,6 @@ from app.storage.sessions import now_iso
 log = logging.getLogger(__name__)
 
 MAX_AGENT_DEPTH = 5
-
-# Sub-agent events forwarded live to the parent's stream. `done` is dropped
-# (its payload is the returned reply + record_sub_trace) and `notice` never
-# fires below depth 0. `error` IS forwarded so the user sees a sub-agent fail
-# while it happens, not only in the parent's tool result.
-_FORWARDED_SUB_EVENTS = {"token", "reasoning", "clear_tokens",
-                         "tool_start", "tool_result", "error"}
-
-
-def _forward_sub_event(executor, agent_id: str, event: dict) -> None:
-    """Wrap one sub-agent event as agent_event and push it onto the parent's
-    live queue. An event that is already an agent_event (from a deeper
-    delegation) is re-rooted — its path gets this sub-agent prepended — never
-    double-wrapped, so consumers see one envelope shape at any depth."""
-    et = event.get("type")
-    if et == "agent_event":
-        data = event.get("data") or {}
-        executor.push_sub_event({"type": "agent_event", "data": {
-            "path": [agent_id] + list(data.get("path") or []),
-            "event": data.get("event"),
-        }})
-    elif et in _FORWARDED_SUB_EVENTS:
-        executor.push_sub_event({"type": "agent_event", "data": {
-            "path": [agent_id], "event": event,
-        }})
 
 
 def _trace_resources(trace: dict | None) -> list[dict]:
@@ -126,13 +101,20 @@ def _resolve_attachments(executor, indices) -> list[dict]:
 
 
 async def call_agent_handler(
-    agent_id: str, message: str, executor=None, attachment_indices=None, **kwargs
+    agent_id: str, message: str, executor=None, attachment_indices=None,
+    background=False, _jobs=None, **kwargs
 ) -> str:
     """Call another agent and return its response.
 
     ``attachment_indices`` optionally forwards a subset of the current user
     turn's attachments (referenced by 0-based index) to the sub-agent, so a
-    router agent can hand an image/file to a specialized sub-agent."""
+    router agent can hand an image/file to a specialized sub-agent.
+
+    ``background`` hands the delegation to the job runner (``_jobs``,
+    app.engine.jobs) and returns at once; the result comes back as a later
+    turn of the caller's session. Honoured only where the executor offered it
+    (``may_background``): a model that writes it anyway gets the call run in
+    the foreground, which is the safe reading of a parameter it was not given."""
     if executor is None:
         return "ERROR: No executor context available for agent chaining"
 
@@ -163,6 +145,14 @@ async def call_agent_handler(
         if not executor.can_call(target):
             return f"ERROR: agent '{agent_id}' is not callable from '{executor.agent.id}'"
 
+        if (_jobs is not None and str(background).lower() in ("true", "1", "yes")
+                and executor.may_background()):
+            # The attachments are this turn's, inline: a job outlives the turn.
+            if _resolve_attachments(executor, attachment_indices):
+                return prompts.JOB_REFUSED.format(
+                    why="attachments cannot go to a background job")
+            return _jobs.launch(executor, agent_id, message)
+
         sub_executor = await AgentExecutor.create_for_agent(
             agent_id,
             executor.tool_registry,
@@ -184,11 +174,11 @@ async def call_agent_handler(
         forwarded = _resolve_attachments(executor, attachment_indices)
         # The event_sink streams the sub-agent's activity (tokens + tools)
         # into the parent's SSE stream WHILE it runs — the parent's tool loop
-        # drains the queue concurrently (see executor._execute_streaming).
+        # drains the queue concurrently (see executor._follow).
         response = await sub_executor.run(
             message,
             attachments=forwarded or None,
-            event_sink=lambda ev: _forward_sub_event(executor, agent_id, ev),
+            event_sink=lambda ev: executor.push_sub_event(agent_id, ev),
         )
 
         # Hand the sub-agent's full trace to the parent so the whole flow is
@@ -1464,7 +1454,9 @@ async def manage_tasks_handler(
         if not (task_id or "").strip():
             return f"ERROR: 'task_id' is required for {act} (use action 'list' to see the ids)"
         current = _tasks.get(task_id.strip())
-        if current is None or current.get("agent_id") != aid:
+        # A background job is a delegation in flight, not a task: listing
+        # never shows one, so an id that names one is as unknown as any other.
+        if current is None or current.get("agent_id") != aid or current.get("job"):
             return (f"ERROR: {holder} no task with id {task_id!r} "
                     "(use action 'list'"
                     + ("" if mine else f" with agent_id '{aid}'") + ")")

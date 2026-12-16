@@ -33,6 +33,18 @@ following turn, and it can pull up the full text of any of them with the
 `recall_delegation` tool. Ask "what did you find so far?" a few turns later and
 you get the facts, not "I have no information".
 
+**Long work can go to the background.** With *Can delegate in the background*
+switched on (inside *Can delegate to other agents* in the agent form), an
+agent may hand a long
+task to another agent and keep talking. The chat shows the job above the
+message box, with a link to watch it and a button to stop it. When it ends,
+the result comes back to the same chat as a new answer of the agent that
+launched it: the web chat (with a *New result* badge in the history if you
+moved to another chat), the Telegram or other connector chat it was launched
+from, or the session of an autonomous agent. A job cut short by the tool budget
+goes on in a new turn from a note of what is done and what is next, up to five
+turns. Off by default; without it every delegation waits for its answer.
+
 **HTML pages** are built by Coder, which has the `html-page`
 [skill](SKILLS.md) pinned: a small model asked for "an HTML page" does not
 think of looking up instructions for something so ordinary, and pinning is

@@ -19,6 +19,10 @@ from app import config as app_config
 from app import speech
 from app.engine.agent_router import AUTO, resolve_auto
 from app.engine.channel_turn import run_channel_turn
+try:
+    from app.engine.jobs import reply_address
+except ImportError:   # core and plugin are installed separately
+    reply_address = None
 from app.engine.default_model import resolve_default
 from app.engine.executor import AgentExecutor, resolve_model_for_agent
 from app.models import CHAT_KIND, Agent, ChatRequest, ModelConfig
@@ -74,7 +78,8 @@ class CoreClient:
                    sender_id: str = "", sender_username: str = "",
                    sender_name: str = "",
                    transcribed: bool = False,
-                   spoken: bool = False) -> tuple[str, list[dict]]:
+                   spoken: bool = False,
+                   origin: dict | None = None) -> tuple[str, list[dict]]:
         """Run one agent turn; return ``(reply text, delivered resources)``.
 
         The resources are the files the turn flagged for the user (the
@@ -96,6 +101,10 @@ class CoreClient:
 
         Raises on failure (a bad agent id, a model that is down, a turn that
         exceeds CHAT_TIMEOUT); the caller turns that into a message to the user.
+
+        ``origin`` ({"binding_id", "chat_id"}) is where the report of a
+        background job launched in this turn is delivered: the session id alone
+        does not say which bot and which chat it belongs to.
         """
         state = self._state
         sender = ""
@@ -146,8 +155,11 @@ class CoreClient:
             executor = await AgentExecutor.create_for_agent(
                 agent_id, state.tool_registry, state.stores,
                 model_override=override or None, spoken=spoken)
+            # A core older than background jobs has no reply address.
+            extra = ({"reply_to": reply_address("named", session_id, origin)}
+                     if reply_address is not None else {})
             response = await asyncio.wait_for(
-                run_channel_turn(req, state.named_sessions, executor),
+                run_channel_turn(req, state.named_sessions, executor, **extra),
                 timeout=config.CHAT_TIMEOUT,
             )
         return response.reply, collect_resources(response.trace)
