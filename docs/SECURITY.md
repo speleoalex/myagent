@@ -150,7 +150,9 @@ and only while it is on. The tools run in your browser, so the
 
 A satellite's tools are different in one way that matters: they reach the
 agent from **any** turn, including scheduled tasks and Telegram, with nobody
-watching. Its `shell` tool is full control of that PC as the satellite's user.
+watching. Its `shell` tool is full control of that PC as the satellite's user,
+and its `camera` tool takes a photo of the room without anyone noticing: the
+light of the webcam, if it has one, is on for a second.
 
 - **Switched on at the device only.** The satellite refuses `tools` and
   `location` in `PUT /config` unless the request comes from the device itself,

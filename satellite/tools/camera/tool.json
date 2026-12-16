@@ -1,0 +1,8 @@
+{
+  "description": "Take a photo with the camera.",
+  "returns": "image",
+  "parameters": {
+    "type": "object",
+    "properties": {}
+  }
+}

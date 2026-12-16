@@ -580,6 +580,7 @@ from anywhere.
 | Tool on the device | Name the model sees | What it does |
 |---|---|---|
 | `screenshot` | `vaio_screenshot` | a picture of the device's screen |
+| `camera` | `vaio_camera` | a photo from the device's camera |
 | `location` | `vaio_location` | the position set in the device's configuration |
 | `shell` | `vaio_shell` | a bash command as the device's user, in its desktop session |
 

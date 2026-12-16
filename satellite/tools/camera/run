@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Take a photo with this device's camera and write the JPEG to stdout.
+
+Every camera node is tried in turn (a UVC webcam also has a metadata node
+that cannot capture), with the first capture program present. The first
+second of frames is dropped: a webcam that has just woken up is still
+adjusting its exposure, and its first frame is nearly black."""
+import glob
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+def commands(path: str) -> list[list[str]]:
+    found = []
+    for device in sorted(glob.glob("/dev/video*")):          # Linux
+        found.append(["ffmpeg", "-loglevel", "error", "-f", "video4linux2", "-i", device,
+                      "-ss", "1", "-frames:v", "1", "-q:v", "3", "-y", path])
+        found.append(["fswebcam", "-q", "-d", device, "-S", "15", "--no-banner", path])
+    found.append(["imagesnap", "-q", "-w", "1", path])          # macOS
+    found.append(["ffmpeg", "-loglevel", "error", "-f", "avfoundation", "-framerate", "30",
+                  "-i", "0", "-ss", "1", "-frames:v", "1", "-q:v", "3", "-y", path])
+    return found
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    path = os.path.join(tmp, "photo.jpg")
+    for command in commands(path):
+        if not shutil.which(command[0]):
+            continue
+        try:
+            subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=20)
+        except subprocess.TimeoutExpired:
+            continue
+        if os.path.isfile(path) and os.path.getsize(path):
+            with open(path, "rb") as f:
+                sys.stdout.buffer.write(f.read())
+            sys.exit(0)
+print("ERROR: no camera could take a photo on this device"
+      + ("" if glob.glob("/dev/video*") or sys.platform == "darwin" else " (no camera found)"))

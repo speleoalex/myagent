@@ -108,7 +108,7 @@ read at startup, so restart after editing by hand.
 | `audio.silence_threshold` | RMS level that counts as speech. **The one value that needs tuning against the room** — too low and the mic never stops, too high and it never starts. For scale: a USB speaker bar with someone talking at it reads ~25 idle and peaks around 1000-2000 on speech |
 | `audio.silence_ms` | how much silence closes an utterance |
 | `audio.max_seconds`, `audio.wait_speech_s` | caps: recording length, and how long to wait for speech after Enter |
-| `tools` | the device tools agents may call, by folder name in `tools/` (`screenshot`, `location`, `shell`). Empty by default |
+| `tools` | the device tools agents may call, by folder name in `tools/` (`screenshot`, `camera`, `location`, `shell`). Empty by default |
 | `location` | `{lat, lon, accuracy, label}`: the answer of the `location` tool |
 | `audio.max_gain` | ceiling for the auto-gain applied to a captured utterance before it is sent (`1` = off). A quiet microphone does not make whisper fail, it makes it *hallucinate* — it answers near-silence with stock filler like "Sottotitoli e revisione a cura di QTSS", which then reaches the agent as if a person had said it |
 
@@ -137,7 +137,8 @@ switches have to agree:
    `config.json`. In the page a switch is saved at once and tried at once:
    *Know the position* asks the browser for the position (unless one is
    already typed in), *Look at the screen* takes a test screenshot and shows
-   it, and goes back off if the screen cannot be captured.
+   it, and goes back off if the screen cannot be captured; *Take photos with
+   the camera* does the same with a test photo.
 2. **In MyAgent**, the binding has the device's URL, so the server can call it.
 3. **The agent** has *Can use the tools of the user's device* on.
 
@@ -145,6 +146,7 @@ switches have to agree:
 | --- | --- |
 | `screenshot` | a picture of the screen (only a model with vision is offered it). Uses the first of `spectacle`, `grim`, `gnome-screenshot`, `screencapture`, `scrot`, `import` it finds |
 | `location` | `OK 44.40710,8.93470 ±25m Casa`: the position in `location`. A PC has no GPS: type it in the *Position* card, or press **Detect** to ask the browser on the device |
+| `camera` | a photo from the camera (only a model with vision is offered it). Tries every `/dev/video*` with `ffmpeg` or `fswebcam`, on macOS `imagesnap` or `ffmpeg`. A laptop camera behind Intel IPU6 is reachable only while its relay feeds the `Intel MIPI Camera` node |
 | `shell` | runs a bash command as the satellite's user, inside its desktop session, and returns the output. A program it starts in the background keeps running. **Full control of this PC** |
 
 The agent sees them named after the binding (`vaio_screenshot`). A tool runs

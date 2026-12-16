@@ -319,13 +319,14 @@ const STR = {
     toolsSec: 'Agent access',
     toolsHint: 'What MyAgent agents with device tools on may do here, from any chat.',
     tool_screenshot: 'Look at the screen', tool_location: 'Know the position',
-    tool_shell: 'Run commands: full control of this PC',
+    tool_shell: 'Run commands: full control of this PC', tool_camera: 'Take photos with the camera',
     localOnly: 'Can be changed only on the device itself.',
     placeSec: 'Position', lat: 'Latitude', lon: 'Longitude', place: 'Place (optional)',
     detect: 'Detect', detecting: 'detecting…', accuracy: 'accuracy ',
     noGeo: 'This browser cannot detect the position: type it in.',
     trying: 'trying…', screenOk: 'The screen can be captured. This is what an agent sees:',
     screenFail: 'The screen could not be captured.',
+    cameraOk: 'The camera works. This is what an agent sees:', cameraFail: 'The camera took no photo.',
   },
   it: {
     mic: 'microfono', noMic: 'nessun microfono', tts: 'voce', noTts: 'nessuna voce',
@@ -360,13 +361,14 @@ const STR = {
     toolsSec: 'Accesso degli agenti',
     toolsHint: 'Cosa possono fare qui gli agenti di MyAgent con gli strumenti del dispositivo attivi, da qualunque chat.',
     tool_screenshot: 'Vedere lo schermo', tool_location: 'Conoscere la posizione',
-    tool_shell: 'Eseguire comandi: controllo completo di questo PC',
+    tool_shell: 'Eseguire comandi: controllo completo di questo PC', tool_camera: 'Scattare foto con la webcam',
     localOnly: 'Si cambia solo dal dispositivo stesso.',
     placeSec: 'Posizione', lat: 'Latitudine', lon: 'Longitudine', place: 'Luogo (facoltativo)',
     detect: 'Rileva', detecting: 'rilevamento…', accuracy: 'precisione ',
     noGeo: 'Questo browser non sa rilevare la posizione: scrivila a mano.',
     trying: 'provo…', screenOk: 'Lo schermo si cattura. Ecco cosa vede un agente:',
     screenFail: 'Non sono riuscito a catturare lo schermo.',
+    cameraOk: 'La webcam funziona. Ecco cosa vede un agente:', cameraFail: 'La webcam non ha scattato.',
   },
 };
 const pick = code => STR[String(code || '').slice(0, 2).toLowerCase()];
@@ -753,7 +755,7 @@ function toolState(html) { $('tools-hint').innerHTML = html; }
 // Switching a tool on is the consent, so it is saved and tried at once, while
 // someone is in front of the device: the browser asks for the position now,
 // and a screen that cannot be captured shows now, not the first time an agent
-// asks with nobody watching.
+// asks with nobody watching. The same for the camera.
 $('tool-list').onchange = async (e) => {
   const box = e.target, name = box.dataset.tool;
   if (!name) return;
@@ -770,18 +772,20 @@ $('tool-list').onchange = async (e) => {
     try { cfg = await api('PUT', '/config', { location: typedPlace() }); }
     catch (err) { $('place-state').innerHTML = '<span class="err">' + esc(err.message) + '</span>'; }
   }
-  if (name === 'screenshot') {
+  // The tools that answer with a picture: a test one, shown here.
+  const proof = { screenshot: [T.screenOk, T.screenFail], camera: [T.cameraOk, T.cameraFail] }[name];
+  if (proof) {
     toolState('<span class="spin">◐</span> ' + esc(T.trying));
     let res;
     try { res = await api('POST', '/tool', { name, arguments: {} }); }
     catch (err) { res = { error: err.message }; }
     if (res.image) {
-      return toolState('<span class="ok">' + esc(T.screenOk) + '</span><br>'
+      return toolState('<span class="ok">' + esc(proof[0]) + '</span><br>'
         + '<img class="shot" alt="" src="' + esc(res.image) + '">');
     }
     box.checked = false;
     try { cfg = await api('PUT', '/config', { tools: checkedTools() }); } catch (err) { /* shown below */ }
-    toolState('<span class="err">' + esc(res.error || res.result || T.screenFail) + '</span>');
+    toolState('<span class="err">' + esc(res.error || res.result || proof[1]) + '</span>');
   }
 };
 
