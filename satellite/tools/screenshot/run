@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Take a screenshot of this device's screen and write the picture to stdout.
+
+The first capture program present wins. The satellite runs as a service of
+the desktop user, so it inherits the session's DISPLAY / WAYLAND_DISPLAY."""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+def commands(path: str) -> list[list[str]]:
+    return [
+        ["spectacle", "-b", "-n", "-f", "-o", path],  # KDE, X11 and Wayland
+        ["grim", path],                               # wlroots (Sway, Hyprland)
+        ["gnome-screenshot", "-f", path],
+        ["screencapture", "-x", path],                # macOS
+        ["scrot", "-o", path],                        # X11
+        ["import", "-window", "root", path],          # X11, ImageMagick
+    ]
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    path = os.path.join(tmp, "screen.png")
+    for command in commands(path):
+        if not shutil.which(command[0]):
+            continue
+        try:
+            subprocess.run(command, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=30)
+        except subprocess.TimeoutExpired:
+            continue
+        if os.path.isfile(path) and os.path.getsize(path):
+            with open(path, "rb") as f:
+                sys.stdout.buffer.write(f.read())
+            sys.exit(0)
+print("ERROR: no screenshot program worked on this device "
+      "(spectacle, grim, gnome-screenshot, screencapture, scrot, import)")

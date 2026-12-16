@@ -502,6 +502,104 @@ exec "$PY" "$DIR/main.py"
 Node tools resolve `node_modules` relative to their own folder (`__dirname`),
 not the working directory — see `server/tools/web/browse_web/`.
 
+## Tools that run on the user's device
+
+Some things can only be done where the user is: looking at their screen,
+knowing where they are, taking a photo. These are **device tools**. They are
+not folders on the server: the chat page runs them in the browser, and the
+server only passes the calls along.
+
+The chat page has three:
+
+| Tool | What the model gets | Browser API |
+|---|---|---|
+| `look_at_screen` | a picture of the screen as it is now | `getDisplayMedia` (desktop browsers) |
+| `get_location` | `OK 44.40710,8.93470 ±20m` | Geolocation |
+| `take_photo` | a photo from the camera | `getUserMedia` |
+
+To use them:
+
+1. In the agent form, switch on *Can use the tools of the user's device*.
+2. In the chat, open the device menu in the composer and switch on what the
+   agent may use. The browser asks for its permission at that moment: that
+   click is the consent. Nothing is asked again during the turn.
+
+The model sees only the tools that are on. Each call shows in the chat like
+any other tool, with the picture it returned.
+
+What to know:
+
+- **A secure context is required**: `localhost` or HTTPS. Over plain HTTP on
+  the LAN the menu is not shown. See [INSTALL.md](INSTALL.md) for HTTPS.
+- **Pictures need a model with vision.** `look_at_screen` and `take_photo` are
+  not offered to a model that cannot see.
+- **The screen is shared until you stop it**, from the menu or from the
+  browser's own button, and never survives a page reload. Position and camera
+  come back on after a reload, because the browser remembers their permission.
+- **A device tool is never treated as a repeated call.** The screen a minute
+  later is a new question.
+- **A picture stays in front of the model for one round**, then it is replaced
+  by a placeholder, so a long turn does not carry it at every step. The model
+  can ask for a new one.
+- **Only the streaming web chat has the page's tools.** Scheduled tasks,
+  messaging channels and `POST /api/chat` run with nobody at a page to ask. A
+  [satellite](#tools-of-a-satellite) is different: it is always reachable.
+- **They run outside the [sandbox](SECURITY.md#sandboxed-agents)**, on the
+  device.
+
+### How it works
+
+The device declares, the server calls, the device answers:
+
+1. **Declare.** `POST /api/chat/stream` carries
+   `device: {id, tools: [{name, description, parameters, returns}]}`: the tools
+   that are on, in the shape of a `tool.json`. `returns: "image"` marks a tool
+   that answers with a picture. The definitions are cleaned like an MCP
+   server's (schema flattened, description capped), and a server tool with the
+   same name wins.
+2. **Call.** When the model calls one, the turn's event stream carries
+   `{"type": "device_call", "data": {id, device, tool, arguments, open}}`.
+   The device named in `device` answers. `open` is false once the call is
+   closed, so a client that replays the turn does not answer it again.
+3. **Answer.** `POST /api/chat/device-result/{id}` with `{result}`, `{image}`
+   (a `data:image/...` URI) or `{error}`. No answer within a minute becomes
+   `ERROR: no answer`.
+
+To add a tool to the chat page, add an entry to `DEVICE_TOOL_LIST` in
+`ui/lib/device-tools.js`: a definition for the model, `available()`,
+`enable()` (where the browser's permission is asked) and `run()`.
+
+### Tools of a satellite
+
+A [satellite](../satellite/README.md) is a device too, and the server can
+reach it whenever it wants. Its tools go to **every turn** of an agent with
+*Can use the tools of the user's device*: from the web chat, Telegram, a
+scheduled task, or the satellite itself. "Show me the Vaio's screen" works
+from anywhere.
+
+| Tool on the device | Name the model sees | What it does |
+|---|---|---|
+| `screenshot` | `vaio_screenshot` | a picture of the device's screen |
+| `location` | `vaio_location` | the position set in the device's configuration |
+| `shell` | `vaio_shell` | a bash command as the device's user, in its desktop session |
+
+The name starts with the binding's id, so the model knows which machine it
+is acting on and two satellites never collide. They are all off by default
+and are switched on **at the device**, in its page (*Agent access*) or in
+`config.json`; the device refuses these settings from any other machine.
+
+On the device a tool is a folder in `satellite/tools/`, with the contract of
+the server's tools: `tool.json`, an executable `run`, JSON arguments on stdin,
+the answer on stdout. A tool whose `tool.json` says `"returns": "image"` writes
+the picture's bytes (PNG or JPEG) to stdout instead. A non-zero exit status
+reaches the model as `ERROR: exit status N` followed by the output. To add one,
+create the folder and switch it on.
+
+The server asks the device for `GET /tools` at most once a minute and calls
+`POST /tool` with `{name, arguments}`; both carry the binding's token. A
+satellite that is off offers nothing, and costs a turn three seconds once a
+minute at most.
+
 ## Shipping a tool with the app
 
 To make a tool part of the repository, add its folder to `server/tools/`: it

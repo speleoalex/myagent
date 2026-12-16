@@ -8,6 +8,8 @@ bound to this device) and the reply is spoken back through Piper. A tiny HTTP
 server (/say, /health) lets MyAgent push unsolicited messages — reminders,
 alarms — that the device speaks too; that is what makes the satellite an
 address-book entry agents can notify.
+With the owner's consent it also lends agents its screen, its position and a
+shell (tools/, GET /tools and POST /tool).
 
 It also serves its OWN page at http://<device>:8899/ (`ui.html`): a text box to
 type to the agent, a Listen button that opens the device's microphone, and the
@@ -38,6 +40,7 @@ import signal
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import urllib.error
 import urllib.request
@@ -78,6 +81,11 @@ DEFAULTS = {
         "wait_speech_s": 10,        # give up if nothing is said after Enter
         "max_gain": 8,              # ceiling for the auto-gain below; 1 = off
     },
+    # Device tools MyAgent's agents may call (folders in tools/). None by
+    # default: switching one on is the consent, given at the device.
+    "tools": [],
+    # The position the "location" tool answers with: {lat, lon, accuracy, label}.
+    "location": {},
 }
 
 # What MyAgent is allowed to write through PUT /config. Everything else — the
@@ -89,6 +97,10 @@ WRITABLE = ("name", "language", "voice", "volume", "request_timeout_s")
 WRITABLE_AUDIO = ("samplerate", "silence_threshold", "silence_ms",
                   "max_seconds", "wait_speech_s", "max_gain")
 _NUMERIC = ("volume", "request_timeout_s")  # WRITABLE_AUDIO is all numeric
+# What the device lets MyAgent's agents do and know. Writable only from the
+# device itself (its own page on loopback, or config.json): a holder of the
+# shared key must not be able to switch on a shell it is about to use.
+LOCAL_ONLY = ("tools", "location")
 
 
 def _as_number(key: str, value):
@@ -138,9 +150,40 @@ def load_config() -> dict:
     return cfg
 
 
-def update_config(cfg: dict, patch: dict) -> list[str]:
+def _as_tools(value) -> list[str]:
+    """The tools to switch on: names of tool folders present here."""
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ValueError("tools must be a list of names")
+    known = available_tools()
+    unknown = [v for v in value if v not in known]
+    if unknown:
+        raise ValueError(f"no such tool on this device: {', '.join(unknown)}")
+    return sorted(set(value))
+
+
+def _as_location(value) -> dict:
+    """{} clears the position; otherwise lat and lon in range, the rest optional."""
+    if not value:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError("location must be an object")
+    place = {"lat": _as_number("location.lat", value.get("lat")),
+             "lon": _as_number("location.lon", value.get("lon"))}
+    if not (-90 <= place["lat"] <= 90 and -180 <= place["lon"] <= 180):
+        raise ValueError("location out of range")
+    if value.get("accuracy") not in (None, ""):
+        place["accuracy"] = abs(_as_number("location.accuracy", value["accuracy"]))
+    label = str(value.get("label") or "").strip()[:100]
+    if label:
+        place["label"] = label
+    return place
+
+
+def update_config(cfg: dict, patch: dict, local: bool = True) -> list[str]:
     """Apply a patch to the live config and persist it. Returns the field names
     actually changed (an empty list means the patch said nothing new).
+    ``local`` is False for a request from another machine: LOCAL_ONLY fields
+    are then refused.
 
     ``cfg`` is mutated IN PLACE, and that is the mechanism, not a shortcut:
     ``Microphone`` holds a reference to ``cfg["audio"]`` and reads the
@@ -149,21 +192,30 @@ def update_config(cfg: dict, patch: dict) -> list[str]:
     a silence threshold you can only find by trial. Rebinding the dict would
     leave the mic on the old numbers and look like the save had failed.
     """
-    changed = []
+    # Every value is checked before any is applied: a patch refused halfway
+    # would leave the live config differing from the file.
+    top, audio = {}, {}
+    for key, clean in (("tools", _as_tools), ("location", _as_location)):
+        if key in patch:
+            if not local:
+                raise PermissionError(f"{key} can only be changed on the device itself")
+            top[key] = clean(patch[key])
     for key in WRITABLE:
-        if key not in patch:
-            continue
-        value = (_as_number(key, patch[key]) if key in _NUMERIC
-                 else str(patch[key] or ""))
+        if key in patch:
+            top[key] = (_as_number(key, patch[key]) if key in _NUMERIC
+                        else str(patch[key] or ""))
+    for key in WRITABLE_AUDIO:
+        if key in (patch.get("audio") or {}):
+            audio[key] = _as_number(f"audio.{key}", patch["audio"][key])
+    changed = []
+    for key, value in top.items():
         if value != cfg.get(key):
             cfg[key] = value
             changed.append(key)
-    for key in WRITABLE_AUDIO:
-        if key in (patch.get("audio") or {}):
-            value = _as_number(f"audio.{key}", patch["audio"][key])
-            if value != cfg["audio"].get(key):
-                cfg["audio"][key] = value
-                changed.append(f"audio.{key}")
+    for key, value in audio.items():
+        if value != cfg["audio"].get(key):
+            cfg["audio"][key] = value
+            changed.append(f"audio.{key}")
     if changed:
         save_config(cfg)
     return changed
@@ -362,6 +414,85 @@ def close_kiosk() -> int:
         log.info("closed the kiosk browser (pid %s)",
                  ", ".join(str(p) for p in pids))
     return len(pids)
+
+
+# ------------------------------------------------------------- device tools
+#
+# MyAgent's agents can call this device: look at its screen, ask where it is,
+# run a command. Each tool is a folder in tools/ with the contract of the
+# server's own tools (tool.json, an executable `run`, JSON arguments on stdin,
+# the answer on stdout), so a tool tried on the server moves here unchanged.
+# One addition: a tool.json with "returns": "image" writes the picture's bytes
+# to stdout. The server lists them with GET /tools and calls POST /tool.
+TOOLS_DIR = BASE_DIR / "tools"
+TOOL_NAME = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
+# The server gives up a little later (connectors' satellite channel).
+TOOL_TIMEOUT = 60
+OUTPUT_LIMIT = 8 * 1024 * 1024
+_IMAGE_MAGIC = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"))
+
+
+def available_tools() -> dict[str, dict]:
+    """name -> tool.json of every tool folder present, switched on or not."""
+    tools = {}
+    try:
+        folders = sorted(TOOLS_DIR.iterdir())
+    except OSError:
+        return tools
+    for folder in folders:
+        if not TOOL_NAME.match(folder.name) or not os.access(folder / "run", os.X_OK):
+            continue
+        try:
+            spec = json.loads((folder / "tool.json").read_text())
+        except (OSError, ValueError) as e:
+            log.warning("tool %s skipped: unreadable tool.json (%s)", folder.name, e)
+            continue
+        if isinstance(spec, dict):
+            tools[folder.name] = spec
+    return tools
+
+
+def offered_tools(cfg: dict) -> list[dict]:
+    """The definitions of the tools switched on, for GET /tools."""
+    specs = available_tools()
+    return [{"name": name,
+             "description": str(specs[name].get("description") or ""),
+             "parameters": specs[name].get("parameters") or {"type": "object", "properties": {}},
+             "returns": specs[name].get("returns")}
+            for name in cfg["tools"] if name in specs]
+
+
+def run_tool(cfg: dict, name: str, arguments: dict) -> dict:
+    """Run one tool: {"result": text} or {"image": data URI}, or {"error"}."""
+    spec = available_tools().get(name)
+    if spec is None or name not in cfg["tools"]:
+        return {"error": f"the tool '{name}' is not switched on on this device"}
+    env = dict(os.environ, MYAGENT_SATELLITE_CONFIG=str(config_path()))
+    # Files, not pipes: a program the tool leaves running in the background
+    # would keep a pipe open and the call with it.
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        proc = subprocess.Popen([str(TOOLS_DIR / name / "run")], cwd=TOOLS_DIR / name,
+                                stdin=subprocess.PIPE, stdout=out, stderr=err,
+                                env=env, start_new_session=True)
+        try:
+            proc.communicate(json.dumps(arguments).encode("utf-8"), timeout=TOOL_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+            return {"error": f"no answer within {TOOL_TIMEOUT} s"}
+        out.seek(0)
+        data = out.read(OUTPUT_LIMIT + 1)
+        err.seek(0)
+        problem = err.read(2000).decode("utf-8", errors="replace").strip()
+    log.info("tool %s ran (exit %s)", name, proc.returncode)
+    if spec.get("returns") == "image" and len(data) <= OUTPUT_LIMIT:
+        mime = next((m for magic, m in _IMAGE_MAGIC if data.startswith(magic)), "")
+        if mime:
+            return {"image": f"data:{mime};base64," + base64.b64encode(data).decode("ascii")}
+    text = data[:OUTPUT_LIMIT].decode("utf-8", errors="replace").strip() or problem
+    if proc.returncode:
+        return {"result": f"ERROR: exit status {proc.returncode}\n{text}".strip()}
+    return {"result": text}
 
 
 # --------------------------------------------------------------------- TTS
@@ -820,7 +951,8 @@ def run_turn(cfg: dict, speaker: Speaker, wav: bytes | None = None,
 def make_server(cfg: dict, speaker: Speaker, mic: "Microphone",
                 voices: VoiceInstaller) -> ThreadingHTTPServer:
     """/say, /health, the remote-configuration pair GET|PUT /config, the page's
-    own turns (/ask, /listen) and /kiosk/close.
+    own turns (/ask, /listen), /kiosk/close and the device tools (GET /tools,
+    POST /tool).
 
     The config endpoints exist so the tuning that can only be done by trial —
     the silence threshold against this room's noise floor, which voice, which
@@ -848,7 +980,10 @@ def make_server(cfg: dict, speaker: Speaker, mic: "Microphone",
             "volume": cfg["volume"],
             "request_timeout_s": cfg["request_timeout_s"],
             "audio": {k: cfg["audio"].get(k) for k in WRITABLE_AUDIO},
+            "tools": cfg["tools"],
+            "location": cfg["location"],
             "device": {
+                "tools": sorted(available_tools()),
                 "mixer": mixer_control(),
                 "binding_id": cfg["binding_id"],
                 "myagent_url": cfg["myagent_url"],
@@ -892,6 +1027,10 @@ def make_server(cfg: dict, speaker: Speaker, mic: "Microphone",
             self.path verbatim answers 404 to its own documented link."""
             return self.path.split("?", 1)[0]
 
+        def _local(self) -> bool:
+            """The request comes from this machine: its own page, a kiosk."""
+            return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
         def _html(self, body: bytes) -> None:
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -919,13 +1058,15 @@ def make_server(cfg: dict, speaker: Speaker, mic: "Microphone",
                     return self._html(UI_FILE.read_bytes())
                 except OSError as e:
                     return self._json(500, {"detail": f"no ui.html: {e}"})
-            if route != "/config":
+            if route not in ("/config", "/tools"):
                 # Name the page: a 404 from a browser is a person who guessed a
                 # path, and "not found" tells them nothing about where to go.
                 return self._json(404, {"detail": f"not found — the page is at "
                                                   f"http://{self.headers.get('Host', 'this-device')}/"})
             if not _auth_ok(self):
                 return self._json(401, {"detail": "invalid key"})
+            if route == "/tools":
+                return self._json(200, {"tools": offered_tools(cfg)})
             self._json(200, _public_config())
 
         def do_PUT(self):
@@ -937,7 +1078,9 @@ def make_server(cfg: dict, speaker: Speaker, mic: "Microphone",
             if payload is None:
                 return self._json(400, {"detail": "bad JSON"})
             try:
-                changed = update_config(cfg, payload)
+                changed = update_config(cfg, payload, local=self._local())
+            except PermissionError as e:
+                return self._json(403, {"detail": str(e)})
             except ValueError as e:
                 return self._json(400, {"detail": str(e)})
             except OSError as e:
@@ -953,7 +1096,7 @@ def make_server(cfg: dict, speaker: Speaker, mic: "Microphone",
         def do_POST(self):
             route = self._route()
             if route not in ("/say", "/voices/install", "/ask", "/listen",
-                             "/kiosk/close"):
+                             "/kiosk/close", "/tool"):
                 return self._json(404, {"detail": "not found"})
             if not _auth_ok(self):
                 return self._json(401, {"detail": "invalid key"})
@@ -990,6 +1133,13 @@ def make_server(cfg: dict, speaker: Speaker, mic: "Microphone",
                 return self._json(200, {"ok": True, "heard": True,
                                         "text": res.get("text") or "",
                                         "reply": res.get("reply") or ""})
+            if route == "/tool":
+                # A tool's own failure is an answer for the model, so it travels
+                # as 200 with "error": the HTTP codes stay for auth and protocol.
+                arguments = payload.get("arguments")
+                return self._json(200, run_tool(
+                    cfg, str(payload.get("name") or ""),
+                    arguments if isinstance(arguments, dict) else {}))
             if route == "/kiosk/close":
                 # The caller is usually the page inside the window being closed,
                 # so this response may never be read — the proof of success is
@@ -1089,7 +1239,7 @@ def main() -> None:
     server = make_server(cfg, speaker, mic, VoiceInstaller())
     threading.Thread(target=server.serve_forever, daemon=True).start()
     host = "127.0.0.1" if cfg["listen_host"] in ("", "0.0.0.0") else cfg["listen_host"]
-    log.info("page and API on http://%s:%s/  (also /say /health /config)",
+    log.info("page and API on http://%s:%s/  (also /say /health /config /tools)",
              host, cfg["listen_port"])
 
     if mic.available and sys.stdin.isatty() and cfg["binding_id"]:

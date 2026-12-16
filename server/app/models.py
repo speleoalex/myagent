@@ -453,6 +453,11 @@ class Agent(BaseModel):
     # It follows delegation: every agent a sandboxed one calls is sandboxed
     # for that call, or call_agent would be the way out.
     sandbox: bool = False
+    # May this agent receive the tools of the user's DEVICE (the chat page:
+    # screen, position, camera)? Off = the tools a device declares are ignored
+    # for this agent, whatever the client sends. They run on the device, so
+    # the sandbox does not cover them. See app/engine/device_tools.py.
+    device_tools: bool = False
     # Send the tool SCHEMAS only once the model asks for them. Off = today's
     # behaviour (every granted schema in every iteration, which is the single
     # biggest fixed cost of a turn: schemas count twice in
@@ -521,6 +526,35 @@ class Attachment(BaseModel):
     mime: str | None = None
 
 
+class DeviceTool(BaseModel):
+    """One tool a device offers for a turn: the shape of a ``tool.json``.
+
+    ``returns`` = "image" says the answer is a picture: the turn offers the
+    tool only to a model that can see it."""
+    name: str = Field(pattern=r"^[a-z][a-z0-9_]{0,47}$")
+    description: str = Field(max_length=2000)
+    parameters: dict = {}
+    returns: str | None = None
+
+
+class DeviceDeclaration(BaseModel):
+    """The device a chat message comes from and the tools it can run now.
+
+    ``id`` is made up and kept by the client. It only tells the clients of
+    one session apart, so that the device that opened the turn is the one
+    that answers: it is not a credential."""
+    id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    tools: list[DeviceTool] = Field(default=[], max_length=16)
+
+
+class DeviceResult(BaseModel):
+    """A device's answer to one call (POST /api/chat/device-result/{id}):
+    text, a picture (``data:image/...`` URI), or why it could not."""
+    result: str | None = None
+    image: str | None = None
+    error: str | None = None
+
+
 class TranscribeRequest(BaseModel):
     """A recording from the chat's microphone (POST /api/chat/transcribe).
 
@@ -587,6 +621,10 @@ class ChatRequest(BaseModel):
     # ends up running, so a pinned agent obeys it too. Rides into call_agent
     # for the same reason the model pick does.
     reasoning: bool | None = None
+    # The device this message comes from, with the tools the user switched on
+    # there. Only the streaming web chat reads it (the device is called back
+    # on the turn's event stream), and only for an agent with `device_tools`.
+    device: DeviceDeclaration | None = None
     # Set by the server when `agent_id` arrived as the "auto" sentinel and was
     # resolved to a concrete agent (routers/chat.py, the connectors plugin): it
     # tells the channel turn that this session's history may hold other

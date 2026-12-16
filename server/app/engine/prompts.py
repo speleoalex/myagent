@@ -87,6 +87,10 @@ REPEATED_CALLS = (
     "search terms, another document). Do not repeat a call you have already made."
 )
 
+#: Heads the user turn that carries the pictures this round's tools returned:
+#: a `tool` message cannot hold one.
+TOOL_IMAGES = "Picture returned by the tool:"
+
 #: Appended to a tool result once the same tool has been called this many times
 #: in one turn. Not a block — the tool still runs — because "keep paging" is
 #: sometimes right; it is the model's own count that it cannot otherwise see.

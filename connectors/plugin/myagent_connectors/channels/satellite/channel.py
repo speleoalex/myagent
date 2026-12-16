@@ -7,8 +7,9 @@ route (audio is transcribed server-side, then ``ask()`` below runs the turn)
 and the agent's reply travels back **in the same HTTP response** — a voice
 exchange must not race a push. Outbound (``send()``, what notify_user ends up
 calling) POSTs to the device's ``/say`` endpoint, which speaks the text;
-``verify()`` probes ``/health`` for the UI's test button. Both directions
-share one credential: the binding token.
+``verify()`` probes ``/health`` for the UI's test button. ``device()`` offers
+the tools the device has switched on (``GET /tools``, ``POST /tool``) to the
+agents. Every direction shares one credential: the binding token.
 
 There is no poll loop, so ``start()`` returns immediately (the manager's
 runner task simply finishes); the connector stays registered and reachable
@@ -17,10 +18,13 @@ through ``manager.get_connector()``.
 from __future__ import annotations
 
 import logging
+import re
+import time
 from datetime import datetime
 
 import httpx
 
+from app.engine.device_tools import DeviceTools
 from myagent_connectors.channels.base import BaseConnector, Unreachable, redact
 
 log = logging.getLogger("connectors.satellite")
@@ -28,10 +32,21 @@ log = logging.getLogger("connectors.satellite")
 # The device is on the LAN and /say only queues text for its TTS: it answers
 # within a couple of seconds or not at all.
 HTTP_TIMEOUT = 10.0
+# Every turn of an agent with device tools asks for the list, so it is kept
+# this long. A device that does not answer within LIST_TIMEOUT offers nothing
+# for that long: an offline satellite delays a turn once a minute at most.
+TOOLS_TTL = 60.0
+LIST_TIMEOUT = 3.0
+# The device bounds a tool at 60 s (satellite.py TOOL_TIMEOUT).
+TOOL_TIMEOUT = 75.0
+_TOOL_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
 
 class SatelliteConnector(BaseConnector):
     type = "satellite"
+    # The last answer of GET /tools and when it came (rebound, never mutated).
+    _tools: list = []
+    _tools_at = float("-inf")
 
     # ------------------------------------------------------------- lifecycle
     async def start(self) -> None:
@@ -43,6 +58,45 @@ class SatelliteConnector(BaseConnector):
 
     async def stop(self) -> None:
         self.status.state = "stopped"
+
+    # ---------------------------------------------------------- device tools
+    async def device(self) -> DeviceTools | None:
+        """The device's switched-on tools, named after the binding
+        (``vaio_screenshot``): the model has to know WHICH machine it is
+        looking at, and two satellites must not collide."""
+        offered = await self._offered_tools()
+        prefix = re.sub(r"[^a-z0-9_]", "_", self.binding.id.lower())
+        if not prefix[:1].isalpha():
+            prefix = "device_" + prefix
+        where = self.binding.name or self.binding.id
+        declared = [dict(tool, name=f"{prefix}_{tool['name']}",
+                         description=f"On {where}: {tool.get('description') or ''}")
+                    for tool in offered
+                    if isinstance(tool, dict) and _TOOL_NAME.match(f"{prefix}_{tool.get('name')}")]
+        if not declared:
+            return None
+
+        async def carry(name: str, arguments: dict) -> dict:
+            return await self._device_call(
+                "POST", "/tool", {"name": name[len(prefix) + 1:], "arguments": arguments},
+                timeout=TOOL_TIMEOUT)
+
+        return DeviceTools(declared, carry)
+
+    async def _offered_tools(self) -> list:
+        if not self.binding.url:
+            return []
+        if time.monotonic() - self._tools_at < TOOLS_TTL:
+            return self._tools
+        try:
+            tools = (await self._device_call("GET", "/tools", timeout=LIST_TIMEOUT)).get("tools")
+        except Exception as e:
+            # Off, asleep, or a satellite older than device tools (404).
+            log.info("no device tools from %s: %s", self.binding.id, e)
+            tools = []
+        self._tools = tools if isinstance(tools, list) else []
+        self._tools_at = time.monotonic()
+        return self._tools
 
     # -------------------------------------------------------------- outbound
     def _device_url(self, path: str) -> str:
@@ -111,14 +165,15 @@ class SatelliteConnector(BaseConnector):
                                       {"name": name, "use": use})
 
     async def _device_call(self, method: str, path: str,
-                           payload: dict | None = None) -> dict:
+                           payload: dict | None = None,
+                           timeout: float = HTTP_TIMEOUT) -> dict:
         """One place for the device HTTP calls, so every one of them fails the
         same legible way. Raises RuntimeError with the device's own message —
         the caller is a router that turns it into a 400 for a form to show."""
         if not self.binding.url:
             raise RuntimeError("no device URL configured")
         try:
-            async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
+            async with httpx.AsyncClient(timeout=timeout) as client:
                 r = await client.request(method, self._device_url(path),
                                          json=payload, headers=self._auth())
         except httpx.TransportError as e:

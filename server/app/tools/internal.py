@@ -178,6 +178,9 @@ async def call_agent_handler(
         # must not be told its files reached anybody either.
         unattended = bool(getattr(executor, "unattended", False))
         sub_executor.unattended = unattended
+        # The user's device follows the delegation; the called agent's own
+        # device_tools flag still decides whether it gets the tools.
+        sub_executor.device = getattr(executor, "device", None)
         forwarded = _resolve_attachments(executor, attachment_indices)
         # The event_sink streams the sub-agent's activity (tokens + tools)
         # into the parent's SSE stream WHILE it runs — the parent's tool loop

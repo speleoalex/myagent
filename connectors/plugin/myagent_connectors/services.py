@@ -10,6 +10,7 @@ Alessandro on Telegram"* into an actual chat id — see ``resolve_recipients``.
 """
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 
 from fastapi import HTTPException, Request
@@ -120,6 +121,15 @@ class Connectors:
             "channels": self._channel_choices(),
             "broadcast": BROADCAST_WORD,
         }
+
+    async def devices(self) -> list:
+        """The devices of the running bindings that offer tools to agents
+        (``BaseConnector.device``), asked all at once: an offline one must not
+        hold up the others."""
+        connectors = [runner.connector for runner in list(self.manager.runners.values())]
+        found = await asyncio.gather(*(c.device() for c in connectors),
+                                     return_exceptions=True)
+        return [d for d in found if d is not None and not isinstance(d, BaseException)]
 
     def _channel_choices(self) -> list[str]:
         """Every value ``channel`` may take: each kind of channel, followed by

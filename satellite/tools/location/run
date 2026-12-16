@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""Where this device is: the position stored in its configuration.
+
+A PC has no GPS, so the position is set once (typed, or detected from the
+device's own page) and read back here. Same answer format as the web chat's
+get_location."""
+import json
+import os
+
+try:
+    with open(os.environ["MYAGENT_SATELLITE_CONFIG"]) as f:
+        place = json.load(f).get("location") or {}
+except (KeyError, OSError, ValueError):
+    place = {}
+
+if "lat" not in place or "lon" not in place:
+    print("ERROR: no position set on this device")
+else:
+    line = f"OK {place['lat']:.5f},{place['lon']:.5f}"
+    if place.get("accuracy"):
+        line += f" ±{round(place['accuracy'])}m"
+    if place.get("label"):
+        line += f" {place['label']}"
+    print(line)

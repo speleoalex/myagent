@@ -1,0 +1,8 @@
+{
+  "description": "Take a screenshot of the screen.",
+  "returns": "image",
+  "parameters": {
+    "type": "object",
+    "properties": {}
+  }
+}

@@ -515,6 +515,34 @@ keeps the stored value. Note that configuring a stdio server means running a
 local command — the same capability `POST /api/tools` already grants by writing
 an executable `run` script.
 
+## Device tools (third tool source)
+
+Tools a device declares and runs: the screen, the position, the camera of
+whoever is chatting, and what a satellite offers. Unlike the registry and MCP,
+the chat page's tools belong to **one turn**: the definitions arrive with the
+message and are valid for that request only. A satellite's are offered to
+every turn of an agent with the flag. The user-facing side and the wire contract are in
+[TOOLS.md](TOOLS.md#tools-that-run-on-the-users-device).
+
+- `server/app/engine/device_tools.py` holds both halves. `DeviceTools` is the
+  device of a turn: the cleaned definitions and `call()`, which never raises.
+  `DeviceCalls` is how a call reaches a browser: a `device_call` event on the
+  turn's `LiveRun`, a future resolved by `POST /api/chat/device-result/{id}`.
+- Whoever starts the turn sets `executor.device`. Today only
+  `POST /api/chat/stream` does. A wake or a channel turn leaves it `None`.
+- The always-reachable devices come from `remote_devices()`, which asks the
+  connectors plugin (`Connectors.devices()`, then each running connector's
+  `device()`). The satellite connector lists the device's tools with
+  `GET /tools`, cached for a minute, and carries a call as `POST /tool`.
+- `AgentExecutor._device_defs()` adds the definitions after the agent's own,
+  the turn's device first, when `Agent.device_tools` is on. They are never
+  behind the lazy-tools gate. `_execute_streaming` sends a call to the device
+  that declared it instead of the registry.
+- `call_agent` hands the device to the called agent, whose own flag decides.
+- A picture comes back through the resource channel, so the user sees it, and
+  reaches the model in a turn-control user message that is flattened to
+  `[image]` after one round and never stored.
+
 ## Long-term memory (per-agent)
 
 Opt-in, off by default: an agent with `memory_enabled: true` remembers across

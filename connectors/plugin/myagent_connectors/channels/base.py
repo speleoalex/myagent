@@ -192,6 +192,13 @@ class BaseConnector:
                 failed.append(name)
         return True, failed
 
+    async def device(self):
+        """The tools this channel's device lets agents call, as an
+        ``app.engine.device_tools.DeviceTools``, or None. A device that is
+        always reachable (a satellite) offers them to every turn of an agent
+        with ``device_tools``, not only to the turns it starts."""
+        return None
+
     async def verify(self, check: str | None = None) -> dict:
         """Check the binding's credentials and describe the account they open.
 

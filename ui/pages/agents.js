@@ -29,8 +29,34 @@ function wakeSummary(status) {
     ].filter(Boolean);
 }
 
+/** Every badge the list can show, as [style, icon, label]: a row and the
+ *  legend draw it from here, so the two cannot disagree. A live agent's
+ *  colour follows its autonomy state. */
+const AGENT_BADGES = {
+    live: ['text-bg-success', 'bi-broadcast', 'agents.liveBadge'],
+    disabled: ['text-bg-secondary', '', 'agents.disabled'],
+    modified: ['text-bg-warning', '', 'agents.statusModified'],
+    sandbox: ['text-bg-light border', 'bi-shield-lock', 'agents.sandboxBadge'],
+    folderMissing: ['text-bg-danger', 'bi-folder-x', 'agents.folderMissingBadge'],
+    skillWarning: ['text-bg-danger', 'bi-journal-x', 'agents.skillWarningBadge'],
+};
+
+const agentBadge = (kind, { style, title, suffix = '' } = {}) => {
+    const [base, icon, label] = AGENT_BADGES[kind];
+    return html` <span class=${'badge fw-normal ' + (style || base)} title=${title}>
+        ${icon && html`<i class=${'bi ' + icon}></i> `}${i18n(label)}${suffix}</span>`;
+};
+
 // The functions below stay local to this block.
 {
+function BadgeLegend() {
+    return html`<${Section} closed icon="bi-info-circle" title=${i18n('agents.legend')}>
+        <ul class="list-unstyled mb-0">${Object.keys(AGENT_BADGES).map(kind => html`
+            <li class="mb-2" key=${kind}>${agentBadge(kind)} <span class="small">${i18n('agents.legend_' + kind)}</span></li>`)}
+        </ul>
+    <//>`;
+}
+
 function ImportPackage() {
     const [todo, setTodo] = useState(null);
     const send = async (file, overwrite) => {
@@ -110,15 +136,14 @@ function Agents() {
                      tools === 1 ? i18n('agents.toolsBadgeOne') : i18n('agents.toolsBadge', { count: tools }),
                      agent.description].filter(Boolean).join(' · '),
             badges: html`
-                ${agent.live && html` <span class=${'badge fw-normal ' + (STATE_STYLES[state] || 'text-bg-secondary')}
-                        title=${wakeSummary((status || {})[agent.id]).join(' · ')}>
-                    <i class="bi bi-broadcast"></i> ${i18n('agents.liveBadge')}${state !== 'idle' ? ': ' + agentStateLabel(state) : ''}</span>`}
-                ${agent.enabled === false && html` <span class="badge fw-normal text-bg-secondary">${i18n('agents.disabled')}</span>`}
-                ${modified && html` <span class="badge fw-normal text-bg-warning">${i18n('agents.statusModified')}</span>`}
-                ${agent.folder_missing && html` <span class="badge fw-normal text-bg-danger" title=${agent.folder.path}>
-                    <i class="bi bi-folder-x"></i> ${i18n('agents.folderMissingBadge')}</span>`}
-                ${(agent.skill_warnings || []).length > 0 && html` <span class="badge fw-normal text-bg-danger"
-                        title=${skillWarningText(agent.skill_warnings)}><i class="bi bi-journal-x"></i> ${i18n('agents.skillWarningBadge')}</span>`}`,
+                ${agent.live && agentBadge('live', { style: STATE_STYLES[state] || 'text-bg-secondary',
+                    title: wakeSummary((status || {})[agent.id]).join(' · '),
+                    suffix: state !== 'idle' ? ': ' + agentStateLabel(state) : '' })}
+                ${agent.enabled === false && agentBadge('disabled')}
+                ${modified && agentBadge('modified')}
+                ${agent.sandbox && agentBadge('sandbox')}
+                ${agent.folder_missing && agentBadge('folderMissing', { title: agent.folder.path })}
+                ${(agent.skill_warnings || []).length > 0 && agentBadge('skillWarning', { title: skillWarningText(agent.skill_warnings) })}`,
             actions: [
                 { label: i18n('agents.chat'), icon: 'bi-chat-dots', onClick: () => { location.hash = `#/chat/${encodeURIComponent(agent.id)}`; } },
                 { label: i18n('common.edit'), icon: 'bi-pencil', onClick: () => { location.hash = href; } },
@@ -152,7 +177,8 @@ function Agents() {
                  rows=${rows} empty=${i18n('agents.empty')}
                  groups=${absent.length ? [['installed', i18n('agents.sectionInstalled')],
                                            ['missing', i18n('agents.sectionMissing'), i18n('agents.missingHint')]] : undefined} />
-        <div class="mt-4"><${ImportPackage} /></div>`;
+        <div class="mt-4"><${BadgeLegend} /></div>
+        <div class="mt-3"><${ImportPackage} /></div>`;
 }
 
 Pages.define(Agents);

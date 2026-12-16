@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""Run one bash command on this device and let its output be the answer.
+
+exec, not a child: the satellite waits for this process only, so a program
+the command leaves running in the background (`firefox URL &`) does not hold
+the call open. stderr joins stdout so errors read in order with the output."""
+import json
+import os
+import sys
+
+try:
+    command = str(json.load(sys.stdin).get("command") or "").strip()
+except ValueError:
+    command = ""
+if not command:
+    print("ERROR: empty command")
+    sys.exit(0)
+os.chdir(os.path.expanduser("~"))
+os.dup2(1, 2)
+os.execvp("bash", ["bash", "-c", command])

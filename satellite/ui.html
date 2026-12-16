@@ -118,6 +118,9 @@
              font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
   label { display: block; font-size: .8rem; color: var(--muted); margin: .5rem 0 .2rem; }
   .hint { font-size: .8rem; color: var(--muted); }
+  label.check { display: flex; gap: .6rem; align-items: center; min-height: 2.75rem;
+                margin: 0; font-size: .95rem; color: inherit; }
+  label.check input { width: 1.3rem; height: 1.3rem; }
   .err { color: var(--err); }
   .ok { color: var(--ok); }
   .spin { display: inline-block; animation: s 1s linear infinite; }
@@ -235,6 +238,30 @@
       <div class="grid" id="audio-grid"></div>
     </div>
 
+    <!-- What MyAgent's agents may do here. Switched on at the device only:
+         the device refuses these fields from any other machine. -->
+    <div class="card" id="c-tools" hidden>
+      <h2 id="h-tools"></h2>
+      <div id="tool-list"></div>
+      <div class="hint" id="tools-hint"></div>
+    </div>
+
+    <div class="card" id="c-place" hidden>
+      <h2 id="h-place"></h2>
+      <div class="grid">
+        <div><label for="f-lat" id="l-lat"></label>
+             <input type="number" id="f-lat" step="any" min="-90" max="90"></div>
+        <div><label for="f-lon" id="l-lon"></label>
+             <input type="number" id="f-lon" step="any" min="-180" max="180"></div>
+      </div>
+      <label for="f-place" id="l-place"></label>
+      <div class="row">
+        <input type="text" id="f-place" maxlength="100">
+        <button id="btn-detect"></button>
+      </div>
+      <div class="hint" id="place-state"></div>
+    </div>
+
     <!-- The way back to the machine. Shown only when the device says a kiosk
          browser is running, because that is the only case where this page IS
          the whole screen. -->
@@ -287,6 +314,14 @@ const STR = {
     kioskSec: 'Screen', closeBrowser: 'Close the browser', closeAsk: 'Close?',
     kioskHint: 'Leaves this page and shows the desktop of the device. '
              + 'To bring it back: run kiosk.sh, or reboot.',
+    toolsSec: 'Agent access',
+    toolsHint: 'What MyAgent agents with device tools on may do here, from any chat.',
+    tool_screenshot: 'Look at the screen', tool_location: 'Know the position',
+    tool_shell: 'Run commands: full control of this PC',
+    localOnly: 'Can be changed only on the device itself.',
+    placeSec: 'Position', lat: 'Latitude', lon: 'Longitude', place: 'Place (optional)',
+    detect: 'Detect', detecting: 'detecting…', accuracy: 'accuracy ',
+    noGeo: 'This browser cannot detect the position: type it in.',
   },
   it: {
     mic: 'microfono', noMic: 'nessun microfono', tts: 'voce', noTts: 'nessuna voce',
@@ -318,6 +353,14 @@ const STR = {
     kioskSec: 'Schermo', closeBrowser: 'Chiudi il browser', closeAsk: 'Chiudere?',
     kioskHint: 'Esce da questa pagina e mostra il desktop del dispositivo. '
              + 'Per riaprirla: kiosk.sh, oppure riavvia.',
+    toolsSec: 'Accesso degli agenti',
+    toolsHint: 'Cosa possono fare qui gli agenti di MyAgent con gli strumenti del dispositivo attivi, da qualunque chat.',
+    tool_screenshot: 'Vedere lo schermo', tool_location: 'Conoscere la posizione',
+    tool_shell: 'Eseguire comandi: controllo completo di questo PC',
+    localOnly: 'Si cambia solo dal dispositivo stesso.',
+    placeSec: 'Posizione', lat: 'Latitudine', lon: 'Longitudine', place: 'Luogo (facoltativo)',
+    detect: 'Rileva', detecting: 'rilevamento…', accuracy: 'precisione ',
+    noGeo: 'Questo browser non sa rilevare la posizione: scrivila a mano.',
   },
 };
 const pick = code => STR[String(code || '').slice(0, 2).toLowerCase()];
@@ -430,10 +473,34 @@ async function load(screen) {
   $('audio-grid').innerHTML = Object.entries(cfg.audio || {}).map(([k, v]) =>
     '<div><label for="a-' + k + '">' + esc(T[k] || k) + '</label>'
     + '<input type="number" id="a-' + k + '" data-audio="' + esc(k) + '" value="' + esc(v) + '"></div>').join('');
+  showAccess(d.tools || []);
   $('c-kiosk').hidden = !d.kiosk;
   $('cfg-file').textContent = T.file + (d.config_file || '');
   showInstall(cfg.voice_install || {});
   show(screen || (($('s-cfg').hidden === false) ? 'cfg' : 'main'));
+}
+
+// The device takes these two from itself only (LOCAL_ONLY in satellite.py), so
+// a page opened from another machine shows them without letting them be edited.
+const onDevice = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+let placeAccuracy = null;
+
+function showAccess(available) {
+  $('c-tools').hidden = !available.length;
+  $('tool-list').innerHTML = available.map(name =>
+    '<label class="check"><input type="checkbox" data-tool="' + esc(name) + '"'
+    + ((cfg.tools || []).includes(name) ? ' checked' : '') + (onDevice ? '' : ' disabled')
+    + '> ' + esc(T['tool_' + name] || name) + '</label>').join('');
+  $('tools-hint').textContent = onDevice ? T.toolsHint : T.localOnly;
+  const place = cfg.location || {};
+  $('c-place').hidden = !available.includes('location');
+  $('f-lat').value = place.lat ?? '';
+  $('f-lon').value = place.lon ?? '';
+  $('f-place').value = place.label || '';
+  placeAccuracy = place.accuracy ?? null;
+  ['f-lat', 'f-lon', 'f-place', 'btn-detect'].forEach(id => { $(id).disabled = !onDevice; });
+  $('place-state').textContent = onDevice
+    ? (placeAccuracy ? T.accuracy + Math.round(placeAccuracy) + ' m' : '') : T.localOnly;
 }
 
 function showInstall(st) {
@@ -595,6 +662,13 @@ $('btn-apply').onclick = async (e) => {
   e.target.disabled = true;
   const patch = { language: $('f-lang').value.trim(), volume: Number($('f-vol').value) };
   if ($('f-voice').value) patch.voice = $('f-voice').value;
+  if (onDevice) {
+    patch.tools = [...document.querySelectorAll('[data-tool]:checked')].map(el => el.dataset.tool);
+    const lat = $('f-lat').value.trim(), lon = $('f-lon').value.trim();
+    patch.location = lat && lon
+      ? { lat: Number(lat), lon: Number(lon), accuracy: placeAccuracy, label: $('f-place').value.trim() }
+      : {};
+  }
   patch.audio = {};
   document.querySelectorAll('[data-audio]').forEach(el => {
     const n = Number(el.value);
@@ -635,6 +709,27 @@ $('btn-kiosk').onclick = async () => {
   }
 };
 
+// Typed coordinates carry no accuracy: the one of an earlier detection would
+// describe a different point.
+['f-lat', 'f-lon'].forEach(id => { $(id).oninput = () => { placeAccuracy = null; }; });
+// The browser on the device asks its own location service. Saved with the
+// rest, so the numbers can be checked (and fixed) before they count.
+$('btn-detect').onclick = () => {
+  if (!navigator.geolocation) { $('place-state').textContent = T.noGeo; return; }
+  $('btn-detect').disabled = true;
+  $('place-state').innerHTML = '<span class="spin">◐</span> ' + esc(T.detecting);
+  navigator.geolocation.getCurrentPosition(pos => {
+    $('btn-detect').disabled = false;
+    $('f-lat').value = pos.coords.latitude.toFixed(5);
+    $('f-lon').value = pos.coords.longitude.toFixed(5);
+    placeAccuracy = Math.round(pos.coords.accuracy);
+    $('place-state').textContent = T.accuracy + placeAccuracy + ' m';
+  }, err => {
+    $('btn-detect').disabled = false;
+    $('place-state').innerHTML = '<span class="err">' + esc(err.message || T.noGeo) + '</span>';
+  }, { enableHighAccuracy: true, timeout: 30000 });
+};
+
 $('btn-voice').onclick = async (e) => {
   const name = $('f-newvoice').value.trim();
   if (!name) return;
@@ -672,6 +767,12 @@ function applyStrings() {
   $('h-kiosk').textContent = T.kioskSec;
   $('btn-kiosk').textContent = T.closeBrowser;
   $('kiosk-state').textContent = T.kioskHint;
+  $('h-tools').textContent = T.toolsSec;
+  $('h-place').textContent = T.placeSec;
+  $('l-lat').textContent = T.lat;
+  $('l-lon').textContent = T.lon;
+  $('l-place').textContent = T.place;
+  $('btn-detect').textContent = T.detect;
 }
 applyStrings();
 if (key) load('main'); else show('key', '');

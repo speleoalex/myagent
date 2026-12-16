@@ -1,0 +1,185 @@
+'use strict';
+/* Tools this device runs for the agent: its screen, its position, its camera.
+ *
+ * The user switches a tool on from the chat, and that click is the consent:
+ * it opens the browser's own permission (or the screen picker) there and
+ * then. The definitions of the tools that are on travel with every message
+ * (`declaration()`), the server adds them to the model's, and a call comes
+ * back as a `device_call` event on the turn's stream (`answer()`).
+ *
+ * A tool: { name, icon, label, description, returns, remembered,
+ *           available(), enable(off), disable(), run(args) }.
+ * `description` is what the MODEL reads, so it is English and minimal.
+ * `run` resolves to { result } or { image } (a data: URI); a rejection
+ * becomes the error the model is told. `remembered` tools come back on after
+ * a reload, since the browser keeps their permission; the screen cannot.
+ */
+
+const DEVICE_ID_KEY = 'myagent_device_id';
+const DEVICE_TOOLS_KEY = 'myagent_device_tools';
+// The longer side of a picture sent to the model: what attached pictures get.
+const FRAME_SIDE = 1280;
+
+const secureMedia = method => window.isSecureContext && !!navigator.mediaDevices?.[method];
+const stopStream = stream => stream?.getTracks().forEach(track => track.stop());
+
+/** One frame of a video stream, as a JPEG data: URI. */
+async function frameFrom(stream) {
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.srcObject = stream;
+    try {
+        await video.play();
+        // A camera needs a moment to expose: the first frame is black.
+        await new Promise(resolve => setTimeout(resolve, 400));
+        if (!video.videoWidth) throw new Error('no frame');
+        const scale = Math.min(1, FRAME_SIDE / Math.max(video.videoWidth, video.videoHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(video.videoWidth * scale);
+        canvas.height = Math.round(video.videoHeight * scale);
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/jpeg', 0.85);
+    } finally {
+        video.srcObject = null;
+    }
+}
+
+const currentPosition = () => new Promise((resolve, reject) =>
+    navigator.geolocation.getCurrentPosition(resolve, reject,
+        { enableHighAccuracy: true, timeout: 30000, maximumAge: 60000 }));
+
+// On a phone the camera that looks at the world, on a laptop the only one.
+const openCamera = () => navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+
+const DEVICE_TOOL_LIST = [
+    {
+        name: 'look_at_screen', icon: 'bi-display', label: 'chat.deviceScreen', returns: 'image',
+        description: "A picture of the user's screen as it is right now.",
+        stream: null,
+        available: () => secureMedia('getDisplayMedia'),
+        async enable(off) {
+            this.stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+            // The browser's own "stop sharing" button ends it from outside.
+            this.stream.getVideoTracks()[0].addEventListener('ended', off);
+        },
+        disable() {
+            stopStream(this.stream);
+            this.stream = null;
+        },
+        async run() {
+            return { image: await frameFrom(this.stream) };
+        },
+    },
+    {
+        name: 'get_location', icon: 'bi-geo-alt', label: 'chat.deviceLocation', remembered: true,
+        description: "The user's position right now: latitude,longitude and accuracy in metres.",
+        available: () => window.isSecureContext && 'geolocation' in navigator,
+        enable: currentPosition,
+        disable() {},
+        async run() {
+            const { coords } = await currentPosition();
+            return { result: `OK ${coords.latitude.toFixed(5)},${coords.longitude.toFixed(5)} ±${Math.round(coords.accuracy)}m` };
+        },
+    },
+    {
+        name: 'take_photo', icon: 'bi-camera', label: 'chat.deviceCamera', returns: 'image', remembered: true,
+        description: "A photo taken right now with the camera of the user's device.",
+        available: () => secureMedia('getUserMedia'),
+        async enable() {
+            stopStream(await openCamera());
+        },
+        disable() {},
+        async run() {
+            const stream = await openCamera();
+            try {
+                return { image: await frameFrom(stream) };
+            } finally {
+                stopStream(stream);
+            }
+        },
+    },
+];
+
+/** A random id that tells this browser from the others on the same chat. */
+function deviceId() {
+    let id = localStorage.getItem(DEVICE_ID_KEY);
+    if (!id) {
+        id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+        localStorage.setItem(DEVICE_ID_KEY, id);
+    }
+    return id;
+}
+
+const DeviceTools = {
+    id: deviceId(),
+    // The page redraws on change: a tool can go off by itself.
+    onchange: null,
+    _on: new Set(),
+
+    /** What this browser can run at all. */
+    available() {
+        return DEVICE_TOOL_LIST.filter(tool => tool.available());
+    },
+    isOn(name) {
+        return this._on.has(name);
+    },
+    /** The tools that are on, as they are drawn. */
+    active() {
+        return this.available().filter(tool => this._on.has(tool.name));
+    },
+    _set(tool, on) {
+        if (on) this._on.add(tool.name);
+        else this._on.delete(tool.name);
+        localStorage.setItem(DEVICE_TOOLS_KEY, JSON.stringify(
+            DEVICE_TOOL_LIST.filter(each => each.remembered && this._on.has(each.name)).map(each => each.name)));
+        this.onchange?.();
+    },
+    /** Switch a tool on or off. Resolves to false when the user, or the
+     *  browser, refused the permission it needs. */
+    async toggle(name) {
+        const tool = DEVICE_TOOL_LIST.find(each => each.name === name);
+        if (this._on.has(name)) {
+            tool.disable();
+            this._set(tool, false);
+            return true;
+        }
+        try {
+            await tool.enable(() => { tool.disable(); this._set(tool, false); });
+        } catch {
+            return false;
+        }
+        this._set(tool, true);
+        return true;
+    },
+    /** What goes with a message: null when nothing is on. */
+    declaration() {
+        const tools = this.active().map(tool => ({
+            name: tool.name, description: tool.description,
+            parameters: { type: 'object', properties: {} }, returns: tool.returns || null,
+        }));
+        return tools.length ? { id: this.id, tools } : null;
+    },
+    /** Run the tool a `device_call` event asks for and send the answer back.
+     *  A call that is closed (a replayed turn) or meant for another browser
+     *  is not ours to answer. */
+    async answer(call) {
+        if (!call.open || call.device !== this.id) return;
+        const tool = this.active().find(each => each.name === call.tool);
+        let body;
+        try {
+            body = tool ? await tool.run(call.arguments || {}) : { error: 'not available' };
+        } catch (error) {
+            // NotAllowedError (media) and code 1 (position): the permission went.
+            body = { error: error.name === 'NotAllowedError' || error.code === 1 ? 'user declined' : 'not available' };
+        }
+        App.api('POST', '/chat/device-result/' + encodeURIComponent(call.id), body).catch(() => null);
+    },
+};
+
+try {
+    const remembered = JSON.parse(localStorage.getItem(DEVICE_TOOLS_KEY) || '[]');
+    for (const tool of DEVICE_TOOL_LIST) {
+        if (tool.remembered && remembered.includes(tool.name)) DeviceTools._on.add(tool.name);
+    }
+} catch { /* a broken entry is "nothing on" */ }

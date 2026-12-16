@@ -26,7 +26,7 @@ const BOXED = ['messaging', 'autonomy', 'self_management'];
 const AUTO_DEFAULTS = { max_wakes_per_hour: 12, max_consecutive_errors: 5, wake_timeout_s: 600, notify_to: '' };
 const NEW_AGENT = {
     id: '', name: '', description: '', model_id: 'default', system_prompt: '', tools: [], skills: [], folder: null,
-    lazy_tools: false, sandbox: false, sticky_tools_share: 10, date_in_prompt: false, time_in_prompt: false, timezone: '',
+    lazy_tools: false, sandbox: false, device_tools: false, sticky_tools_share: 10, date_in_prompt: false, time_in_prompt: false, timezone: '',
     max_iterations: 10, max_tool_calls: 5, temperature: 0.7, response_temperature: null, reasoning: null, enabled: true,
     // A new agent delegates to nobody until told to.
     callable: true, callable_agents: [], memory_enabled: false, memory_threshold: 4000, memory_share: 15,
@@ -599,6 +599,8 @@ function AgentEdit({ args, query }) {
                 <${Warn} when=${form.sandbox && sandbox && !sandbox.available}>${i18n('agents.sandboxUnavailable', { reason: sandbox?.reason })}<//>
                 <${Warn} when=${form.sandbox && sandbox?.available && !sandbox.api_key}>${i18n('agents.sandboxNoKey')}<//>
             <//>
+            <${Switch} label=${i18n('agents.deviceTools')} hint=${i18n('agents.deviceToolsHelp')} checked=${form.device_tools}
+                       onChange=${on => set({ device_tools: on })} />
         <//>
 
         <${Capability} icon="bi-folder2-open" label=${i18n('agents.folder')} hint=${i18n('agents.folderHint')}

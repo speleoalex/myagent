@@ -74,7 +74,9 @@ keyboard in the room (800x480 on a Pi), not for a desktop window:
 - The **gear** opens the settings on their own screen: **volume** (with a
   *Test* button, because volume is tuned by ear), spoken language, voice, voice
   install and the microphone thresholds — the same values as the MyAgent form,
-  since both write this device's `config.json`.
+  since both write this device's `config.json`. Two more cards, *Agent
+  access* and *Position*, are editable only when the page is opened on the
+  device itself (see [Letting agents use this device](#letting-agents-use-this-device)).
 
 The page is shown in the device's own `language`, not the browser's: on the
 kiosk screen there is no browser locale anyone can set.
@@ -101,11 +103,13 @@ read at startup, so restart after editing by hand.
 | `voice` | path to the Piper `.onnx` that speaks the replies; empty = replies are printed only |
 | `volume` | playback volume 0-100, applied to the ALSA mixer at startup and whenever it changes. A device with no mixer reports that and the slider disappears — set the volume on the speaker instead. Setting it also lifts back any card playback control PulseAudio has parked at zero (see *A silent speaker* below) |
 | `myagent_url`, `binding_id`, `key` | pairing: which server, which binding, the shared key |
-| `listen_host`, `listen_port` | where `/say`, `/health` and `/config` answer |
+| `listen_host`, `listen_port` | where `/say`, `/health`, `/config` and the device tools (`/tools`, `/tool`) answer |
 | `request_timeout_s` | how long to wait for the agent's reply (a local model can take minutes) |
 | `audio.silence_threshold` | RMS level that counts as speech. **The one value that needs tuning against the room** — too low and the mic never stops, too high and it never starts. For scale: a USB speaker bar with someone talking at it reads ~25 idle and peaks around 1000-2000 on speech |
 | `audio.silence_ms` | how much silence closes an utterance |
 | `audio.max_seconds`, `audio.wait_speech_s` | caps: recording length, and how long to wait for speech after Enter |
+| `tools` | the device tools agents may call, by folder name in `tools/` (`screenshot`, `location`, `shell`). Empty by default |
+| `location` | `{lat, lon, accuracy, label}`: the answer of the `location` tool |
 | `audio.max_gain` | ceiling for the auto-gain applied to a captured utterance before it is sent (`1` = off). A quiet microphone does not make whisper fail, it makes it *hallucinate* — it answers near-silence with stock filler like "Sottotitoli e revisione a cura di QTSS", which then reaches the agent as if a person had said it |
 
 ### From MyAgent, without ssh
@@ -120,6 +124,31 @@ What MyAgent may NOT write is the pairing: `key`, `binding_id`, `myagent_url`,
 `listen_host`, `listen_port`. Those are set on the device, once, by
 `install.sh` — a remote call able to repoint the device at another server, or
 move the port it is reached on, would cut the only wire it could be fixed over.
+Nor `tools` and `location`: those are the device's consent, given at the device.
+
+## Letting agents use this device
+
+MyAgent's agents can look at this device's screen, ask where it is and run
+commands on it, from any chat: the web, Telegram, a scheduled task. Three
+switches have to agree:
+
+1. **On the device**, the tool is switched on: the page's *Agent access* card
+   (opened on the device itself, e.g. in the kiosk) or `tools` in
+   `config.json`.
+2. **In MyAgent**, the binding has the device's URL, so the server can call it.
+3. **The agent** has *Can use the tools of the user's device* on.
+
+| Tool | What the agent gets |
+| --- | --- |
+| `screenshot` | a picture of the screen (only a model with vision is offered it). Uses the first of `spectacle`, `grim`, `gnome-screenshot`, `screencapture`, `scrot`, `import` it finds |
+| `location` | `OK 44.40710,8.93470 ±25m Casa`: the position in `location`. A PC has no GPS: type it in the *Position* card, or press **Detect** to ask the browser on the device |
+| `shell` | runs a bash command as the satellite's user, inside its desktop session, and returns the output. A program it starts in the background keeps running. **Full control of this PC** |
+
+The agent sees them named after the binding (`vaio_screenshot`). A tool runs
+for 60 seconds at most. Each one is a folder in `tools/` with `tool.json` and
+an executable `run`, the same contract as MyAgent's own tools: to add one,
+create the folder and switch it on. Read [SECURITY.md](../docs/SECURITY.md#device-tools)
+before switching the shell on.
 
 ### Installing another voice by hand
 

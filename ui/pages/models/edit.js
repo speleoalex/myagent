@@ -168,7 +168,10 @@ function ModelEdit({ args }) {
             App.toast(`${i18n('models.remoteError')}: ${error.message}`, 'danger');
         }
     };
-    const pick = name => set({ model: name, ...(!model.name.trim() && { name, id: id || App.slugify(name) }) });
+    const pick = name => {
+        set({ model: name, ...(!model.name.trim() && { name, id: id || App.slugify(name) }) });
+        setFound(null);
+    };
 
     const save = async () => {
         let other;
@@ -314,7 +317,8 @@ function ModelEdit({ args }) {
                     <input type="text" class="form-control" value=${model.model} placeholder=${namePlaceholder}
                            required=${kind !== 'image' && provider !== 'llamacpp'} onInput=${e => set({ model: e.target.value })} />
                     ${listsModels(provider, kind) && html`
-                        <button type="button" class="btn btn-outline-secondary" disabled=${found === 'finding'} onClick=${findModels}>
+                        <button type="button" class="btn btn-outline-secondary" disabled=${found === 'finding'}
+                                aria-expanded=${Array.isArray(found)} onClick=${() => Array.isArray(found) ? setFound(null) : findModels()}>
                             <i class="bi bi-search"></i> ${i18n('models.find')}</button>`}
                 </div>
             <//>

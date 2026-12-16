@@ -163,6 +163,7 @@ function Chat({ args }) {
         // Read aloud while it streams, when this page started the turn with
         // "read replies" on (an attach replays from the start: never read).
         event: event => {
+            if (event.type === 'device_call') DeviceTools.answer(event.data || {});
             if (Voice.current !== answer.key) return;
             if (event.type === 'token') Voice.feed(event.data || '');
             else if (event.type === 'clear_tokens') Voice.discard();
@@ -201,6 +202,7 @@ function Chat({ args }) {
             body: JSON.stringify({
                 agent_id: chat.agentId, message, attachments: attachments.map(forSend), transcribed,
                 model_override: chat.modelOverride, reasoning: chat.reasoning, spoken: speak,
+                device: chat.caps?.device_tools ? DeviceTools.declaration() : null,
             }),
         }), controller, speak);
         finishTurn(controller);
@@ -305,7 +307,7 @@ function Chat({ args }) {
     };
 
     useEffect(() => {
-        Voice.onchange = redraw;
+        Voice.onchange = DeviceTools.onchange = redraw;
         Promise.all([
             App.api('GET', '/agents?selectable=true').catch(() => []),
             // Image generators and embedders share the store and cannot chat.
@@ -319,7 +321,7 @@ function Chat({ args }) {
         return () => {
             dropStreams();
             stopVoice(true);
-            Voice.onchange = null;
+            Voice.onchange = DeviceTools.onchange = null;
         };
     }, []);
 
@@ -569,6 +571,9 @@ function Chat({ args }) {
             redraw();
         }
     };
+    const toggleDevice = async tool => {
+        if (!await DeviceTools.toggle(tool.name)) App.toast(i18n('chat.deviceRefused', { tool: i18n(tool.label) }), 'warning');
+    };
     const keys = event => {
         // A touch keyboard has no Shift+Enter: there Enter is a new line.
         if (event.key === 'Enter' && !event.shiftKey && !window.matchMedia('(pointer: coarse)').matches) {
@@ -603,6 +608,11 @@ function Chat({ args }) {
     const voice = chat.voice;
     const showMic = !readOnly && !!caps?.transcribe && canRecord();
     const canListen = Voice.available();
+    // The device's own tools, when the agent accepts them. The button shows
+    // which are on: what is being shared must always be in sight.
+    const deviceTools = !readOnly && caps?.device_tools ? DeviceTools.available() : [];
+    const deviceOn = deviceTools.filter(tool => DeviceTools.isOn(tool.name));
+    const cloudModel = !!chat.models.find(model => model.id === caps?.model_id)?.cloud;
     const elapsed = voice ? Math.floor((Date.now() - voice.started) / 1000) : 0;
     let userTurn = 0;
 
@@ -692,6 +702,22 @@ function Chat({ args }) {
                                    onClick=${() => stopVoice(true)}><i class="bi bi-x-lg"></i></button>`
                     : html`<button class="btn btn-outline-secondary" type="button" disabled title=${i18n('chat.voiceTranscribing')} aria-label=${i18n('chat.voiceTranscribing')}>
                                    <span class="spinner-border spinner-border-sm"></span></button>`)}
+                ${deviceTools.length > 0 && html`
+                    <button type="button" class=${'btn ' + (deviceOn.length ? 'btn-outline-primary active' : 'btn-outline-secondary')}
+                            data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+                            title=${i18n('chat.deviceTitle')} aria-label=${i18n('chat.deviceTitle')}>
+                        ${deviceOn.length ? deviceOn.map(tool => html`<i class=${'bi ' + tool.icon + ' mx-1'} key=${tool.name}></i>`) : html`<i class="bi bi-toggles"></i>`}
+                    </button>
+                    <div class="dropdown-menu device-menu">
+                        <div class="dropdown-header text-wrap">${i18n('chat.deviceHint')}</div>
+                        ${deviceTools.map(tool => html`<button type="button" class="dropdown-item d-flex align-items-center" key=${tool.name}
+                                role="menuitemcheckbox" aria-checked=${DeviceTools.isOn(tool.name)} onClick=${() => toggleDevice(tool)}>
+                            <i class=${'bi ' + tool.icon + ' me-2'}></i><span class="me-auto">${i18n(tool.label)}</span>
+                            <i class=${'bi ms-3 ' + (DeviceTools.isOn(tool.name) ? 'bi-toggle-on text-primary' : 'bi-toggle-off text-secondary')}></i>
+                        </button>`)}
+                        ${cloudModel && html`<div class="dropdown-header text-wrap text-warning-emphasis">
+                            <i class="bi bi-cloud"></i> ${i18n('chat.deviceCloud')}</div>`}
+                    </div>`}
                 <textarea ref=${input} class="form-control" rows="1" value=${chat.text} disabled=${readOnly}
                           placeholder=${i18n(readOnly ? 'chat.archivedPlaceholder' : 'chat.inputPlaceholder')} aria-label=${i18n('chat.inputPlaceholder')}
                           onInput=${event => { chat.text = event.target.value; redraw(); }} onKeyDown=${keys} onPaste=${paste}></textarea>

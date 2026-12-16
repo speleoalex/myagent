@@ -5,11 +5,13 @@ import base64
 import json
 import logging
 import re
+from functools import partial
 
 from app import config, speech
 from app.engine import prompts
 from app.engine.agent_router import AUTO, mark_foreign, resolve_auto
 from app.engine.channel_turn import run_channel_turn
+from app.engine.device_tools import DeviceTools
 from app.engine.executor import AgentExecutor, Stores, resolve_model_for_agent
 from app.engine import model_probe
 from app.engine.default_model import resolve_default
@@ -17,7 +19,7 @@ from app.engine.memory_compactor import cancel_compaction, schedule_compaction
 from app.ids import is_valid_id
 from app.storage.channel_sessions import mark_operator_turn
 from app.models import (Agent, ChatRequest, ChatResponse, ChatMessage,
-                        ModelConfig, SpeakRequest, TranscribeRequest)
+                        DeviceResult, ModelConfig, SpeakRequest, TranscribeRequest)
 from app.storage.sessions import (delegation_history, memory_context, now_iso,
                                   recent_tools, record_turn, record_user_turn, steps_from,
                                   tool_history)
@@ -300,6 +302,13 @@ async def chat_stream(req: ChatRequest, request: Request):
         # recorded in the session by _make_drive, drawn above the bubble.
         executor.notice = (f"{executor.notice} {routed_note}"
                            if executor.notice else routed_note)
+    if req.device and req.device.tools:
+        # A call to the device is an event on this turn's own stream. The run
+        # is looked up when the call is made: it does not exist yet.
+        executor.device = DeviceTools(
+            [tool.model_dump() for tool in req.device.tools],
+            partial(request.app.state.device_calls.ask,
+                    lambda event: live.get(sid).emit(event), req.device.id))
 
     cancel_compaction(sid)  # same reason as in chat() above
     _remember_model_override(session, req)
@@ -317,6 +326,14 @@ async def chat_stream(req: ChatRequest, request: Request):
                         transcribed=req.transcribed)
     run = live.start(sid, drive)
     return _sse(run.subscribe())
+
+
+@router.post("/device-result/{call_id}")
+async def chat_device_result(call_id: str, answer: DeviceResult, request: Request) -> dict:
+    """A device's answer to a ``device_call`` event of a running turn."""
+    if not request.app.state.device_calls.answer(call_id, answer.model_dump()):
+        raise HTTPException(404, "No call is waiting for this answer")
+    return {"ok": True}
 
 
 @router.get("/capabilities")
@@ -346,15 +363,24 @@ async def chat_capabilities(request: Request, agent_id: str = "",
            "transcribe": speech.transcription_available(request.app.state.tool_registry),
            # Languages the server reads replies in; the page uses the browser's
            # voice for any other.
-           "speak": speech.voice_languages()}
+           "speak": speech.voice_languages(),
+           # Whether the composer offers the device's own tools (screen,
+           # position, camera): the agent's switch. Auto picks the agent per
+           # message, so there it is enough that one of them accepts.
+           "device_tools": False}
     # Auto mode picks the agent only once the message is known, so there is no
     # effective model yet; the models it routes between are the user's own, so
     # fall back to the chat's own default rather than promising nothing.
     agent_data = stores.agents.get(agent_id) if agent_id else None
     agent = None
+    if agent_id == AUTO:
+        out["device_tools"] = any(
+            a.get("device_tools") and a.get("enabled", True)
+            for a in stores.agents.list_all())
     try:
         if agent_data is not None:
             agent = Agent(**agent_data)
+            out["device_tools"] = agent.device_tools
             cfg, out["fallback_note"] = await resolve_model_for_agent(
                 agent, stores, model_override or None)
         elif model_override:

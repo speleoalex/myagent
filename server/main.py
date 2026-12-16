@@ -37,6 +37,7 @@ from app.config import (
 from app.engine.autonomy import AutonomyService
 from app.engine.index_service import IndexService
 from app.engine.executor import Stores
+from app.engine.device_tools import DeviceCalls, remote_devices
 from app.engine.live import LiveRunManager
 from app.mcp.manager import McpManager
 from app.skills import ensure_skills_dir
@@ -301,6 +302,9 @@ tool_registry.register_internal(
 # tool definitions. Same late, lazy app.state closure as above — the plugin that
 # owns the contacts is loaded further down.
 tool_registry.notify_targets = lambda: notify_targets(app.state)
+# The satellites whose tools agents may call from any turn: same late lookup,
+# the connectors plugin owns them.
+tool_registry.remote_devices = lambda: remote_devices(app.state)
 # manage_tasks needs the task store: bound here (underscore name so a model
 # hallucinating a "_tasks" argument can't collide silently — it just errors).
 tool_registry.register_internal(
@@ -326,6 +330,7 @@ app.state.mcp = mcp_manager
 app.state.sessions = session_store
 app.state.named_sessions = named_sessions
 app.state.live = live_runs
+app.state.device_calls = DeviceCalls()
 app.state.memory = memory_store
 app.state.tasks = task_store
 app.state.autonomy = autonomy_service

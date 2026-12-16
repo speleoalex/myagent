@@ -385,6 +385,18 @@ details.page-section:not([open]) > summary {
         margin-left: auto !important;
     }
 }
+/* The device's tools. The composer's phone rules round every child: not this. */
+.device-menu {
+    max-width: min(20rem, 90vw);
+    border-radius: var(--bs-border-radius) !important;
+}
+.device-menu .bi-toggle-on,
+.device-menu .bi-toggle-off {
+    font-size: 1.4rem;
+}
+.device-menu .dropdown-item {
+    min-height: 44px;
+}
 .drop-target .chat-messages {
     outline: 2px dashed var(--bs-primary);
     outline-offset: -4px;

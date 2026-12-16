@@ -1,0 +1,151 @@
+"""Tools that run on the user's device.
+
+A device declares the tools it can run, and the turn adds them to the model's.
+A device tool means "there, on that device": the screen, the position, the
+camera, a command. The server never learns what one does. It knows three
+messages: the device declares, the server calls, the device answers.
+
+Two kinds of device. The chat page declares its tools with the message that
+opens a turn, and only that turn gets them. A satellite is always reachable,
+so its tools go to every turn of an agent with device tools
+(``remote_devices``).
+
+How a call travels belongs to whoever builds the ``DeviceTools``, which is
+handed the function that carries it. ``DeviceCalls`` is that function for the
+web chat: an event on the turn's stream, answered by a POST. For a satellite
+it is an HTTP call to the device (the connectors plugin).
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import binascii
+import logging
+import uuid
+from typing import Awaitable, Callable
+
+from app.mcp.naming import clean_text, sanitize_schema, truncate_description
+from app.storage.attachments import store_resource
+from app.tools import resources as resource_channel
+
+log = logging.getLogger(__name__)
+
+# The tools answer on their own (consent was given when the user switched them
+# on), so a minute covers the slowest one: a first GPS fix.
+CALL_TIMEOUT = 60.0
+# Guards against a device gone wrong, not design limits.
+RESULT_LIMIT = 4000
+IMAGE_LIMIT = 8 * 1024 * 1024
+_IMAGE_EXT = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+
+Carrier = Callable[[str, dict], Awaitable[dict]]
+
+
+class DeviceTools:
+    """The device of one turn: what it declared and the way to call it."""
+
+    def __init__(self, declared: list[dict], carry: Carrier):
+        # Third-party text on its way to the prompt: the same cleaning an MCP
+        # server's definitions get.
+        self._definitions = [{
+            "id": tool["name"],
+            "name": tool["name"],
+            "description": truncate_description(tool.get("description")),
+            "parameters": sanitize_schema(tool.get("parameters")),
+            "returns": tool.get("returns"),
+        } for tool in declared]
+        self._carry = carry
+
+    def definitions(self) -> list[dict]:
+        return list(self._definitions)
+
+    async def call(self, name: str, arguments: dict) -> str:
+        """Run one tool on the device. Never raises, like ToolRegistry.execute:
+        the turn feeds the string back to the model as it is."""
+        try:
+            answer = await self._carry(name, arguments)
+        except asyncio.TimeoutError:
+            return "ERROR: no answer"
+        except Exception as e:
+            log.warning("device tool '%s' failed: %s", name, e)
+            return "ERROR: the device could not be reached"
+        return _result_text(name, answer)
+
+
+class DeviceCalls:
+    """The web chat's carrier: calls waiting for a browser's answer."""
+
+    def __init__(self):
+        self._waiting: dict[str, asyncio.Future] = {}
+
+    async def ask(self, emit: Callable[[dict], None], device_id: str,
+                  tool: str, arguments: dict) -> dict:
+        """Put the call on the turn's stream and wait for the POST."""
+        call_id = uuid.uuid4().hex
+        answer = asyncio.get_running_loop().create_future()
+        self._waiting[call_id] = answer
+        event = {"type": "device_call", "data": {
+            "id": call_id, "device": device_id, "tool": tool,
+            "arguments": arguments, "open": True}}
+        emit(event)
+        try:
+            return await asyncio.wait_for(answer, CALL_TIMEOUT)
+        finally:
+            self._waiting.pop(call_id, None)
+            # The run keeps its events to replay them to a client that
+            # reconnects: that client must not answer a call already closed.
+            event["data"]["open"] = False
+
+    def answer(self, call_id: str, payload: dict) -> bool:
+        """Deliver a device's answer. False when nobody is waiting for it."""
+        waiting = self._waiting.get(call_id)
+        if waiting is None or waiting.done():
+            return False
+        waiting.set_result(payload)
+        return True
+
+
+async def remote_devices(state) -> list[DeviceTools]:
+    """The devices that are always reachable (a satellite of the connectors
+    plugin), offered to every turn of an agent with device tools.
+
+    Empty without the plugin, and never raises: it runs while a turn's tools
+    are being built. Read at call time, because the plugin registers itself
+    into app state after the core."""
+    services = getattr(state, "connectors", None)
+    provider = getattr(services, "devices", None)
+    if provider is None:
+        return []
+    try:
+        return await provider()
+    except Exception as e:
+        log.warning("could not list the remote devices: %s", e)
+        return []
+
+
+def _result_text(tool: str, answer: dict) -> str:
+    """What the model reads: the outcome first, then the datum."""
+    error = clean_text(answer.get("error"), 200)
+    if error:
+        return f"ERROR: {error}"
+    if answer.get("image"):
+        return _image_result(tool, answer["image"])
+    # "[[" opens a resource marker: a device must not be able to write one.
+    return clean_text(answer.get("result"), RESULT_LIMIT).replace("[[", "[ [") or "OK"
+
+
+def _image_result(tool: str, data_uri: str) -> str:
+    """Store the picture and hand it to the resource channel: the user sees
+    what the device sent, the turn shows it to the model."""
+    header, _, encoded = data_uri.partition(",")
+    mime = header[5:].split(";", 1)[0] if header.startswith("data:") else ""
+    if mime not in _IMAGE_EXT or len(encoded) > IMAGE_LIMIT * 4 // 3:
+        return "ERROR: the device sent no usable image"
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError):
+        return "ERROR: the device sent no usable image"
+    path = store_resource(raw, tool + _IMAGE_EXT[mime], "image")
+    if not path:
+        return "ERROR: the image could not be stored"
+    return "OK\n" + resource_channel.marker(path, mime, tool)

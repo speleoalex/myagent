@@ -1,0 +1,7 @@
+{
+  "description": "Where the device is: latitude, longitude and place.",
+  "parameters": {
+    "type": "object",
+    "properties": {}
+  }
+}

@@ -400,6 +400,14 @@ class AgentExecutor:
         # execution; create_for_agent also sets it for an agent called by a
         # sandboxed one.
         self.sandboxed: bool = bool(getattr(agent, "sandbox", False))
+        # The device this turn's message came from (engine.device_tools), set
+        # by whoever starts the turn and passed on by call_agent. None when
+        # nobody is there to call: a wake, a channel, the non-streaming chat.
+        self.device = None
+        # The device tools THIS turn offers: id -> what the tool returns, and
+        # id -> the device that runs it (this turn's, or a satellite).
+        self._device_tools: dict[str, str | None] = {}
+        self._device_of: dict = {}
         # Live sub-agent events (agent_event envelopes pushed by
         # call_agent_handler's event_sink); drained by _execute_streaming's
         # race WHILE the call_agent tool task runs, so the user watches the
@@ -825,6 +833,44 @@ class AgentExecutor:
         expanded — the wildcard-aware form of ``x in self.agent.tools``."""
         return set(self.tool_registry.expand_tool_ids(self.agent.tools))
 
+    def _device_defs(self, remote: list) -> list[dict]:
+        """The device tools this turn offers (Agent.device_tools): those of the
+        device the message came from, then those of the always-reachable
+        devices in ``remote``.
+
+        A tool of the server wins a name collision, then the first device, and
+        a tool that answers with a picture is offered only to a model that can
+        see it."""
+        self._device_tools, self._device_of = {}, {}
+        if not self.agent.device_tools:
+            return []
+        vision = getattr(self.model_config, "supports_vision", True)
+        defs = []
+        for device in ([self.device] if self.device else []) + remote:
+            for d in device.definitions():
+                if (d["id"] in self._device_of
+                        or self.tool_registry.get_definition(d["id"]) is not None
+                        or (not vision and d["returns"] == "image")):
+                    continue
+                self._device_of[d["id"]] = device
+                self._device_tools[d["id"]] = d["returns"]
+                defs.append(d)
+        return defs
+
+    @staticmethod
+    def _image_parts(resources: list[dict]) -> list[dict]:
+        """The pictures among a tool's resources as content parts, read back
+        from the workspace where the resource channel left them."""
+        parts = []
+        for item in resources:
+            try:
+                raw = (config.workspace_dir() / item["path"]).read_bytes()
+            except (KeyError, OSError):
+                continue
+            url = f"data:{item['mime']};base64,{base64.b64encode(raw).decode()}"
+            parts.append({"type": "image_url", "image_url": {"url": url}})
+        return parts
+
     def _may_call(self, tool_id: str) -> bool:
         """Whether this agent may RUN ``tool_id``: the permission check.
 
@@ -965,7 +1011,9 @@ class AgentExecutor:
         # a bad argument.
         self._lazy_autoload(func_name)
         task = asyncio.create_task(
-            self.tool_registry.execute(func_name, func_args, executor=self))
+            self._device_of[func_name].call(func_name, func_args)
+            if func_name in self._device_of
+            else self.tool_registry.execute(func_name, func_args, executor=self))
         try:
             while True:
                 getter = asyncio.create_task(self._sub_events.get())
@@ -2516,11 +2564,17 @@ class AgentExecutor:
         # which run their own _run_stream_inner), and it never raises.
         await self.tool_registry.ensure_mcp(self.agent.tools)
         tool_defs = self.tool_registry.get_definitions_for_agent(self.agent.tools)
+        remote = self.tool_registry.remote_devices
+        tool_defs += self._device_defs(
+            await remote() if remote and self.agent.device_tools else [])
         # Agent.lazy_tools: the CONNECTION stays eager (ensure_mcp above runs on
         # the whole grant — a server that is down must be known now, not
         # halfway through the turn), only the VISIBILITY is deferred. Inert
         # unless the agent asked for it.
         self._lazy_begin_turn(tool_defs)
+        # Never behind the gate: the user has just switched them on, and they
+        # are few.
+        self._lazy_tools.update(self._device_tools)
         await self._lazy_restore(tool_defs, recent_tools)
         tool_defs = self._lazy_filter(tool_defs)
 
@@ -2616,9 +2670,13 @@ class AgentExecutor:
         # something it had been told.
         control_indices: set[int] = set()
 
-        def add_control(text: str) -> None:
+        def add_control(text: str | list) -> None:
             messages.append({"role": "user", "content": text})
             control_indices.add(len(messages) - 1)
+
+        # Messages holding a picture a tool returned in the last round (see
+        # the end of the tool loop). The model sees them once.
+        shown_images: list[int] = []
 
         # One extra pass the limits themselves do not count: a reserved round is
         # opened AFTER the last allowed iteration has been spent, and without
@@ -2973,6 +3031,12 @@ class AgentExecutor:
                     log.warning("Agent '%s' hit max_tool_calls limit (%d)", self.agent.id, max_tool_calls)
                 tool_calls = free or None
 
+            # The model has answered with last round's pictures in front of it:
+            # they leave the payload, or every later round would carry them.
+            for index in shown_images:
+                messages[index]["content"] = self._flatten_content(messages[index]["content"])
+            shown_images.clear()
+
             assistant_msg = {"role": "assistant", "content": full_content or None}
             if tool_calls:
                 assistant_msg["tool_calls"] = tool_calls
@@ -2984,6 +3048,7 @@ class AgentExecutor:
 
             # Execute tool calls and stream results
             call_result_parts = []
+            round_images: list[dict] = []
             for call_idx, tc in enumerate(tool_calls):
                 func_name = tc["function"]["name"]
                 raw_args = tc["function"].get("arguments", "{}")
@@ -3036,6 +3101,8 @@ class AgentExecutor:
                 result, step_resources, step_sources = resource_channel.extract(
                     result, config.workspace_dir(), unattended=self.unattended
                 )
+                if self._device_tools.get(func_name) == "image":
+                    round_images += step_resources
 
                 # A call that FAILED has not been answered, so it must stay
                 # retryable: keying the dedup on (name, args) alone turned the
@@ -3043,7 +3110,11 @@ class AgentExecutor:
                 # seconds" into a final answer — observed 2026-11-11, when a
                 # mail report was forced out of half the data it had asked
                 # for. The turn's max_tool_calls is what bounds the retries.
-                if not result.lstrip().startswith("ERROR"):
+                #
+                # A device tool reads the world as it is now (the screen, the
+                # position): the same call a minute later is a new question.
+                if (not result.lstrip().startswith("ERROR")
+                        and func_name not in self._device_tools):
                     executed_calls.add(_tool_call_key(tc))
                 # The model cannot count its own calls, and ten sequential
                 # local_read(offset=…) reads of one manual is the loop this
@@ -3142,6 +3213,19 @@ class AgentExecutor:
                         or iterations + 1 >= self.agent.max_iterations):
                     use_response_temp = True
                 self._debug_log("  Added 'decide: next tool or answer' nudge")
+
+            # A picture a tool returned reaches the model in a user turn:
+            # `tool` messages are text only on OpenAI-compatible endpoints.
+            # The text protocol has just written one, so the picture rides it
+            # (two user turns in a row break the templates that alternate).
+            image_parts = self._image_parts(round_images)
+            if image_parts:
+                if self.provider.supports_tools is False:
+                    messages[-1]["content"] = [
+                        {"type": "text", "text": messages[-1]["content"]}] + image_parts
+                else:
+                    add_control([{"type": "text", "text": prompts.TOOL_IMAGES}] + image_parts)
+                shown_images.append(len(messages) - 1)
 
             # Something was switched on this round: rebuild the payload so the
             # next call carries the schemas that just became visible.

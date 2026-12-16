@@ -127,6 +127,42 @@ and cannot work in a sandbox: a sandboxed agent that calls it gets an error.
 The macOS profile applies the same file rules, but has been tested less than
 the Linux one.
 
+## Device tools
+
+An agent with *Can use the tools of the user's device* can look at your screen,
+read your position and take photos, but only what you switched on in the chat
+and only while it is on. The tools run in your browser, so the
+[sandbox](#sandboxed-agents) does not apply to them.
+
+- **Where it goes.** The picture or the position is handed to the model that
+  answers. With a cloud model it leaves the machine: the device menu says so.
+- **What is kept.** Screen captures and photos are saved in the workspace
+  under `_resources/`, like every file a tool delivers to the chat, and stay
+  there until you delete them. Deleting a chat does not remove them.
+- **A screen holds other people's data too.** A capture includes whatever was
+  on it: mail, messages, passwords in clear.
+- **Hidden instructions.** A page on your screen can carry text written for the
+  model. Give this switch to agents whose tools you would trust with what
+  they see.
+- **Who can declare a tool.** Any client holding the API key can send its own
+  definitions. That is nothing new: the same key already lets it create tools
+  on the server.
+
+A satellite's tools are different in one way that matters: they reach the
+agent from **any** turn, including scheduled tasks and Telegram, with nobody
+watching. Its `shell` tool is full control of that PC as the satellite's user.
+
+- **Switched on at the device only.** The satellite refuses `tools` and
+  `location` in `PUT /config` unless the request comes from the device itself,
+  so neither the server nor anyone holding the shared key can turn the shell
+  on remotely. Once it is on, the shared key is enough to use it.
+- **The shared key travels in clear** over plain HTTP. Keep a satellite with
+  the shell on in a network you trust, or reach it over a VPN (ZeroTier,
+  WireGuard).
+- **Hidden instructions** weigh more here: an agent that reads web pages or
+  mail and holds the shell can be told to run a command. Give the switch to
+  agents that do not read what strangers wrote.
+
 ## API key
 
 By default the API has no authentication. Before exposing it beyond localhost,

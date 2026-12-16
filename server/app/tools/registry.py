@@ -179,6 +179,9 @@ class ToolRegistry:
         # one of its own: it belongs to a PLUGIN, which registers itself into app
         # state later, so this has to be a call and not a value.
         self.notify_targets = None
+        # The always-reachable devices (engine.device_tools.remote_devices):
+        # a zero-argument coroutine function, plugin-owned like notify_targets.
+        self.remote_devices = None
 
     @property
     def tools_dir(self) -> Path:
