@@ -121,6 +121,8 @@
   label.check { display: flex; gap: .6rem; align-items: center; min-height: 2.75rem;
                 margin: 0; font-size: .95rem; color: inherit; }
   label.check input { width: 1.3rem; height: 1.3rem; }
+  img.shot { max-width: 100%; max-height: 10rem; margin-top: .4rem;
+             border: 1px solid var(--line); border-radius: .3rem; }
   .err { color: var(--err); }
   .ok { color: var(--ok); }
   .spin { display: inline-block; animation: s 1s linear infinite; }
@@ -322,6 +324,8 @@ const STR = {
     placeSec: 'Position', lat: 'Latitude', lon: 'Longitude', place: 'Place (optional)',
     detect: 'Detect', detecting: 'detecting…', accuracy: 'accuracy ',
     noGeo: 'This browser cannot detect the position: type it in.',
+    trying: 'trying…', screenOk: 'The screen can be captured. This is what an agent sees:',
+    screenFail: 'The screen could not be captured.',
   },
   it: {
     mic: 'microfono', noMic: 'nessun microfono', tts: 'voce', noTts: 'nessuna voce',
@@ -361,6 +365,8 @@ const STR = {
     placeSec: 'Posizione', lat: 'Latitudine', lon: 'Longitudine', place: 'Luogo (facoltativo)',
     detect: 'Rileva', detecting: 'rilevamento…', accuracy: 'precisione ',
     noGeo: 'Questo browser non sa rilevare la posizione: scrivila a mano.',
+    trying: 'provo…', screenOk: 'Lo schermo si cattura. Ecco cosa vede un agente:',
+    screenFail: 'Non sono riuscito a catturare lo schermo.',
   },
 };
 const pick = code => STR[String(code || '').slice(0, 2).toLowerCase()];
@@ -663,11 +669,8 @@ $('btn-apply').onclick = async (e) => {
   const patch = { language: $('f-lang').value.trim(), volume: Number($('f-vol').value) };
   if ($('f-voice').value) patch.voice = $('f-voice').value;
   if (onDevice) {
-    patch.tools = [...document.querySelectorAll('[data-tool]:checked')].map(el => el.dataset.tool);
-    const lat = $('f-lat').value.trim(), lon = $('f-lon').value.trim();
-    patch.location = lat && lon
-      ? { lat: Number(lat), lon: Number(lon), accuracy: placeAccuracy, label: $('f-place').value.trim() }
-      : {};
+    patch.tools = checkedTools();
+    patch.location = typedPlace();
   }
   patch.audio = {};
   document.querySelectorAll('[data-audio]').forEach(el => {
@@ -714,20 +717,72 @@ $('btn-kiosk').onclick = async () => {
 ['f-lat', 'f-lon'].forEach(id => { $(id).oninput = () => { placeAccuracy = null; }; });
 // The browser on the device asks its own location service. Saved with the
 // rest, so the numbers can be checked (and fixed) before they count.
-$('btn-detect').onclick = () => {
-  if (!navigator.geolocation) { $('place-state').textContent = T.noGeo; return; }
-  $('btn-detect').disabled = true;
-  $('place-state').innerHTML = '<span class="spin">◐</span> ' + esc(T.detecting);
-  navigator.geolocation.getCurrentPosition(pos => {
-    $('btn-detect').disabled = false;
-    $('f-lat').value = pos.coords.latitude.toFixed(5);
-    $('f-lon').value = pos.coords.longitude.toFixed(5);
-    placeAccuracy = Math.round(pos.coords.accuracy);
-    $('place-state').textContent = T.accuracy + placeAccuracy + ' m';
-  }, err => {
-    $('btn-detect').disabled = false;
-    $('place-state').innerHTML = '<span class="err">' + esc(err.message || T.noGeo) + '</span>';
-  }, { enableHighAccuracy: true, timeout: 30000 });
+const checkedTools = () =>
+  [...document.querySelectorAll('[data-tool]:checked')].map(el => el.dataset.tool);
+function typedPlace() {
+  const lat = $('f-lat').value.trim(), lon = $('f-lon').value.trim();
+  return lat && lon
+    ? { lat: Number(lat), lon: Number(lon), accuracy: placeAccuracy, label: $('f-place').value.trim() }
+    : {};
+}
+
+// Resolves true once the fields hold the detected position.
+function detect() {
+  return new Promise(resolve => {
+    if (!navigator.geolocation) { $('place-state').textContent = T.noGeo; return resolve(false); }
+    $('btn-detect').disabled = true;
+    $('place-state').innerHTML = '<span class="spin">◐</span> ' + esc(T.detecting);
+    navigator.geolocation.getCurrentPosition(pos => {
+      $('btn-detect').disabled = false;
+      $('f-lat').value = pos.coords.latitude.toFixed(5);
+      $('f-lon').value = pos.coords.longitude.toFixed(5);
+      placeAccuracy = Math.round(pos.coords.accuracy);
+      $('place-state').textContent = T.accuracy + placeAccuracy + ' m';
+      resolve(true);
+    }, err => {
+      $('btn-detect').disabled = false;
+      $('place-state').innerHTML = '<span class="err">' + esc(err.message || T.noGeo) + '</span>';
+      resolve(false);
+    }, { enableHighAccuracy: true, timeout: 30000 });
+  });
+}
+$('btn-detect').onclick = detect;
+
+function toolState(html) { $('tools-hint').innerHTML = html; }
+
+// Switching a tool on is the consent, so it is saved and tried at once, while
+// someone is in front of the device: the browser asks for the position now,
+// and a screen that cannot be captured shows now, not the first time an agent
+// asks with nobody watching.
+$('tool-list').onchange = async (e) => {
+  const box = e.target, name = box.dataset.tool;
+  if (!name) return;
+  try {
+    cfg = await api('PUT', '/config', { tools: checkedTools() });
+  } catch (err) {
+    box.checked = !box.checked;
+    return toolState('<span class="err">' + esc(err.message) + '</span>');
+  }
+  toolState(esc(T.toolsHint));
+  if (!box.checked) return;
+  // A typed position stays: a detection is usually the less precise of the two.
+  if (name === 'location' && !Object.keys(typedPlace()).length && await detect()) {
+    try { cfg = await api('PUT', '/config', { location: typedPlace() }); }
+    catch (err) { $('place-state').innerHTML = '<span class="err">' + esc(err.message) + '</span>'; }
+  }
+  if (name === 'screenshot') {
+    toolState('<span class="spin">◐</span> ' + esc(T.trying));
+    let res;
+    try { res = await api('POST', '/tool', { name, arguments: {} }); }
+    catch (err) { res = { error: err.message }; }
+    if (res.image) {
+      return toolState('<span class="ok">' + esc(T.screenOk) + '</span><br>'
+        + '<img class="shot" alt="" src="' + esc(res.image) + '">');
+    }
+    box.checked = false;
+    try { cfg = await api('PUT', '/config', { tools: checkedTools() }); } catch (err) { /* shown below */ }
+    toolState('<span class="err">' + esc(res.error || res.result || T.screenFail) + '</span>');
+  }
 };
 
 $('btn-voice').onclick = async (e) => {

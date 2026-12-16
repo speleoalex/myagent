@@ -134,7 +134,10 @@ switches have to agree:
 
 1. **On the device**, the tool is switched on: the page's *Agent access* card
    (opened on the device itself, e.g. in the kiosk) or `tools` in
-   `config.json`.
+   `config.json`. In the page a switch is saved at once and tried at once:
+   *Know the position* asks the browser for the position (unless one is
+   already typed in), *Look at the screen* takes a test screenshot and shows
+   it, and goes back off if the screen cannot be captured.
 2. **In MyAgent**, the binding has the device's URL, so the server can call it.
 3. **The agent** has *Can use the tools of the user's device* on.
 
