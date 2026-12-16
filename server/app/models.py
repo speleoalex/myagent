@@ -447,6 +447,12 @@ class Agent(BaseModel):
     schedule_others: bool = False
     # Optional autonomy knobs; None = all defaults (live alone is enough).
     autonomous: AutonomousConfig | None = None
+    # Run this agent's tools in a sandbox (app/tools/sandbox.py): MyAgent's
+    # state hidden, writes only in the workspace, the agent's folder and the
+    # tool's own state. Off = tools run as the server user with no limit.
+    # It follows delegation: every agent a sandboxed one calls is sandboxed
+    # for that call, or call_agent would be the way out.
+    sandbox: bool = False
     # Send the tool SCHEMAS only once the model asks for them. Off = today's
     # behaviour (every granted schema in every iteration, which is the single
     # biggest fixed cost of a turn: schemas count twice in

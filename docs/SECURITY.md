@@ -72,8 +72,58 @@ every other service on the machine and on the LAN, which is its job. A reverse
 proxy in front of MyAgent is a second address for the same API: set an API key
 when you use one.
 
-None of this is a sandbox. If two people, or two jobs, need different levels
-of trust, give each its own instance under its own system user.
+None of this is a sandbox: that is a separate switch, described next. And if
+two people need different levels of trust, give each their own instance under
+their own system user.
+
+## Sandboxed agents
+
+*Run its tools in a sandbox* (agent form, Advanced) is off by default. Switched
+on, every tool that agent calls runs confined by the operating system:
+bubblewrap on Linux, `sandbox-exec` on macOS. No root and no second account are
+needed, so it works in the default per-user install.
+
+Inside the sandbox a tool:
+
+- **cannot read MyAgent's own data**: `config/` (agents, models, API keys,
+  tool settings), conversations, memory, tasks, plugins, logs, and the state
+  folders of the other tools;
+- **can write only** in the workspace, in the agent's folder, in its own state
+  folder and in a temporary directory that is thrown away at the end;
+- **cannot reach the rest of your session**: no SSH agent, no session bus, no
+  display, and on Linux it sees no process but its own, so it cannot signal the
+  server or read its environment. A timeout or *Stop* kills everything the
+  tool started.
+
+Everything else stays readable, your home directory included, because tools
+need the interpreters and libraries installed there. The sandbox protects
+MyAgent and confines writes; it does not hide your documents from the agent.
+
+What it does not cover:
+
+- **The network.** Web and LAN tools keep working, so MyAgent's API is still
+  reachable over loopback. Set an [API key](#api-key): its file is hidden in
+  the sandbox, and without one the form shows a warning.
+- **Tools that are part of the server.** Memory, notifications, tasks and
+  delegation run in the server process, under the server's own rules. So do
+  MCP servers, which are separate programs.
+- **The workspace itself.** If you moved it to your whole home directory, a
+  sandboxed tool can write your shell profile and your autostart files.
+- **Tasks scheduled for other agents.** An agent allowed to do that (a separate
+  permission) makes another agent run later, outside the sandbox.
+
+The sandbox follows delegation: an agent called by a sandboxed one is sandboxed
+for that call, whatever its own setting.
+
+It fails closed. If bubblewrap is missing, or the kernel refuses unprivileged
+namespaces (some containers, some hardened distributions), the agent's tools
+answer `ERROR: Sandbox unavailable` instead of running unconfined. The server
+checks this by running a real probe, not by looking for the binary, and the
+agent form shows the result. The `browser` tool keeps Chrome open between calls
+and cannot work in a sandbox: a sandboxed agent that calls it gets an error.
+
+The macOS profile applies the same file rules, but has been tested less than
+the Linux one.
 
 ## API key
 

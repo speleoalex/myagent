@@ -17,6 +17,7 @@ from app import config
 from app.config import save_settings
 from app.engine import default_model, embedding, imagegen
 from app.models import Settings
+from app.tools import sandbox
 
 router = APIRouter()
 
@@ -367,6 +368,16 @@ async def debug_clear(key: str):
 @router.get("/api-key")
 async def get_api_key():
     return config.api_key_status()
+
+
+@router.get("/sandbox")
+async def get_sandbox():
+    """Whether Agent.sandbox can work here, for the agent form. ``api_key``
+    is part of the answer: with the API open on loopback a sandboxed tool can
+    still call it, so the form warns when the two do not go together."""
+    reason = await sandbox.unavailable()
+    return {"available": reason is None, "reason": reason,
+            "api_key": bool(config.get_api_key())}
 
 
 @router.put("/api-key")

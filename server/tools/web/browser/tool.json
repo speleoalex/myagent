@@ -98,5 +98,6 @@
     "required": ["action"]
   },
   "timeout": 180,
-  "max_output": 12000
+  "max_output": 12000,
+  "keeps_running": true
 }

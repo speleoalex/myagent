@@ -135,6 +135,12 @@ catalogue of the categories the agent holds, and the full schemas arrive when
 the model asks for one. It pays off on small local models, where the tool
 schemas can be half the context window.
 
+*Run its tools in a sandbox* (Advanced) confines what the agent's tools can
+touch: MyAgent's own data becomes unreadable and writes are limited to the
+workspace and the agent's folder. It suits agents that read what strangers
+wrote (web research, incoming mail) and agents that run code. What it covers
+and what it does not is in [SECURITY.md](SECURITY.md#sandboxed-agents).
+
 *Reasoning* (General tab, under the model) decides whether a thinking model
 reasons for this agent: *as the model* keeps the model's own setting, *off*
 suits agents with a mechanical job. On the 4B local model a proofreader spent

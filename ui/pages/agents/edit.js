@@ -26,7 +26,7 @@ const BOXED = ['messaging', 'autonomy', 'self_management'];
 const AUTO_DEFAULTS = { max_wakes_per_hour: 12, max_consecutive_errors: 5, wake_timeout_s: 600, notify_to: '' };
 const NEW_AGENT = {
     id: '', name: '', description: '', model_id: 'default', system_prompt: '', tools: [], skills: [], folder: null,
-    lazy_tools: false, sticky_tools_share: 10, date_in_prompt: false, time_in_prompt: false, timezone: '',
+    lazy_tools: false, sandbox: false, sticky_tools_share: 10, date_in_prompt: false, time_in_prompt: false, timezone: '',
     max_iterations: 10, max_tool_calls: 5, temperature: 0.7, response_temperature: null, reasoning: null, enabled: true,
     // A new agent delegates to nobody until told to.
     callable: true, callable_agents: [], memory_enabled: false, memory_threshold: 4000, memory_share: 15,
@@ -376,9 +376,9 @@ function AgentEdit({ args, query }) {
         Promise.all([
             id ? App.api('GET', `/agents/${encodeURIComponent(id)}`) : null,
             get('/models', []), get('/tools', []), get('/agents', []), get('/autonomy/status', {}), get('/mcp/status', {}),
-            id ? get(`/tasks?agent_id=${encodeURIComponent(id)}`, []) : [], get('/skills', []), id ? get('/agents/native', []) : [],
+            id ? get(`/tasks?agent_id=${encodeURIComponent(id)}`, []) : [], get('/skills', []), id ? get('/agents/native', []) : [], get('/system/sandbox', null),
             connectors(`/connectors/reach?agent_id=${encodeURIComponent(id || '')}`), connectors('/connectors/contacts'),
-        ]).then(([stored, models, tools, agents, status, mcpStatus, tasks, skills, native, reach, contacts]) => {
+        ]).then(([stored, models, tools, agents, status, mcpStatus, tasks, skills, native, sandbox, reach, contacts]) => {
             let agent = stored || NEW_AGENT;
             if (from) {
                 // A copy starts with no name and not live: live, it would wake
@@ -390,7 +390,7 @@ function AgentEdit({ args, query }) {
             }
             const loaded = toForm(agent, tools);
             loaded.max_iterations = toAgent(loaded).max_iterations;
-            setData({ stored: agent, baseline: JSON.stringify(toAgent(loaded)), models, tools, agents, status, mcpStatus, tasks, skills,
+            setData({ stored: agent, baseline: JSON.stringify(toAgent(loaded)), models, tools, agents, status, mcpStatus, tasks, skills, sandbox,
                       avatar: agent.avatar || '',
                       modified: native.some(entry => entry.id === id && entry.modified),
                       reach: Array.isArray(reach) ? reach : null, contacts: Array.isArray(contacts) ? contacts : [] });
@@ -414,7 +414,7 @@ function AgentEdit({ args, query }) {
     }, [roomKey]);
     if (!form) return html`<div class="spinner-border spinner-border-sm"></div>`;
 
-    const { stored, models, tools, agents, mcpStatus, skills, reach, contacts } = data;
+    const { stored, models, tools, agents, mcpStatus, skills, sandbox, reach, contacts } = data;
     const leave = () => {
         Pages.unsaved = false;
         location.hash = '#/agents';
@@ -683,6 +683,10 @@ function AgentEdit({ args, query }) {
             <${Switch} label=${i18n('agents.lazyTools')} hint=${i18n('agents.lazyToolsHelp')} checked=${form.lazy_tools}
                        onChange=${lazy_tools => set({ lazy_tools })} />
             ${slider('sticky_tools_share')}
+            <${Switch} label=${i18n('agents.sandbox')} hint=${i18n('agents.sandboxHelp')} checked=${form.sandbox}
+                       onChange=${on => set({ sandbox: on })} />
+            <${Warn} when=${form.sandbox && sandbox && !sandbox.available}>${i18n('agents.sandboxUnavailable', { reason: sandbox?.reason })}<//>
+            <${Warn} when=${form.sandbox && sandbox?.available && !sandbox.api_key}>${i18n('agents.sandboxNoKey')}<//>
             <div class="form-label">${i18n('agents.skills')}</div>
             <div class="form-text mt-0 mb-2">${i18n('agents.skillsHelp')}</div>
             <div class="mb-3"><${SkillPicker} skills=${skills} pinned=${form.skills || []} onChange=${skillIds => set({ skills: skillIds })} /></div>

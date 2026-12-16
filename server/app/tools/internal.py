@@ -172,6 +172,7 @@ async def call_agent_handler(
             # "default" runs on the same model the user chose for this chat.
             model_override=executor.model_override,
             reasoning=executor.reasoning_choice,
+            sandboxed=bool(getattr(executor, "sandboxed", False)),
         )
         # A wake delegating to another agent is still a wake: the sub-agent
         # must not be told its files reached anybody either.

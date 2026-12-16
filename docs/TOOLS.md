@@ -65,6 +65,7 @@ changes, and setting `enabled: false` hides a tool from the agents.
 | `enabled` | `true` | disabled tools are hidden from agents |
 | `internal` | `false` | `true` = handled by a Python handler in-process, no `run` script (only `call_agent` today) |
 | `delivery` | `false` | `true` = this tool produces a turn's artifact, so it is the one tool a turn out of budget may still call (see below) |
+| `keeps_running` | `false` | `true` = the tool leaves a process running between calls (`browser` and its Chrome). Such a tool cannot work in a [sandbox](SECURITY.md#sandboxed-agents), which kills everything a tool started when the call ends: a sandboxed agent that calls it gets an error |
 | `config` | none | settings the user fills in on the Tools page (servers, accounts, passwords); see below |
 | `needs` | none | setup without which the tool can only fail: `library` (a non-empty library, or the agent's own folder) or `image_model` (an image model chosen in Settings). While it is missing the tool is left out of the agent directory that Auto and `call_agent` read, and an agent with no other tool is not offered at all. The agent's own turn still gets the tool, whose error says what to set up |
 

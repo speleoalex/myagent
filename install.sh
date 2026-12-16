@@ -628,6 +628,7 @@ pkg_name() {   # one package name per (binary, manager); unknown manager → not
         tesseract:dnf|tesseract:pacman|tesseract:brew) echo tesseract ;;
         pandoc:*)                        echo pandoc ;;
         ffmpeg:*)                        echo ffmpeg ;;
+        bwrap:*)                         echo bubblewrap ;;
         npm:apt|npm:pacman)              echo "nodejs npm" ;;
         npm:brew)                        echo node ;;
         npm:dnf|npm:zypper)              echo nodejs ;;
@@ -643,6 +644,8 @@ want tesseract "OCR"
 want pandoc    "document conversion"
 want ffmpeg    "audio transcription"
 want npm       "web tools"
+# macOS has its own (sandbox-exec, built in); bubblewrap is Linux only.
+[ "$(uname)" = "Darwin" ] || want bwrap "sandbox for the agents' tools"
 
 # brew must never run as root (it refuses, loudly and correctly); apt & co. need
 # root, so borrow sudo when we are not root and it exists.
@@ -1038,6 +1041,13 @@ if has pandoc; then echo "  [ok] document conversion  (pandoc)"
 else echo "  [--] document conversion  (install pandoc)"; fi
 if has ffmpeg; then echo "  [ok] audio transcription  (ffmpeg)"
 else echo "  [--] audio transcription  (install ffmpeg)"; fi
+# Presence only: whether it really confines is proved by the server at first
+# use (user namespaces can be switched off with bubblewrap installed).
+if [ "$(uname)" = "Darwin" ]; then
+    if [ -x /usr/bin/sandbox-exec ]; then echo "  [ok] tool sandbox         (sandbox-exec)"
+    else echo "  [--] tool sandbox         (sandbox-exec not found)"; fi
+elif has bwrap; then echo "  [ok] tool sandbox         (bubblewrap)"
+else echo "  [--] tool sandbox         (install bubblewrap)"; fi
 
 # The offline library is content, not code: never downloaded here (gigabytes,
 # onto a disk only the user can pick). Report the state and name the command,

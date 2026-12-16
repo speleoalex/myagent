@@ -396,6 +396,10 @@ class AgentExecutor:
         self.tool_registry = tool_registry
         self.stores = stores
         self.depth = depth
+        # Tools run sandboxed (Agent.sandbox). The registry reads it at every
+        # execution; create_for_agent also sets it for an agent called by a
+        # sandboxed one.
+        self.sandboxed: bool = bool(getattr(agent, "sandbox", False))
         # Live sub-agent events (agent_event envelopes pushed by
         # call_agent_handler's event_sink); drained by _execute_streaming's
         # race WHILE the call_agent tool task runs, so the user watches the
@@ -681,6 +685,7 @@ class AgentExecutor:
         model_override: str | None = None,
         reasoning: bool | None = None,
         spoken: bool = False,
+        sandboxed: bool = False,
     ) -> AgentExecutor:
         agent_data = stores.agents.get(agent_id)
         if agent_data is None:
@@ -698,6 +703,7 @@ class AgentExecutor:
         executor.reasoning_choice = reasoning
         executor.reasoning = agent.reasoning if reasoning is None else reasoning
         executor.spoken = spoken
+        executor.sandboxed = executor.sandboxed or sandboxed
         return executor
 
     @property

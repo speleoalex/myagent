@@ -11,7 +11,7 @@ import time
 from pathlib import Path, PurePosixPath
 from typing import Callable
 
-from app.tools import resources, tool_config
+from app.tools import resources, sandbox, tool_config
 
 log = logging.getLogger(__name__)
 
@@ -829,11 +829,13 @@ class ToolRegistry:
             except Exception:
                 log.exception("tool_env_overrides failed; running with the "
                               "install-wide environment")
-        return await self._execute_external(tool_id, arguments, meta, env_extra)
+        return await self._execute_external(
+            tool_id, arguments, meta, env_extra,
+            sandboxed=bool(getattr(ex, "sandboxed", False)))
 
     async def _execute_external(
         self, tool_id: str, arguments: dict, meta: dict,
-        env_extra: dict[str, str] | None = None,
+        env_extra: dict[str, str] | None = None, sandboxed: bool = False,
     ) -> str:
         tool_dir = self._dirs.get(tool_id, self._tools_dir / tool_id)
         run_path = tool_dir / "run"
@@ -882,11 +884,25 @@ class ToolRegistry:
                 log.warning("Cannot use workspace %s: %s", workdir, e)
             env["MYAGENT_WORKSPACE"] = str(workdir)
 
+        argv = [str(run_path)]
+        if sandboxed:
+            # Fail closed: an agent that asked for the sandbox never gets a
+            # run outside it.
+            if meta.get("keeps_running"):
+                return f"ERROR: Tool '{tool_id}' cannot run in a sandbox"
+            reason = await sandbox.unavailable()
+            if reason:
+                return f"ERROR: Sandbox unavailable: {reason}"
+            argv = sandbox.command(sandbox.layout(
+                tool_dir, env.get("MYAGENT_STATE_DIR"), Path(cwd),
+                env.get("MYAGENT_AGENT_DIR"))) + argv
+            env = sandbox.clean_env(env)
+
         # A broken shebang / missing interpreter must come back to the model as
         # an in-band tool error, not blow up the whole chat turn with a 500.
         try:
             proc = await asyncio.create_subprocess_exec(
-                str(run_path),
+                *argv,
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
