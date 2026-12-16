@@ -21,7 +21,7 @@ from app.models import CHAT_KIND, Agent, ChatMessage, ChatResponse, ModelConfig
 from app.engine.default_model import resolve_default
 from app.engine.llm_provider import LLMProvider
 from app.engine.reasoning import ReasoningSplitter
-from app.engine.toolcall_parser import parse_tool_calls_from_text
+from app.engine.toolcall_parser import parse_tool_calls_from_text, stray_tool_call
 from app.tools import resources as resource_channel
 from app.tools.registry import ToolRegistry
 from app.storage.attachments import store_attachment
@@ -2870,6 +2870,17 @@ class AgentExecutor:
                                      "content": f"{prompts.UNPARSED_CALL_PREFIX} unparsed)\n{full_content}"})
                     add_control(_MALFORMED_CALL_PROMPT)
                     continue
+            # A reply that is only a call to a tool this agent does not hold:
+            # run it through the dispatch, whose permission check answers
+            # "ERROR: Unknown tool", so the model learns it and answers in
+            # words instead of the raw JSON reaching the user as the reply.
+            if not tool_calls and tool_defs and full_content:
+                stray = stray_tool_call(full_content)
+                if stray:
+                    self._debug_log(f"  Call to an unheld tool: {json.dumps(stray, ensure_ascii=False)}")
+                    tool_calls = [stray]
+                    full_content = ""
+                    yield {"type": "clear_tokens"}
 
             # The endpoint rejected `tools` mid-call (auto probe -> text
             # protocol downgrade): this reply was produced WITHOUT the

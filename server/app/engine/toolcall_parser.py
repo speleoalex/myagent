@@ -207,6 +207,29 @@ def parse_tool_calls_from_text(
     return tool_calls if tool_calls else None
 
 
+def stray_tool_call(content: str) -> dict | None:
+    """The reply when it is NOTHING but one call-shaped object naming a tool
+    the parser did not accept: ``{"name": str, "arguments": {...}}``, bare or
+    in one ```json fence. Returned as a call so the dispatch refuses it with
+    ``ERROR: Unknown tool``: otherwise a model that names a tool its agent does
+    not hold ends the turn with the raw JSON as its answer. Strict on purpose:
+    a JSON object quoted inside prose is an answer, never a call."""
+    text = (content or "").strip()
+    fenced = re.fullmatch(r'```(?:json)?\s*([\s\S]*?)\s*```', text)
+    if fenced:
+        text = fenced.group(1)
+    try:
+        value = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(value, dict) or not isinstance(value.get("name"), str):
+        return None
+    arguments = value.get("arguments", value.get("parameters"))
+    if not isinstance(arguments, dict) or set(value) - {"name", "arguments", "parameters"}:
+        return None
+    return _make_call(value["name"], arguments)
+
+
 def _extract_json_values(text: str) -> list:
     """Every balanced top-level ``{...}`` / ``[...]`` block in ``text`` that
     parses as JSON, in order of appearance. Non-JSON braces (prose, code) are
