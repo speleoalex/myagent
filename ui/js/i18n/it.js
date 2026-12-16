@@ -840,6 +840,7 @@ I18n.translations.it = {
     'chat.editAttachments': '{n} allegato/i verranno inviati di nuovo',
     'chat.currentChat': 'Chat corrente',
     'chat.modelDefaultNamed': 'Predefinito · {model}',
+    'chat.modelDefaultFallback': 'Predefinito (ripiego) · {model}',
     'chat.pastedText': 'Testo incollato',
     'chat.send': 'Invia',
     'chat.contextCompactedTitle': 'Il contesto del modello era pieno: i risultati di tool più vecchi sono stati accorciati, e questa risposta è stata scritta senza il loro testo completo.',

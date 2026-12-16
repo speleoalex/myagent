@@ -840,6 +840,7 @@ I18n.translations.en = {
     'chat.editAttachments': '{n} attachment(s) will be sent again',
     'chat.currentChat': 'Current chat',
     'chat.modelDefaultNamed': 'Default · {model}',
+    'chat.modelDefaultFallback': 'Default (fallback) · {model}',
     'chat.pastedText': 'Pasted text',
     'chat.send': 'Send',
     'chat.contextCompactedTitle': 'The model\'s context was full: the oldest tool results were shortened, and this answer was written without their full text.',

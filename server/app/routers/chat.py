@@ -338,6 +338,10 @@ async def chat_capabilities(request: Request, agent_id: str = "",
     stores: Stores = request.app.state.stores
     out = {"model_id": None, "model_name": None, "reasoning": False,
            "reasoning_default": None,
+           # Set when the default is down and another model stands in: the
+           # picker must say so before the turn does, or the stand-in reads
+           # as the user's own choice.
+           "fallback_note": None,
            # The microphone button: shown only where a recording can become text.
            "transcribe": speech.transcription_available(request.app.state.tool_registry),
            # Languages the server reads replies in; the page uses the browser's
@@ -351,7 +355,7 @@ async def chat_capabilities(request: Request, agent_id: str = "",
     try:
         if agent_data is not None:
             agent = Agent(**agent_data)
-            cfg, _ = await resolve_model_for_agent(
+            cfg, out["fallback_note"] = await resolve_model_for_agent(
                 agent, stores, model_override or None)
         elif model_override:
             data = stores.models.get(model_override)
@@ -359,7 +363,7 @@ async def chat_capabilities(request: Request, agent_id: str = "",
                 return out
             cfg = ModelConfig(**data)
         else:
-            cfg, _ = await resolve_default(
+            cfg, out["fallback_note"] = await resolve_default(
                 stores.models, config.settings.default_model_id)
         # Named before the probe: a backend that is down still answers with
         # this model, so the UI must keep showing which one it is.
