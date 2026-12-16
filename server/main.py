@@ -493,7 +493,7 @@ if __name__ == "__main__":
     # tools that execute shell commands. Set MYAGENT_HOST=0.0.0.0 only on a
     # trusted network (or put an authenticating reverse proxy in front).
     host = os.environ.get("MYAGENT_HOST", "127.0.0.1")
-    port = int(os.environ.get("MYAGENT_PORT", "8888"))
+    port = config.PORT
     ssl_certfile, ssl_keyfile = _tls_files()
     log.info("Starting MyAgent on %s://%s:%d",
              "https" if ssl_certfile else "http", host, port)

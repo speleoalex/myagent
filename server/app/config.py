@@ -236,6 +236,11 @@ STATE_DIR = _runtime_dir("MYAGENT_STATE", "state")
 TOOL_CONFIG_DIR = CONFIG_DIR / "tools"
 
 
+# The port the API listens on. Defined here and not in main.py because the
+# tools receive it too (tool_env below).
+PORT = int(os.environ.get("MYAGENT_PORT") or 8888)
+
+
 def tool_env() -> dict[str, str]:
     """Resolved runtime paths exported to every tool subprocess.
 
@@ -249,6 +254,8 @@ def tool_env() -> dict[str, str]:
         "MYAGENT_HOME": str(HOME_DIR),
         "MYAGENT_LIBRARY": str(LIBRARY_DIR),
         "MYAGENT_CACHE": str(CACHE_DIR),
+        # Not a path: http_request refuses this server's own API by it.
+        "MYAGENT_PORT": str(PORT),
     }
 
 

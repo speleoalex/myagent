@@ -1,9 +1,65 @@
 #!/usr/bin/env python3
 """Make an HTTP request and return the response."""
+import http.client
 import json
+import os
+import socket
 import sys
 import urllib.request
 import urllib.error
+
+# This server's own API is off limits: one PUT /api/agents/<id> would let an
+# agent grant itself any tool, shell_exec included. Unset when the tool is run
+# by hand from a terminal, where there is nothing to protect.
+OWN_PORT = int(os.environ.get("MYAGENT_PORT") or 0)
+
+
+def is_this_machine(peer: tuple) -> bool:
+    """Only an address of this machine can be bound."""
+    family = socket.AF_INET6 if len(peer) == 4 else socket.AF_INET
+    try:
+        with socket.socket(family) as probe:
+            probe.bind((peer[0], 0) + tuple(peer[2:]))
+        return True
+    except OSError:
+        return False
+
+
+class Guarded:
+    """Refuse the connection once it is known where it landed.
+
+    Checked on the connected socket and not on the URL: a redirect, a hostname
+    that resolves here, "0.0.0.0" and every other spelling of this machine all
+    end up with the same peer address. connect() runs before the request is
+    sent, so nothing reaches the API."""
+
+    def connect(self):
+        super().connect()
+        peer = self.sock.getpeername()
+        if OWN_PORT and peer[1] == OWN_PORT and is_this_machine(peer):
+            self.close()
+            raise OSError("MyAgent's own API is not reachable from this tool")
+
+
+class GuardedHTTP(Guarded, http.client.HTTPConnection):
+    pass
+
+
+class GuardedHTTPS(Guarded, http.client.HTTPSConnection):
+    pass
+
+
+class HTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(GuardedHTTP, req)
+
+
+class HTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(GuardedHTTPS, req, context=self._context)
+
+
+opener = urllib.request.build_opener(HTTPHandler, HTTPSHandler)
 
 args = json.loads(sys.stdin.read())
 method = args.get("method", "GET").upper()
@@ -24,7 +80,7 @@ data = body.encode() if body and method in ("POST", "PUT") else None
 req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
 
 try:
-    with urllib.request.urlopen(req, timeout=30) as resp:
+    with opener.open(req, timeout=30) as resp:
         text = resp.read().decode(errors="replace")
         print(f"Status: {resp.status}")
         print(text)

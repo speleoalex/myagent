@@ -8,7 +8,9 @@
 ## The threat model
 
 One trusted user per instance. There are no accounts, no roles and no
-per-agent permissions beyond which tools you grant; several people on one
+per-agent permissions beyond which tools you grant (and
+[what that grant is worth](#what-a-tool-grant-guarantees) depends on the
+tools); several people on one
 machine get one instance each, under their own system user (see
 [INSTALL.md](INSTALL.md#several-users-on-one-machine)). Anyone who can reach an
 instance's API can:
@@ -32,6 +34,46 @@ Master can try to steer a delegation: a web page a research agent fetched, a
 message arriving through a connector, a document you handed it. If that is more
 than you want, set `callable: false` on either agent in its **Advanced** tab —
 you can still select it yourself in the chat.
+
+## What a tool grant guarantees
+
+An agent runs only the tools on its list. A call to any other tool is refused,
+whatever the model asks for and however the request got into its context. For
+an agent whose tools are all confined (web search, the library, memory, image
+generation) the list is a real limit.
+
+It stops being one when the list holds a tool that can change MyAgent itself.
+Each of these is equivalent to full control of the instance:
+
+| Tool | Why |
+|---|---|
+| `shell_exec` | Runs any command as the server user. |
+| `file_write`, `file_edit`, `file_append`, `file_move` | Paths are not confined to the workspace: the agent can rewrite `~/myagent/config/agents/*.json` or drop a new tool into `~/myagent/tools`. |
+| `manage_tools` | Writes code that the server then runs. |
+| `manage_agents` | Edits the tool list of any agent. |
+| `browser` | Opens `file:` addresses and pages on this machine: it can read the API key and then use the web UI like you do. |
+| `call_agent` | Toward an agent that holds any of the above. The caller writes the message, the called agent's tools do the work. |
+| An MCP server | Whatever its tools can do. |
+
+Two consequences are easy to miss:
+
+- **Privilege follows delegation.** Master holds no shell, but it may delegate
+  to Coder and System Administrator, which do. What an agent can reach is its
+  own tools plus those of every agent it may call, and the same holds for an
+  agent allowed to schedule tasks for others.
+- **Reading is not confined either.** `file_read` reads every file the server
+  user can read, `~/myagent/config/api_key` and the tools' saved settings
+  included. `browse_web` can load pages served by this machine.
+
+`http_request` is the exception that is enforced: it refuses to talk to this
+server's own API, under any name and through redirects, so an agent that holds
+only that tool (Home Automation) cannot give itself more. It still reaches
+every other service on the machine and on the LAN, which is its job. A reverse
+proxy in front of MyAgent is a second address for the same API: set an API key
+when you use one.
+
+None of this is a sandbox. If two people, or two jobs, need different levels
+of trust, give each its own instance under its own system user.
 
 ## API key
 
