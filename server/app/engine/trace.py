@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime
 
 from app import config
 
@@ -68,7 +67,7 @@ def content(value) -> str:
 
 
 def stamp() -> str:
-    return datetime.now().isoformat(timespec="seconds")
+    return config.now_local().isoformat(timespec="seconds")
 
 
 def begin_turn(header: str, first_line: str = "") -> None:

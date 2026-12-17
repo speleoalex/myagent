@@ -50,6 +50,7 @@ import shutil
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from app import config
 from app.engine import prompts
 from app.engine.executor import NOTIFY_USER, AgentExecutor, newest_turns
 from app.engine.jobs import reply_address
@@ -124,7 +125,7 @@ def _iso_in(seconds: float) -> str:
     against ``now_iso()`` LEXICOGRAPHICALLY (see _tick), so a different
     precision would silently order wrong.
     """
-    return (datetime.now() + timedelta(seconds=seconds)).isoformat(timespec="seconds")
+    return (config.now_local() + timedelta(seconds=seconds)).isoformat(timespec="seconds")
 
 # How many past wakes each agent keeps in its run log (<autonomy>/<id>/runs.json).
 # A month of a daily task, or a few days of a frequent one: enough to tell
@@ -424,7 +425,7 @@ class AutonomyService:
             self._kick.clear()
 
     def _wakes_last_hour(self, st: dict) -> list[str]:
-        floor = (datetime.now() - timedelta(hours=1)).isoformat(timespec="seconds")
+        floor = (config.now_local() - timedelta(hours=1)).isoformat(timespec="seconds")
         return [t for t in st.get("wake_history", []) if t >= floor]
 
     def _tick(self) -> None:

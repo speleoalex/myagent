@@ -1354,7 +1354,7 @@ def _when_summary(data: dict) -> str:
         dt = datetime.fromisoformat(nxt)
     except ValueError:
         return nxt
-    delta = dt - datetime.now()
+    delta = dt - app_config.now_local()
     mins = int(delta.total_seconds() // 60)
     if mins < 60:
         rel = f"in {max(0, mins)} min"
@@ -1481,6 +1481,10 @@ async def manage_tasks_handler(
         except ValueError:
             return (f"{_NOT_SCHEDULED} 'at' must be an ISO timestamp "
                     f"(e.g. 2026-07-30T18:15), got: {at!r}. {_RETRY_NOW}")
+        if when.tzinfo:
+            # With an offset it names one instant: stored in the naive
+            # installation clock like everything else.
+            when = when.astimezone(app_config.now_in_timezone().tzinfo).replace(tzinfo=None)
         # A past 'at' is almost always a hallucinated clock: the model has no
         # reliable "now" and reuses a time it saw earlier in the conversation
         # (observed: it echoed the 16:23 from its own previous reply at 16:42).
@@ -1488,7 +1492,7 @@ async def manage_tasks_handler(
         # instead of when asked — while the reply the user reads still promises
         # the later time. Refuse, and hand back the real clock so the retry can
         # be right. The tolerance covers minute-rounding and skew.
-        now = datetime.now()
+        now = app_config.now_local()
         if when < now - timedelta(seconds=90):
             return (f"{_NOT_SCHEDULED} 'at' is in the past "
                     f"({when.isoformat(timespec='minutes')}); it is now "
@@ -1501,7 +1505,7 @@ async def manage_tasks_handler(
         except (TypeError, ValueError):
             return (f"{_NOT_SCHEDULED} 'in_s' must be a number of seconds, "
                     f"got: {in_s!r}. {_RETRY_NOW}")
-        due = datetime.now() + timedelta(seconds=seconds)
+        due = app_config.now_local() + timedelta(seconds=seconds)
         schedule = {"at": due.isoformat(timespec="seconds"), "cron": ""}
     elif act == "add":
         return (f"{_NOT_SCHEDULED} No schedule given: pass in_s (a delay in "

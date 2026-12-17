@@ -20,6 +20,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
+from app import config
 from app.engine import cron as cron_parser
 from app.models import Task
 from app.storage.sessions import now_iso
@@ -147,7 +148,7 @@ class TaskStore:
             self.store.save(task_id, data)
             return
         if data.get("cron"):
-            nxt = cron_parser.next_after(data["cron"], datetime.now())
+            nxt = cron_parser.next_after(data["cron"], config.now_local())
             data["next_at"] = _iso(nxt) if nxt else ""
             if not data["next_at"]:
                 data["enabled"] = False  # expression with no future occurrence
@@ -166,7 +167,7 @@ class TaskStore:
         the tool layer is what refuses a hallucinated past timestamp, because
         only there can it tell a mistake from a deliberate catch-up."""
         if task.cron:
-            nxt = cron_parser.next_after(task.cron, after or datetime.now())
+            nxt = cron_parser.next_after(task.cron, after or config.now_local())
             return _iso(nxt) if nxt else ""
         return task.at or now_iso()
 

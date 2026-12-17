@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request
 
+from app import config
 from app.engine import cron as cron_parser
 from app.models import Task
 from app.routers.crud import get_or_404, require_absent, require_exists
@@ -45,7 +46,7 @@ async def preview_cron(cron: str, n: int = 3):
         raise HTTPException(400, str(e))
     return {"cron": cron,
             "next": [d.isoformat(timespec="minutes")
-                     for d in cron_parser.upcoming(cron, max(1, min(n, 10)))]}
+                     for d in cron_parser.upcoming(cron, max(1, min(n, 10)), config.now_local())]}
 
 
 @router.get("/{task_id}")

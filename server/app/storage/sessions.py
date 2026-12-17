@@ -15,19 +15,20 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime
 from pathlib import Path
 
 # Ids arriving from URL path segments become filenames here: same guard as
 # JsonStore (ids.py is the single definition of the charset).
+from app import config
 from app.ids import is_valid_id
 
 
 def now_iso() -> str:
     """Timestamps in one canonical shape. The format is load-bearing, not
     cosmetic: sessions sort on ``updated_at`` and the event store compares
-    ``due_at`` lexicographically — every producer must emit exactly this."""
-    return datetime.now().isoformat(timespec="seconds")
+    ``due_at`` lexicographically — every producer must emit exactly this.
+    The clock is config.now_local(), for the same reason."""
+    return config.now_local().isoformat(timespec="seconds")
 
 
 def read_json(path: Path) -> dict | None:
@@ -362,7 +363,7 @@ class SessionStore:
         """A timestamped, sortable session id used as the on-disk file name
         (``history/<id>.json``). Second-granularity, so two chats created within
         the same second get a ``-2``, ``-3`` … suffix to avoid clobbering."""
-        base = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        base = config.now_local().strftime("%Y-%m-%d_%H-%M-%S")
         candidate, n = base, 2
         while (self.history_dir / f"{candidate}.json").exists():
             candidate = f"{base}-{n}"

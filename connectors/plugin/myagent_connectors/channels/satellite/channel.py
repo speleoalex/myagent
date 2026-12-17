@@ -20,10 +20,10 @@ from __future__ import annotations
 import logging
 import re
 import time
-from datetime import datetime
 
 import httpx
 
+from app.storage.sessions import now_iso
 from app.engine.device_tools import DeviceTools
 from myagent_connectors.channels.base import BaseConnector, Unreachable, redact
 
@@ -131,7 +131,7 @@ class SatelliteConnector(BaseConnector):
             return False
         self.status.errors = 0
         self.status.messages += 1
-        self.status.last_update = datetime.now().isoformat(timespec="seconds")
+        self.status.last_update = now_iso()
         return True
 
     async def verify(self) -> dict:
@@ -235,5 +235,5 @@ class SatelliteConnector(BaseConnector):
         finally:
             self._busy.discard(chat_key)
         self.status.messages += 1
-        self.status.last_update = datetime.now().isoformat(timespec="seconds")
+        self.status.last_update = now_iso()
         return reply or ""

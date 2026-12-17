@@ -52,9 +52,9 @@ import logging
 import os
 import re
 import unicodedata
-from datetime import datetime
 from pathlib import Path
 
+from app import config
 from app.storage.sessions import now_iso
 
 log = logging.getLogger(__name__)
@@ -572,7 +572,7 @@ class MemoryStore:
         the legacy 12-digit ids still sort correctly alongside these."""
         chunks_dir = self._chunks_dir(agent_id)
         chunks_dir.mkdir(parents=True, exist_ok=True)
-        base = datetime.now().strftime("%Y%m%d%H%M%S")
+        base = config.now_local().strftime("%Y%m%d%H%M%S")
         chunk_id, n = base, 1
         while self._chunk_path(agent_id, chunk_id).exists():
             n += 1

@@ -22,8 +22,10 @@ writes here:
   wart: in POSIX ``0 0 1 * 1`` means "the 1st OR any Monday");
 * no names (``mon``, ``jan``) and no ``@daily`` macros — numbers only.
 
-Times are naive local ``datetime``, matching the rest of the codebase
-(``storage.sessions.now_iso``). This module holds no state and does no I/O.
+Times are naive ``datetime`` in the installation's zone, matching the rest of
+the codebase (``storage.sessions.now_iso``). The caller passes "now"
+(``config.now_local()``): this module holds no state, does no I/O and reads
+no clock.
 """
 from __future__ import annotations
 
@@ -97,7 +99,7 @@ def next_after(expr: str, after: datetime | None = None) -> datetime | None:
     Iterates by DAY and only then over the matching hours and minutes, so the
     cost is bounded by the number of skipped days, not by minutes elapsed."""
     minutes, hours, days, months, weekdays = parse(expr)
-    after = (after or datetime.now()).replace(second=0, microsecond=0)
+    after = after.replace(second=0, microsecond=0)
     hh_mm = [(h, m) for h in sorted(hours) for m in sorted(minutes)]
     for offset in range(_HORIZON_DAYS):
         day = (after + timedelta(days=offset)).date()
@@ -117,7 +119,7 @@ def upcoming(expr: str, count: int = 3, after: datetime | None = None) -> list[d
     """The next ``count`` occurrences. Powers the form's preview, so the user
     can see what an expression actually means before saving it."""
     out: list[datetime] = []
-    cursor = after or datetime.now()
+    cursor = after
     for _ in range(max(0, count)):
         nxt = next_after(expr, cursor)
         if nxt is None:

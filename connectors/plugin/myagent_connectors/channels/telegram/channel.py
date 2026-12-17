@@ -14,11 +14,11 @@ import html
 import logging
 import os
 import re
-from datetime import datetime
 from html.parser import HTMLParser
 
 import httpx
 
+from app.storage.sessions import now_iso
 from app import markdown_html
 from myagent_connectors import config
 from myagent_connectors.channels.base import (BaseConnector, Unreachable,
@@ -691,7 +691,7 @@ class TelegramConnector(BaseConnector):
                     await self.send(chat_id, "📎 For now I handle text, images, text files and voice messages.")
             return
 
-        self.status.last_update = datetime.now().isoformat(timespec="seconds")
+        self.status.last_update = now_iso()
 
         attachments = None
         transcribed = False

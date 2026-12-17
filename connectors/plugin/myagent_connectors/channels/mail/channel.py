@@ -74,12 +74,12 @@ import re
 import smtplib
 import time
 from contextvars import ContextVar
-from datetime import datetime
 from email.message import EmailMessage
 from email.policy import default as default_policy
 from html.parser import HTMLParser
 from pathlib import Path
 
+from app.storage.sessions import now_iso
 from app import markdown_html
 from app.storage.store import JsonStore
 
@@ -1168,7 +1168,7 @@ class MailConnector(BaseConnector):
         text = parsed["text"]
         if parsed["notes"]:
             text = (text + "\n\n" if text else "") + "[" + "; ".join(parsed["notes"]) + "]"
-        self.status.last_update = datetime.now().isoformat(timespec="seconds")
+        self.status.last_update = now_iso()
         self._pending[chat_id] = _Pending()
         answering = _ANSWERING.set(chat_id)
         try:

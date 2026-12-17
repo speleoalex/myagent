@@ -441,6 +441,18 @@ def now_in_timezone(preferred: str = "") -> datetime:
     return datetime.now().astimezone()
 
 
+def now_local() -> datetime:
+    """The clock of every stored timestamp: naive, in the installation's zone
+    (settings.timezone, else the machine's).
+
+    Naive because they are compared as now_iso() strings. In the installation's
+    zone, not the machine's, because a cron "0 8 * * *" or an `at` an agent
+    writes means 08:00 where its people are: on a node kept on Etc/UTC the
+    machine's clock ran every task an hour or two late, and the UI showed those
+    hours as local ones."""
+    return now_in_timezone().replace(tzinfo=None)
+
+
 DEBUG_LOG_FILE = Path(
     os.environ.get("MYAGENT_DEBUG_FILE") or (HOME_DIR / "logs" / "debug.log")
 ).expanduser()

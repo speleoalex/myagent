@@ -620,7 +620,7 @@ I18n.translations.it = {
     'settings.identityHint': 'Prende il posto del marchio MyAgent nella barra in alto, colora la barra e l\u2019icona della scheda, compare nel titolo della scheda del browser e come nome dell\u2019app installata, cos\u00ec due server si distinguono senza leggere l\u2019URL. Lascia vuoto il nome per mostrare il nome host.',
     'settings.timezone': 'Fuso orario di lavoro',
     'settings.timezonePlaceholder': 'Fuso orario di questa macchina',
-    'settings.timezoneHint': 'L’orologio in cui ragiona questo server: è la data dichiarata agli agenti che hanno la data nel prompt, e il valore predefinito che ognuno di loro può sovrascrivere. Lascia vuoto per seguire la macchina. Il fuso di un server è di solito un caso dell’immagine da cui è stato creato — UTC per la maggior parte — mentre le persone a cui risponde stanno in un posto preciso.',
+    'settings.timezoneHint': 'L’orologio in cui ragiona questo server: l’ora a cui partono le attività pianificate, gli orari mostrati nell’app e la data dichiarata agli agenti (ognuno può sovrascriverla per sé). Lascia vuoto per seguire la macchina. Il fuso di un server è di solito un caso dell’immagine da cui è stato creato, UTC per la maggior parte, mentre le persone a cui risponde stanno in un posto preciso.',
     'settings.workspace': 'Cartella di lavoro',
     'settings.workspaceBrowse': 'Esplora file',
     'settings.workspaceHint': 'Dove gli agenti leggono e scrivono i file con percorso relativo (file_write, shell_exec, allegati, file consegnati in chat). Lascia vuoto per usare la cartella predefinita. Vale dal turno successivo, senza riavvio; i file già consegnati restano nella cartella precedente.',

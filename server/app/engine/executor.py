@@ -13,7 +13,6 @@ import time
 import uuid
 from contextvars import ContextVar
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 
 from app import config, skills
@@ -2844,7 +2843,7 @@ class AgentExecutor:
             self._debug_log(
                 f"\n--- iteration {iterations}  agent '{self.agent.id}'"
                 f"  depth {self.depth}"
-                f"  {datetime.now().isoformat(timespec='seconds')} ---")
+                f"  {_now_iso()} ---")
             self._debug_log(
                 f"Request: model={getattr(self.model_config, 'model', '?')} "
                 f"temperature={current_temp} "
