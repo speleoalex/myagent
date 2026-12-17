@@ -118,7 +118,7 @@ serves them.
   one line per reachable agent, its description and its installed tool ids,
   deliberately minimal because it is injected on every turn — and
   `call_agent`'s `agent_id` parameter is narrowed to an `enum` of those ids.
-  Both are derived from the same `_agent_can_call()` gate that enforces the
+  Both are derived from the same `agent_can_call()` gate that enforces the
   call, so the advertised list and the permitted list cannot drift. Between
   agents only the essentials travel: the caller's `message` in, the sub-agent's
   `reply` out — a sub-agent never receives the parent's conversation history.
@@ -855,7 +855,7 @@ to *Settings → Diagnostics*.
   off) — with the flag, the executor injects an optional ``agent_id`` into
   ``manage_tasks`` and ``autonomy_control``, pinned by an ``enum`` to the agents
   this one may act on (``_with_scheduling_targets`` /
-  ``_agent_can_schedule``: enabled, ``callable``, not itself). The parameter is injected rather than
+  ``agent_can_schedule``: enabled, ``callable``, not itself). The parameter is injected rather than
   declared in ``tool.json``: without the grant the schema must not even mention
   it — a documented parameter reads as an invitation — and the handlers refuse
   it too, against the same list the enum offered. Omitted (or a placeholder like

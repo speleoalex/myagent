@@ -28,10 +28,11 @@ import re
 from app import config, skills
 from app.engine import prompts
 from app.engine.default_model import resolve_default
-from app.engine.executor import Stores, directory_entry, lendable
+from app.engine.executor import Stores, directory_entry
 from app.engine.llm_provider import LLMProvider
 from app.engine.reasoning import strip_reasoning
 from app.engine.turn.history import is_scaffolding_message
+from app.engine.turn.permissions import lendable
 from app.models import ChatMessage, ModelConfig
 from app.tools.registry import ToolRegistry
 
@@ -56,7 +57,7 @@ _MASTER_ID = "master"
 
 def route_candidates(stores: Stores) -> list[dict]:
     """Raw agent dicts the classifier may pick: enabled AND callable
-    (missing flags default to True, same as executor._agent_can_call),
+    (missing flags default to True, same as permissions.agent_can_call),
     plus ``master`` even when not callable."""
     out = []
     for a in stores.agents.list_all():

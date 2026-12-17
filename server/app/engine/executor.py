@@ -24,6 +24,9 @@ from app.engine.reasoning import ReasoningSplitter
 from app.engine.toolcall_parser import parse_tool_calls_from_text, stray_tool_call
 from app.engine.turn.history import (clean_conversation, cut_text, flatten_content,
                                      newest_turns, split_history)
+from app.engine.turn.permissions import (FROM_CHANNEL, agent_can_call, agent_can_schedule,
+                                         changes_myagent, granted_tools, invocation_refusal,
+                                         lendable)
 from app.engine.turn.tool_calls import (ACTIVATE_TOOLS, MAX_MALFORMED_RETRIES, drop_repeats,
                                         looks_like_tool_call, parsed_args, tool_call_args,
                                         tool_call_key, tool_call_name)
@@ -56,11 +59,6 @@ _NOTIFY_TARGETS_MAX = 20
 # "your own": _with_scheduling_targets amends the description in the same pass
 # that adds the parameter, so the schema and the prose can never disagree.
 _SCHEDULING_TOOLS = ("manage_tasks", "autonomy_control")
-
-# What a turn from a messaging channel is told about a tool that changes
-# MyAgent (AgentExecutor.external): held, but not from there.
-_FROM_CHANNEL = ("changes MyAgent: not from a messaging channel. "
-                 "The user can ask for it in the web chat.")
 
 # The delivery tool of an unattended turn. When a wake spends its whole
 # max_tool_calls on gathering, the reply it is forced into reaches nobody (the
@@ -256,64 +254,6 @@ def directory_entry(a: dict, tool_registry: ToolRegistry) -> str | None:
     else:
         can = "no tools — answers from its own model"
     return f"- {a['id']}: {desc} [tools: {can}]"
-
-
-def lendable(definition: dict) -> bool:
-    """Whether the user may lend this tool to a web chat's agent
-    (AgentExecutor.chat_tools): any but the gate, which grants nothing, and
-    those that change MyAgent ("restore_point": true). Lent, those would come
-    without the managing agent's prompt, budget and model, and the restore
-    point and the channel barrier read the agent's own grant."""
-    return not definition.get("restore_point") and definition["id"] != ACTIVATE_TOOLS
-
-
-def changes_myagent(tool_registry: ToolRegistry, tool_id: str) -> bool:
-    """Whether a tool rewrites agents, tools or code: ``"restore_point": true``
-    in its tool.json."""
-    return bool((tool_registry.get_definition(tool_id) or {}).get("restore_point"))
-
-
-def granted_tools(tool_registry: ToolRegistry, tools: list[str], external: bool) -> set[str]:
-    """An agent's tool grants with group wildcards (``<category>/*``)
-    expanded: the wildcard-aware form of ``x in agent.tools``. In a turn from
-    outside (``external``) without the tools that change MyAgent."""
-    granted = set(tool_registry.expand_tool_ids(tools))
-    if external:
-        granted = {tid for tid in granted if not changes_myagent(tool_registry, tid)}
-    return granted
-
-
-def invocation_refusal(invoked: skills.Invocation, agent: Agent, granted: set[str],
-                       external: bool, stores: "Stores", tool_registry: ToolRegistry) -> str:
-    """Why a turn of ``agent``, holding ``granted``, cannot run the skills
-    the user invoked, as the ERROR they read, or "". Decided before any
-    model call: a model handed instructions it cannot follow improvises
-    with what it has. A bot's command menu asks it too
-    (channel_turn.channel_skills), so it lists only what the turn runs."""
-    if invoked.body_bytes > skills.MAX_PINNED_BYTES:
-        return (f"ERROR: /{invoked.skills[0].id} is larger than "
-                f"{skills.MAX_PINNED_BYTES // 1024} KB.")
-    for skill in invoked.skills:
-        # An id no agent has here is ignored: a skill written for Claude
-        # Code names its sub-agent types.
-        other = (stores.agents.get(skill.agent)
-                 if skill.agent and skill.agent != agent.id else None)
-        if other is not None:
-            off = "" if other.get("enabled", True) else ", which is switched off"
-            return f"ERROR: /{skill.id} runs on agent '{skill.agent}'{off}."
-        missing = sorted(set(skill.tools) - granted)
-        if not missing:
-            continue
-        held = set(tool_registry.expand_tool_ids(agent.tools))
-        if external and set(missing) <= held:
-            return f"ERROR: /{skill.id} {_FROM_CHANNEL}"
-        holders = [a["id"] for a in stores.agents.list_all()
-                   if a.get("enabled", True) and set(missing)
-                   <= set(tool_registry.expand_tool_ids(a.get("tools", [])))]
-        return (f"ERROR: /{skill.id} needs {', '.join(missing)}. Agent "
-                f"'{agent.id}' does not have {'it' if len(missing) == 1 else 'them'}."
-                + (f" Agents that do: {', '.join(holders)}." if holders else ""))
-    return ""
 
 
 @dataclass
@@ -845,60 +785,18 @@ class AgentExecutor:
             )
         return "\n".join(lines)
 
-    @staticmethod
-    def _agent_can_call(caller_agent, target: dict) -> bool:
-        """Whether ``caller_agent`` may delegate to ``target`` (a raw agent dict).
-
-        Single source of truth for the delegation gate: the target must be
-        enabled, marked ``callable`` (an absolute opt-out — even an explicit
-        allowlist entry can't override it), not the caller itself, and either the
-        caller allows all (``["*"]``) or lists the target's id explicitly."""
-        if not target.get("enabled", True):
-            return False
-        if not target.get("callable", True):
-            return False
-        if target.get("id") == caller_agent.id:
-            return False
-        # Missing attribute ⇒ default ["*"] (back-compat). An *explicit* empty
-        # list means "delegate to nobody" — don't coalesce it to ["*"].
-        allow = getattr(caller_agent, "callable_agents", None)
-        if allow is None:
-            allow = ["*"]
-        return "*" in allow or target.get("id") in allow
-
     def _delegation_targets(self) -> list[dict]:
         """Raw agent dicts this agent is allowed to delegate to, and that
         directory_entry lists: the call_agent enum and the directory must
         name the same agents."""
         return [a for a in self.stores.agents.list_all()
-                if self._agent_can_call(self.agent, a)
+                if agent_can_call(self.agent, a)
                 and directory_entry(a, self.tool_registry) is not None]
-
-    @staticmethod
-    def _agent_can_schedule(caller_agent, target: dict) -> bool:
-        """Whether ``caller_agent`` may manage ``target``'s tasks.
-
-        Single source of truth for the scheduling gate, the way _agent_can_call is
-        for delegation: the caller must hold ``schedule_others``, and the target
-        must be enabled, ``callable`` and someone else. ``callable`` is honored
-        because scheduling a task IS making that agent run later — the same
-        absolute opt-out delegation respects. Deliberately NOT filtered through
-        ``callable_agents``: that list is the delegation allowlist, edited in
-        another tab next to the switch that grants call_agent, and reusing it
-        would make this flag silently inert for every agent that delegates to
-        nobody (the default for agents created in the UI)."""
-        if not getattr(caller_agent, "schedule_others", False):
-            return False
-        if not target.get("enabled", True):
-            return False
-        if not target.get("callable", True):
-            return False
-        return target.get("id") != caller_agent.id
 
     def _scheduling_targets(self) -> list[dict]:
         """Raw agent dicts whose schedule this agent may manage."""
         return [a for a in self.stores.agents.list_all()
-                if self._agent_can_schedule(self.agent, a)]
+                if agent_can_schedule(self.agent, a)]
 
     def _granted_tools(self) -> set[str]:
         """The agent's tool grants with group wildcards (``<category>/*``)
@@ -1040,7 +938,7 @@ class AgentExecutor:
 
     def can_call(self, target: dict) -> bool:
         """Whether THIS agent may delegate to ``target`` (a raw agent dict)."""
-        return self._agent_can_call(self.agent, target)
+        return agent_can_call(self.agent, target)
 
     def scheduling_target_ids(self) -> list[str]:
         """Ids of the agents whose tasks this agent may manage:
@@ -1086,7 +984,7 @@ class AgentExecutor:
                             self.agent.id, func_name)
                 # Held, but not from here: said, so the model can tell the user.
                 if self.external and changes_myagent(self.tool_registry, func_name):
-                    return f"ERROR: '{func_name}' {_FROM_CHANNEL}"
+                    return f"ERROR: '{func_name}' {FROM_CHANNEL}"
                 # Same text as a name the registry does not know: whether the
                 # tool exists elsewhere is none of this agent's business.
                 return f"ERROR: Unknown tool '{func_name}'"
@@ -2485,7 +2383,7 @@ class AgentExecutor:
         if "call_agent" in definitions:
             agent_ids_provider = lambda: {
                 a["id"] for a in self.stores.agents.list_all()
-                if self._agent_can_call(self.agent, a)
+                if agent_can_call(self.agent, a)
             }
         return parse_tool_calls_from_text(content, definitions, agent_ids_provider)
 

@@ -15,7 +15,7 @@ from app import skills
 from app.models import Agent, ChatRequest, ChatResponse, ChatMessage
 from app.engine.agent_router import (AUTO, invocation_agent, mark_foreign,
                                      mark_guest_notifications)
-from app.engine.executor import granted_tools, invocation_refusal
+from app.engine.turn.permissions import granted_tools, invocation_refusal
 from app.engine.memory_compactor import cancel_compaction, schedule_compaction
 from app.storage.channel_sessions import holding
 from app.storage.sessions import (delegation_history, memory_context,

@@ -199,7 +199,7 @@ async def list_agents(request: Request, selectable: bool = False):
     disabled agents.
 
     ``callable`` is deliberately NOT applied here: it gates agent→agent
-    delegation only (see ``AgentExecutor._agent_can_call``). A task-specific
+    delegation only (see ``turn.permissions.agent_can_call``). A task-specific
     agent may well be one the user drives directly from chat or Telegram while
     no other agent is allowed to delegate to it."""
     agents = _store(request).list_all()

@@ -537,7 +537,7 @@ class Agent(BaseModel):
     # historical behaviour their descriptions promise: manage_tasks and
     # autonomy_control act on the caller alone. On, the executor injects an
     # optional ``agent_id`` into both, limited to the agents this one may reach
-    # (AgentExecutor._agent_can_schedule) — one flag, so the capability is
+    # (permissions.agent_can_schedule) — one flag, so the capability is
     # granted deliberately and is visible in the agent file.
     schedule_others: bool = False
     # May this agent run a delegation in the background? On, the executor adds
