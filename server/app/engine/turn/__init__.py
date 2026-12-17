@@ -3,6 +3,8 @@
 ``AgentExecutor`` (``app/engine/executor.py``) runs the turn; what each part of
 the turn does lives here:
 
+- ``attachments``: the attachments of a user turn: files in the workspace, the
+  user message's content.
 - ``context_fit``: in-turn demotion of tool results when the context fills up.
 - ``earlier_turns``: the system prompt's sections about earlier turns (memory,
   sub-agents' replies, tool results).
