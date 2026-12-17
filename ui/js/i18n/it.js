@@ -799,7 +799,7 @@ I18n.translations.it = {
     'chat.toolCountOne': '1 strumento',
     'chat.toolCountMany': '{n} strumenti',
     'chat.modelDefault': 'Modello predefinito',
-    'chat.modelPinned': 'Questo agente risponde con {model}: il suo modello vince su questa scelta.',
+    'chat.modelPinned': 'Questo agente risponde sempre con {model}, il suo modello.',
     'chat.modelTitle': 'Modello solo per questa chat — gli agenti con un modello fissato lo mantengono',
     'chat.agentAuto': 'Auto (sceglie l\'agente)',
     'chat.viaAgent': 'tramite {name}',

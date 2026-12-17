@@ -647,9 +647,11 @@ function Chat({ args }) {
 
     const caps = chat.caps;
     const readOnly = viewing();
-    // An agent that pins its own model wins over the pick: a picker that
-    // still looked editable would be a control that does nothing.
-    const pinned = !!(chat.modelOverride && caps?.model_id && caps.model_id !== chat.modelOverride);
+    // An agent that pins its own model wins over the pick: the picker is
+    // locked on the model that answers, before any pick. Locking it only once
+    // a pick was ignored left the ignored pick stuck in a disabled select.
+    // The pick itself is kept: it comes back on an agent left on Default.
+    const pinned = !!(caps?.pinned && caps.model_id);
     // The default is down and another model stands in for it.
     const fallback = !chat.modelOverride && caps?.fallback_note;
     const reasoningOn = chat.reasoning ?? caps?.reasoning_default ?? true;
@@ -690,8 +692,8 @@ function Chat({ args }) {
                     <option value="auto">${i18n('chat.agentAuto')}</option>
                     ${chat.agents.map(agent => html`<option value=${agent.id}>${agent.name}</option>`)}
                 </select>
-                ${chat.models.length > 0 && html`<select class=${'form-select chat-model-select' + (chat.modelOverride ? ' border-primary' : fallback ? ' border-warning' : '')}
-                        aria-label=${i18n('chat.modelTitle')} value=${chat.modelOverride || ''} disabled=${pinned}
+                ${chat.models.length > 0 && html`<select class=${'form-select chat-model-select' + (pinned ? '' : chat.modelOverride ? ' border-primary' : fallback ? ' border-warning' : '')}
+                        aria-label=${i18n('chat.modelTitle')} value=${pinned ? caps.model_id : chat.modelOverride || ''} disabled=${pinned}
                         title=${pinned ? i18n('chat.modelPinned', { model: caps.model_name }) : fallback || i18n('chat.modelTitle')}
                         onChange=${event => { chat.modelOverride = event.target.value || null; redraw(); }}>
                     <option value="">${!chat.modelOverride && caps?.model_name

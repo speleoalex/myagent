@@ -279,7 +279,11 @@ async def chat_capabilities(request: Request, agent_id: str = "",
            # Whether the composer offers the device's own tools (screen,
            # position, camera): the agent's switch. Auto picks the agent per
            # message, so there it is enough that one of them accepts.
-           "device_tools": False}
+           "device_tools": False,
+           # The agent fixes its own model, so the chat's pick cannot change
+           # who answers: the picker must be locked BEFORE a pick, not after
+           # one is silently ignored (and then cannot be taken back).
+           "pinned": False}
     # Auto mode picks the agent only once the message is known, so there is no
     # effective model yet; the models it routes between are the user's own, so
     # fall back to the chat's own default rather than promising nothing.
@@ -293,6 +297,7 @@ async def chat_capabilities(request: Request, agent_id: str = "",
         if agent_data is not None:
             agent = Agent(**agent_data)
             out["device_tools"] = agent.device_tools
+            out["pinned"] = agent.model_id not in ("", "default")
             cfg, out["fallback_note"] = await resolve_model_for_agent(
                 agent, stores, model_override or None)
         elif model_override:

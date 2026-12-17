@@ -799,7 +799,7 @@ I18n.translations.en = {
     'chat.toolCountOne': '1 tool',
     'chat.toolCountMany': '{n} tools',
     'chat.modelDefault': 'Default model',
-    'chat.modelPinned': 'This agent answers with {model}: its own model wins over this pick.',
+    'chat.modelPinned': 'This agent always answers with {model}, its own model.',
     'chat.modelTitle': 'Model for this chat only — agents pinned to a specific model keep it',
     'chat.agentAuto': 'Auto (pick per message)',
     'chat.viaAgent': 'via {name}',
