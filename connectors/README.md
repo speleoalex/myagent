@@ -40,7 +40,9 @@ MCP server, which is a different thing (MyAgent has those too, under *MCP*).
   `password` (`/start <password>` unlocks, grants persist), or `open`.
 - **Built-in commands**: `/start`, `/help`, `/reset`, `/model`. Any other
   `/name` that names a skill starts it on the bound agent, with `_` for `-`
-  (see `docs/SKILLS.md`, *Starting a skill yourself*).
+  (see `docs/SKILLS.md`, *Starting a skill yourself*). Telegram's `/` menu
+  lists those the bound agent can run from a channel, built when the bot
+  starts (saving the binding restarts it).
   `/model` shows the model answering the chat and the numbered list of chat
   models; `/model <number|id|name>` switches the chat to one of them until
   `/reset` (or `/model default`), like the web chat's model selector. As there,

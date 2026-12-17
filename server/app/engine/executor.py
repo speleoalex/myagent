@@ -340,6 +340,55 @@ def lendable(definition: dict) -> bool:
     return not definition.get("restore_point") and definition["id"] != _ACTIVATE_TOOLS
 
 
+def changes_myagent(tool_registry: ToolRegistry, tool_id: str) -> bool:
+    """Whether a tool rewrites agents, tools or code: ``"restore_point": true``
+    in its tool.json."""
+    return bool((tool_registry.get_definition(tool_id) or {}).get("restore_point"))
+
+
+def granted_tools(tool_registry: ToolRegistry, tools: list[str], external: bool) -> set[str]:
+    """An agent's tool grants with group wildcards (``<category>/*``)
+    expanded: the wildcard-aware form of ``x in agent.tools``. In a turn from
+    outside (``external``) without the tools that change MyAgent."""
+    granted = set(tool_registry.expand_tool_ids(tools))
+    if external:
+        granted = {tid for tid in granted if not changes_myagent(tool_registry, tid)}
+    return granted
+
+
+def invocation_refusal(invoked: skills.Invocation, agent: Agent, granted: set[str],
+                       external: bool, stores: "Stores", tool_registry: ToolRegistry) -> str:
+    """Why a turn of ``agent``, holding ``granted``, cannot run the skills
+    the user invoked, as the ERROR they read, or "". Decided before any
+    model call: a model handed instructions it cannot follow improvises
+    with what it has. A bot's command menu asks it too
+    (channel_turn.channel_skills), so it lists only what the turn runs."""
+    if invoked.body_bytes > skills.MAX_PINNED_BYTES:
+        return (f"ERROR: /{invoked.skills[0].id} is larger than "
+                f"{skills.MAX_PINNED_BYTES // 1024} KB.")
+    for skill in invoked.skills:
+        # An id no agent has here is ignored: a skill written for Claude
+        # Code names its sub-agent types.
+        other = (stores.agents.get(skill.agent)
+                 if skill.agent and skill.agent != agent.id else None)
+        if other is not None:
+            off = "" if other.get("enabled", True) else ", which is switched off"
+            return f"ERROR: /{skill.id} runs on agent '{skill.agent}'{off}."
+        missing = sorted(set(skill.tools) - granted)
+        if not missing:
+            continue
+        held = set(tool_registry.expand_tool_ids(agent.tools))
+        if external and set(missing) <= held:
+            return f"ERROR: /{skill.id} {_FROM_CHANNEL}"
+        holders = [a["id"] for a in stores.agents.list_all()
+                   if a.get("enabled", True) and set(missing)
+                   <= set(tool_registry.expand_tool_ids(a.get("tools", [])))]
+        return (f"ERROR: /{skill.id} needs {', '.join(missing)}. Agent "
+                f"'{agent.id}' does not have {'it' if len(missing) == 1 else 'them'}."
+                + (f" Agents that do: {', '.join(holders)}." if holders else ""))
+    return ""
+
+
 @dataclass
 class Stores:
     agents: JsonStore
@@ -939,13 +988,7 @@ class AgentExecutor:
         expanded — the wildcard-aware form of ``x in self.agent.tools``.
         Without the tools that change MyAgent in a turn from outside, with
         those the user lent this chat (chat_tools)."""
-        granted = set(self.tool_registry.expand_tool_ids(self.agent.tools))
-        if self.external:
-            granted = {tid for tid in granted if not self._changes_myagent_tool(tid)}
-        return granted | self._lent
-
-    def _changes_myagent_tool(self, tool_id: str) -> bool:
-        return bool((self.tool_registry.get_definition(tool_id) or {}).get("restore_point"))
+        return granted_tools(self.tool_registry, self.agent.tools, self.external) | self._lent
 
     def _device_defs(self, remote: list) -> list[dict]:
         """The device tools this turn offers (Agent.device_tools): those of the
@@ -997,7 +1040,7 @@ class AgentExecutor:
         after a forced rescan, covers a tool created this turn inside a granted
         category (the scan is debounced). The gate is held by no one: it is
         callable when the turn offers it."""
-        if self.external and self._changes_myagent_tool(tool_id):
+        if self.external and changes_myagent(self.tool_registry, tool_id):
             return False
         if tool_id == _ACTIVATE_TOOLS and (self._lazy_catalogue or self._turn_skills):
             return True
@@ -1125,7 +1168,7 @@ class AgentExecutor:
                 log.warning("Agent '%s' called '%s', which it does not hold — refused",
                             self.agent.id, func_name)
                 # Held, but not from here: said, so the model can tell the user.
-                if self.external and self._changes_myagent_tool(func_name):
+                if self.external and changes_myagent(self.tool_registry, func_name):
                     return f"ERROR: '{func_name}' {_FROM_CHANNEL}"
                 # Same text as a name the registry does not know: whether the
                 # tool exists elsewhere is none of this agent's business.
@@ -1150,7 +1193,7 @@ class AgentExecutor:
         """Whether this agent holds a tool marked ``"restore_point": true``
         in its tool.json: one that rewrites agents, tools or code. The whole
         grant, also from outside: the point covers its shell too."""
-        return any(self._changes_myagent_tool(tid)
+        return any(changes_myagent(self.tool_registry, tid)
                    for tid in self.tool_registry.expand_tool_ids(self.agent.tools))
 
     async def _restore_point_first(self, func_name: str) -> str:
@@ -2087,36 +2130,6 @@ class AgentExecutor:
         return {s.id: s for s in skills.skills_for(self._granted_tools())
                 if s.id not in pinned and s.model_invocable}
 
-    def _invocation_refusal(self, invoked: skills.Invocation) -> str:
-        """Why this turn cannot run the skills the user invoked, as the ERROR
-        they read, or "". Decided before any model call: a model handed
-        instructions it cannot follow improvises with what it has."""
-        if invoked.body_bytes > skills.MAX_PINNED_BYTES:
-            return (f"ERROR: /{invoked.skills[0].id} is larger than "
-                    f"{skills.MAX_PINNED_BYTES // 1024} KB.")
-        granted = self._granted_tools()
-        for skill in invoked.skills:
-            # An id no agent has here is ignored: a skill written for Claude
-            # Code names its sub-agent types.
-            other = (self.stores.agents.get(skill.agent)
-                     if skill.agent and skill.agent != self.agent.id else None)
-            if other is not None:
-                off = "" if other.get("enabled", True) else ", which is switched off"
-                return f"ERROR: /{skill.id} runs on agent '{skill.agent}'{off}."
-            missing = sorted(set(skill.tools) - granted)
-            if not missing:
-                continue
-            held = set(self.tool_registry.expand_tool_ids(self.agent.tools))
-            if self.external and set(missing) <= held:
-                return f"ERROR: /{skill.id} {_FROM_CHANNEL}"
-            holders = [a["id"] for a in self.stores.agents.list_all()
-                       if a.get("enabled", True) and set(missing)
-                       <= set(self.tool_registry.expand_tool_ids(a.get("tools", [])))]
-            return (f"ERROR: /{skill.id} needs {', '.join(missing)}. Agent "
-                    f"'{self.agent.id}' does not have {'it' if len(missing) == 1 else 'them'}."
-                    + (f" Agents that do: {', '.join(holders)}." if holders else ""))
-        return ""
-
     def load_skill(self, skill: skills.Skill) -> str | None:
         """What the gate returns for ``skill``: its instructions and the tools
         now ready, or None when its file cannot be read. With lazy tools it
@@ -2778,7 +2791,8 @@ class AgentExecutor:
         self._lent = {d["id"] for d in lent_defs}
         if self._lent:
             self._debug_log(f"  LENT by the user: {', '.join(sorted(self._lent))}")
-        refused = self._invocation_refusal(invoked) if invoked else ""
+        refused = (invocation_refusal(invoked, self.agent, self._granted_tools(), self.external,
+                                      self.stores, self.tool_registry) if invoked else "")
         if refused:
             # The conversation goes back as it came: the model never saw this
             # message, so there is nothing for a later turn to remember.

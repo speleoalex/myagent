@@ -23,6 +23,10 @@ try:
     from app.engine.jobs import reply_address
 except ImportError:   # core and plugin are installed separately
     reply_address = None
+try:
+    from app.engine.channel_turn import channel_skills
+except ImportError:   # a core without skills a person starts with /name
+    channel_skills = None
 from app.engine.default_model import resolve_default
 from app.engine.executor import AgentExecutor, resolve_model_for_agent
 from app.models import CHAT_KIND, Agent, ChatRequest, ModelConfig
@@ -188,6 +192,13 @@ class CoreClient:
     # temporary in the same way: /reset starts a fresh session and the chat is
     # back on the default. Like the web pick, it wins over the agent's own
     # model too (resolve_model_for_agent: default < agent's model < pick).
+
+    def skills(self, agent_id: str) -> list:
+        """The skills a person may start with /name from a bot bound to
+        ``agent_id``: those its turn would run. For the bot's command menu."""
+        if channel_skills is None:
+            return []
+        return channel_skills(self._state.stores, self._state.tool_registry, agent_id)
 
     def chat_models(self) -> list[ModelConfig]:
         """The models a chat may be switched to, in a stable order (the

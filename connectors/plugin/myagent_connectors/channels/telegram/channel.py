@@ -51,6 +51,25 @@ BOT_COMMANDS = [
     {"command": "start", "description": "Start the bot"},
 ]
 
+# Telegram's limits on that menu: a command is 1-32 of a-z, 0-9 and _, a
+# description at most 256 characters, the menu at most 100 commands.
+_COMMAND_NAME = re.compile(r"[a-z0-9_]{1,32}")
+_MAX_COMMANDS = 100
+
+
+def bot_commands(skills) -> list[dict]:
+    """The bot's menu: the built-in commands, then the skills the binding
+    can start, written with _ for the - Telegram does not allow (the core
+    reads _ as -). A built-in command keeps its name: it is handled first."""
+    out = list(BOT_COMMANDS)
+    taken = {c["command"] for c in out}
+    for skill in skills:
+        name = skill.id.replace("-", "_")
+        if len(out) < _MAX_COMMANDS and name not in taken and _COMMAND_NAME.fullmatch(name):
+            out.append({"command": name, "description": skill.description[:256]})
+            taken.add(name)
+    return out
+
 # Persistent reply-keyboard buttons: (label shown on the button, command it
 # stands for). A tap sends the label as a normal message, which _dispatch maps
 # back to the command before the shared pipeline handles it.
@@ -496,10 +515,12 @@ class TelegramConnector(BaseConnector):
             await self._call("deleteWebhook")
         except Exception:
             pass
-        # Advertise the built-in commands so they show up in the client's Menu
-        # button and "/" autocomplete (best-effort; a failure isn't fatal).
+        # Advertise the commands and the skills so they show up in the
+        # client's Menu button and "/" autocomplete (best-effort; a failure
+        # isn't fatal). Saving the binding restarts the bot, so this runs again.
         try:
-            await self._call("setMyCommands", commands=BOT_COMMANDS)
+            await self._call("setMyCommands",
+                             commands=bot_commands(self.client.skills(self.binding.agent_id)))
         except Exception as e:
             log.warning("setMyCommands failed (%s): %s", self.binding.id, e)
         self.status.state = "running"

@@ -12,8 +12,10 @@ import asyncio
 from contextlib import contextmanager
 
 from app import skills
-from app.models import ChatRequest, ChatResponse, ChatMessage
-from app.engine.agent_router import mark_foreign, mark_guest_notifications
+from app.models import Agent, ChatRequest, ChatResponse, ChatMessage
+from app.engine.agent_router import (AUTO, invocation_agent, mark_foreign,
+                                     mark_guest_notifications)
+from app.engine.executor import granted_tools, invocation_refusal
 from app.engine.memory_compactor import cancel_compaction, schedule_compaction
 from app.storage.channel_sessions import holding
 from app.storage.sessions import (delegation_history, memory_context,
@@ -29,6 +31,31 @@ _running: dict[str, dict] = {}
 def running() -> list[dict]:
     """The channel turns in flight, in the shape of LiveRunManager.active()."""
     return list(_running.values())
+
+
+def channel_skills(stores, tool_registry, agent_id: str) -> list[skills.Skill]:
+    """The skills a person may start from a channel bound to ``agent_id``:
+    those its turn would run, asked of the turn's own rule (invocation_refusal,
+    with the barrier of a turn from outside). A bot's command menu lists them.
+
+    On Auto the router sends a skill to the agent it names or to the first
+    that holds its tools (invocation_agent); the menu asks about that agent."""
+    out = []
+    for skill in sorted(skills.load_skills().values(), key=lambda s: s.id):
+        if not skill.user_invocable:
+            continue
+        target = (invocation_agent((skill,), stores, tool_registry, None)
+                  if agent_id == AUTO else agent_id)
+        data = stores.agents.get(target) if target else None
+        if not data or not data.get("enabled", True):
+            continue
+        agent = Agent(**data)
+        invoked = skills.invoke([skill], "")
+        if invoked and not invocation_refusal(
+                invoked, agent, granted_tools(tool_registry, agent.tools, True), True,
+                stores, tool_registry):
+            out.append(skill)
+    return out
 
 
 @contextmanager

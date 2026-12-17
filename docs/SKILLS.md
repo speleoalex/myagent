@@ -172,6 +172,14 @@ In the web chat you do not have to remember the id:
 - An empty chat offers, under the box, up to four skills with
   `disable-model-invocation: true`: the ones only you can start.
 
+A Telegram bot lists in its `/` menu, after its own commands, the skills its
+agent can run from a channel: not one of another agent, nor one that needs
+a tool the agent lacks or a tool that changes MyAgent, which a turn from a
+channel never gets. On a bot set to Auto, a skill is listed when the agent
+it would be sent to can run it. The menu is built when the bot starts, and
+saving the binding restarts it: after adding a skill or changing the
+agent's tools, save the binding to see the change.
+
 - The text stays in the conversation, so your next message can build on it.
   It is paid again at every later turn, like a pinned skill, and has the same
   8 KB cap.
