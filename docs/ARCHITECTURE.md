@@ -20,7 +20,8 @@ server/
 │   ├── config.py      # all paths and env vars
 │   ├── models.py      # Pydantic models (Agent, ModelConfig, Settings, ...)
 │   ├── engine/        # executor, LLM provider, model probe, live runs
-│   │   └── providers/ # one module per model provider
+│   │   ├── providers/ # one module per model provider
+│   │   └── turn/      # the parts of an agent's turn, one module each
 │   ├── mcp/           # MCP client, connection manager, naming, result mapping
 │   ├── routers/       # /api/* endpoints
 │   ├── storage/       # JSON stores, sessions
@@ -72,7 +73,7 @@ A `tool_result` may carry `resources` — files the tool delivered to the chat
 (see *Resources* under [Tool system](#tool-system)); `GET /api/files/{path}`
 serves them.
 
-## Executor details (`server/app/engine/executor.py`)
+## Executor details (`server/app/engine/executor.py`, `server/app/engine/turn/`)
 
 - **Tool-call deduplication** — identical consecutive tool calls are skipped
   to prevent loops.
@@ -657,7 +658,7 @@ it when `external` is set.
 
 - A tool the agent holds behind the lazy-tools gate is visible from the first
   round: it joins `_lazy_tools`, the same set the device tools use.
-- A tool the agent lacks is **lent** if `lendable()` in `engine/executor.py` allows it
+- A tool the agent lacks is **lent** if `lendable()` in `engine/turn/permissions.py` allows it
   (not the gate, not a `restore_point` tool). Its definition joins the
   turn's, so `_may_call` lets it run, and `_granted_tools()` counts it, so a
   skill that needs it is offered and is not refused.
@@ -1290,7 +1291,8 @@ one the navbar shows) rendered white on a blue gradient.
 
 | Task | File |
 |---|---|
-| Agent execution loop | `server/app/engine/executor.py` |
+| Agent executor: state, construction, `run` / `run_stream` | `server/app/engine/executor.py` |
+| The parts of a turn, one module each (the list is in `__init__.py`): loop, system prompt, offered tools, tool round, limits, permissions, attachments, context fit, earlier turns, history | `server/app/engine/turn/` |
 | Text-based tool-call parsing | `server/app/engine/toolcall_parser.py` |
 | Chain-of-thought splitting (streaming) | `server/app/engine/reasoning.py` |
 | LLM communication (what all providers share) | `server/app/engine/llm_provider.py` |

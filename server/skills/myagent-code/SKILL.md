@@ -14,7 +14,8 @@ argument-hint: [the change or the bug]
 6) After "OK: applied" the server restarts: tell the user to try the change and press Keep.
 
 Where things are:
-- server/app/engine/executor.py: an agent's turn
+- server/app/engine/executor.py: the agent executor (state, run)
+- server/app/engine/turn/: an agent's turn, one file per part (list in __init__.py)
 - server/app/engine/autonomy.py: scheduled tasks
 - server/app/routers/: the HTTP API, one file per area
 - ui/pages/<name>.js: the page at #/<name>; ui/js/i18n/en.js and it.js: its texts

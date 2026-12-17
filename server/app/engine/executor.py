@@ -44,6 +44,8 @@ class AgentExecutor(EarlierTurns, ContextFit, SystemPrompt, OfferedTools, Permis
     run_stream() is the single implementation of the loop (an async generator
     of SSE-ready event dicts); run() drains it and returns the final
     ChatResponse for non-streaming callers (POST /api/chat, call_agent).
+    This class holds the state and the entry points; each part of a turn is
+    a mixin in app.engine.turn, whose __init__ lists them.
     """
 
     def __init__(
@@ -317,8 +319,9 @@ class AgentExecutor(EarlierTurns, ContextFit, SystemPrompt, OfferedTools, Permis
 
     # ------------------------------------------------------------------
     # Public surface for internal tool handlers (app.tools.internal).
-    # Handlers receive executor=self on dispatch; these methods are their
-    # contract — they must never reach into _private state directly.
+    # Handlers receive executor=self on dispatch; the public methods, here and
+    # in the turn mixins, are their contract — they must never reach into
+    # _private state directly.
     # ------------------------------------------------------------------
 
     @property
