@@ -270,6 +270,20 @@ If the web server runs PHP, it must do so in its own pool, as the web server's
 user: a script then cannot read the MyAgent account's files, its API keys and
 conversations among them. Never run that PHP as the account MyAgent runs as.
 
+## What leaves the machine
+
+MyAgent has no account, no analytics and no update check until you press the
+button in Settings. Traffic to the outside comes only from:
+
+- a remote model, if you configure one: the prompts go to that provider;
+- the web tools of the **Web Researcher** agent (search and page reading).
+  Disable or delete that agent on a box that must stay offline;
+- the Telegram and email channels, and remote MCP servers, if you add them;
+- downloads you start: library archives, add-ons, plugins, updates.
+
+Conversations, documents and device commands stay under `~/myagent/` on the
+machine. `network_scan` talks to the local network only.
+
 ## Where the secrets are
 
 | What | Where | Mode |

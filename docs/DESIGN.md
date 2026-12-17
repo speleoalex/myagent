@@ -32,6 +32,18 @@ broke with a real 8B model, not because it seemed prudent:
 - **Reasoning is a separate channel.** A thinking model's chain-of-thought
   never reaches the conversation, the next prompt, or a voice device's speaker.
 
+- **Tool schemas and skills cost one line each until the model asks for
+  them**, so they do not fill a small context.
+- **As the context fills, old tool results are shortened first.** A turn's
+  cost grows with the square of its length, and the results of calls already
+  used are the part the model needs least.
+- **What must happen is done by the server, not left to the model**: a skill
+  started with `/name`, a check that needs no model, a file delivered to the
+  chat by reference.
+- **Limits are guards, not ceilings.** Iterations and tool calls are capped per
+  agent against a runaway loop, and the caps can be raised: nothing here holds
+  back a larger model.
+
 ## Tools are files
 
 A tool is a folder with a `tool.json` and an executable `run` in any language,
@@ -79,4 +91,30 @@ ever a command it prints, onto a disk only you can choose.
   `127.0.0.1`. A sandbox exists as a switch on single agents, see
   [SECURITY.md](SECURITY.md#sandboxed-agents).
 - **Nothing to compile.** Python standard library + FastAPI on the backend,
-  vanilla JS + Bootstrap on the frontend, four runtime dependencies.
+  Preact + htm and Bootstrap on the frontend, loaded as plain files; four
+  runtime dependencies.
+
+## Next to similar projects
+
+As of December 2026, going by each project's own README. These are larger
+projects, each stronger than MyAgent at what it is built for:
+
+| Project | Strongest at | MyAgent, by comparison |
+| ------- | ------------ | ---------------------- |
+| [OpenClaw](https://github.com/openclaw/openclaw) | reach: more than twenty messaging channels, companion apps for phone and desktop, a public skill registry | Telegram, email and voice satellites only, and a small add-on catalog. It states a minimum model and is tested on it |
+| [Hermes Agent](https://github.com/NousResearch/hermes-agent) | a learning loop: the agent writes and refines its own skills from experience; several execution backends (Docker, SSH, serverless) | a simpler, opt-in memory (summaries by topic). Self-change reaches its own code, behind restore points |
+| [Agent Zero](https://github.com/agent0ai/agent-zero) | gives the agent a whole Linux desktop in a container, with a browser, shared documents and rollback | runs on the host without Docker; each agent gets a list of tools instead of a container |
+| [Project NOMAD](https://github.com/Crosstalk-Solutions/project-nomad) | an offline knowledge server: Kiwix, school courses, maps, chat over documents | the same kind of library (ZIM archives), with agents that act on it: tools, schedules, devices. No maps, no courses |
+| [Khoj](https://github.com/khoj-ai/khoj) | a second brain over your notes, with clients for Obsidian, Emacs and WhatsApp | about acting on a machine and its network more than about retrieving notes |
+
+What MyAgent does not have: a community (it has one maintainer), a skill
+registry, more than two messaging channels, mobile apps (the UI installs as a
+web app), Windows support outside WSL2, a UI in languages other than English
+and Italian, a sandbox that is on by default. How far a 4B model gets when
+changing MyAgent's own code is still being measured: the mechanism (restore
+point, timed trial, undo) is the same for every model.
+
+What is uncommon to find together: a stated minimum that is tested (a 4B model
+on an 8 GB board), an offline path that includes the library and the pictures,
+tools that are plain folders in any language, no Docker, Node or database
+needed by the core, and changes to its own code that can be undone.

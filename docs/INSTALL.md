@@ -80,6 +80,26 @@ Ubuntu the apt package is a snap shim that fails inside containers and a
 headless server often wants no browser at all, and the **library archives**,
 which are gigabytes onto a disk only you can pick (see below).
 
+## Hardware
+
+Linux and macOS. Windows only under WSL2, because tools are executables found
+by their shebang. MyAgent itself is light (Python, four runtime dependencies,
+state in plain JSON files): what sizes the machine is the model.
+
+| Machine | Model | Measured |
+| ------- | ----- | -------- |
+| Jetson Orin Nano Super 8 GB, the reference minimum | Qwen3.5-4B (Q4_K_M) on llama.cpp, 32k context | about 18.5 tokens/s writing, 550 tokens/s reading the prompt. Pictures with FLUX.2 Klein 4B, 768 px in about 25 s, by swapping the two models in memory ([how](../contrib/jetson-orin-8gb/README.md)) |
+| Laptop with an Intel Arc A370M (4 GB of VRAM) | the same model, llama.cpp on Vulkan | about 19.5 tokens/s writing, 250 tokens/s reading the prompt |
+| A server with no GPU | a remote or cloud model | nothing to measure: the model is elsewhere |
+
+Both measured in December 2026. The writing speed is the one after a short
+prompt; after a prompt of 4,000 tokens both machines write at about 17.5
+tokens/s.
+
+A Raspberry Pi is tested as a [voice satellite](../satellite/README.md); as the
+server it needs its model on another machine. On macOS `install.sh` registers
+a LaunchAgent; we have no measurements of our own there yet.
+
 ## Optional features
 
 The core install needs only Python. Extra tools light up when their system

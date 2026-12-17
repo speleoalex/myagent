@@ -1,8 +1,8 @@
 # Architecture
 
 MyAgent is an AI agent platform built around **atomic agents** (model +
-system prompt + tools). Stack: FastAPI backend (`server/`), vanilla
-JS/Bootstrap 5 frontend (`ui/`), plain-JSON storage. An optional messaging
+system prompt + tools). Stack: FastAPI backend (`server/`), Preact + htm and
+Bootstrap 5 frontend with no build step (`ui/`), plain-JSON storage. An optional messaging
 plugin lives in `connectors/`, installed separately (see `docs/PLUGINS.md`).
 
 It is designed to run **without internet**: a local model serves the
