@@ -148,9 +148,10 @@ _AUDIO_EXTS = {
     ".oga", ".ogg", ".opus", ".mp3", ".m4a", ".aac", ".wav", ".flac",
     ".wma", ".amr", ".weba",
 }
-# Binary documents worth materializing for document_extract. Anything else
-# binary (an .exe, a .zip) is refused with a note rather than fed to the model.
-_DOC_EXTS = {".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".rtf", ".epub"}
+# A signed message carries its signature as an attachment the person never
+# chose: every reply would otherwise list an smime.p7s.
+_SIGNATURE_MIMES = {"application/pkcs7-signature", "application/x-pkcs7-signature",
+                    "application/pgp-signature"}
 
 # Local parts that are machines, not people. Matched on the address, since an
 # auto-responder is under no obligation to set Auto-Submitted.
@@ -450,7 +451,7 @@ def _b64_attachment(kind: str, content: bytes, mime: str, name: str) -> dict:
 
 
 def extract_attachments(msg: email.message.Message) -> tuple[list[dict], list[str]]:
-    """Attachment dicts for the agent, plus notes about what was refused.
+    """Attachment dicts for the agent, plus notes about what was left out.
 
     Inline images referenced by the HTML (Content-ID) are skipped: they are
     signature logos and tracking pixels far more often than content, and the
@@ -462,6 +463,8 @@ def extract_attachments(msg: email.message.Message) -> tuple[list[dict], list[st
             notes.append(f"only the first {MAX_ATTACHMENTS} attachments were read")
             break
         if part.get("Content-ID") and part.get_content_disposition() != "attachment":
+            continue
+        if part.get_content_type().lower() in _SIGNATURE_MIMES:
             continue
         name = part.get_filename() or "attachment"
         mime = (part.get_content_type() or "").lower()
@@ -483,10 +486,10 @@ def extract_attachments(msg: email.message.Message) -> tuple[list[dict], list[st
             out.append(_text_attachment(content, name))
         elif is_audio:
             out.append(_b64_attachment("audio", content, mime or "audio/mpeg", name))
-        elif ext in _DOC_EXTS or mime == "application/pdf":
-            out.append(_b64_attachment("file", content, mime or "application/pdf", name))
         else:
-            notes.append(f"{name}: unsupported type {mime or ext or '?'}")
+            # Any other file: the model gets its path, never its bytes, so
+            # it can be kept ("archive it") or read with a tool.
+            out.append(_b64_attachment("file", content, mime, name))
     return out, notes
 
 

@@ -81,9 +81,8 @@ MENU_KEYBOARD = {
     "is_persistent": True,
 }
 
-# Documents we accept as text (by mime or extension). Everything else that
-# isn't an image is refused — dumping binary as text would just feed the model
-# garbage.
+# Documents we hand the model as text (by mime or extension). Any other file
+# goes as a file: the model gets its path, never its bytes.
 _TEXT_MIMES = {
     "application/json", "application/xml", "application/x-yaml",
     "application/yaml", "application/javascript", "application/x-sh",
@@ -651,12 +650,6 @@ class TelegramConnector(BaseConnector):
             is_image = mime.startswith("image/")
             is_text = mime.startswith("text/") or mime in _TEXT_MIMES or ext in _TEXT_EXTS
             is_audio = mime.startswith("audio/") or ext in _AUDIO_EXTS
-            is_pdf = mime == "application/pdf" or ext == ".pdf"
-            if not (is_image or is_text or is_audio or is_pdf):
-                return [], caption, (
-                    "📎 Unsupported file type. I can handle images, text files "
-                    f"audio and PDF (got: {mime or ext or 'unknown'})."
-                )
             try:
                 content = await self._fetch_file(doc["file_id"])
             except Exception as e:
@@ -667,7 +660,18 @@ class TelegramConnector(BaseConnector):
                 return [self._text_attachment(content, name)], caption, None
             if is_audio:
                 return [self._b64_attachment("audio", content, mime or "audio/ogg", name)], caption, None
-            return [self._b64_attachment("file", content, mime or "application/pdf", name)], caption, None
+            return [self._b64_attachment("file", content, mime, name)], caption, None
+
+        # A video from the gallery is not a "document" in the Bot API, but to
+        # the person it is a file like any other.
+        video = msg.get("video")
+        if video:
+            try:
+                content = await self._fetch_file(video["file_id"])
+            except Exception as e:
+                return [], caption, f"⚠️ Could not download the video: {redact(str(e), self.binding.token)}"
+            return [self._b64_attachment("file", content, video.get("mime_type") or "video/mp4",
+                                         video.get("file_name") or "video.mp4")], caption, None
 
         # An audio *file* ('audio') → attachment; myagent lets the model read it
         # natively or transcribe it via document_extract. (Voice notes 'voice' are
@@ -702,14 +706,14 @@ class TelegramConnector(BaseConnector):
         # to the command it stands for so the shared pipeline handles it.
         if text is not None:
             text = _BUTTON_CMD.get(text.strip(), text)
-        has_media = bool(msg.get("photo") or msg.get("document")
+        has_media = bool(msg.get("photo") or msg.get("document") or msg.get("video")
                          or msg.get("voice") or msg.get("audio"))
 
-        # Message types we still don't handle (video, sticker, …) and no text.
+        # Message types we still don't handle (video notes, stickers) and no text.
         if text is None and not has_media:
-            if any(msg.get(k) for k in ("video", "video_note", "sticker")):
+            if any(msg.get(k) for k in ("video_note", "sticker")):
                 if self.quick_authorized(user_id, username):
-                    await self.send(chat_id, "📎 For now I handle text, images, text files and voice messages.")
+                    await self.send(chat_id, "📎 For now I handle text, files, images and voice messages.")
             return
 
         self.status.last_update = now_iso()

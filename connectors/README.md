@@ -48,8 +48,10 @@ MCP server, which is a different thing (MyAgent has those too, under *MCP*).
   `/reset` (or `/model default`), like the web chat's model selector. As there,
   an agent pinned to a model keeps it. Switching is refused on an `open` bot,
   where anyone could move it onto a paid model.
-- **Attachments** — photos, text files, PDFs and audio are forwarded to the
-  agent; **voice notes are transcribed** to text first (see below).
+- **Attachments** — any file (a gallery video too) is forwarded to the
+  agent: photos it can see, text it reads, the rest as a file in the workspace
+  it can read with a tool or archive; **voice notes are transcribed** to text
+  first (see below).
 - **Files back** — when a turn delivers files to the chat (the
   [resource channel](../docs/TOOLS.md#returning-files-to-the-user-resources):
   a generated HTML report, a chart, an image from the offline library), the
@@ -190,8 +192,9 @@ Worth knowing:
   their client shows the context. Quoted text and signatures are stripped from
   what the agent reads; the subject is prepended to the first message of a
   thread.
-- Attachments work both ways: images, text, PDF/Office and audio (transcribed)
-  reach the agent; files the agent produces come back attached (max 5).
+- Attachments work both ways: any file reaches the agent (images, text and
+  audio as such, the rest as a file in the workspace; S/MIME and PGP
+  signatures are left out); files the agent produces come back attached (max 5).
 - The body is sent the way the agent wrote it: **Markdown** (what models
   write) goes out as HTML, with the Markdown source as the plain-text
   alternative; a body written in HTML goes out as HTML; plain prose stays
