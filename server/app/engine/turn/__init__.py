@@ -3,6 +3,7 @@
 ``AgentExecutor`` (``app/engine/executor.py``) runs the turn; what each part of
 the turn does lives here:
 
+- ``context_fit``: in-turn demotion of tool results when the context fills up.
 - ``earlier_turns``: the system prompt's sections about earlier turns (memory,
   sub-agents' replies, tool results).
 - ``history``: the conversation history, what of it fits and what is
