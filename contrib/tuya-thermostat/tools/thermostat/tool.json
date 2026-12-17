@@ -1,13 +1,13 @@
 {
   "name": "Thermostat",
-  "description": "Read and set the home thermostat. action=status returns power, target temperature and room temperature. action=set changes the target temperature and/or switches the heating on or off, then returns the new status.",
+  "description": "Read and set the home thermostat. action=status returns power, target temperature and room temperature. action=set changes the target temperature and/or switches the heating on or off, then returns the new status. action=watch is for a task check: it prints nothing, or an alert when the heating has called for heat for 3 hours and the room has not warmed (low radiator pressure).",
   "parameters": {
     "type": "object",
     "properties": {
       "action": {
         "type": "string",
-        "enum": ["status", "set"],
-        "description": "status = read the thermostat; set = change it"
+        "enum": ["status", "set", "watch"],
+        "description": "status = read the thermostat; set = change it; watch = alert if the house does not warm"
       },
       "temperature": {
         "type": "number",

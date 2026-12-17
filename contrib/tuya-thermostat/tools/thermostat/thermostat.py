@@ -10,6 +10,12 @@ lacks, hence the `cryptography` import.
 Only 3.3 is spoken. 3.4 and 3.5 negotiate a session key first, and some 3.3
 devices ("device22") want a different query: both are reported as errors
 instead of guessed at, because there was no such device to test against.
+
+`watch` is meant as the check of a scheduled task (Task.check): it prints
+nothing while the heating behaves, and an alert when it has called for heat
+for hours without the room warming, the one sign of low radiator pressure a
+thermostat can see. The scheduler wakes no model for the rounds that print
+nothing.
 """
 import binascii
 import json
@@ -19,6 +25,8 @@ import socket
 import struct
 import sys
 import time
+from datetime import datetime, timedelta
+from pathlib import Path
 
 try:
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
@@ -44,6 +52,13 @@ MAX_TARGET = 35.0
 SETTLE_WAIT = 6
 SETTLE_EVERY = 0.5
 DATAPOINT = re.compile(r"([a-z_]+)=(\d+)(?:/(\d+))?")
+# watch: calling for heat in earnest is the room this far below the target; an
+# alert needs that for WATCH_HOURS with the room never WATCH_RISE above where
+# it started. At most one a day, and only in the daytime hours.
+WATCH_GAP = 1.5
+WATCH_HOURS = 3
+WATCH_RISE = 0.3
+WATCH_DAYTIME = range(7, 23)
 
 
 class ToolError(Exception):
@@ -179,6 +194,44 @@ def render(values, points):
     return lines
 
 
+def reading(status, points, name):
+    """One named datapoint, scaled; None when the device did not send it."""
+    if name not in points:
+        raise ToolError(f"setting 'datapoints' has no '{name}'")
+    number, divisor = points[name]
+    value = status.get(number)
+    return value if value is None or isinstance(value, bool) else value / divisor
+
+
+def watch(status, points, state_path, now):
+    """The alert to send, or "" (see the module docstring). The window and the
+    day of the last alert live in `state_path`, between one run and the next."""
+    power = reading(status, points, "power")
+    target = reading(status, points, "target")
+    current = reading(status, points, "current")
+    try:
+        state = json.loads(state_path.read_text())
+    except (OSError, ValueError):
+        state = {}
+    alert = ""
+    if not power or target is None or current is None or target - current < WATCH_GAP:
+        state.pop("since", None)
+    elif "since" not in state or current >= state["from"] + WATCH_RISE:
+        # Heating starts now, or the room warmed: the window starts again.
+        state.update({"since": now.isoformat(timespec="minutes"), "from": current})
+    else:
+        hours = (now - datetime.fromisoformat(state["since"])) / timedelta(hours=1)
+        if (hours >= WATCH_HOURS and now.hour in WATCH_DAYTIME
+                and state.get("alerted") != now.date().isoformat()):
+            state["alerted"] = now.date().isoformat()
+            alert = (f"Heating: the thermostat has been calling for heat for {hours:.0f} hours "
+                     f"(target {target:g} C) and the room is at {current:g} C, "
+                     f"it was {state['from']:g} C. The radiator pressure may be low: "
+                     "check the boiler gauge.")
+    state_path.write_text(json.dumps(state))
+    return alert
+
+
 def changes(args, points):
     """The datapoints a `set` call writes, validated."""
     wanted = {}
@@ -211,8 +264,8 @@ def main():
     except ValueError:
         raise ToolError("arguments are not JSON") from None
     action = args.get("action") if isinstance(args, dict) else None
-    if action not in ("status", "set"):
-        raise ToolError("action must be status or set")
+    if action not in ("status", "set", "watch"):
+        raise ToolError("action must be status, set or watch")
     points = parse_datapoints(os.environ.get("TOOL_DATAPOINTS", ""))
     values = changes(args, points) if action == "set" else None
     key = setting("local_key").encode()
@@ -231,6 +284,10 @@ def main():
         raise ToolError("connection to the thermostat lost") from None
     finally:
         device.sock.close()
+    if action == "watch":
+        state = Path(os.environ.get("MYAGENT_STATE_DIR", ".")) / "watch.json"
+        print(watch(status, points, state, datetime.now()))
+        return
     lines = render(status, points)
     if not shown:
         # The status goes out all the same: it says what the device did instead.

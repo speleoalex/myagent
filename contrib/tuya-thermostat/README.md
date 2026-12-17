@@ -101,6 +101,29 @@ power=1 target=2/10 current=3/10 mode=4
 `power`, `target` and `current` are the names the tool acts on. Any other name
 is only shown in the status.
 
+## Low radiator pressure alert
+
+The thermostat cannot read the pressure of the heating system, but it sees the
+usual symptom: the heating has been calling for heat for hours and the house
+does not get warmer. `action=watch` looks for exactly that. It prints nothing,
+or an alert when the room has stayed at least 1.5 degrees below the target for
+3 hours with the heating on, without rising 0.3 degrees. At most one alert a
+day, and only between 07:00 and 23:00. It remembers the window between runs
+in the tool's state folder (`watch.json`).
+
+It is meant as the check of a scheduled task, which runs it with no model and
+wakes nobody while it prints nothing (see *Checks* in
+[AUTONOMY.md](../../docs/AUTONOMY.md)). On the **Tasks** page add a task for an
+agent that holds the tool, every 25 minutes, and under *Advanced* choose the
+check *Thermostat*, arguments `{"action": "watch"}`. Leave *What it should do*
+empty to receive the alert as it is, through the agent's notification target;
+write an order instead ("tell me in Italian, and suggest what to check") to
+have the agent woken with it.
+
+The same symptom has other causes: radiator valves closed, air in the
+circuit, the boiler locked out, a window open. The alert says what was seen,
+not why.
+
 ## Try it by hand
 
 ```bash
