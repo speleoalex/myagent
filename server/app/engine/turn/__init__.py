@@ -3,6 +3,8 @@
 ``AgentExecutor`` (``app/engine/executor.py``) runs the turn; what each part of
 the turn does lives here:
 
+- ``earlier_turns``: the system prompt's sections about earlier turns (memory,
+  sub-agents' replies, tool results).
 - ``history``: the conversation history, what of it fits and what is
   dialogue.
 - ``permissions``: who may call what (grants, lending, delegation,
