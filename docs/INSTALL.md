@@ -88,7 +88,7 @@ state in plain JSON files): what sizes the machine is the model.
 
 | Machine | Model | Measured |
 | ------- | ----- | -------- |
-| Jetson Orin Nano Super 8 GB, the reference minimum | Qwen3.5-4B (Q4_K_M) on llama.cpp, 32k context | about 18.5 tokens/s writing, 550 tokens/s reading the prompt. Pictures with FLUX.2 Klein 4B, 768 px in about 25 s, by swapping the two models in memory ([how](../contrib/jetson-orin-8gb/README.md)) |
+| Jetson Orin Nano Super 8 GB, the reference minimum | Qwen3.5-4B (Q4_K_M) on llama.cpp, 32k context ([setup](../contrib/jetson-orin-8gb/README.md#the-chat-model-llamacpp)) | about 18.5 tokens/s writing, 550 tokens/s reading the prompt. Pictures with FLUX.2 Klein 4B, 768 px in about 25 s, by swapping the two models in memory ([how](../contrib/jetson-orin-8gb/README.md)) |
 | Laptop with an Intel Arc A370M (4 GB of VRAM) | the same model, llama.cpp on Vulkan | about 19.5 tokens/s writing, 250 tokens/s reading the prompt |
 | A server with no GPU | a remote or cloud model | nothing to measure: the model is elsewhere |
 
