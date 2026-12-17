@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""The unit side of sd-arbitrage-run: the only part that touches llama-server
+and sd-server, so the only part that has to run as the owner of the two units.
+
+  sd-arbitrage-ctl busy     exit 0 while llama-server is processing a request
+  sd-arbitrage-ctl images   stop llama-server, start sd-server, wait until it answers
+  sd-arbitrage-ctl chat     stop sd-server, start llama-server, wait for /health
+
+The wrapper calls the `ctl` next to it. For the owner's own MyAgent that is a
+copy of this file; for the MyAgent of ANOTHER user on the same board it is a
+stub that runs /usr/local/bin/sd-arbitrage-ctl through sudo as the owner
+(install.sh --share-with / --units-of). Three fixed verbs and no arguments, so
+that sudo rule lets the other user swap the two models and nothing else.
+"""
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+LLM_UNIT = "llama-server"
+SD_UNIT = "sd-server"
+LLM_URL = "http://127.0.0.1:8080"
+LLM_READY = LLM_URL + "/health"
+SD_READY = "http://127.0.0.1:7860/sdapi/v1/options"   # /health is 404 on sd-server
+START_TIMEOUT = 120   # seconds for either unit to come up
+BUSY_GRACE = 3        # seconds a request may take to finish before we give up
+
+# sudo resets the environment, and systemctl --user finds the owner's manager
+# through this; set it always, so a caller's value can never point elsewhere.
+os.environ["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
+
+
+def log(msg):
+    print(f"[sd-arbitrage-ctl] {msg}", file=sys.stderr, flush=True)
+
+
+def systemctl(*args):
+    return subprocess.run(["systemctl", "--user", *args]).returncode
+
+
+def wait_http(url, timeout):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(url, timeout=3) as r:
+                if r.status == 200:
+                    return True
+        except Exception:
+            pass
+        time.sleep(1)
+    return False
+
+
+def llm_key():
+    """The key llama-server was started with (/slots wants it), read from the
+    unit's own command line so that no second copy of it has to exist."""
+    cmd = subprocess.run(["systemctl", "--user", "show", LLM_UNIT, "-p", "ExecStart", "--value"],
+                         capture_output=True, text=True).stdout
+    argv = shlex.split(cmd.partition("argv[]=")[2].partition(" ;")[0])
+    for flag, value in zip(argv, argv[1:]):
+        if flag == "--api-key":
+            return value.split(",")[0]
+        if flag == "--api-key-file":
+            with open(value) as f:
+                return f.readline().strip()
+    return ""
+
+
+def get(path, key):
+    req = urllib.request.Request(LLM_URL + path)
+    if key:
+        req.add_header("Authorization", "Bearer " + key)
+    with urllib.request.urlopen(req, timeout=5) as r:
+        return json.load(r)
+
+
+def model_states(key):
+    """{model: status}. A router (--models-preset) gives every model a status
+    with "value" (loaded, loading, unloaded...) and its "preset" text; a
+    single-model server gives none, so its status is {}."""
+    return {m["id"]: m.get("status") or {} for m in get("/v1/models", key)["data"]}
+
+
+def processing(key):
+    """True if a slot is processing, or a router model is loading: that load
+    is a request waiting for it, and stopping the router fails that request.
+    A router answers /slots per model, and asking for an unloaded one LOADS
+    it (evicting the current one), so only loaded models are asked."""
+    try:
+        states = model_states(key)
+        values = [st.get("value") for st in states.values()]
+        if "loading" in values:
+            return True
+        if any(values):
+            slots = [s for m, st in states.items() if st.get("value") == "loaded"
+                     for s in get("/slots?model=" + urllib.parse.quote(m), key)]
+        else:
+            slots = get("/slots", key)
+    except urllib.error.HTTPError as e:
+        # Unknown is treated as idle: refusing every image forever over a
+        # missing key or --no-slots would be worse, and this line says why.
+        log(f"cannot tell whether {LLM_UNIT} is busy: HTTP {e.code} from {LLM_URL}")
+        return False
+    except OSError:
+        return False   # not running: there is nothing to interrupt
+    return any(s.get("is_processing") for s in slots)
+
+
+def startup_loaded(key):
+    """Every load-on-startup model of a router is loaded. The router opens its
+    port BEFORE it starts loading them, so /health alone returns too early:
+    the next image call would find the model "loading" and refuse."""
+    return all(st.get("value") == "loaded" for st in model_states(key).values()
+               if re.search(r"^load-on-startup\s*=\s*(true|on|1)\s*$", st.get("preset", ""), re.M))
+
+
+def busy():
+    """Busy only if still processing after BUSY_GRACE seconds: the agent that
+    called the tool has just finished its own request, and a short one (an
+    auto-route classification) should not cost the user an image."""
+    key = llm_key()
+    deadline = time.time() + BUSY_GRACE
+    while processing(key):
+        if time.time() >= deadline:
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def main():
+    verb = sys.argv[1] if len(sys.argv) == 2 else ""
+    if verb == "busy":
+        return 0 if busy() else 1
+    if verb == "images":
+        systemctl("stop", LLM_UNIT)
+        if systemctl("start", SD_UNIT) != 0:
+            log(f"could not start {SD_UNIT}: see journalctl --user -u {SD_UNIT}")
+            return 1
+        if not wait_http(SD_READY, START_TIMEOUT):
+            log(f"{SD_UNIT} did not answer on {SD_READY} within {START_TIMEOUT} s")
+            return 1
+        return 0
+    if verb == "chat":
+        systemctl("stop", SD_UNIT)
+        systemctl("start", LLM_UNIT)
+        key, deadline = llm_key(), time.time() + START_TIMEOUT
+        if wait_http(LLM_READY, START_TIMEOUT):
+            while time.time() < deadline:
+                try:
+                    if startup_loaded(key):
+                        return 0
+                except (OSError, ValueError, KeyError):
+                    pass
+                time.sleep(1)
+        log(f"WARNING: {LLM_UNIT} not ready after {START_TIMEOUT} s")
+        return 1
+    log("usage: sd-arbitrage-ctl busy|images|chat")
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

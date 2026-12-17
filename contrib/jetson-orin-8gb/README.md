@@ -12,11 +12,25 @@ Klein alone needs ~4.5 GB. No context size or quantization closes that gap.
 **The arrangement.** sd-server stays a *disabled* user unit. In the user tool
 layer, `generate_image` and `edit_image` are overridden by one wrapper
 (`sd-arbitrage-run`) that stops llama-server, starts sd-server, waits for it,
-runs the **bundled** tool unchanged, then restores llama-server and waits for
-its `/health` before answering. A detached guardian repeats the restore if the
-wrapper is killed; on a normal exit the wrapper cancels it (left alive, it fired
-after every run and stopped the sd-server of the *next* call, which then timed
-out), and a `flock` serializes concurrent wrappers. Sizes are clamped to
+runs the **bundled** tool unchanged, then restores llama-server and waits until
+its startup model is loaded again before answering. A detached guardian repeats
+the restore if the wrapper is killed; on a normal exit the wrapper cancels it
+(left alive, it fired after every run and stopped the sd-server of the *next*
+call, which then timed out), and one `flock` for the whole board
+(`/run/lock/sd-arbitrage.lock`) serializes concurrent wrappers, whoever runs
+them.
+
+**A busy chat model is left alone.** Stopping llama-server kills whatever it is
+answering: a Telegram reply, the satellite, another user's chat. So if a slot
+is still processing after 3 s, or a router model is loading for a waiting
+request, the tool stops there and answers `ERROR: the chat model on this
+machine is busy with another request; nothing was drawn. Try again in a few
+minutes, not in this turn.` Nothing is stopped. The check reads `/slots` with
+the key from llama-server's own command line (`--api-key-file` or
+`--api-key`); in router mode it asks only the loaded models, because `/slots`
+for an unloaded one loads it and evicts the current one. If the server answers
+with an error (no key, `--no-slots`) the check gives up, logs why and lets the
+image go ahead, as before. Sizes are clamped to
 768 px; for `edit_image` the wrapper also shrinks a copy of the source (and
 mask) to 768 px on the long side, because Klein edits by *reference* and
 sd-server feeds the source to the model at whatever size it arrives (this uses
@@ -44,6 +58,7 @@ tools as *modified*.
 | File | Goes to | Purpose |
 |---|---|---|
 | `sd-arbitrage-run` | `~/myagent/tools/{generate_image,edit_image}/run` | the wrapper; finds the tool id from its folder and the bundled script under `$MYAGENT_APP_DIR/tools` |
+| `sd-arbitrage-ctl` | `~/myagent/tools/{generate_image,edit_image}/ctl` | the only part that touches the units: `busy`, `images` (llama-server out, sd-server in), `chat` (the reverse); the wrapper calls the `ctl` next to it |
 | `install.sh` | — | installs the two tool overrides and the unit, checks the binary and the weights, registers the image model in MyAgent; re-runnable |
 | `systemd/sd-server.service` | `~/.config/systemd/user/` | the unit, localhost only, `Conflicts=llama-server.service`, **not enabled**; its comment explains the memory flags the Orin needs |
 
@@ -95,7 +110,7 @@ contrib/jetson-orin-8gb/install.sh
 
 The script:
 
-1. writes `~/myagent/tools/{generate_image,edit_image}` (wrapper + `tool.json`);
+1. writes `~/myagent/tools/{generate_image,edit_image}` (wrapper, ctl and `tool.json`);
 2. copies the unit if there is none (an existing one is kept), runs
    `daemon-reload` and disables `sd-server` if it was enabled: it must **not**
    start on its own;
@@ -116,9 +131,42 @@ re-run once that is fixed. Re-run it after a MyAgent update too, if the bundled
 To go back to the plain tools: `rm -r ~/myagent/tools/{generate_image,edit_image}`.
 The model stays registered: remove it from the Models page if you want.
 
+### Another user's MyAgent on the same board
+
+A second per-user install (another Linux user, its own port) can use the same
+image server. The units stay with their owner; the other user only gets to run
+the `ctl` as that owner, through sudo.
+
+```bash
+# as the owner of llama-server and sd-server (needs sudo once)
+contrib/jetson-orin-8gb/install.sh --share-with sylvia
+# as sylvia, from her own checkout
+contrib/jetson-orin-8gb/install.sh --units-of user
+```
+
+`--share-with` does the usual install, then copies the ctl to
+`/usr/local/bin/sd-arbitrage-ctl` (root-owned, so the other user cannot change
+what runs as the owner) and writes `/etc/sudoers.d/sd-arbitrage-<user>`, which
+lets that user run exactly that file as the owner, without a password. The ctl
+takes three fixed verbs and no arguments, so that is all the rule allows. Re-run
+it when `sd-arbitrage-ctl` changes, or the root copy stays old.
+
+`--units-of` installs the two tools in the other user's layer with a `ctl` stub
+that calls the shared one through `sudo -n -u <owner>`, checks that the sudo
+rule is in place, and registers the image model in that user's MyAgent (port
+and key from that user's unit and key file). The unit, binary and weight checks
+are skipped: they belong to the owner, and their files are not readable from
+there.
+
+Keep in mind what the share means: the other user's agents can stop the
+owner's chat model for the time of an image, and that user's image calls queue
+behind the owner's on the same lock.
+
 ## Tuning
 
-Constants at the top of `sd-arbitrage-run`: unit names, readiness URLs
-(`/sdapi/v1/options` for sd-server — its `/health` is 404), clamps and
-timeouts. Keep `TOOL_TIMEOUT` below the tool.json `timeout` (600) so a stuck
-backend ends with a sentence, not a kill.
+Constants at the top of `sd-arbitrage-ctl`: unit names, llama-server URL,
+readiness URLs (`/sdapi/v1/options` for sd-server, whose `/health` is 404),
+start timeout and how long a running request may take to finish (`BUSY_GRACE`)
+before the tool gives up. At the top of `sd-arbitrage-run`: clamps, the tool
+timeout and the lock path. Keep `TOOL_TIMEOUT` below the tool.json `timeout`
+(600) so a stuck backend ends with a sentence, not a kill.

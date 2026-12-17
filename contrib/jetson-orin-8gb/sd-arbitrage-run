@@ -10,35 +10,39 @@ script, unchanged and still the one doing the HTTP work:
   1. clamps the parameters to what the board can hold (FLUX.2 Klein 4B): a
      generate_image size, and for edit_image the SOURCE picture itself, which
      the model reads as a reference image at whatever size it arrives
-  2. stops the LLM unit, starts the sd-server unit, waits until it answers
-  3. runs the BUNDLED tool with the same stdin/env (MYAGENT_IMAGE_* are set by
+  2. refuses, leaving everything running, while llama-server is processing a
+     request: stopping it would kill a reply another chat is waiting for
+  3. stops the LLM unit, starts the sd-server unit, waits until it answers
+  4. runs the BUNDLED tool with the same stdin/env (MYAGENT_IMAGE_* are set by
      the server from the model chosen in Settings, as always)
-  4. stops sd-server and starts the LLM unit again, waiting for /health
-  5. a detached guardian repeats step 4 if this process is killed (the registry
+  5. stops sd-server and starts the LLM unit again, waiting for /health
+  6. a detached guardian repeats step 5 if this process is killed (the registry
      kills only the tool process on timeout), so the chat never stays dark
+
+Steps 2, 3 and 5 are the `ctl` next to this script (sd-arbitrage-ctl, or the
+sudo stub that reaches it when the units belong to another user): units, ports
+and the key of llama-server live there, not here.
 
 The tool id is the folder this script lives in; the bundled script is found
 under $MYAGENT_APP_DIR/tools (grouped or flat), which the registry exports.
-No secrets in here: the units, ports and paths are the only machine-specific
-bits, and they are the constants below.
 """
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 
-LLM_UNIT = "llama-server"
-SD_UNIT = "sd-server"
-SD_READY = "http://127.0.0.1:7860/sdapi/v1/options"   # /health is 404 on sd-server
-LLM_READY = "http://127.0.0.1:8080/health"
 MAX_SIDE, MAX_STEPS = 768, 8
-START_TIMEOUT = 120   # seconds for either unit to come up
 TOOL_TIMEOUT = 400    # the bundled tool's own run; tool.json allows 600 overall
+# One lock for the BOARD, not per user: the MyAgent of every user that shares
+# the units must queue on it. /run/lock is sticky and world-writable.
+LOCK_PATH = "/run/lock/sd-arbitrage.lock"
 
-TOOL_ID = os.path.basename(os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOL_ID = os.path.basename(HERE)
+CTL = os.path.join(HERE, "ctl")
 
 
 def log(msg):
@@ -62,22 +66,10 @@ def bundled_run():
     return None
 
 
-def sysctl(*args):
-    return subprocess.run(["systemctl", "--user", *args],
-                          capture_output=True, text=True).returncode
-
-
-def wait_http(url, timeout):
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        try:
-            with urllib.request.urlopen(url, timeout=3) as r:
-                if r.status == 200:
-                    return True
-        except Exception:
-            pass
-        time.sleep(1)
-    return False
+def ctl(verb):
+    """Its stdout goes to our stderr: our stdout is the tool result."""
+    return subprocess.run([CTL, verb], stdin=subprocess.DEVNULL,
+                          stdout=sys.stderr).returncode
 
 
 def shrink_sources(params, workdir):
@@ -156,9 +148,8 @@ def spawn_guardian():
     exit (see main): left alive, it fired ~2 s after every run and, when a
     second image call had already started, stopped ITS sd-server — measured
     on two back-to-back edit_image calls, the second timed out after 120 s."""
-    script = ("while kill -0 %d 2>/dev/null; do sleep 2; done; "
-              "systemctl --user stop %s; systemctl --user start %s"
-              % (os.getpid(), SD_UNIT, LLM_UNIT))
+    script = ("while kill -0 %d 2>/dev/null; do sleep 2; done; exec %s chat"
+              % (os.getpid(), shlex.quote(CTL)))
     return subprocess.Popen(["bash", "-c", script], start_new_session=True,
                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL)
@@ -167,11 +158,16 @@ def spawn_guardian():
 def acquire_lock():
     """One arbitrage at a time: two image calls in flight (two agents, or a
     retry) would stop and start the units under each other's feet. The second
-    waits for the first, which is what a shared GPU means anyway."""
+    waits for the first, which is what a shared GPU means anyway.
+
+    Opened read-only and created only when missing: with fs.protected_regular
+    an O_CREAT open of a file another user owns in a sticky directory fails,
+    and flock does not need write access."""
     import fcntl
-    path = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp",
-                        f"sd-arbitrage-{os.getuid()}.lock")
-    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fd = os.open(LOCK_PATH, os.O_RDONLY)
+    except FileNotFoundError:
+        fd = os.open(LOCK_PATH, os.O_RDONLY | os.O_CREAT, 0o644)
     fcntl.flock(fd, fcntl.LOCK_EX)
     return fd
 
@@ -197,21 +193,22 @@ def main():
         log("clamped for this board: " + ", ".join(notes))
 
     lock = acquire_lock()
+    if ctl("busy") == 0:
+        os.close(lock)
+        workdir.cleanup()
+        log("llama-server is processing a request: left running, nothing drawn")
+        print("ERROR: the chat model on this machine is busy with another request; "
+              "nothing was drawn. Try again in a few minutes, not in this turn.")
+        return 1
     guardian = spawn_guardian()
     t0 = time.time()
     out, rc = "", 1
     try:
-        log(f"stopping {LLM_UNIT}, starting {SD_UNIT}")
-        sysctl("stop", LLM_UNIT)
-        if sysctl("start", SD_UNIT) != 0:
-            out = (f"ERROR: could not start {SD_UNIT} (systemctl --user start "
-                   f"failed); see journalctl --user -u {SD_UNIT}\n")
+        log("swapping llama-server out for sd-server")
+        if ctl("images") != 0:
+            out = "ERROR: the image server did not start\n"
             return 1
-        if not wait_http(SD_READY, START_TIMEOUT):
-            out = (f"ERROR: {SD_UNIT} did not answer on {SD_READY} within "
-                   f"{START_TIMEOUT} s; see journalctl --user -u {SD_UNIT}\n")
-            return 1
-        log(f"{SD_UNIT} ready after {time.time() - t0:.0f}s, running {target}")
+        log(f"sd-server ready after {time.time() - t0:.0f}s, running {target}")
         proc = subprocess.run([target], input=json.dumps(params), text=True,
                               capture_output=True, timeout=TOOL_TIMEOUT, env=env)
         out, rc = proc.stdout, proc.returncode
@@ -221,11 +218,8 @@ def main():
         out, rc = "ERROR: the image backend took too long and was stopped\n", 1
     finally:
         guardian.terminate()   # we are doing the restore ourselves
-        log(f"restoring {LLM_UNIT}")
-        sysctl("stop", SD_UNIT)
-        sysctl("start", LLM_UNIT)
-        if not wait_http(LLM_READY, START_TIMEOUT):
-            log(f"WARNING: {LLM_UNIT} not healthy after {START_TIMEOUT} s")
+        log("restoring llama-server")
+        ctl("chat")
         log(f"done in {time.time() - t0:.0f}s total")
         os.close(lock)
         workdir.cleanup()

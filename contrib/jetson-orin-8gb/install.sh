@@ -3,10 +3,18 @@
 # Run as the user that runs MyAgent, from anywhere. Safe to re-run: after a
 # MyAgent update it refreshes the tool.json copies and changes nothing else.
 #
+#   install.sh                  as the owner of llama-server and sd-server
+#   install.sh --share-with U   the same, and lets user U swap the two units
+#                               (needs sudo; re-run it after the ctl changes)
+#   install.sh --units-of O     as U: the tools of U's own MyAgent, using the
+#                               units of O; steps 2 and 3 are O's business
+#
 #   1. tools   ~/myagent/tools/{generate_image,edit_image}: run = the wrapper
-#              that swaps llama-server and sd-server, tool.json = the bundled
-#              one plus a sentence about this board's limits. The bundled tools
-#              stay untouched; removing the two folders restores them.
+#              that swaps llama-server and sd-server, ctl = the part that
+#              touches the units (with --units-of, a stub that reaches O's
+#              copy through sudo), tool.json = the bundled one plus a sentence
+#              about this board's limits. The bundled tools stay untouched;
+#              removing the two folders restores them.
 #   2. unit    systemd/sd-server.service copied to ~/.config/systemd/user if
 #              there is none (an existing one is kept: its paths are yours),
 #              daemon-reload, and left DISABLED: it must never start on its own.
@@ -19,6 +27,9 @@
 #   4. model   registers the image model in MyAgent (POST /api/models) unless
 #              one with that id exists, and selects it in Settings if no image
 #              model is selected yet. Needs MyAgent running.
+#   5. share   --share-with only: /usr/local/bin/sd-arbitrage-ctl (a root-owned
+#              copy, so U cannot change what runs as us) and a sudoers rule
+#              that lets U run exactly that file as us, without a password.
 #
 # Exit status 1 when something is missing: the parts that could be installed
 # are installed anyway, and the list at the end says what is left to do.
@@ -31,6 +42,26 @@ USER_TOOLS="${MYAGENT_TOOLS:-$MYAGENT_HOME/tools}"
 UNIT_DIR="$HOME/.config/systemd/user"
 SD_UNIT="$UNIT_DIR/sd-server.service"
 MODEL_ID="${SD_MODEL_ID:-sd-local}"
+SHARED_CTL=/usr/local/bin/sd-arbitrage-ctl
+SHARE_WITH="" UNITS_OF=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --share-with) SHARE_WITH="${2:?--share-with needs a user name}"; shift 2 ;;
+        --units-of)   UNITS_OF="${2:?--units-of needs a user name}"; shift 2 ;;
+        *) echo "usage: $0 [--share-with USER | --units-of OWNER]" >&2; exit 2 ;;
+    esac
+done
+for name in "$SHARE_WITH" "$UNITS_OF"; do
+    # The name ends up in a sudoers rule and in its file name.
+    case "$name" in *[!a-z0-9_-]*) echo "not a user name: $name" >&2; exit 2 ;; esac
+done
+if [ -n "$SHARE_WITH" ] && [ -n "$UNITS_OF" ]; then
+    echo "--share-with and --units-of exclude each other" >&2; exit 2
+fi
+if [ -n "$SHARE_WITH$UNITS_OF" ] && ! id -u "$SHARE_WITH$UNITS_OF" >/dev/null 2>&1; then
+    echo "no such user: $SHARE_WITH$UNITS_OF" >&2; exit 2
+fi
+
 SHARED=" ON THIS MACHINE the backend is FLUX.2 Klein and shares the memory with the chat model: the call takes about a minute, only ONE image per turn is possible and the chat is unavailable meanwhile."
 GENERATE_NOTE="$SHARED Leave width/height/steps unset (768x768, 4 steps); larger sizes are clamped to 768 px."
 EDIT_NOTE="$SHARED This model edits by INSTRUCTION: write the prompt as the change to make plus what must stay (e.g. 'make the cap a red climbing helmet, keep everything else the same'). strength, steps, seed and negative_prompt are ignored; the source is reduced to 768 px on the long side."
@@ -57,10 +88,25 @@ d["timeout"] = max(int(d.get("timeout", 30)), 600)
 json.dump(d, open(dst, "w"), indent=2, ensure_ascii=False)
 PY
     install -m 755 "$HERE/sd-arbitrage-run" "$dst/run"
+    if [ -n "$UNITS_OF" ]; then
+        printf '#!/bin/sh\nexec sudo -n -u %s %s "$@"\n' "$UNITS_OF" "$SHARED_CTL" > "$dst/ctl"
+        chmod 755 "$dst/ctl"
+    else
+        install -m 755 "$HERE/sd-arbitrage-ctl" "$dst/ctl"
+    fi
     echo "[tools] installed $dst (over $(dirname "$src"))"
 done
 
-# ------------------------------------------------------------------- 2. unit
+# ---------------------------------------------------- 2-3. unit and checks
+if [ -n "$UNITS_OF" ]; then
+    # The units, the binary and the weights are $UNITS_OF's (and unreadable
+    # from here): only the sudo rule that reaches them can be checked.
+    if sudo -n -l -u "$UNITS_OF" "$SHARED_CTL" >/dev/null 2>&1; then
+        echo "[share] may run $SHARED_CTL as $UNITS_OF"
+    else
+        MISSING+=("sudo rule: as $UNITS_OF run contrib/jetson-orin-8gb/install.sh --share-with $(id -un)")
+    fi
+else
 mkdir -p "$UNIT_DIR"
 if [ -f "$SD_UNIT" ]; then
     if cmp -s "$SD_UNIT" "$HERE/systemd/sd-server.service"; then
@@ -105,6 +151,7 @@ for line in text.splitlines():
                 print(arg)
 PY
 )
+fi
 
 # ------------------------------------------------------------------ 4. model
 # Port and key are the ones this MyAgent install uses: MYAGENT_PORT from its
@@ -166,6 +213,21 @@ except OSError as e:
 PY
 then
     MISSING+=("image model registration in MyAgent (start MyAgent, then re-run)")
+fi
+
+# ------------------------------------------------------------------ 5. share
+if [ -n "$SHARE_WITH" ]; then
+    rule="/etc/sudoers.d/sd-arbitrage-$SHARE_WITH"
+    tmp="$(mktemp)"
+    echo "$SHARE_WITH ALL=($(id -un)) NOPASSWD: $SHARED_CTL" > "$tmp"
+    if sudo install -o root -g root -m 755 "$HERE/sd-arbitrage-ctl" "$SHARED_CTL" \
+        && sudo visudo -cqf "$tmp" \
+        && sudo install -o root -g root -m 440 "$tmp" "$rule"; then
+        echo "[share] $SHARE_WITH may run $SHARED_CTL as $(id -un) ($rule)"
+    else
+        MISSING+=("sudo rule for $SHARE_WITH (needs sudo)")
+    fi
+    rm -f "$tmp"
 fi
 
 # ---------------------------------------------------------------- summary
