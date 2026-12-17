@@ -34,6 +34,20 @@ untouched native tools automatically follow the app when it is upgraded.
 Native tools cannot be deleted (they belong to the app): reset discards local
 changes, and setting `enabled: false` hides a tool from the agents.
 
+## Tools for one chat (the **+**)
+
+The **+** left of the web chat's message box lists, under *Tools*, what you
+can add to that chat. A tool the agent holds behind its tool catalogue (lazy
+tools) is *switched on*: the agent sees it from the first turn, without asking
+for it. A tool the agent does not hold is *lent*: the agent may call it in
+this chat as if it held it. The tool's label stays above the box, and the
+choice is kept with the chat until you remove it.
+
+Nothing else lends: not a messaging channel, a scheduled task, a background
+job or an agent called from the chat. The tools that change MyAgent (marked
+`restore_point`, below) are never lent: grant those on the agent's page.
+What lending reaches is in [SECURITY.md](SECURITY.md).
+
 ## `tool.json`
 
 ```json
@@ -67,7 +81,7 @@ changes, and setting `enabled: false` hides a tool from the agents.
 | `internal` | `false` | `true` = handled by a Python handler in-process, no `run` script (only `call_agent` today) |
 | `delivery` | `false` | `true` = this tool produces a turn's artifact, so it is the one tool a turn out of budget may still call (see below) |
 | `keeps_running` | `false` | `true` = the tool leaves a process running between calls (`browser` and its Chrome). Such a tool cannot work in a [sandbox](SECURITY.md#sandboxed-agents), which kills everything a tool started when the call ends: a sandboxed agent that calls it gets an error |
-| `restore_point` | `false` | `true` = the tool changes MyAgent itself (`manage_tools`, `manage_agents`, `manage_code`). Every turn of an agent that holds it takes a [restore point](CONFIGURATION.md#restore-points) before its first tool call, so whatever that turn changes, with this tool or with the shell, can be undone. In a turn from a messaging channel the tool is neither offered nor run, and it is never lent to a web chat ([Security](SECURITY.md)) |
+| `restore_point` | `false` | `true` = the tool changes MyAgent itself (`manage_tools`, `manage_agents`, `manage_code`, `manage_addons`, `manage_mcp`). Every turn of an agent that holds it takes a [restore point](CONFIGURATION.md#restore-points) before its first tool call, so whatever that turn changes, with this tool or with the shell, can be undone. In a turn from a messaging channel the tool is neither offered nor run, and it is never lent to a web chat ([Security](SECURITY.md)) |
 | `config` | none | settings the user fills in on the Tools page (servers, accounts, passwords); see below |
 | `needs` | none | setup without which the tool can only fail: `library` (a non-empty library, or the agent's own folder) or `image_model` (an image model chosen in Settings). While it is missing the tool is left out of the agent directory that Auto and `call_agent` read, and an agent with no other tool is not offered at all. The agent's own turn still gets the tool, whose error says what to set up |
 
@@ -143,8 +157,10 @@ Related tools can share a **group folder**: a subfolder of the tools dir
 │   ├── web_research/
 │   └── browser/
 ├── self_management/        # MyAgent editing MyAgent — see the warning below
+│   ├── manage_addons/
 │   ├── manage_agents/
 │   ├── manage_code/
+│   ├── manage_mcp/
 │   └── manage_tools/
 └── shell_exec/             # ungrouped tool, same as before
 ```

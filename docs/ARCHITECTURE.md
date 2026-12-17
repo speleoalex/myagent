@@ -428,7 +428,7 @@ level deep (e.g. the bundled `file_management/` holds `file_read`,
 `make_dir`, `file_move`, `show_file`, `write_pdf`; `library/` holds `local_search` and `local_read`;
 `images/` holds `generate_image`, `edit_image` and `remove_background`;
 `web/` holds `web_search`, `browse_web`, `web_research` and `browser`;
-`self_management/` holds `manage_agents`, `manage_tools` and `manage_code`).
+`self_management/` holds `manage_agents`, `manage_tools`, `manage_code`, `manage_addons` and `manage_mcp`).
 The group name becomes the tools'
 `category`; ids stay global (the leaf folder name), so grouping a tool
 changes nothing for the agents that reference it. An agent's `tools` list can

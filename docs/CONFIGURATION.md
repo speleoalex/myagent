@@ -196,7 +196,7 @@ A point is taken:
 
 - before the first tool call of every turn of an agent that can change MyAgent,
   that is one holding a tool marked `restore_point` (`manage_tools`,
-  `manage_agents`, `manage_code`). It covers what that turn does with the
+  `manage_agents`, `manage_code`, `manage_addons`, `manage_mcp`). It covers what that turn does with the
   shell too;
 - before every restore, so a restore can be undone;
 - by hand, from *Settings → Restore points*.

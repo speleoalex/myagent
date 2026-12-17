@@ -10,9 +10,10 @@ argument-hint: [question]
 3) Answer in the user's language, from what you read.
 
 The id of a result names its file. What each file is about:
+- FEATURES.md: everything MyAgent does, one line each
 - INSTALL.md: installing, updating, uninstalling, Docker, troubleshooting
 - CONFIGURATION.md: folders, backup, environment variables, image generation, semantic search, debug log
-- AGENTS.md: the bundled agents, the agent form, home automation, writing an agent
+- AGENTS.md: the bundled agents, the agent form, home automation, scanning the network, writing an agent
 - AUTONOMY.md: scheduled tasks, autonomous agents, notifications
 - TOOLS.md: writing a tool
 - SKILLS.md: writing a skill
@@ -23,4 +24,5 @@ The id of a result names its file. What each file is about:
 - WEB-PUBLISHING.md: publishing web pages
 - COMPLIANCE.md: EU AI Act
 - DESIGN.md: why MyAgent is built this way
+- CONTRIBUTING.md: contributing a tool, an add-on, a skill or code
 - ARCHITECTURE.md: how the code works, for developers

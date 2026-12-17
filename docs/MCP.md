@@ -26,6 +26,14 @@ VS Code / Cursor configuration, reporting per entry what it created and what it
 skipped. An entry using the deprecated `sse` transport is skipped rather than
 imported as something that would only fail later.
 
+**From an agent**: MyAgent Manager holds `manage_mcp` (`list`, `save`, `test`,
+`delete`), used by `/init` to add a database it found. It never takes nor
+shows a secret: bearer tokens, header and environment values are entered here,
+and a password written inside a URL is shown as `***`. A server that holds a
+secret keeps it when the agent changes something else, and cannot be moved by
+the agent to another address, since that would send the secret there. Like the
+other tools that change MyAgent it is marked `restore_point`.
+
 ## Granting them to an agent
 
 In the agent editor each server appears as a group with an *all tools from this

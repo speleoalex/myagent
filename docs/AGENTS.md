@@ -25,7 +25,7 @@ First run seeds eleven, each running on the model chosen in **Settings**:
 | **Conversation** | plain chat, no tools | no |
 | **Tool Manager** | writes new tools for the other agents, and tests them | no |
 | **Agent Manager** | creates and updates the agents themselves | no |
-| **MyAgent Manager** | changes MyAgent itself: agents, tools, [checks that alert you](AUTONOMY.md#checks-wake-the-agent-only-when-there-is-something-to-do), its own [code](CONFIGURATION.md#changes-to-the-code-by-an-agent); it loads the instructions of each job as a [skill](SKILLS.md) | no |
+| **MyAgent Manager** | changes MyAgent itself: agents, tools, [add-ons](ADDONS.md), [MCP servers](MCP.md), [checks that alert you](AUTONOMY.md#checks-wake-the-agent-only-when-there-is-something-to-do), its own [code](CONFIGURATION.md#changes-to-the-code-by-an-agent); it loads the instructions of each job as a [skill](SKILLS.md) | no |
 | **Web Researcher** | searches and reads web pages | yes |
 
 Three are deliberately **not delegatable** (`callable: false`), so Master cannot
@@ -35,7 +35,7 @@ than a target.
 
 **MyAgent Manager** takes over from those two: one agent for every change to
 MyAgent, whose instructions (`myagent-agents`, `myagent-tools`,
-`myagent-automations`, `myagent-code`) are skills it loads when a job needs
+`myagent-automations`, `myagent-code`, `myagent-integrations`) are skills it loads when a job needs
 them, not text it carries on every turn. It *is* delegatable, so Master can
 hand it a change. What keeps that safe is not who may call it but where the
 request comes from: from a messaging channel its tools that change MyAgent
@@ -185,8 +185,8 @@ Three groups are moved out of the tool list into a box of their own, where each
 member gets a sentence saying what granting it really means: **autonomy**
 (*Autonomy* tab), **messaging** — `notify_user` with its default recipient,
 under the tool list, since an agent in chat sends messages too — and **self
-management** — `manage_agents`, `manage_tools` and `manage_code`, under the
-tool list. The last box is the one to read twice: an agent that can
+management** — `manage_agents`, `manage_tools`, `manage_code`,
+`manage_addons` and `manage_mcp`, under the tool list. The last box is the one to read twice: an agent that can
 write agents can give itself any permission, an agent that can write tools
 can run new code on the machine, and one that changes the code changes the
 server itself (checked, on trial and undoable, but code all the same). Both are granted one tool at a time, never as
@@ -374,6 +374,14 @@ OK: 192.168.1.0/24, 3 hosts with something to integrate (14 others skipped)
 
 Master has it in a new installation. Anywhere else, give it to an agent, or
 lend it to a web chat from the **+** of the message box.
+
+From the list to the setup: type `/init` in a chat (or `/init 192.168.1.0/24`).
+The [recipe](SKILLS.md#shipped-skills) runs the scan, shows a numbered list
+and asks what to set up, changing nothing until you answer. Then it hands the
+work to MyAgent Manager, which installs the add-on, adds the MCP server, puts
+the device in Home Automation's list or schedules the check for new devices.
+Passwords and tokens are never asked in the chat: you enter them in the form
+of the tool, model or MCP server.
 
 Then just say *"turn on the living room light"*.
 

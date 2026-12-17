@@ -54,6 +54,8 @@ Each of these is equivalent to full control of the instance:
 | `manage_tools` | Writes code that the server then runs. |
 | `manage_agents` | Edits the tool list of any agent. |
 | `manage_code` | Changes the server's own code. Checked, on trial and undoable ([Code on trial](CONFIGURATION.md#code-on-trial)), but code that runs as the server user. |
+| `manage_addons` | Installs add-ons from the catalog: tools the server then runs. |
+| `manage_mcp` | Adds MCP servers: a `stdio` one is a command the server runs. |
 | `browser` | Opens `file:` addresses and pages on this machine: it can read the API key and then use the web UI like you do. |
 | `call_agent` | Toward an agent that holds any of the above. The caller writes the message, the called agent's tools do the work. |
 | An MCP server | Whatever its tools can do. |
@@ -84,11 +86,12 @@ it.
 **From a messaging channel MyAgent cannot be changed.** In a turn that comes
 from Telegram, mail or a satellite (and in the agents it calls and the jobs it
 launches) the tools that change MyAgent itself, `manage_agents`,
-`manage_tools` and `manage_code`, are not offered, and a call to one is
+`manage_tools`, `manage_code`, `manage_addons` and `manage_mcp`, are not
+offered, and a call to one is
 refused: whoever can write to the bot is not necessarily you, and a channel
 has no *Keep* button. Ask for those changes in the web chat. A scheduled task
 may still use them, behind a restore point, and you are told what it changed
-([Autonomy](AUTONOMY.md#guard-rails)). This holds for those three tools only:
+([Autonomy](AUTONOMY.md#guard-rails)). This holds for those tools only:
 `shell_exec` and the file tools reach the same files, so an agent you talk to
 from a channel should not hold them either if that matters to you.
 
@@ -98,8 +101,8 @@ tool its agent does not hold (the **+** left of the message box, or the
 agent may then call it in that chat as if it held it. Lending exists only in
 the web chat, which is reached only with the API key. A channel, a scheduled
 task or a background job never lends, and an agent called from the chat does
-not inherit what was lent. `manage_agents`, `manage_tools` and `manage_code`
-are never lent: grant them on the agent's page, where the grant shows. The
+not inherit what was lent. The tools that change MyAgent are never lent:
+grant them on the agent's page, where the grant shows. The
 agent's sandbox and the tool's own checks still apply. Lending `shell_exec` or
 a file tool gives that chat everything the table above says.
 

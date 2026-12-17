@@ -232,13 +232,15 @@ sandbox.
 | Skill | What it does |
 |---|---|
 | `html-page` | builds a self-contained web page, report or dashboard; shows it in the chat with `show_file`, or writes it into `public_html` when the user wants it online, see [WEB-PUBLISHING.md](WEB-PUBLISHING.md) |
+| `init` | first setup, typed as `/init` or `/init 192.168.1.0/24`: scans the network with `network_scan`, lists what MyAgent could use there and asks which to set up, changing nothing in that turn. The add-ons, MCP servers, devices and the [check for new devices](AGENTS.md#finding-what-to-integrate) are then handed to MyAgent Manager with `call_agent`; model servers and shares are left to the user, with what to enter. Only the user starts it (`disable-model-invocation`); from the web chat the **+** lends `network_scan` to an agent that lacks it |
 | `myagent-guide` | answers questions about MyAgent itself from this manual: it searches the `docs/` folder with `local_search` and reads the result with `local_read`. Offered to every agent that holds both tools. The manual is in English, so the skill tells the agent to search with English words; it also says what each file is about |
 | `myagent-agents` | creating or changing an agent with `manage_agents`: partial updates, the whole `tools` list, a description that routes, a short prompt |
 | `myagent-tools` | building a tool with `manage_tools`: the shape of `tool.json`, the contract of the `run` script, save then test |
 | `myagent-automations` | "check X and tell me when Y": the check is a tool that prints nothing or the message, tested both ways, given to the agent that runs it, scheduled as a task with a [check](AUTONOMY.md#checks-wake-the-agent-only-when-there-is-something-to-do) and no prompt, then a test message |
 | `myagent-code` | changing MyAgent's own code with `manage_code`: open, find, edit the working copy, diff, apply ([how it is guarded](CONFIGURATION.md#changes-to-the-code-by-an-agent)) |
+| `myagent-integrations` | setting up what `network_scan` found: an add-on with `manage_addons` (then its tools to an agent), an MCP server with `manage_mcp` (the password entered by the user), a device in Home Automation's list, the task that watches for new devices |
 
-The last four are what the bundled MyAgent Manager knows: it holds every tool
-they need, so all four are offered to it, and each is loaded only when a job
+The last five are what the bundled MyAgent Manager knows: it holds every tool
+they need, so all five are offered to it, and each is loaded only when a job
 needs it. An agent that holds `manage_tools` for another reason finds the same
 instructions.

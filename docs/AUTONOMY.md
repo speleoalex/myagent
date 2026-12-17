@@ -208,7 +208,8 @@ agent that cannot complete a turn cannot report that it can't. Set it to `0` to
 never be notified.
 
 **What a wake changed in MyAgent is told too.** When an agent that can change
-MyAgent (one holding `manage_agents`, `manage_tools` or `manage_code`, or
+MyAgent (one holding `manage_agents`, `manage_tools`, `manage_code`,
+`manage_addons` or `manage_mcp`, or
 calling one that does) changes agents, tools, skills, settings or code during
 a wake, the scheduler sends the list of changed files and the
 [restore point](CONFIGURATION.md#restore-points) taken before the change.

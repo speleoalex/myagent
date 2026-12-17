@@ -57,6 +57,7 @@ the system one: see [Python dependencies](TOOLS.md#python-dependencies).
 |---|---|
 | Tools → Add-ons | `POST /api/addons/install` with `{"id"}` (a catalog entry) or `{"repo","ref","subdir"}` (any GitHub repository holding an `addon.json`) |
 | a terminal | `cd ~/myagent/bin/server && .venv/bin/python -m app.addons install --path /path/to/the/addon` (or `--repo owner/name [--ref main] [--subdir path]`) |
+| an agent | `manage_addons` (MyAgent Manager): `list`, and `install` of a catalog entry by id |
 
 The terminal form runs from the `server/` folder of the install, with its
 Python: `~/myagent/bin/server` for a per-user install, the checkout's `server/`
@@ -117,6 +118,12 @@ same port the add-on wins. See [AGENTS.md](AGENTS.md#finding-what-to-integrate).
 An add-on's tool is code the agents run on the server's machine, with the
 rights of the server's user (see [SECURITY.md](SECURITY.md) for the sandbox an
 agent can be given). So the rules are the ones of a plugin: installing requires
-the API key whenever the server listens beyond loopback, the page asks for
-confirmation naming the repository for anything outside the catalog, and no
-agent tool exposes installation.
+the API key whenever the server listens beyond loopback, and the page asks for
+confirmation naming the repository for anything outside the catalog.
+
+An agent installs only from the catalog, with `manage_addons`: an agent can be
+steered by text it reads (a device's web page, a mail), and the catalog is
+the list of packages someone chose to trust. The tool is marked
+`restore_point`, so a [restore point](CONFIGURATION.md#restore-points) is
+taken before the agent's first call, a turn from a messaging channel cannot
+run it and a web chat cannot lend it. Plugins have no such tool.
