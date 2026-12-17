@@ -78,20 +78,15 @@ class TurnState:
     honest_round_used: bool = False
     # One extra pass the limits themselves do not count: a reserved round is
     # opened AFTER the last allowed iteration has been spent, and without this
-    # the opening would be refused by the loop guard. Which is what happened
-    # on the Orin, 2026-11-27: 20 tool calls and 10 iterations reached
-    # together, a turn holding file_write, and no delivery round, because
-    # `iterations < max_iterations` was false at the only moment it mattered.
-    # The turn ended with the work done and the file unwritten.
+    # the loop guard would refuse it. The turn would end with the work done
+    # and the file unwritten.
     extra_round: bool = False
 
     # Synthetic user turns the loop injects to steer ITSELF: the malformed
     # retry, the dedup nudge, the reserved round's prompt and the exhaustion
-    # notice. They must reach the model in this turn and must never be stored
-    # as dialogue. Measured on the Orin, 2026-11-27: "THIS TURN IS OVER ...
-    # with ONE exception: file_write" came back in the NEXT turn's history as
-    # if the user had written it, and the agent quoted it as something it had
-    # been told.
+    # notice. They reach the model in this turn and are never stored as
+    # dialogue: stored, the next turn reads them as the user's words and the
+    # agent quotes them back.
     control_indices: set[int] = field(default_factory=set)
     # Messages holding a picture a tool returned in the last round. The model
     # sees them once.

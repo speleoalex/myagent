@@ -2826,9 +2826,8 @@ class AgentExecutor:
                                                    "call": len(turn.trace_steps)}}
             turn.trace_steps.append(step)
         # Which limit cut this turn short, "" when none did. Public: the
-        # scheduler records it with the run, because a wake that ran out of
-        # budget looks finished — it answered — while part of the task was
-        # never done (observed: a daily report cut at call 21 of 22).
+        # scheduler records it with the run, because a wake cut by its budget
+        # still answers and looks finished while part of the task is not done.
         self.budget_hit = ""
         self._restore_task = None
 
@@ -3115,10 +3114,9 @@ class AgentExecutor:
         self.provider.trace_label = (
             f"agent '{self.agent.id}' iteration {turn.iterations} depth {self.depth}")
 
-        # Fit the payload BEFORE sending it. Doing this here rather than only
-        # at the wire is the whole point: _build_payload's trim works on a
-        # COPY, so the next iteration rebuilt from the full results and
-        # overflowed again — five wasted 400s in one measured turn.
+        # Fit the payload here, before sending it: _build_payload's trim at the
+        # wire works on a COPY, so every round would rebuild the full payload
+        # and overflow again.
         turn.ctx_state = await self._fit_context(
             turn.messages, turn.openai_tools, turn.turn_start, turn.recallable, turn.pinned)
         turn.ctx_peak = max(turn.ctx_peak, turn.ctx_state.get("used", 0))
@@ -3278,12 +3276,10 @@ class AgentExecutor:
         # flag off _is_gate_call is always False, so this drops to the
         # historical "forget every call".
         #
-        # The last allowed iteration is checked here too, and for the same
-        # reason: it is the point where the turn stops being able to work,
-        # so it is the point where it must stop being able to work SILENTLY.
-        # The Orin, 2026-11-27, second run: 15 calls of 20 and 10 iterations
-        # of 10, a turn holding file_write, and a report file never written
-        # because the two limits were checked in different places.
+        # The last allowed iteration is checked here too: past it the turn can
+        # no longer work, and it must not stop SILENTLY. With the two limits
+        # checked in different places, a turn holding file_write reached both
+        # and never wrote its report.
         budget_out = turn.total_tool_calls >= turn.max_tool_calls
         iterations_out = turn.iterations >= self.agent.max_iterations
         if not (tool_calls and (budget_out or iterations_out)):
@@ -3388,11 +3384,10 @@ class AgentExecutor:
         # exactly what the model saw.
         #
         # Never on a tool that DELIVERS (`"delivery": true`: sends,
-        # writes). There a third call is the work itself — one message
-        # per recipient, one file per document — and the note's "change
-        # approach" read as a verdict on a send that had succeeded:
-        # Orin, 2026-12-02, the model went on to try another bot and
-        # Sylvia got the evening message twice.
+        # writes). There a third call is the work itself, one message per
+        # recipient or one file per document, and the note's "change
+        # approach" made the model redo a send that had succeeded: the
+        # message went out twice.
         #
         # Nor on call_agent: three delegations are an orchestrator
         # fanning out, and "different search terms or a different
@@ -3408,11 +3403,9 @@ class AgentExecutor:
             result += prompts.REPEATED_TOOL_NOTE.format(
                 tool=func_name, n=turn.tool_repeats[func_name])
         # The countdown a turn cannot see. Rides the LAST result of the
-        # round — same shape as the repeat note, and for the same
-        # reason: native tool calling has no "decide" nudge to carry it.
-        # Finding out at zero is how a turn spends its whole budget
-        # exploring and reaches the delivery with nothing left (Orin,
-        # 2026-11-27: 20 calls of reading, not one line written).
+        # round, like the repeat note: native tool calling has no "decide"
+        # nudge to carry it. A turn that finds out at zero has spent its
+        # budget exploring and has nothing left to deliver with.
         # Two notes, not one per count: at the quarter mark, where the
         # model can still choose what to drop, and at the last call.
         left = turn.max_tool_calls - turn.total_tool_calls
@@ -3495,11 +3488,9 @@ class AgentExecutor:
                 turn.round_images += step_resources
 
             # A call that FAILED has not been answered, so it must stay
-            # retryable: keying the dedup on (name, args) alone turned the
-            # archive's own "the database is busy, retry in about 10
-            # seconds" into a final answer — observed 2026-11-11, when a
-            # mail report was forced out of half the data it had asked
-            # for. The turn's max_tool_calls is what bounds the retries.
+            # retryable: a dedup on (name, args) alone made a tool's own
+            # "busy, retry in 10 seconds" the final answer. The turn's
+            # max_tool_calls is what bounds the retries.
             #
             # A device tool reads the world as it is now (the screen, the
             # position): the same call a minute later is a new question.
