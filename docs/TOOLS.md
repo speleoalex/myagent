@@ -527,9 +527,10 @@ The chat page has three:
 To use them:
 
 1. In the agent form, switch on *Can use the tools of the user's device*.
-2. In the chat, open the device menu in the composer and switch on what the
-   agent may use. The browser asks for its permission at that moment: that
-   click is the consent. Nothing is asked again during the turn.
+2. In the chat, open the **+** left of the message box and, under *Device*,
+   switch on what the agent may use. The browser asks for its permission at
+   that moment: that click is the consent. Nothing is asked again during the
+   turn. What is on shows as a label above the box.
 
 The model sees only the tools that are on. Each call shows in the chat like
 any other tool, with the picture it returned.
@@ -537,10 +538,10 @@ any other tool, with the picture it returned.
 What to know:
 
 - **A secure context is required**: `localhost` or HTTPS. Over plain HTTP on
-  the LAN the menu is not shown. See [INSTALL.md](INSTALL.md) for HTTPS.
+  the LAN the *Device* section is not shown. See [INSTALL.md](INSTALL.md) for HTTPS.
 - **Pictures need a model with vision.** `look_at_screen` and `take_photo` are
   not offered to a model that cannot see.
-- **The screen is shared until you stop it**, from the menu or from the
+- **The screen is shared until you stop it**, from its label, the menu or the
   browser's own button, and never survives a page reload. Position and camera
   come back on after a reload, because the browser remembers their permission.
 - **A device tool is never treated as a repeated call.** The screen a minute

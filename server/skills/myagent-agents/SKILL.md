@@ -2,6 +2,7 @@
 description: Create or change MyAgent's agents: their model, instructions, tools and who they may call.
 tools: manage_agents
 agent: myagent-manager
+argument-hint: [the agent and what to change]
 ---
 
 # Instructions for creating or changing an agent

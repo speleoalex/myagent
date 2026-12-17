@@ -1,6 +1,7 @@
 ---
 description: Explain MyAgent, this program, from its manual: installing and configuring it, creating agents, writing tools and skills, scheduled tasks, plugins, security.
 tools: local_search, local_read
+argument-hint: [question]
 ---
 
 # Instructions for answering a question about MyAgent

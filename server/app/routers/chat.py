@@ -13,7 +13,8 @@ from app.engine.channel_turn import run_channel_turn
 from app.engine.session_turn import make_web_drive, mark_foreign_if_auto
 from app.engine.device_tools import DeviceTools
 from app.engine.jobs import reply_address
-from app.engine.executor import AgentExecutor, Stores, resolve_model_for_agent
+from app.engine.executor import AgentExecutor, Stores, lendable, resolve_model_for_agent
+from app.engine.llm_provider import LLMProvider
 from app.engine import model_probe
 from app.engine.default_model import resolve_default
 from app.engine.memory_compactor import cancel_compaction, schedule_compaction
@@ -23,6 +24,7 @@ from app.models import (Agent, ChatRequest, ChatResponse, ChatMessage,
                         DeviceResult, ModelConfig, SpeakRequest, TranscribeRequest)
 from app.storage.sessions import (delegation_history, memory_context, recent_tools, record_turn, record_user_turn, steps_from,
                                   tool_history)
+from app.tools.registry import ToolRegistry
 
 log = logging.getLogger(__name__)
 
@@ -108,7 +110,7 @@ async def _route_auto(req: ChatRequest, request: Request, session: dict,
         raise HTTPException(404, str(e))
     req.agent_auto = was_auto
     if invoked and not was_auto:
-        req.agent_id = invocation_agent(invoked, stores, request.app.state.tool_registry,
+        req.agent_id = invocation_agent(invoked.skills, stores, request.app.state.tool_registry,
                                         req.agent_id, req.tools) or req.agent_id
     return note
 
@@ -340,6 +342,72 @@ async def chat_capabilities(request: Request, agent_id: str = "",
     except Exception as e:
         log.debug("Chat capabilities for '%s': %s", agent_id, e)
     return out
+
+
+@router.get("/inject")
+async def chat_inject(request: Request, agent_id: str = "") -> dict:
+    """What the chat's "+" offers with ``agent_id``: the skills the user may
+    start and the tools they may switch on or lend, each with what picking it
+    does. Decided by the rules the turn applies (invocation_agent,
+    lendable), so the menu never promises what the turn refuses. On Auto, or
+    for an agent that is gone, nothing has a state: the agent is known only
+    once the message is routed.
+
+    A skill: ``runs_on`` is the agent the chat moves to ("" = this one),
+    ``lend`` the tools lent with it, ``missing`` those no agent can give it
+    (it cannot run). One whose agent is switched off is left out: it runs
+    nowhere. A tool: ``state`` is ``on`` (always in the turn), ``gate``
+    (held behind activate_tools), ``lend`` or ``locked`` (granted only on
+    the agent's page); ``tokens`` is what its schema adds to every request."""
+    stores: Stores = request.app.state.stores
+    registry: ToolRegistry = request.app.state.tool_registry
+    agent = stores.agents.get(agent_id) if agent_id and agent_id != AUTO else None
+    held: set[str] | None = None
+    if agent is not None:
+        grant = agent.get("tools", [])
+        # An MCP wildcard is expanded only by the definitions.
+        held = set(registry.expand_tool_ids(grant)) | {
+            d["id"] for d in registry.get_definitions_for_agent(grant)}
+    out_skills = []
+    for skill in sorted(skills.load_skills().values(), key=lambda s: s.id):
+        owner = stores.agents.get(skill.agent) if skill.agent else None
+        if not skill.user_invocable or (owner and not owner.get("enabled", True)):
+            continue
+        row = {"id": skill.id, "description": skill.description,
+               "argument_hint": skill.argument_hint, "user_only": not skill.model_invocable,
+               "runs_on": "", "lend": [], "missing": []}
+        if held is not None:
+            target = invocation_agent((skill,), stores, registry, agent_id,
+                                      list(skill.tools)) or agent_id
+            if target != agent_id:
+                row["runs_on"] = target
+            else:
+                absent = [t for t in skill.tools if t not in held]
+                can_lend = {d["id"] for d in registry.get_definitions_for_agent(absent)
+                            if lendable(d)}
+                row["lend"] = [t for t in absent if t in can_lend]
+                row["missing"] = [t for t in absent if t not in can_lend]
+        out_skills.append(row)
+    out_tools = []
+    for d in registry.get_all_definitions(include_mcp=True):
+        # The gate is no tool to pick, and a memory tool works only with the
+        # agent's memory on.
+        if d["id"] == "activate_tools" or d.get("category") == "memory" \
+                or d.get("available") is False:
+            continue
+        state = None
+        if held is not None:
+            state = (("gate" if agent.get("lazy_tools") else "on") if d["id"] in held
+                     else "lend" if lendable(d) else "locked")
+        server = (d.get("mcp") or {}).get("server")
+        out_tools.append({
+            "id": d["id"], "name": d.get("name") or d["id"],
+            "description": d.get("description", ""),
+            "group": d.get("category") or (f"mcp:{server}" if server else ""),
+            "state": state,
+            "tokens": LLMProvider._estimate_tokens(
+                json.dumps(ToolRegistry.to_openai_format([d])))})
+    return {"skills": out_skills, "tools": out_tools}
 
 
 # The container a browser records in -> the extension of the stored file.

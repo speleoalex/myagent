@@ -248,20 +248,21 @@ def _usable(stores: Stores, agent_id: str | None) -> bool:
     return data is not None and data.get("enabled", True)
 
 
-def invocation_agent(invoked: skills.Invocation, stores: Stores,
+def invocation_agent(chosen: tuple[skills.Skill, ...], stores: Stores,
                      tool_registry: ToolRegistry, first: str | None,
                      lent: list[str] | None = None) -> str | None:
-    """The agent a skill invocation runs on: the one a skill names (when it
-    exists and is on), else the first enabled agent holding every tool the
-    skills need, trying ``first``, then master, then the others by id. None
-    when no agent has them: the executor then refuses with the list.
+    """The agent the ``chosen`` skills run on when the user starts them: the
+    one a skill names (when it exists and is on), else the first enabled
+    agent holding every tool the skills need, trying ``first``, then master,
+    then the others by id. None when no agent has them: the executor then
+    refuses with the list.
 
     ``lent``: the tools the user lent the web chat (ChatRequest.tools), which
     ``first``, the chat's agent, holds for this turn."""
-    for skill in invoked.skills:
+    for skill in chosen:
         if skill.agent and _usable(stores, skill.agent):
             return skill.agent
-    needed = {t for s in invoked.skills for t in s.tools}
+    needed = {t for s in chosen for t in s.tools}
     extra = {d["id"] for d in tool_registry.get_definitions_for_agent(lent or [])
              if lendable(d)}
     order = [first, _MASTER_ID, *sorted(a["id"] for a in stores.agents.list_all())]
@@ -308,7 +309,7 @@ async def resolve_auto(agent_id: str, message: str, session: dict, stores: Store
         raise ValueError("No enabled agents to route to")
     invoked = skills.invocation(message)
     if invoked:
-        return invocation_agent(invoked, stores, tool_registry,
+        return invocation_agent(invoked.skills, stores, tool_registry,
                                 last if _usable(stores, last) else None) or fallback, None
     picked = await pick_agent(message, stores, tool_registry,
                               model_override=model_override,

@@ -1,6 +1,7 @@
 ---
 description: Build a web page (HTML page, report, dashboard, small web app), shown in the chat or published on the web.
 tools: file_write, make_dir, show_file
+argument-hint: [what the page shows]
 ---
 
 # Instructions for creating a web page

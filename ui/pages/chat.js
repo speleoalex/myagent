@@ -91,6 +91,10 @@ function Chat({ args }) {
             messages: [], sessionId: null, storedAgent: '', live: false, sending: false,
             attachments: [], pasted: 0, text: '', historyOpen: false, dragging: false, voice: null,
             turn: null, watch: null, stick: true, view: null, loaded: false,
+            // The "+": the tools switched on for the chat, the skill picked
+            // for the next message, GET /chat/inject, which panel is open,
+            // and the `/` list's highlighted row and the text it was closed at.
+            tools: [], skill: null, inject: null, menu: null, slashActive: 0, slashClosed: null,
         };
         // One function for the page's life: the messages are memoized, and a
         // new one each render would redraw every message on every token.
@@ -218,7 +222,7 @@ function Chat({ args }) {
             body: JSON.stringify({
                 agent_id: chat.agentId, message, attachments: attachments.map(forSend), transcribed,
                 model_override: chat.modelOverride, reasoning: chat.reasoning, spoken: speak,
-                device: chat.caps?.device_tools ? DeviceTools.declaration() : null,
+                device: chat.caps?.device_tools ? DeviceTools.declaration() : null, tools: chat.tools,
             }),
         }), controller, speak);
         finishTurn(controller);
@@ -325,6 +329,7 @@ function Chat({ args }) {
     const startChat = async agentId => {
         const session = await App.api('POST', '/sessions/new', { agent_id: agentId }).catch(() => null);
         chat.attachments = [];
+        chat.skill = null;
         queue.length = 0;
         loadSessions();
         return session;
@@ -353,6 +358,7 @@ function Chat({ args }) {
         chat.modelOverride = chat.models.some(model => model.id === session.model_override) ? session.model_override : null;
         // `false` is a real choice here: test presence, not truth.
         chat.reasoning = session.reasoning !== undefined ? session.reasoning : null;
+        chat.tools = session.tools_on || [];
         chat.messages = messagesFromSession(session);
         chat.loaded = true;
         setCurrentMeta(session);
@@ -435,6 +441,18 @@ function Chat({ args }) {
         });
     }, [chat.agents, chat.agentId, chat.modelOverride]);
 
+    // What the "+" offers depends on the agent: its grant says what is on,
+    // what would be lent, which skills take the chat to another agent.
+    useEffect(() => {
+        if (!chat.agents?.length) return;
+        const agentId = chat.agentId;
+        App.api('GET', '/chat/inject?agent_id=' + encodeURIComponent(agentId)).catch(() => null).then(data => {
+            if (chat.agentId !== agentId) return;
+            chat.inject = data;
+            redraw();
+        });
+    }, [chat.agents, chat.agentId]);
+
     // Follow the bottom while the reader is there; leave them where they
     // scrolled to otherwise.
     useLayoutEffect(() => {
@@ -468,13 +486,17 @@ function Chat({ args }) {
         loadSessions();
         location.hash = '#/chat';
     };
+    /** The message with the picked skill in front, as written by hand: the
+     *  server reads it. Typed or spoken, the skill is used up by sending. */
+    const skillText = text => chat.skill ? `/${chat.skill.id}${text ? ' ' + text : ''}` : text;
     /** What the box holds, taken out of it; null when it is empty. */
     const takeDraft = () => {
-        const text = chat.text.trim();
+        const text = skillText(chat.text.trim());
         if (viewing() || (!text && !chat.attachments.length)) return null;
         const draft = { key: messageKey(), text, attachments: chat.attachments };
         chat.text = '';
         chat.attachments = [];
+        chat.skill = null;
         return draft;
     };
     /** While an answer is coming, or the chat is still loading, sending
@@ -575,8 +597,9 @@ function Chat({ args }) {
             const text = (result?.text || '').trim();
             if (!text) return App.toast(i18n('chat.voiceNoSpeech'), 'warning');
             const mime = blob.type.split(';')[0];
-            const draft = { key: messageKey(), text, transcribed: true,
+            const draft = { key: messageKey(), text: skillText(text), transcribed: true,
                             attachments: [{ name: `${i18n('chat.voiceFile')}.${voice.extension}`, kind: 'audio', data, mime }] };
+            chat.skill = null;
             // Same road as a typed message: now, or after the answer coming.
             if (!chat.sending && chat.loaded && !viewing()) send(draft.text, draft.attachments, true);
             else {
@@ -645,7 +668,52 @@ function Chat({ args }) {
     const toggleDevice = async tool => {
         if (!await DeviceTools.toggle(tool.name)) App.toast(i18n('chat.deviceRefused', { tool: i18n(tool.label) }), 'warning');
     };
+    const toggleTool = id => {
+        chat.tools = chat.tools.includes(id) ? chat.tools.filter(each => each !== id) : [...chat.tools, id];
+        redraw();
+    };
+    /** A skill for the next message, from the "+" or the `/` list: what was
+     *  typed as `/name` becomes its label. It may take the chat to the agent
+     *  that runs it, or lend the chat the tools it lacks. */
+    const pickSkill = skill => {
+        chat.skill = skill;
+        if (/^\/\S*$/.test(chat.text)) chat.text = '';
+        if (skill.runs_on) {
+            chat.agentId = skill.runs_on;
+            chat.reasoning = null;
+        }
+        chat.tools = [...new Set([...chat.tools, ...skill.lend])];
+        chat.menu = null;
+        redraw();
+        input.current?.focus();
+    };
+    /** The skills the `/` at the start of the message lists, while the first
+     *  word is still being typed. */
+    const slashMatches = () => {
+        const typed = /^\/(\S*)$/.exec(chat.text);
+        if (!typed || chat.skill || viewing() || !chat.inject || chat.text === chat.slashClosed) return [];
+        return matchSkills(chat.inject.skills, typed[1]);
+    };
     const keys = event => {
+        const matches = slashMatches();
+        if (matches.length) {
+            const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+            if (step) {
+                event.preventDefault();
+                chat.slashActive = (chat.slashActive + step + matches.length) % matches.length;
+                return redraw();
+            }
+            if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
+                event.preventDefault();
+                const skill = matches[Math.min(chat.slashActive, matches.length - 1)];
+                if (!skill.missing.length) pickSkill(skill);
+                return;
+            }
+            if (event.key === 'Escape') {
+                chat.slashClosed = chat.text;
+                return redraw();
+            }
+        }
         // A touch keyboard has no Shift+Enter: there Enter is a new line.
         if (event.key === 'Enter' && !event.shiftKey && !window.matchMedia('(pointer: coarse)').matches) {
             event.preventDefault();
@@ -684,14 +752,19 @@ function Chat({ args }) {
     // Regenerating re-sends the last user turn: not a job's report, which
     // nobody typed and which a second run would not reproduce.
     const lastAsked = [...visible].reverse().find(message => message.role === 'user');
-    const hasDraft = !!(chat.text.trim() || chat.attachments.length);
+    const hasDraft = !!(chat.text.trim() || chat.attachments.length || chat.skill);
     const voice = chat.voice;
     const showMic = !readOnly && !!caps?.transcribe && canRecord();
     const canListen = Voice.available();
-    // The device's own tools, when the agent accepts them. The button shows
-    // which are on: what is being shared must always be in sight.
+    // The device's own tools, when the agent accepts them. Those that are on
+    // are labels above the box: what is being shared must always be in sight.
     const deviceTools = !readOnly && caps?.device_tools ? DeviceTools.available() : [];
     const deviceOn = deviceTools.filter(tool => DeviceTools.isOn(tool.name));
+    const slash = slashMatches();
+    const toolRow = id => (chat.inject?.tools || []).find(tool => tool.id === id);
+    // An empty chat offers the skills meant to be started by hand.
+    const starters = !readOnly && !visible.length && !chat.skill
+        ? (chat.inject?.skills || []).filter(skill => skill.user_only && !skill.missing.length).slice(0, 4) : [];
     const cloudModel = !!chat.models.find(model => model.id === caps?.model_id)?.cloud;
     const elapsed = voice ? Math.floor((Date.now() - voice.started) / 1000) : 0;
     let userTurn = 0;
@@ -782,7 +855,24 @@ function Chat({ args }) {
                             title=${i18n('chat.jobStop')} aria-label=${i18n('chat.jobStop')} onClick=${() => stopJob(job)}><i class="bi bi-stop-fill"></i></button>`}
                 </span>`)}
             </div>`}
-            ${chat.attachments.length > 0 && html`<div class="d-flex flex-wrap gap-2 mb-2">
+            ${!readOnly && (chat.attachments.length > 0 || chat.skill || chat.tools.length > 0 || deviceOn.length > 0) && html`<div class="d-flex flex-wrap gap-2 mb-2">
+                ${chat.skill && html`<span class="badge text-bg-primary d-inline-flex align-items-center p-1 attach-chip" title=${chat.skill.description}>
+                    <i class="bi bi-lightning-charge me-1"></i><span class="small">/${chat.skill.id}${chat.skill.runs_on ? ' → ' + name(chat.skill.runs_on) : ''}</span>
+                    <button type="button" class="btn-close btn-close-white ms-1" aria-label=${i18n('common.delete')}
+                            onClick=${() => { chat.skill = null; redraw(); }}></button>
+                </span>`}
+                ${chat.tools.map(id => {
+                    const lent = toolRow(id)?.state === 'lend';
+                    return html`<span class=${'badge border d-inline-flex align-items-center p-1 attach-chip ' + (lent ? 'text-bg-warning' : 'text-bg-light')} key=${'tool-' + id}
+                            title=${toolRow(id)?.description || id}>
+                        <i class="bi bi-tools me-1"></i><span class="small">${toolRow(id)?.name || id}${lent ? ' · ' + i18n('chat.toolLent') : ''}</span>
+                        <button type="button" class="btn-close ms-1" aria-label=${i18n('common.delete')} onClick=${() => toggleTool(id)}></button>
+                    </span>`;
+                })}
+                ${deviceOn.map(tool => html`<span class="badge text-bg-light border d-inline-flex align-items-center p-1 attach-chip" key=${'device-' + tool.name}>
+                    <i class=${'bi ' + tool.icon + ' me-1'}></i><span class="small">${i18n(tool.label)}</span>
+                    <button type="button" class="btn-close ms-1" aria-label=${i18n('common.delete')} onClick=${() => toggleDevice(tool)}></button>
+                </span>`)}
                 ${chat.attachments.map((attachment, index) => html`<span class="badge text-bg-light border d-inline-flex align-items-center p-1 attach-chip" key=${index}>
                     ${attachment.kind === 'image' ? html`<img src=${attachment.data} alt="" class="me-1" />` : html`<i class="bi bi-file-earmark-text me-1"></i>`}
                     <span class="small">${attachment.name}</span>
@@ -791,8 +881,15 @@ function Chat({ args }) {
                 </span>`)}
             </div>`}
             <div class="input-group chat-composer">
-                <button class="btn btn-outline-secondary" type="button" title=${i18n('chat.attachTitle')} aria-label=${i18n('chat.attachTitle')}
-                        disabled=${readOnly} onClick=${() => fileInput.current.click()}><i class="bi bi-paperclip"></i></button>
+                <${InjectMenu} open=${slash.length ? 'slash' : chat.menu} data=${chat.inject} query=${chat.text.slice(1)}
+                    active=${Math.min(chat.slashActive, slash.length - 1)} chatTools=${chat.tools} disabled=${readOnly} name=${name}
+                    device=${deviceTools.map(tool => ({ ...tool, on: DeviceTools.isOn(tool.name) }))} cloud=${cloudModel}
+                    on=${{
+                        toggle: () => { chat.menu = chat.menu ? null : 'menu'; redraw(); },
+                        close: () => { chat.menu = null; if (slash.length) chat.slashClosed = chat.text; redraw(); },
+                        attach: () => { chat.menu = null; redraw(); fileInput.current.click(); },
+                        pickSkill, toggleTool, toggleDevice,
+                    }} />
                 ${showMic && (!voice
                     ? html`<button class="btn btn-outline-secondary" type="button" title=${i18n('chat.voiceTitle')} aria-label=${i18n('chat.voiceTitle')}
                                    onClick=${record}><i class="bi bi-mic"></i></button>`
@@ -803,25 +900,9 @@ function Chat({ args }) {
                                    onClick=${() => stopVoice(true)}><i class="bi bi-x-lg"></i></button>`
                     : html`<button class="btn btn-outline-secondary" type="button" disabled title=${i18n('chat.voiceTranscribing')} aria-label=${i18n('chat.voiceTranscribing')}>
                                    <span class="spinner-border spinner-border-sm"></span></button>`)}
-                ${deviceTools.length > 0 && html`
-                    <button type="button" class=${'btn ' + (deviceOn.length ? 'btn-outline-primary active' : 'btn-outline-secondary')}
-                            data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
-                            title=${i18n('chat.deviceTitle')} aria-label=${i18n('chat.deviceTitle')}>
-                        ${deviceOn.length ? deviceOn.map(tool => html`<i class=${'bi ' + tool.icon + ' mx-1'} key=${tool.name}></i>`) : html`<i class="bi bi-toggles"></i>`}
-                    </button>
-                    <div class="dropdown-menu device-menu">
-                        <div class="dropdown-header text-wrap">${i18n('chat.deviceHint')}</div>
-                        ${deviceTools.map(tool => html`<button type="button" class="dropdown-item d-flex align-items-center" key=${tool.name}
-                                role="menuitemcheckbox" aria-checked=${DeviceTools.isOn(tool.name)} onClick=${() => toggleDevice(tool)}>
-                            <i class=${'bi ' + tool.icon + ' me-2'}></i><span class="me-auto">${i18n(tool.label)}</span>
-                            <i class=${'bi ms-3 ' + (DeviceTools.isOn(tool.name) ? 'bi-toggle-on text-primary' : 'bi-toggle-off text-secondary')}></i>
-                        </button>`)}
-                        ${cloudModel && html`<div class="dropdown-header text-wrap text-warning-emphasis">
-                            <i class="bi bi-cloud"></i> ${i18n('chat.deviceCloud')}</div>`}
-                    </div>`}
                 <textarea ref=${input} class="form-control" rows="1" value=${chat.text} disabled=${readOnly}
                           placeholder=${i18n(readOnly ? 'chat.archivedPlaceholder' : 'chat.inputPlaceholder')} aria-label=${i18n('chat.inputPlaceholder')}
-                          onInput=${event => { chat.text = event.target.value; redraw(); }} onKeyDown=${keys} onPaste=${paste}></textarea>
+                          onInput=${event => { chat.text = event.target.value; chat.slashActive = 0; redraw(); }} onKeyDown=${keys} onPaste=${paste}></textarea>
                 ${caps?.reasoning && !readOnly && html`<button type="button" class=${'btn ' + (reasoningOn ? 'btn-outline-warning active' : 'btn-outline-secondary')}
                         aria-pressed=${reasoningOn} title=${i18n('chat.reasoningTitle')} aria-label=${i18n('chat.reasoning')}
                         onClick=${() => { chat.reasoning = !reasoningOn; redraw(); }}><i class=${'bi ' + (reasoningOn ? 'bi-lightbulb-fill' : 'bi-lightbulb')}></i></button>`}
@@ -840,6 +921,10 @@ function Chat({ args }) {
                            <button type="button" class="btn btn-danger" title=${i18n('chat.stopAndSend')} aria-label=${i18n('chat.stopAndSend')}
                                    onClick=${() => interrupt(takeDraft())}><i class="bi bi-skip-forward-fill"></i></button>`}
             </div>
+            ${starters.length > 0 && html`<div class="d-flex flex-wrap gap-2 mt-2">
+                ${starters.map(skill => html`<button type="button" class="btn btn-sm btn-outline-secondary" key=${skill.id}
+                        title=${skill.description} onClick=${() => pickSkill(skill)}><i class="bi bi-lightning-charge"></i> /${skill.id}</button>`)}
+            </div>`}
             <input type="file" ref=${fileInput} multiple hidden accept=${ATTACH_ACCEPT}
                    onChange=${event => { addFiles([...event.target.files]); event.target.value = ''; }} />
         </div>

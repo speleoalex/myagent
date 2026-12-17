@@ -117,6 +117,8 @@ class Skill:
     user_invocable: bool = True
     model_invocable: bool = True
     agent: str = ""
+    # Shown after the id in the chat's "+" menu, e.g. "[subnet]".
+    argument_hint: str = ""
 
     @property
     def file(self) -> Path:
@@ -136,9 +138,10 @@ class Invocation:
 
 def split_front_matter(text: str) -> tuple[dict[str, str], str]:
     """(the ``key: value`` pairs of the opening ``---`` block, the body after
-    it). Keys are lower-cased; a line without a colon is ignored. No block =
-    no keys and the whole text as body; an unterminated block yields what was
-    read before the end and no body."""
+    it). Keys are lower-cased; a line without a colon is ignored, and one pair
+    of quotes around a value is dropped (Claude Code skills quote YAML-style).
+    No block = no keys and the whole text as body; an unterminated block
+    yields what was read before the end and no body."""
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
         return {}, text
@@ -147,8 +150,11 @@ def split_front_matter(text: str) -> tuple[dict[str, str], str]:
         if line.strip() == "---":
             return out, "\n".join(lines[n + 1:]).strip()
         key, sep, value = line.partition(":")
+        value = value.strip()
+        if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
         if sep and key.strip():
-            out[key.strip().lower()] = value.strip()
+            out[key.strip().lower()] = value
     return out, ""
 
 
@@ -205,7 +211,7 @@ def _load_layer(root: Path, into: dict[str, Skill | None]) -> None:
             folder.name, description, tools, folder,
             user_invocable=_flag(meta, "user-invocable", True),
             model_invocable=not _flag(meta, "disable-model-invocation", False),
-            agent=meta.get("agent", ""))
+            agent=meta.get("agent", ""), argument_hint=meta.get("argument-hint", ""))
 
 
 def load_skills() -> dict[str, Skill]:

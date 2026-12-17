@@ -69,8 +69,10 @@ tools: file_write, make_dir, show_file
 | `user-invocable` | no | `false`: you cannot start it with `/`, only the agent loads it. Default `true` |
 | `disable-model-invocation` | no | `true`: only you start it. The agent does not see it in `activate_tools` and it cannot be pinned. Default `false` |
 | `agent` | no | the agent the skill runs on when you start it, see [Starting a skill yourself](#starting-a-skill-yourself). An id that names no agent on this install is ignored |
+| `argument-hint` | no | what to write after the id, shown next to it in the chat's **+** menu, e.g. `[subnet]` |
 
-The last three keys are Claude Code's, with its defaults.
+The last four keys are Claude Code's, with its defaults. A value in quotes
+is read without them.
 
 To switch off a shipped skill on one install, give it a folder of its own in
 `~/myagent/skills/` holding only this:
@@ -150,6 +152,19 @@ filled in, and the tools the skill names are switched on. It does not have to
 decide to load anything, which is what a small model gets wrong. This works in
 the web chat, from a messaging channel (Telegram commands have no `-`: write
 `/html_page`, the `_` is read as `-`) and as the prompt of a scheduled task.
+
+In the web chat you do not have to remember the id:
+
+- The **+** left of the message box lists the skills you can start with the
+  selected agent. Typing `/` at the start of a message lists them too: arrows
+  and Enter (or Tab) pick one.
+- The list says what picking a skill does: the agent the chat moves to, the
+  tools [lent to the chat](SECURITY.md#what-a-tool-grant-guarantees), or the tools no
+  agent has. A skill with missing tools cannot be picked.
+- A picked skill becomes a label above the box. What you type, or dictate,
+  is its arguments, and the message is sent as `/id arguments`, as if typed.
+- An empty chat offers, under the box, up to four skills with
+  `disable-model-invocation: true`: the ones only you can start.
 
 - The text stays in the conversation, so your next message can build on it.
   It is paid again at every later turn, like a pinned skill, and has the same

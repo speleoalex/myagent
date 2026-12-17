@@ -87,7 +87,8 @@ may still use them, behind a restore point, and you are told what it changed
 from a channel should not hold them either if that matters to you.
 
 **Tools lent to a web chat.** A web chat can switch on, for that chat only, a
-tool its agent does not hold (the `tools` field of the chat request). The
+tool its agent does not hold (the **+** left of the message box, or the
+`tools` field of the chat request). The menu marks such a tool *lent*. The
 agent may then call it in that chat as if it held it. Lending exists only in
 the web chat, which is reached only with the API key. A channel, a scheduled
 task or a background job never lends, and an agent called from the chat does
@@ -157,7 +158,8 @@ and only while it is on. The tools run in your browser, so the
 [sandbox](#sandboxed-agents) does not apply to them.
 
 - **Where it goes.** The picture or the position is handed to the model that
-  answers. With a cloud model it leaves the machine: the device menu says so.
+  answers. With a cloud model it leaves the machine: the chat's **+** menu
+  says so.
 - **What is kept.** Screen captures and photos are saved in the workspace
   under `_resources/`, like every file a tool delivers to the chat, and stay
   there until you delete them. Deleting a chat does not remove them.

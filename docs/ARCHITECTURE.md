@@ -648,6 +648,14 @@ it when `external` is set.
 - `agent_router.invocation_agent` counts the lent tools for the chat's own
   agent: a skill whose missing tool was lent keeps the chat where it is.
 
+The chat's **+** (`ui/components/inject-menu.js`) reads
+`GET /api/chat/inject?agent_id=`: the skills the user may start and the tools
+they may switch on, each with what picking it does. The answer comes from the
+same rules the turn applies (`invocation_agent`, `lendable`), so the menu
+never offers what the turn refuses. A picked skill is sent as the text
+`/id arguments`: the request has no field for it, and the server recognises
+it as if typed.
+
 ## Long-term memory (per-agent)
 
 Opt-in, off by default: an agent with `memory_enabled: true` remembers across
