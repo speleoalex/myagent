@@ -812,16 +812,6 @@ class AgentExecutor:
             step["sub_trace"] = sub_trace
         return step
 
-    def _debug_log(self, msg: str):
-        """Append one line to the trace file, when tracing is on.
-
-        config.debug_enabled() is asked EVERY time rather than cached: the
-        switch lives in Settings and must take effect on the next turn, without
-        a restart — a debug switch that needs one is useless exactly when you
-        reach for it.
-        """
-        trace.log(msg)
-
     def _debug_reset(self, user_message: str):
         """Open a new TURN block in the narrative log.
 
@@ -1494,8 +1484,8 @@ class AgentExecutor:
             self._lazy_active.add(entry["key"])
             restored.append(f"{entry['key']} ({cost})")
         if restored:
-            self._debug_log(f"  LAZY restored from recent turns: {', '.join(restored)}"
-                            f" — {budget} tokens of the share left")
+            trace.log(f"  LAZY restored from recent turns: {', '.join(restored)}"
+                      f" — {budget} tokens of the share left")
 
     def _lazy_gate_def(self) -> dict | None:
         """The ``activate_tools`` definition for right now, or None when there
@@ -1689,7 +1679,7 @@ class AgentExecutor:
                 # silent falling back is not: this is the exact point where a
                 # small model loses the arguments it composed, and the only
                 # trace it leaves is the turn answering in prose.
-                self._debug_log("  NO REPLAY: refused call has no unique id")
+                trace.log("  NO REPLAY: refused call has no unique id")
             messages.append({"role": "assistant", "content": full_content})
 
     @staticmethod
@@ -1782,7 +1772,7 @@ class AgentExecutor:
                   if e["key"] not in self._lazy_active and tool_id in e["tool_ids"]]
         if needed:
             self.activate_tool_categories(needed)
-            self._debug_log(f"  LAZY autoload for {tool_id}: {', '.join(needed)}")
+            trace.log(f"  LAZY autoload for {tool_id}: {', '.join(needed)}")
         return needed
 
     def saw_text(self, needle: str) -> bool:
@@ -2141,7 +2131,7 @@ class AgentExecutor:
             return None
         added = self._lazy_activate_tools(skill.tools)
         if added:
-            self._debug_log(f"  LAZY skill '{skill.id}' switched on: {', '.join(added)}")
+            trace.log(f"  LAZY skill '{skill.id}' switched on: {', '.join(added)}")
         ready = prompts.SKILL_TOOLS_NOTE.format(tools=", ".join(skill.tools)) \
             if skill.tools else ""
         return body + self._skill_files_note(skill) + ready
@@ -2491,7 +2481,7 @@ class AgentExecutor:
         if demoted:
             state["used"] = max(0, used)
             state["demoted"] = demoted
-            self._debug_log(
+            trace.log(
                 f"  CONTEXT: demoted {demoted} tool result(s) to fit "
                 f"{state['used']}/{fit} tokens (window {state['window']})")
             log.info("Agent '%s': demoted %d tool result(s) to fit the context",
@@ -2789,7 +2779,7 @@ class AgentExecutor:
         if refused:
             # The conversation goes back as it came: the model never saw this
             # message, so there is nothing for a later turn to remember.
-            self._debug_log(f"  {refused}")
+            trace.log(f"  {refused}")
             yield {"type": "error", "data": refused}
             yield {"type": "done", "data": ChatResponse(
                 reply=refused, trace=self._build_trace(refused, 0, []),
@@ -2856,7 +2846,7 @@ class AgentExecutor:
                 # was talking to and at which URL (see LLMProvider.explain_error).
                 err_msg = self.provider.explain_error(e)
                 log.error("LLM stream failed: %s", err_msg)
-                self._debug_log(f"LLM stream FAILED: {err_msg}")
+                trace.log(f"LLM stream FAILED: {err_msg}")
                 turn.stream_error = err_msg
                 # Break out of the loop; the post-loop code decides whether to
                 # salvage a partial answer (tool results this turn) or surface
@@ -2867,10 +2857,10 @@ class AgentExecutor:
 
             # Debug log LLM response (complete)
             if turn.reasoning:
-                self._debug_log(f"LLM reasoning: {len(turn.reasoning)} chars (see api.log.md)")
-            self._debug_log(f"LLM response content: {full_content or ''}")
+                trace.log(f"LLM reasoning: {len(turn.reasoning)} chars (see api.log.md)")
+            trace.log(f"LLM response content: {full_content or ''}")
             if tool_calls:
-                self._debug_log(f"  Structured tool_calls: {json.dumps(tool_calls, ensure_ascii=False)}")
+                trace.log(f"  Structured tool_calls: {json.dumps(tool_calls, ensure_ascii=False)}")
 
             # Scoped to everything the agent HOLDS, not to what was sent: with
             # lazy tools the two differ, and a call to a held-but-unloaded tool
@@ -2899,7 +2889,7 @@ class AgentExecutor:
                 turn.tools_downgrade_retried = True
                 turn.iterations -= 1  # the model was flying blind; don't charge the round
                 yield {"type": "clear_tokens"}
-                self._debug_log("  Endpoint rejected tools -> redoing round with text-protocol prompt")
+                trace.log("  Endpoint rejected tools -> redoing round with text-protocol prompt")
                 continue
 
             if tool_calls:
@@ -2953,7 +2943,7 @@ class AgentExecutor:
         lent_defs = [d for d in chosen if d["id"] not in held and lendable(d)]
         self._lent = {d["id"] for d in lent_defs}
         if self._lent:
-            self._debug_log(f"  LENT by the user: {', '.join(sorted(self._lent))}")
+            trace.log(f"  LENT by the user: {', '.join(sorted(self._lent))}")
         return chosen, lent_defs
 
     async def _open_attachments(self, attachments: list[dict] | None,
@@ -3011,7 +3001,7 @@ class AgentExecutor:
             self._turn_skills.pop(skill.id, None)
             added = self._lazy_activate_tools(skill.tools)
             if added:
-                self._debug_log(f"  LAZY /{skill.id} switched on: {', '.join(added)}")
+                trace.log(f"  LAZY /{skill.id} switched on: {', '.join(added)}")
         await self._lazy_restore(tool_defs, recent_tools)
         return self._lazy_filter(tool_defs)
 
@@ -3084,7 +3074,7 @@ class AgentExecutor:
         current_temp = self.agent.temperature
         if turn.use_response_temp and self.agent.response_temperature is not None:
             current_temp = self.agent.response_temperature
-            self._debug_log(f"  Using response_temperature: {current_temp}")
+            trace.log(f"  Using response_temperature: {current_temp}")
 
         # Update system prompt if provider fell back to no-tools mode
         # (keeping the turn-scoped suffix: memory + attachments manifest)
@@ -3097,11 +3087,11 @@ class AgentExecutor:
         # prompt included — this is where "Available Agents" shows up).
         # Everything needed to replay the call by hand: who, on what, with
         # which sampling, which tool schemas, and the exact messages.
-        self._debug_log(
+        trace.log(
             f"\n--- iteration {turn.iterations}  agent '{self.agent.id}'"
             f"  depth {self.depth}"
             f"  {_now_iso()} ---")
-        self._debug_log(
+        trace.log(
             f"Request: model={getattr(self.model_config, 'model', '?')} "
             f"temperature={current_temp} "
             f"protocol={'native' if self.provider.supports_tools is not False else 'text'} "
@@ -3205,7 +3195,7 @@ class AgentExecutor:
             parsed = self._parse_text_tool_calls(content, callable_defs)
             if parsed:
                 log.info("Stream fallback: parsed %d tool call(s) from text", len(parsed))
-                self._debug_log(f"  Parsed from text: {json.dumps(parsed, ensure_ascii=False)}")
+                trace.log(f"  Parsed from text: {json.dumps(parsed, ensure_ascii=False)}")
                 return parsed, False
             if (text_mode and turn.malformed_retries < _MAX_MALFORMED_RETRIES
                     and self._looks_like_tool_call(content, callable_defs)):
@@ -3217,7 +3207,7 @@ class AgentExecutor:
                 # tool_call is structured by construction.
                 turn.malformed_retries += 1
                 log.info("Malformed text tool call, asking the model to resend")
-                self._debug_log("  MALFORMED tool call -> asking for a resend")
+                trace.log("  MALFORMED tool call -> asking for a resend")
                 return None, True
         # A reply that is only a call to a tool this agent does not hold:
         # run it through the dispatch, whose permission check answers
@@ -3225,7 +3215,7 @@ class AgentExecutor:
         # words instead of the raw JSON reaching the user as the reply.
         stray = stray_tool_call(content)
         if stray:
-            self._debug_log(f"  Call to an unheld tool: {json.dumps(stray, ensure_ascii=False)}")
+            trace.log(f"  Call to an unheld tool: {json.dumps(stray, ensure_ascii=False)}")
             return [stray], False
         return None, False
 
@@ -3245,9 +3235,9 @@ class AgentExecutor:
                 turn.recallable.pop(key, None)
                 turn.pinned.add(key)
                 repeat = False
-                self._debug_log(f"  RECALL allowed: {key[0]}({key[1][:80]})")
+                trace.log(f"  RECALL allowed: {key[0]}({key[1][:80]})")
             if key in seen or repeat:
-                self._debug_log(f"  DEDUP skipped: {key[0]}({key[1][:80]})")
+                trace.log(f"  DEDUP skipped: {key[0]}({key[1][:80]})")
                 continue
             seen.add(key)
             unique.append(tc)
@@ -3262,7 +3252,7 @@ class AgentExecutor:
             # the malformed-call retry already uses.
             if turn.dedup_nudges < _MAX_MALFORMED_RETRIES:
                 turn.dedup_nudges += 1
-                self._debug_log("  ALL CALLS DEDUPED -> nudging for an answer")
+                trace.log("  ALL CALLS DEDUPED -> nudging for an answer")
                 return None, True
         return unique or None, False
 
@@ -3295,8 +3285,8 @@ class AgentExecutor:
             elif (turn.delivery_round and _tool_call_name(tc) == turn.delivery_tool
                     and turn.delivery_calls < _DELIVERY_CALLS_MAX):
                 turn.delivery_calls += 1
-                self._debug_log(f"  DELIVERY: {turn.delivery_tool} let past the budget "
-                                f"({turn.delivery_calls}/{_DELIVERY_CALLS_MAX})")
+                trace.log(f"  DELIVERY: {turn.delivery_tool} let past the budget "
+                          f"({turn.delivery_calls}/{_DELIVERY_CALLS_MAX})")
                 free_idx.add(idx)
         free = [tc for i, tc in enumerate(tool_calls) if i in free_idx]
         if len(free_idx) < len(tool_calls):
@@ -3321,7 +3311,7 @@ class AgentExecutor:
                     preferred=tuple(_tool_call_name(tc) for tc in refused_calls))
             if turn.delivery_tool and not turn.delivery_offered:
                 turn.delivery_offered = turn.delivery_round = True
-                self._debug_log(
+                trace.log(
                     f"  {self.budget_hit} reached: refused {refused}; "
                     f"reserving a {turn.delivery_tool} round")
                 log.warning("Agent '%s' hit %s; offering a %s round",
@@ -3356,9 +3346,9 @@ class AgentExecutor:
                 # a delivery round, and nothing downstream may read it
                 # as one.
                 turn.honest_round_used = True
-                self._debug_log(f"  {self.budget_hit} reached: refused "
-                                f"{refused}; no delivery tool, forcing an "
-                                f"honest no-tool answer")
+                trace.log(f"  {self.budget_hit} reached: refused "
+                          f"{refused}; no delivery tool, forcing an "
+                          f"honest no-tool answer")
                 log.warning("Agent '%s' hit %s; no delivery tool held, "
                             "forcing the answer", self.agent.id, self.budget_hit)
                 self._append_refused(
@@ -3368,7 +3358,7 @@ class AgentExecutor:
                 turn.use_response_temp = True
                 turn.extra_round = True
                 return None, True
-            self._debug_log(f"  MAX TOOL CALLS reached ({turn.max_tool_calls}), forcing answer")
+            trace.log(f"  MAX TOOL CALLS reached ({turn.max_tool_calls}), forcing answer")
             log.warning("Agent '%s' hit max_tool_calls limit (%d)", self.agent.id, turn.max_tool_calls)
         return free or None, False
 
@@ -3419,7 +3409,7 @@ class AgentExecutor:
                 prompts.BUDGET_WARNING_RESERVE.format(tool=deliver_with)
                 if deliver_with
                 else prompts.BUDGET_WARNING_NO_RESERVE)
-            self._debug_log(f"  BUDGET WARNING: {left} of {turn.max_tool_calls} left")
+            trace.log(f"  BUDGET WARNING: {left} of {turn.max_tool_calls} left")
         return result
 
     async def _run_calls(self, turn: TurnState, tool_calls: list[dict],
@@ -3457,7 +3447,7 @@ class AgentExecutor:
             if call not in self._calls:
                 batch = _started_together(tool_calls, call_idx)
                 if len(batch) > 1:
-                    self._debug_log(f"  PARALLEL: {len(batch)} delegations started together")
+                    trace.log(f"  PARALLEL: {len(batch)} delegations started together")
                 for number, started in enumerate(batch, call):
                     yield {"type": "tool_start", "data": {
                         "tool": _tool_call_name(started),
@@ -3509,7 +3499,7 @@ class AgentExecutor:
                                    sources=step_sources, call=call)
             turn.trace_steps.append(step)
             yield {"type": "tool_result", "data": {**_step_summary(step), "call": call}}
-            self._debug_log(f"  Tool result: {func_name} -> {trace.content(result)}")
+            trace.log(f"  Tool result: {func_name} -> {trace.content(result)}")
 
             self._hand_result(turn, func_name, call_id, result)
 
@@ -3557,7 +3547,7 @@ class AgentExecutor:
             if ((turn.total_tool_calls >= turn.max_tool_calls and not turn.delivery_round)
                     or turn.iterations + 1 >= self.agent.max_iterations):
                 turn.use_response_temp = True
-            self._debug_log("  Added 'decide: next tool or answer' nudge")
+            trace.log("  Added 'decide: next tool or answer' nudge")
 
         # A picture a tool returned reaches the model in a user turn:
         # `tool` messages are text only on OpenAI-compatible endpoints.
@@ -3589,7 +3579,7 @@ class AgentExecutor:
         if turn.delivery_round:
             rebuilt = self._delivery_defs(rebuilt, turn.delivery_tool)
         self._retool(turn, rebuilt)
-        self._debug_log(
+        trace.log(
             f"  LAZY activated: {', '.join(sorted(self._lazy_active | self._lazy_tools))}"
             f" -> {len(turn.tool_defs)} schema(s) now visible")
         # A round spent only on switching tools on did no work, so it is
@@ -3657,7 +3647,7 @@ class AgentExecutor:
             # reached the stored history — the next turn saw the question
             # and no reply.
             turn.messages.append({"role": "assistant", "content": reply.content.strip()})
-            self._debug_log("  Forced final answer synthesized")
+            trace.log("  Forced final answer synthesized")
 
     def _conversation_out(self, turn: TurnState) -> list[ChatMessage]:
         """The conversation the caller stores: the whole window, not what was
