@@ -13,11 +13,11 @@ from app.engine.channel_turn import run_channel_turn
 from app.engine.session_turn import make_web_drive, mark_foreign_if_auto
 from app.engine.device_tools import DeviceTools
 from app.engine.jobs import reply_address
-from app.engine.executor import AgentExecutor, Stores, resolve_model_for_agent
+from app.engine.executor import AgentExecutor, Stores
 from app.engine.turn.permissions import lendable
 from app.engine.llm_provider import LLMProvider
 from app.engine import model_probe
-from app.engine.default_model import resolve_default
+from app.engine.default_model import resolve_default, resolve_model_for_agent
 from app.engine.memory_compactor import cancel_compaction, schedule_compaction
 from app.ids import is_valid_id
 from app.storage.attachments import MAX_BYTES, is_text, store_attachment

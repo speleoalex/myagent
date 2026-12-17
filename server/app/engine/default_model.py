@@ -25,6 +25,9 @@ The result is memoised because ``call_agent`` builds one executor per
 delegation: without it a single ``master`` turn would re-scan ``/api/tags``
 once per sub-agent. A degraded answer is held for ``MISS_TTL`` only, so "start
 Ollama, send another message" works instead of waiting out the full window.
+
+``resolve_model_for_agent`` places that default in its precedence: the default,
+then the agent's own model, then the model picked in the chat.
 """
 from __future__ import annotations
 
@@ -34,9 +37,14 @@ import time
 
 import httpx
 
+from typing import TYPE_CHECKING
+
 from app import config
 from app.engine import model_probe, providers
-from app.models import CHAT_KIND, ModelConfig
+from app.models import CHAT_KIND, Agent, ModelConfig
+
+if TYPE_CHECKING:
+    from app.engine.executor import Stores
 
 log = logging.getLogger(__name__)
 
@@ -260,3 +268,82 @@ async def _decide(
                 f"{fallback.name}. Choose one in Settings to make it permanent.")
     log.warning("Default model fallback: %s", note)
     return fallback, note, None
+
+
+def _refuse_image_model(cfg: ModelConfig, where: str) -> None:
+    """A model that is not kind=chat (an image generator, an embedder) can't
+    serve a chat turn; say so before the first /v1/chat/completions comes back
+    as a 404. The UI hides them from both pickers, but the id also travels in
+    the request body and in agent files edited by hand; resolve_default has
+    the same guard for the default."""
+    if cfg.kind != CHAT_KIND:
+        raise ValueError(
+            f"'{cfg.name}' ({where}) is registered as a {cfg.kind} model and "
+            "cannot answer a chat. Pick a chat model; image generators and "
+            "embedders are chosen for their own purpose under Settings -> Models."
+        )
+
+
+async def resolve_model_for_agent(
+    agent: Agent, stores: Stores, model_override: str | None = None,
+    over_pin: bool = True,
+) -> tuple[ModelConfig, str | None]:
+    """Which model answers for this agent, and what to warn the user about.
+
+    Its own function because the answer is asked for OUTSIDE a turn too: the
+    chat has to know whether the model it is about to talk to can be told not
+    to reason, and a second copy of this precedence would be a second set of
+    rules to keep in step.
+    """
+    # Resolve the model. The sentinel "default" (or an unset model_id) means
+    # "use the default model configured in Settings". Read config.settings
+    # live — it's reassigned when settings are updated.
+    #
+    # Precedence: the system default, then the agent's own model, then
+    # ``model_override`` (the web UI's chat selector), which wins over both
+    # for the agent the user is talking to: a pick in the chat is the most
+    # specific choice there is. ``over_pin=False`` is for an agent reached by
+    # delegation (a sub-agent, a background job's worker): the chat's pick
+    # still replaces its DEFAULT, but a specialist pinned to its own model
+    # (vision, a bigger cloud model) keeps it, since the user picked a model
+    # for the chat, not for every agent behind it. The override is loaded
+    # directly, no resolve_default fallback and no notice: it is an explicit
+    # pick, and silently swapping an explicit pick is exactly what the
+    # notice machinery exists to prevent.
+    #
+    # An agent on the default otherwise goes through resolve_default, which
+    # falls back to a reachable local model when the configured one is down
+    # or gone — otherwise a fresh install (default: llama.cpp on :8080)
+    # fails on the first message even with Ollama running. It never writes
+    # settings, so the user's choice comes back the moment their backend
+    # does.
+    model_id = agent.model_id
+    notice: str | None = None
+    if model_override and (over_pin or model_id in ("", "default")):
+        model_data = stores.models.get(model_override)
+        if model_data is None:
+            known = ", ".join(sorted(
+                d.get("id", "") for d in stores.models.list_all())) or "none"
+            raise ValueError(
+                f"Model '{model_override}' (picked for this chat) no longer "
+                f"exists. Pick another model, or set the chat back to the "
+                f"default (available: {known})."
+            )
+        model_config = ModelConfig(**model_data)
+        _refuse_image_model(model_config, "picked for this chat")
+    elif model_id in ("", "default"):
+        model_config, notice = await resolve_default(
+            stores.models, config.settings.default_model_id)
+    else:
+        model_data = stores.models.get(model_id)
+        if model_data is None:
+            known = ", ".join(sorted(
+                d.get("id", "") for d in stores.models.list_all())) or "none"
+            raise ValueError(
+                f"Model '{model_id}' no longer exists. Point this agent at "
+                f"an existing model, or set it back to the default "
+                f"(available: {known})."
+            )
+        model_config = ModelConfig(**model_data)
+        _refuse_image_model(model_config, f"pinned on agent '{agent.id}'")
+    return model_config, notice

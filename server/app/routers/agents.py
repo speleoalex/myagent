@@ -11,7 +11,7 @@ from app import agent_package, config, skills
 from app.ids import is_valid_id
 from app.models import Agent
 from app.engine.agent_router import AUTO as RESERVED_AGENT_ID
-from app.engine.executor import resolve_model_for_agent
+from app.engine.default_model import resolve_model_for_agent
 from app.engine.llm_provider import LLMProvider
 from app.tools.registry import ToolRegistry
 from app.routers.crud import get_or_404, require_absent, require_exists
