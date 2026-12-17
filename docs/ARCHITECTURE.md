@@ -20,6 +20,7 @@ server/
 │   ├── config.py      # all paths and env vars
 │   ├── models.py      # Pydantic models (Agent, ModelConfig, Settings, ...)
 │   ├── engine/        # executor, LLM provider, model probe, live runs
+│   │   └── providers/ # one module per model provider
 │   ├── mcp/           # MCP client, connection manager, naming, result mapping
 │   ├── routers/       # /api/* endpoints
 │   ├── storage/       # JSON stores, sessions
@@ -41,25 +42,10 @@ connectors/            # optional Telegram plugin: source only, NOT deployed
    `run_stream()` is the single implementation (an async generator of SSE
    events); `run()` drains it for non-streaming callers (`POST /api/chat`,
    `call_agent`).
-4. `LLMProvider` (`server/app/engine/llm_provider.py`) talks to any
-   OpenAI-compatible `/v1/chat/completions` endpoint. Providers: `ollama`,
-   `llamacpp`, `openai` (generic remote with Bearer `api_key`; non-standard
-   sampling params are not forwarded to remote providers), plus `anthropic`
-   (native Messages API `/v1/messages`, `x-api-key` auth): a translation
-   layer confined to `LLMProvider` converts the OpenAI-style request on the
-   way out and the typed SSE events back into OpenAI-shaped chunks on the way
-   in (`thinking_delta` → the reasoning channel, `tool_use`/`input_json_delta`
-   → incremental `tool_calls`), so the executor and the reasoning splitter
-   are provider-agnostic. `claude_code` is not HTTP at all: it runs the
-   Claude Code CLI (`claude -p`) as a subprocess and uses it as a plain
-   model, to answer with the account the CLI is logged into
-   (`server/app/engine/claude_cli.py`). The CLI's own tools, MCP servers,
-   settings and CLAUDE.md are switched off and its system prompt is replaced
-   by the agent's; the history is folded into one user turn, and MyAgent's
-   tools are called in the text protocol. The model's `base_url` is the
-   command or path of the executable (default `claude`); an optional
-   `api_key` is passed to the CLI as a `claude setup-token` token or an
-   Anthropic API key, for a server account that cannot log in interactively.
+4. `LLMProvider` (`server/app/engine/llm_provider.py`) makes the call. It
+   holds what is the same for every provider (retries, the adaptations after
+   a 400, fitting the context window, the trace) and hands the rest to the
+   model's provider module: see [Model providers](#model-providers).
 5. `ToolRegistry` (`server/app/tools/registry.py`) dispatches each tool call
    to an external subprocess or an internal Python handler.
 
@@ -219,19 +205,59 @@ serves them.
   the model's template alone. `call_agent` forwards only the first
   (`AgentExecutor.reasoning_choice`): a router's own setting does not reach
   its specialists, which apply theirs. "Off" is said in each provider's own
-  words (`_build_payload`): the template argument plus a zero thinking budget
-  on llama.cpp, `reasoning_effort: "none"` on remote APIs and on Ollama, whose
-  `/v1` endpoint ignores `chat_template_kwargs` without an error.
+  words (its `apply_reasoning`): the template argument plus a zero thinking
+  budget on llama.cpp, `reasoning_effort: "none"` on remote APIs and on
+  Ollama, whose `/v1` endpoint ignores `chat_template_kwargs` without an
+  error, a `thinking` block on Anthropic.
 - **Live runs** — generation is decoupled from the HTTP client
   (`server/app/engine/live.py`): you can close the tab, re-attach to the
   stream later, or stop a run. In-flight runs live in memory only; finished
   turns are persisted by the session store.
 
+## Model providers
+
+Each provider is one module in `server/app/engine/providers/`, and
+`ModelConfig.provider` is its name. The rest of the app speaks OpenAI chat
+completions end to end (messages, tools, stream chunks), so a provider on that
+wire only states where it differs.
+
+- `ollama`, `llamacpp`: servers you run. They get the extended sampling
+  options (`top_k`, `min_p`, `repeat_penalty`, ...) and the chat template's
+  arguments, and only they can become the fallback default model or an
+  embedder.
+- `openai`: any remote OpenAI-compatible API (OpenAI, OpenRouter, Groq,
+  vLLM...), Bearer `api_key`, standard sampling options only. An unknown
+  provider name is treated as this one.
+- `anthropic`: the native Messages API (`/v1/messages`, `x-api-key`). The
+  request is translated on the way out and the typed SSE events back into
+  OpenAI-shaped chunks on the way in (`thinking_delta` to the reasoning
+  channel, `tool_use`/`input_json_delta` to incremental `tool_calls`), so the
+  executor and the reasoning splitter never see the difference.
+- `claude_code`: not HTTP at all. It runs the Claude Code CLI (`claude -p`)
+  as a subprocess and uses it as a plain model, to answer with the account
+  the CLI is logged into. The CLI's own tools, MCP servers, settings and
+  CLAUDE.md are switched off and its system prompt is replaced by the
+  agent's; the history is folded into one user turn, and MyAgent's tools are
+  called in the text protocol. The model's `base_url` is the command or path
+  of the executable (default `claude`); an optional `api_key` is passed to the
+  CLI as a `claude setup-token` token or an Anthropic API key, for a server
+  account that cannot log in interactively.
+
+**Adding a provider** means adding one module there, nothing else: a
+`Provider` subclass (`providers/base.py`) exposed as `PROVIDER`, which the
+package finds by itself. The base class already behaves as an
+OpenAI-compatible server, so a server on that wire needs a name, a label and
+a default URL, plus the overrides for what it does differently: auth headers,
+endpoint, accepted sampling options, how reasoning is switched off, how its
+probe finds the context window. A provider on another wire also implements
+`to_wire()` and `chunks()` (see `anthropic.py`); one that is not an HTTP
+endpoint implements `open_stream()` (see `claude_code.py`).
+
 ## Context window (probed, not typed)
 
 The context window is a property of what the backend is *serving*, so MyAgent
-asks for it rather than requiring configuration
-(`server/app/engine/model_probe.py`):
+asks for it rather than requiring configuration. `server/app/engine/model_probe.py`
+caches and resolves; what each server is asked is in its provider module:
 
 - **llama.cpp** — `/props` (`default_generation_settings.n_ctx`, the per-slot
   window). The probed value wins; an explicit override can only lower it.
@@ -1191,7 +1217,8 @@ one the navbar shows) rendered white on a blue gradient.
 | Agent execution loop | `server/app/engine/executor.py` |
 | Text-based tool-call parsing | `server/app/engine/toolcall_parser.py` |
 | Chain-of-thought splitting (streaming) | `server/app/engine/reasoning.py` |
-| LLM communication | `server/app/engine/llm_provider.py` |
+| LLM communication (what all providers share) | `server/app/engine/llm_provider.py` |
+| Model providers, one module each | `server/app/engine/providers/` |
 | Context window / capability probe | `server/app/engine/model_probe.py` |
 | Default-model fallback (never persisted) | `server/app/engine/default_model.py` |
 | Automatic agent selection (classifier, foreign-history flag) | `server/app/engine/agent_router.py` |

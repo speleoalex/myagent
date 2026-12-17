@@ -4,11 +4,12 @@ import asyncio
 import json
 import logging
 import re
+from contextlib import aclosing
 from typing import AsyncIterator
 
 import httpx
 
-from app.engine import claude_cli, model_probe, prompts
+from app.engine import model_probe, prompts, providers
 from app.engine import trace
 from app.models import ModelConfig
 
@@ -48,10 +49,6 @@ _PARAM_FIXES: dict[tuple[str, str], dict[str, str | None]] = {}
 # plain calls would degrade them. Memoized process-wide like _PARAM_FIXES and
 # for the same reason.
 _TOOLS_PARAM_ADDS: dict[tuple[str, str], dict[str, str]] = {}
-
-# Smallest thinking budget the Anthropic Messages API accepts (it 400s below
-# this), and therefore the floor of the budget we carve out of max_tokens.
-_ANTHROPIC_MIN_THINKING = 1024
 
 # Output caps this endpoint has told us about by REFUSING a request ("max_tokens:
 # 100000 > 64000, which is the maximum ..."). Memoized like _PARAM_FIXES and for
@@ -168,33 +165,6 @@ _TRUNCATION_NOTE = ("\n\n[... this tool result was cut to fit the context window
 _MIN_TRIM_CHARS = 400
 
 
-#: How the output-cap note starts: whoever must tell a cut reply from a whole
-#: one (the memory compactor discards a cut summary) matches on this.
-OUTPUT_TRUNCATED = "[Output truncated: this reply hit the max_tokens cap"
-
-
-def _output_note(cap: int | None) -> str:
-    """Added to a reply the OUTPUT cap cut off mid-generation.
-
-    Staying silent here is the worst outcome: when the cut lands inside a tool
-    call's input_json_delta the executor gets unparseable arguments and the
-    model retries blind, and when the model burns the cap on its reasoning the
-    turn ends with an empty reply — a mail correspondent got "(no reply)"
-    (observed 2026-11-11, deepseek-v4.1-flash:cloud). Content and not an `error`
-    event, like the refusal note: whatever was generated is still worth keeping,
-    and the note lands in the turn the model reads back.
-
-    `cap` is what the request carried, None when it carried no cap and the
-    provider applied its own: a number invented here (it used to fall back to
-    8192 whatever was sent) misleads whoever reads the note.
-    """
-    limit = cap if cap else "the provider's own limit"
-    return (f"\n\n{OUTPUT_TRUNCATED} "
-            f"({limit}). Nothing above is necessarily complete. Raise "
-            f"max_tokens in the model options, or produce less per call "
-            f"— write a large file in several smaller pieces.]")
-
-
 def _clamp_from_error(detail: str, current: int) -> int | None:
     """The ceiling named in a max_tokens refusal, or None if none is stated.
 
@@ -235,28 +205,23 @@ def _accumulate(chunk: dict, text: str, reasoning: str, tools: dict) -> tuple[st
 
 
 class LLMProvider:
-    """Unified LLM interface via OpenAI-compatible chat completions API.
-    Works identically for Ollama and llama.cpp.
+    """One model call, whatever the provider.
+
+    Everything here is the same for every provider: retries, the 400
+    adaptations, fitting the context window, the trace. What a provider does
+    differently lives in its own module of app.engine.providers (`backend`).
     """
 
     def __init__(self, model_config: ModelConfig):
         self.config = model_config
-        self._endpoint = self._resolve_endpoint()
+        self.backend = providers.get(model_config.provider)
+        self._endpoint = self.backend.endpoint(model_config.base_url.rstrip("/"))
         # Vision inference on local models can be slow (image encode + prefill),
         # so use a generous read timeout. Configurable via model options.
         read_timeout = float(model_config.options.get("request_timeout", 600))
-        # Remote OpenAI-compatible providers authenticate with a Bearer token;
-        # the Anthropic Messages API wants x-api-key + a pinned API version.
-        headers = {}
-        if model_config.provider == "anthropic":
-            headers["anthropic-version"] = "2023-06-01"
-            if model_config.api_key:
-                headers["x-api-key"] = model_config.api_key
-        elif model_config.api_key:
-            headers["Authorization"] = f"Bearer {model_config.api_key}"
         self._client = httpx.AsyncClient(
             timeout=httpx.Timeout(read_timeout, connect=10.0),
-            headers=headers,
+            headers=self.backend.headers(model_config.api_key),
         )
         # Native tool calling: None = ask the endpoint (tools are sent, and a 400
         # downgrades this process to the text protocol — see _adapt_payload).
@@ -297,9 +262,9 @@ class LLMProvider:
         # value always wins.
         if self.supports_tools is None and "tools" in self._param_fixes:
             self.supports_tools = False
-        # The CLI cannot be handed our tool schemas, whatever the config says:
-        # the text protocol is the only way a tool call gets out of it.
-        if model_config.provider == claude_cli.PROVIDER:
+        # A provider that cannot be handed our tool schemas (the CLI), whatever
+        # the config says: the text protocol is the only way a call gets out.
+        if not self.backend.native_tools:
             self.supports_tools = False
 
     # Who is making the call, for the raw API log. Set by the caller — the
@@ -307,21 +272,6 @@ class LLMProvider:
     # compactor "memory". Default is honest rather than empty: an unlabelled
     # call in the log is a call nobody can attribute.
     trace_label: str = "llm"
-
-    def _resolve_endpoint(self) -> str:
-        """Accept both base-URL conventions: with or without a trailing /v1
-        (e.g. "https://api.openai.com/v1" and "http://localhost:11434")."""
-        base = self.config.base_url.rstrip("/")
-        if self.config.provider == claude_cli.PROVIDER:
-            # Not a URL: only the trace reads it for this provider.
-            return f"{claude_cli.PROVIDER}:{base or claude_cli.DEFAULT_COMMAND}"
-        if self.config.provider == "anthropic":
-            if not base.endswith("/v1"):
-                base = f"{base}/v1"
-            return f"{base}/messages"
-        if base.endswith("/v1"):
-            return f"{base}/chat/completions"
-        return f"{base}/v1/chat/completions"
 
     @staticmethod
     def _sanitize_messages(messages: list[dict]) -> list[dict]:
@@ -590,15 +540,17 @@ class LLMProvider:
         return self._reasoning
 
     async def _settle_tool_support(self, after_load: bool = False) -> None:
-        """Fall back to the text protocol when llama.cpp's chat template cannot
-        render `tools`: the server drops them and still answers 200, so the
-        model never sees them and invents their results. Auto mode only, an
-        explicit config value always wins.
+        """Fall back to the text protocol when a local server's chat template
+        cannot render `tools` (llama.cpp says so in /props): the server drops
+        them and still answers 200, so the model never sees them and invents
+        their results. Auto mode only, an explicit config value always wins.
+        A remote API is not asked: it would cost a round-trip for an answer
+        only a local probe gives.
 
         ``after_load``: a router model not loaded at turn start showed no
         template; the call that just loaded it lets the probe look again.
         """
-        if self.supports_tools is not None or self.config.provider != "llamacpp":
+        if self.supports_tools is not None or not self.backend.local:
             return
         try:
             info = await model_probe.probe(self.config, client=self._client)
@@ -621,18 +573,8 @@ class LLMProvider:
 
     @property
     def _uncapped_output(self) -> bool:
-        """No local runaway backstop on the output: the model runs elsewhere.
-
-        The backstop stops a small LOCAL model's repetition loop. An Ollama
-        ``:cloud`` model goes through the local daemon but runs on ollama.com,
-        and the cap cut a reasoning model off mid-thought: 8192 tokens of
-        thinking, no reply and no tool call, the turn ended on the note alone
-        (deepseek-v4.1-flash:cloud on the Orin, 2026-12-05).
-        """
-        if self.config.provider == "openai":
-            return True
-        return (self.config.provider == "ollama"
-                and model_probe.is_ollama_cloud(self.config.model))
+        """No local runaway backstop on the output: the model runs elsewhere."""
+        return self.backend.uncapped_output(self.config.model)
 
     def _build_payload(
         self,
@@ -642,9 +584,11 @@ class LLMProvider:
         stream: bool,
         max_ctx: int,
         reasoning_kwarg: str | None = None,
+        max_out: int | None = None,
     ) -> dict:
-        remote = self.config.provider == "openai"
-
+        """The request, built in the OpenAI shape and handed to the provider's
+        to_wire() last. `max_out` is the output cap of a provider that requires
+        one (see _max_output); None leaves the local backstop in charge."""
         payload = {
             "model": self.config.model,
             "messages": messages,
@@ -659,13 +603,9 @@ class LLMProvider:
         elif self.config.options.get("temperature") is not None:
             payload["temperature"] = self.config.options["temperature"]
 
-        # Sampling passthrough. Remote OpenAI-compatible APIs reject unknown
-        # parameters with 400, so only the standard ones are forwarded there;
-        # Ollama/llama.cpp accept the extended set.
-        standard = ("top_p", "frequency_penalty", "presence_penalty")
-        extended = ("top_k", "repeat_penalty", "repeat_last_n", "min_p")
-        allowed = standard if remote else standard + extended
-        for key in allowed:
+        # Sampling passthrough, only what this provider accepts: an API answers
+        # 400 to a parameter it does not know.
+        for key in self.backend.sampling:
             if key in self.config.options:
                 payload[key] = self.config.options[key]
 
@@ -675,47 +615,10 @@ class LLMProvider:
         # us — the escape hatch for anything this code does not model, such as
         # gpt-oss's string-valued `reasoning_effort`.
         template_args = self.config.options.get("chat_template_kwargs")
-        if not remote and isinstance(template_args, dict):
+        if self.backend.local and isinstance(template_args, dict):
             payload["chat_template_kwargs"] = dict(template_args)
 
-        # ...and the one template argument we DO model: the thinking switch.
-        # It wins over the escape hatch above on its own key, because it is the
-        # per-turn decision and that blob is a static default.
-        #
-        # This matters beyond latency: Qwen3.5 reasons without limit by
-        # default, so a turn whose entire output cap is spent reasoning returns
-        # EMPTY content.
-        #
-        # The template switch alone is not enough: it only withholds the cue,
-        # and a model trained to think opens the thought channel anyway.
-        # MedGemma 2 (gemma4) with tools spent its whole 4096-token cap
-        # thinking with enable_thinking=false, no reply after 8 minutes. A
-        # zero `reasoning_budget_tokens` makes llama.cpp's sampler force the
-        # end-of-thought tag as soon as the start tag appears (209 tokens, the
-        # right tool call; 2026-12-10). Builds older than that field ignore it.
-        if self.reasoning is not None and reasoning_kwarg:
-            if remote or self.config.provider == "ollama":
-                # No off switch exists on this wire — a reasoning model reasons
-                # — so only the "don't" is expressible. Gateways that refuse
-                # the field drop it via DROPPABLE_PARAMS and carry on.
-                # Ollama too: its /v1 endpoint ignores chat_template_kwargs
-                # without a word, so the lightbulb switched nothing there
-                # (measured on 0.40: 22 output tokens with the kwarg, 2 with
-                # this), and a thinking model already thinks when not told.
-                if self.reasoning is False:
-                    payload["reasoning_effort"] = "none"
-            else:
-                payload.setdefault("chat_template_kwargs", {})
-                payload["chat_template_kwargs"][reasoning_kwarg] = self.reasoning
-                if self.reasoning is False and self.config.provider == "llamacpp":
-                    payload["reasoning_budget_tokens"] = 0
-
-        # Ollama allocates the KV cache for whatever num_ctx we ask for, so an
-        # explicit context_window has to be requested to take effect. llama.cpp
-        # fixes its window at launch (-c) and ignores the field; remote APIs
-        # reject it — for them context_window is only OUR truncation budget.
-        if self.config.provider == "ollama" and self.config.context_window:
-            payload["num_ctx"] = self.config.context_window
+        self.backend.shape(payload, self.config)
 
         # The window this call actually gets. Narrowed here, above the output
         # cap, because the cap is derived FROM it: a ceiling learned from a 400
@@ -732,11 +635,24 @@ class LLMProvider:
         # reject a low cap or the `max_tokens` name outright, so it's only
         # applied when explicitly set for them. Overridable per model via
         # options; 0 disables.
-        default_max = (None if self._uncapped_output
-                       else self._local_output_cap(max_ctx))
-        max_tokens = self.config.options.get("max_tokens", default_max)
+        if max_out:
+            max_tokens = max_out
+        else:
+            default_max = (None if self._uncapped_output
+                           else self._local_output_cap(max_ctx))
+            max_tokens = self.config.options.get("max_tokens", default_max)
         if max_tokens:
             payload["max_tokens"] = max_tokens
+
+        # The thinking switch, said the way this provider says it. After the
+        # sampler and the cap, which some wires derive it from or drop for it.
+        # On the template it wins over the escape hatch above on its own key,
+        # because it is the per-turn decision and that blob is a static
+        # default. This matters beyond latency: Qwen3.5 reasons without limit
+        # by default, so a turn whose entire output cap is spent reasoning
+        # returns EMPTY content.
+        if self.reasoning is not None and reasoning_kwarg:
+            self.backend.apply_reasoning(payload, self.reasoning, reasoning_kwarg)
 
         # Re-apply what this endpoint demanded alongside `tools` — BEFORE the
         # fixes below, so a later "drop this param" verdict still wins.
@@ -755,10 +671,11 @@ class LLMProvider:
 
         # Fit the context window (probed, not guessed) — LAST, so the reserve
         # can be measured against the finished payload: the tool definitions are
-        # part of the prompt, and the answer needs room beside it.
+        # part of the prompt, and the answer needs room beside it. Before the
+        # translation, because the estimator reads the OpenAI shapes.
         payload["messages"] = self._truncate_messages(
             payload["messages"], max_ctx, reserve=self._payload_overhead(payload))
-        return payload
+        return self.backend.to_wire(payload)
 
     def _payload_overhead(self, payload: dict) -> int:
         """What the payload costs beside the messages: tool schemas + answer room."""
@@ -836,298 +753,25 @@ class LLMProvider:
             "ratio": round(self.token_ratio(), 3),
         }
 
-    # ------------------------------------------------------------------
-    # Anthropic Messages API (provider "anthropic")
-    #
-    # The rest of the app speaks OpenAI chat-completions end to end: the
-    # executor builds OpenAI-style messages/tools and consumes OpenAI-style
-    # stream chunks. The Anthropic support is therefore a translation layer
-    # confined to this class — requests are translated on the way out and
-    # SSE events back into `{"choices":[{"delta":...}]}` chunks on the way
-    # in, so executor, ReasoningSplitter and memory_compactor stay untouched.
-    # ------------------------------------------------------------------
+    async def _own_transport(self, messages: list[dict]) -> AsyncIterator[dict]:
+        """One turn through a provider that is not an HTTP endpoint (the CLI).
 
-    @staticmethod
-    def _anthropic_tool(tool: dict) -> dict:
-        """OpenAI function definition -> Anthropic tool definition."""
-        func = tool.get("function", tool)
-        return {
-            "name": func.get("name", ""),
-            "description": func.get("description", ""),
-            "input_schema": func.get("parameters")
-            or {"type": "object", "properties": {}},
-        }
-
-    @staticmethod
-    def _anthropic_user_blocks(content) -> list[dict]:
-        """OpenAI user content (string or multimodal parts) -> content blocks."""
-        if isinstance(content, str):
-            return [{"type": "text", "text": content}] if content.strip() else []
-        blocks: list[dict] = []
-        if not isinstance(content, list):
-            return blocks
-        for part in content:
-            if not isinstance(part, dict):
-                continue
-            ptype = part.get("type")
-            if ptype == "text":
-                text = part.get("text", "")
-                if text.strip():
-                    blocks.append({"type": "text", "text": text})
-            elif ptype == "image_url":
-                url = (part.get("image_url") or {}).get("url", "")
-                if url.startswith("data:"):
-                    # data:<media_type>;base64,<data>
-                    header, _, data = url.partition(",")
-                    media_type = header[5:].split(";", 1)[0] or "image/png"
-                    blocks.append({
-                        "type": "image",
-                        "source": {"type": "base64",
-                                   "media_type": media_type, "data": data},
-                    })
-                elif url:
-                    blocks.append({
-                        "type": "image",
-                        "source": {"type": "url", "url": url},
-                    })
-            else:
-                # e.g. input_audio: the Messages API has no audio input.
-                log.warning("Anthropic provider: dropping unsupported "
-                            "content part type %r", ptype)
-        return blocks
-
-    @staticmethod
-    def _system_text(messages: list[dict]) -> str:
-        """The system entries, hoisted out of an OpenAI-style history."""
-        return "\n\n".join(
-            m["content"] for m in messages
-            if m.get("role") == "system" and isinstance(m.get("content"), str)
-        )
-
-    def _anthropic_messages(self, messages: list[dict]) -> list[dict]:
-        """OpenAI-style history -> Anthropic messages.
-
-        system entries are hoisted by the caller; assistant tool_calls become
-        tool_use blocks and role:"tool" results become tool_result blocks in
-        a user message. Same-role neighbours are merged (tool results MUST
-        land in one user turn for parallel calls, and it keeps the strict
-        user-first alternation happy)."""
-        out: list[dict] = []
-
-        def append(role: str, blocks: list[dict]) -> None:
-            if not blocks:
-                return
-            if out and out[-1]["role"] == role:
-                out[-1]["content"].extend(blocks)
-            else:
-                out.append({"role": role, "content": blocks})
-
-        for m in messages:
-            role = m.get("role")
-            if role == "system":
-                continue
-            if role == "tool":
-                append("user", [{
-                    "type": "tool_result",
-                    "tool_use_id": m.get("tool_call_id", ""),
-                    "content": str(m.get("content") or ""),
-                }])
-            elif role == "assistant":
-                blocks = []
-                content = m.get("content")
-                if isinstance(content, str) and content.strip():
-                    # Never emit an empty text block: the API rejects it.
-                    blocks.append({"type": "text", "text": content})
-                for tc in m.get("tool_calls") or []:
-                    func = tc.get("function", {})
-                    try:
-                        args = json.loads(func.get("arguments") or "{}")
-                    except (json.JSONDecodeError, TypeError):
-                        args = {}
-                    if not isinstance(args, dict):
-                        args = {}
-                    blocks.append({
-                        "type": "tool_use",
-                        "id": tc.get("id", ""),
-                        "name": func.get("name", ""),
-                        "input": args,
-                    })
-                append("assistant", blocks)
-            else:
-                append("user", self._anthropic_user_blocks(m.get("content")))
-        return out
-
-    def _build_anthropic_payload(
-        self,
-        messages: list[dict],
-        tools: list[dict] | None,
-        temperature: float | None,
-        max_ctx: int,
-        max_out: int,
-        reasoning_supported: bool = False,
-    ) -> dict:
-        # Truncate BEFORE translating: the estimator understands the
-        # OpenAI-style shapes (strings, image_url parts). The reserve is the
-        # same idea as in _build_payload — the tool schemas are part of the
-        # prompt, and max_tokens is a hard output cap the input has to fit
-        # beside.
-        learned = _CTX_CAPS.get(self._caps_key)
-        if learned:
-            max_ctx = min(max_ctx, learned)
-        reserve = max_out + 64
-        if tools and self.supports_tools is not False:
-            reserve += self._estimate_tokens(json.dumps(tools))
-        messages = self._truncate_messages(messages, max_ctx, reserve=reserve)
-
-        system = self._system_text(messages)
-        payload = {
-            "model": self.config.model,
-            "messages": self._anthropic_messages(messages),
-            "stream": True,
-            # Required by the Messages API (it is a hard output cap), and asked
-            # for rather than guessed — see model_probe.max_output_budget.
-            "max_tokens": max_out,
-        }
-        if system:
-            payload["system"] = system
-        if tools and self.supports_tools is not False:
-            payload["tools"] = [self._anthropic_tool(t) for t in tools]
-            payload["tool_choice"] = {"type": "auto"}
-        if temperature is not None:
-            payload["temperature"] = temperature
-        elif self.config.options.get("temperature") is not None:
-            payload["temperature"] = self.config.options["temperature"]
-        # frequency/presence penalty don't exist here; top_k does.
-        for key in ("top_p", "top_k"):
-            if key in self.config.options:
-                payload[key] = self.config.options[key]
-
-        # Extended thinking. Gated on reasoning_supported because no Anthropic
-        # API declares which models have it and the ones that don't answer 400
-        # — so it is opt-in via ModelConfig.supports_reasoning, never guessed.
-        if self.reasoning is not None and reasoning_supported:
-            if self.reasoning:
-                # budget_tokens is carved OUT of max_tokens and the API demands
-                # it be both >= 1024 and strictly less; half the cap leaves the
-                # answer the other half. Too small a cap means there is no room
-                # to think in, and silently thinking with none left to answer
-                # is the failure this whole switch exists to avoid.
-                budget = max(_ANTHROPIC_MIN_THINKING, max_out // 2)
-                if budget < max_out:
-                    payload["thinking"] = {"type": "enabled",
-                                           "budget_tokens": budget}
-                    # Thinking fixes the sampler: the Messages API rejects an
-                    # explicit temperature other than 1, and top_p/top_k
-                    # outright.
-                    for key in ("temperature", "top_p", "top_k"):
-                        payload.pop(key, None)
-            else:
-                payload["thinking"] = {"type": "disabled"}
-
-        # Re-apply what this endpoint already rejected (newer Claude models
-        # 400 on explicit sampling params — see _adapt_payload).
-        for key, replacement in self._param_fixes.items():
-            if key != "tools" and key in payload:
-                value = payload.pop(key)
-                if replacement:
-                    payload[replacement] = value
-        return payload
-
-    @staticmethod
-    def _length_note(chunk: dict, cap: int | None) -> dict | None:
-        """The OpenAI-format twin of the Anthropic max_tokens branch: a chunk
-        carrying the cut-off signal becomes a content chunk, so the executor
-        and the log see the same sentence on both wire formats."""
-        choices = chunk.get("choices") or [{}]
-        if (choices[0] or {}).get("finish_reason") != "length":
-            return None
-        return {"choices": [{"delta": {"content": _output_note(cap)}}]}
-
-    @staticmethod
-    def _anthropic_chunks(event: dict, tool_idx: dict[int, int],
-                          cap: int | None = None) -> list[dict]:
-        """One Anthropic SSE event -> zero or more OpenAI-style stream chunks.
-
-        tool_idx maps the event's content-block index to the OpenAI tool_call
-        index the executor accumulates on (input_json_delta carries only the
-        block index, and text blocks in between must not shift tool indices).
-        `cap` is the output cap the request carried, for the cut-off note.
+        It takes a single text turn: no tool schemas, no sampler. So the history
+        is put in the text protocol first (a history recorded with a
+        native-tools model carries role:tool entries) and fitted to the window
+        here, and the provider only carries it.
         """
-        etype = event.get("type")
-        if etype == "content_block_start":
-            block = event.get("content_block") or {}
-            if block.get("type") == "tool_use":
-                idx = len(tool_idx)
-                tool_idx[event.get("index", 0)] = idx
-                return [{"choices": [{"delta": {"tool_calls": [{
-                    "index": idx,
-                    "id": block.get("id", ""),
-                    "type": "function",
-                    "function": {"name": block.get("name", ""), "arguments": ""},
-                }]}}]}]
-            return []
-        if etype == "content_block_delta":
-            delta = event.get("delta") or {}
-            dtype = delta.get("type")
-            if dtype == "text_delta":
-                return [{"choices": [{"delta": {"content": delta.get("text", "")}}]}]
-            if dtype == "thinking_delta":
-                # Lands on the reasoning channel via ReasoningSplitter.
-                return [{"choices": [{"delta": {
-                    "reasoning_content": delta.get("thinking", "")}}]}]
-            if dtype == "input_json_delta":
-                idx = tool_idx.get(event.get("index", 0))
-                if idx is None:
-                    return []
-                return [{"choices": [{"delta": {"tool_calls": [{
-                    "index": idx,
-                    "function": {"arguments": delta.get("partial_json", "")},
-                }]}}]}]
-            return []
-        if etype == "message_delta":
-            stop = (event.get("delta") or {}).get("stop_reason")
-            if stop == "refusal":
-                # Safety classifiers decline with HTTP 200: without this the
-                # user would just see an empty reply.
-                details = event.get("delta", {}).get("stop_details") or {}
-                note = details.get("explanation") or ""
-                text = "[Request declined by the provider's safety filters"
-                text += f": {note}]" if note else ".]"
-                return [{"choices": [{"delta": {"content": text}}]}]
-            if stop == "max_tokens":
-                # The hard output cap cut the turn off mid-generation. See
-                # _output_note for why this cannot stay silent.
-                return [{"choices": [{"delta": {"content": _output_note(cap)}}]}]
-            return []
-        if etype == "error":
-            message = (event.get("error") or {}).get("message", "unknown error")
-            raise RuntimeError(f"Anthropic stream error: {message}")
-        # ping, message_start, content_block_stop, message_stop
-        return []
-
-    async def _claude_cli_stream(self, messages: list[dict]) -> AsyncIterator[dict]:
-        """One turn through the Claude Code CLI (see app.engine.claude_cli).
-
-        `tools` and `temperature` have no counterpart on the CLI: tool calls
-        travel in the text protocol, and the sampler is not exposed.
-        """
-        # Sanitized first: a history recorded with a native-tools model carries
-        # role:tool entries, and the CLI gets a single text turn.
         messages = self._truncate_messages(
             self._sanitize_messages(messages), await self._context_budget(),
             reserve=FALLBACK_MAX_OUTPUT)
-        system = self._system_text(messages)
-        blocks = claude_cli.single_turn(self._anthropic_messages(messages))
-        trace.call(self.trace_label, self._endpoint, {
-            "model": self.config.model, "system": system,
-            "messages": [{"role": "user", "content": blocks}]})
-        seen_text, seen_reasoning, tool_idx = "", "", {}
+        request, chunks = self.backend.open_stream(self.config, messages, self.reasoning)
+        trace.call(self.trace_label, self._endpoint, request)
+        seen_text, seen_reasoning = "", ""
         try:
-            async for event in claude_cli.stream_events(
-                    self.config.base_url, self.config.model, system, blocks,
-                    api_key=self.config.api_key, thinking=self.reasoning,
-                    idle_timeout=float(self.config.options.get("request_timeout", 600))):
-                for chunk in self._anthropic_chunks(event, tool_idx):
+            # aclosing: the stop button closes this generator mid-stream, and
+            # the provider's must close with it (the CLI process is killed there).
+            async with aclosing(chunks):
+                async for chunk in chunks:
                     seen_text, seen_reasoning = _accumulate(
                         chunk, seen_text, seen_reasoning, {})
                     yield chunk
@@ -1142,23 +786,16 @@ class LLMProvider:
         tools: list[dict] | None = None,
         temperature: float | None = None,
     ) -> AsyncIterator[dict]:
-        if self.config.provider == claude_cli.PROVIDER:
-            async for chunk in self._claude_cli_stream(messages):
+        if self.backend.open_stream is not None:
+            async for chunk in self._own_transport(messages):
                 yield chunk
             return
-        anthropic = self.config.provider == "anthropic"
         reasoning_supported, reasoning_kwarg = await self._reasoning_state()
-        if anthropic:
-            payload = self._build_anthropic_payload(
-                messages, tools, temperature,
-                max_ctx=await self._context_budget(),
-                max_out=await self._max_output(),
-                reasoning_supported=reasoning_supported)
-        else:
-            payload = self._build_payload(
-                messages, tools, temperature, stream=True,
-                max_ctx=await self._context_budget(),
-                reasoning_kwarg=reasoning_kwarg if reasoning_supported else None)
+        payload = self._build_payload(
+            messages, tools, temperature, stream=True,
+            max_ctx=await self._context_budget(),
+            reasoning_kwarg=reasoning_kwarg if reasoning_supported else None,
+            max_out=await self._max_output() if self.backend.requires_max_tokens else None)
 
         # A 400 from an OpenAI-compatible endpoint usually means "this model
         # doesn't accept that field" rather than a real failure: adapt the
@@ -1226,9 +863,8 @@ class LLMProvider:
                     await self._settle_tool_support(after_load=True)
                     if self.supports_tools is None:
                         self.supports_tools = True
-                # Anthropic streams typed events (the type is inside the data
-                # JSON; the SSE `event:` lines are redundant and ignored here).
-                tool_idx: dict[int, int] = {}
+                # What the provider's translation keeps across one response.
+                state: dict = {}
                 # Read per attempt: a 400 may have renamed the field.
                 cap = (payload.get("max_tokens")
                        or payload.get("max_completion_tokens"))
@@ -1241,25 +877,10 @@ class LLMProvider:
                             continue
                         if context is not None:
                             trace.collect_usage(chunk, stats)
-                        if anthropic:
-                            for translated in self._anthropic_chunks(chunk, tool_idx, cap):
-                                seen_text, seen_reasoning = _accumulate(
-                                    translated, seen_text, seen_reasoning, seen_tools)
-                                yield translated
-                        else:
+                        for out in self.backend.chunks(chunk, state, cap):
                             seen_text, seen_reasoning = _accumulate(
-                                chunk, seen_text, seen_reasoning, seen_tools)
-                            yield chunk
-                            # The OpenAI wire has the same event the Anthropic
-                            # one had to be taught: finish_reason "length" means
-                            # the output cap cut the reply. Ignored, a model
-                            # that spends the cap on its reasoning ends the
-                            # turn with NOTHING — not even a tool call.
-                            note = self._length_note(chunk, cap)
-                            if note:
-                                seen_text, seen_reasoning = _accumulate(
-                                    note, seen_text, seen_reasoning, seen_tools)
-                                yield note
+                                out, seen_text, seen_reasoning, seen_tools)
+                            yield out
                 trace.reply(label, seen_text,
                             [seen_tools[k] for k in sorted(seen_tools)] or None,
                             seen_reasoning, stats=stats if context is not None else None,
@@ -1278,7 +899,6 @@ class LLMProvider:
         to `tools` (reasoning_effort), and the no-tools fallback last.
         """
         low = detail.lower()
-        anthropic = self.config.provider == "anthropic"
 
         ctx = _ctx_from_error(detail)
         if ctx:
@@ -1316,8 +936,8 @@ class LLMProvider:
         for key in DROPPABLE_PARAMS:
             if key not in payload or key not in low:
                 continue
-            if anthropic and key == "max_tokens":
-                # Required by the Messages API: dropping it would only trade
+            if key == "max_tokens" and self.backend.requires_max_tokens:
+                # Required by this API: dropping it would only trade
                 # this 400 for another. But the refusal NAMES the model's real
                 # ceiling, so clamp to it and retry — a value that is too high
                 # (typed into the form, or a probe that never ran) self-corrects
@@ -1362,10 +982,10 @@ class LLMProvider:
             self._param_fixes["tools"] = None
             payload.pop("tools", None)
             payload.pop("tool_choice", None)
-            if not anthropic:
-                # Anthropic payloads carry already-translated content blocks;
-                # the sanitizer only understands the OpenAI message shape
-                # (and Anthropic never rejects native tools anyway).
+            if not self.backend.translates:
+                # A translated payload carries its own message shape; the
+                # sanitizer only understands the OpenAI one (and Anthropic,
+                # the translating provider, never rejects native tools anyway).
                 payload["messages"] = self._sanitize_messages(payload["messages"])
             return True
 
@@ -1404,17 +1024,7 @@ class LLMProvider:
             base = (self.config.base_url or "").rstrip("/")
             detail = str(e) or type(e).__name__
             if isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout)):
-                if self.config.provider == "ollama":
-                    fix = (f"Ollama is not answering at {base} — start it with "
-                           f"'ollama serve', or pick another model in Settings.")
-                elif self.config.provider == "llamacpp":
-                    fix = (f"The llama.cpp server is not answering at {base} — "
-                           f"start it with 'llama-server -m <model.gguf> --port "
-                           f"8080 --jinja', or pick another model in Settings.")
-                else:
-                    fix = (f"Cannot reach {base} — check the connection and this "
-                           f"model's base URL under Models.")
-                return f"{fix} ({detail})"
+                return f"{self.backend.unreachable_hint(base)} ({detail})"
             if isinstance(e, httpx.ReadTimeout):
                 # The opposite advice: the model is there, it is just slow.
                 timeout = self.config.options.get("request_timeout", 600)

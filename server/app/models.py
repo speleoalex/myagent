@@ -55,11 +55,9 @@ class ModelConfig(BaseModel):
     # before) or IMAGE_KIND (a text-to-image generator, used by the
     # generate_image tool and never by the executor).
     kind: str = CHAT_KIND
-    # kind=chat:  "ollama" | "llamacpp" | "openai" (generic OpenAI-compatible
-    #             API) | "anthropic" (native Messages API, translated in
-    #             LLMProvider) | "claude_code" (the Claude Code CLI run as a
-    #             subprocess; base_url is then the command or the path of the
-    #             executable, and api_key is optional — see engine/claude_cli)
+    # kind=chat:  the name of a module in app/engine/providers ("ollama",
+    #             "llamacpp", "openai", "anthropic", "claude_code"); an unknown
+    #             name is spoken to as a generic OpenAI-compatible API
     # kind=image: "openai" (POST /v1/images/generations — OpenAI itself and
     #             every server that copies it, stable-diffusion.cpp's sd-server
     #             included) | "a1111" (POST /sdapi/v1/txt2img — Automatic1111,
@@ -75,7 +73,6 @@ class ModelConfig(BaseModel):
     # sent back to the frontend in clear (masked by the models router); empty
     # for local providers.
     api_key: str = ""
-    api_format: str = "openai"
     # Modalities the model can read natively. They gate whether an attachment is
     # sent INLINE to the model: an image goes in as image_url only if the model
     # is vision-capable, audio as input_audio only if audio-capable. When false,

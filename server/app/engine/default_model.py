@@ -35,7 +35,7 @@ import time
 import httpx
 
 from app import config
-from app.engine import model_probe
+from app.engine import model_probe, providers
 from app.models import CHAT_KIND, ModelConfig
 
 log = logging.getLogger(__name__)
@@ -45,8 +45,6 @@ log = logging.getLogger(__name__)
 HIT_TTL = model_probe.CACHE_TTL  # 300s
 MISS_TTL = 10.0
 TAGS_TIMEOUT = 2.0
-
-LOCAL_PROVIDERS = ("ollama", "llamacpp")
 
 # id of the ephemeral config built for a pulled-but-unregistered Ollama model.
 # Never saved, so it cannot collide with a stored model of the same name.
@@ -117,7 +115,7 @@ async def _find_fallback(
     candidates = [
         ModelConfig(**d)
         for d in sorted(models_store.list_all(), key=lambda d: d.get("id") or "")
-        if d.get("provider") in LOCAL_PROVIDERS and not d.get("api_key")
+        if providers.get(d.get("provider")).local and not d.get("api_key")
         # An image generator is in the same store but answers a different
         # question; electing one as the default chat model would fail on the
         # user's first message with a 404 from a /v1/chat/completions that was
@@ -234,7 +232,7 @@ async def _decide(
 
     if configured is not None:
         # A remote default is taken at its word: see the module docstring.
-        if configured.provider not in LOCAL_PROVIDERS:
+        if not providers.get(configured.provider).local:
             return configured, None, None
         if await _reachable(configured, force):
             return configured, None, None

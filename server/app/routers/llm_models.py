@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, Request
 import httpx
 from pydantic import BaseModel
 
-from app.engine import default_model, model_probe
+from app.engine import default_model, model_probe, providers
 from app.models import ModelConfig
 from app.routers.crud import get_or_404, require_absent, require_exists
 from app.routers.secrets import SECRET_MASK
@@ -90,9 +90,9 @@ async def llamacpp_status(request: Request):
 
 
 class RemoteModelsRequest(BaseModel):
-    """Probe an OpenAI-compatible provider for its available models. The api_key
-    may be the mask sentinel when editing an existing config (model_id set), in
-    which case the stored key is used."""
+    """Ask a provider's server for its available models. The api_key may be the
+    mask sentinel when editing an existing config (model_id set), in which case
+    the stored key is used."""
     base_url: str
     api_key: str = ""
     model_id: str | None = None
@@ -113,49 +113,20 @@ def _remote_key(req: RemoteModelsRequest, request: Request) -> str:
     return api_key
 
 
-@router.post("/anthropic/available")
-async def list_anthropic_models(req: RemoteModelsRequest, request: Request):
-    """Same shape as /openai/available ({"data":[{"id":...}]}), different
-    auth headers: the Anthropic API wants x-api-key + anthropic-version."""
-    api_key = _remote_key(req, request)
-    headers = {"anthropic-version": "2023-06-01"}
-    if api_key:
-        headers["x-api-key"] = api_key
-    return await _fetch_remote_models(req.base_url, headers)
-
-
-@router.post("/openai/available")
-async def list_openai_models(req: RemoteModelsRequest, request: Request):
-    api_key = _remote_key(req, request)
-    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
-    return await _fetch_remote_models(req.base_url, headers)
-
-
-async def _fetch_remote_models(base_url: str, headers: dict) -> list[str]:
-    base = base_url.rstrip("/")
-    url = f"{base}/models" if base.endswith("/v1") else f"{base}/v1/models"
+@router.post("/{provider}/available")
+async def list_provider_models(provider: str, req: RemoteModelsRequest, request: Request):
+    """The names the server at `base_url` serves, asked the provider's way."""
+    backend = providers.get(provider)
+    if backend.name != provider or backend.list_models is None:
+        raise HTTPException(404, f"Provider '{provider}' lists no models")
+    headers = backend.headers(_remote_key(req, request))
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.get(url, headers=headers)
-            resp.raise_for_status()
-            data = resp.json()
+        async with httpx.AsyncClient(headers=headers) as client:
+            return await backend.list_models(client, req.base_url.rstrip("/"))
     except httpx.HTTPStatusError as e:
         raise HTTPException(502, f"Provider error: HTTP {e.response.status_code}")
     except Exception as e:
         raise HTTPException(502, f"Cannot reach provider: {e}")
-    # OpenAI shape: {"data": [{"id": ...}]}; some gateways return a bare array
-    # or (llama.cpp) an Ollama-style {"models": [{"name": ...}]}.
-    if isinstance(data, dict):
-        models = data.get("data") or data.get("models") or []
-    else:
-        models = data
-    if not isinstance(models, list):
-        models = []
-    ids = [
-        (m.get("id") or m.get("name")) for m in models
-        if isinstance(m, dict) and (m.get("id") or m.get("name"))
-    ]
-    return sorted(ids)
 
 
 @router.get("/{model_id}/probe")

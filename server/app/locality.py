@@ -13,15 +13,11 @@ from __future__ import annotations
 import ipaddress
 from urllib.parse import urlsplit
 
-from app.engine.model_probe import is_ollama_cloud
+from app.engine import providers
 
 # Suffixes that only resolve inside a private network (RFC 6762, RFC 8375, and
 # the ones routers hand out by habit).
 _LOCAL_SUFFIXES = (".local", ".lan", ".home", ".internal", ".home.arpa", ".localdomain")
-
-# Providers that only exist as a third party's service: no base_url changes it.
-_CLOUD_PROVIDERS = ("anthropic", "claude_code")
-
 
 def is_local_url(url: str) -> bool:
     host = (urlsplit(url if "//" in url else "//" + url).hostname or "").rstrip(".").lower()
@@ -37,11 +33,9 @@ def is_local_url(url: str) -> bool:
 
 
 def model_in_cloud(model: dict) -> bool:
-    provider = model.get("provider") or ""
-    if provider in _CLOUD_PROVIDERS:
-        return True
-    # Ollama on localhost still runs a ':cloud' model on ollama.com.
-    if provider == "ollama" and is_ollama_cloud(model.get("model")):
+    # A provider that only exists as a third party's service, or a model its
+    # provider runs elsewhere (Ollama's ':cloud'): no base_url changes it.
+    if providers.get(model.get("provider")).in_cloud(model.get("model")):
         return True
     return not is_local_url(model.get("base_url") or "")
 

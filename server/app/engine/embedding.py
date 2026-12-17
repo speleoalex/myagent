@@ -38,7 +38,7 @@ from __future__ import annotations
 import logging
 
 from app import config
-from app.engine.default_model import LOCAL_PROVIDERS
+from app.engine import providers
 from app.models import IMAGE_KIND
 
 log = logging.getLogger(__name__)
@@ -91,7 +91,7 @@ def rejection_reason(raw: dict) -> str:
         return "it is an image generator, not an embedding model"
     if raw.get("api_key"):
         return "it carries an api_key"
-    if raw.get("provider") not in LOCAL_PROVIDERS:
+    if not providers.get(raw.get("provider")).local:
         return f"provider {raw.get('provider')!r} is not local"
     if not (raw.get("base_url") or "").strip():
         return "it has no base_url"

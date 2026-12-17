@@ -1,22 +1,22 @@
-"""Claude Code CLI as a model backend (provider ``claude_code``).
+"""Claude Code CLI as a model backend: ``claude -p`` run as a subprocess.
 
-Runs ``claude -p`` as a subprocess and uses it as a plain model: the point is
-to answer with the account the CLI is logged into (a Claude subscription)
-instead of an API key. Everything that makes the CLI an agent of its own is
-switched off — its tools, MCP servers, settings, hooks, CLAUDE.md discovery,
-slash commands, session files — and its system prompt is replaced with the
-agent's. MyAgent's tools therefore travel in the text protocol
-(``supports_tools`` is pinned to False in ``LLMProvider``).
+The point is to answer with the account the CLI is logged into (a Claude
+subscription) instead of an API key. Everything that makes the CLI an agent of
+its own is switched off — its tools, MCP servers, settings, hooks, CLAUDE.md
+discovery, slash commands, session files — and its system prompt is replaced
+with the agent's. MyAgent's tools therefore travel in the text protocol
+(``native_tools`` is False).
 
 Two properties of the CLI shape this module:
 
 * It takes ONE user turn, not a message list, so the history is folded into
   that turn (``single_turn``).
 * With ``--include-partial-messages`` it wraps the Anthropic SSE events
-  verbatim, so ``LLMProvider._anthropic_chunks`` translates them unchanged.
+  verbatim, so the Anthropic translation applies unchanged.
 
 ``ModelConfig.base_url`` holds the command or the path of the executable: a
-CLI's address is where it is installed.
+CLI's address is where it is installed. There is nothing to ask over HTTP, so
+the probe only checks that the executable is there.
 """
 from __future__ import annotations
 
@@ -25,12 +25,14 @@ import json
 import os
 import shutil
 import tempfile
+from contextlib import aclosing
 from pathlib import Path
 from typing import AsyncIterator
 
 from app import config
+from app.engine.providers import anthropic
+from app.engine.providers.base import Provider
 
-PROVIDER = "claude_code"
 DEFAULT_COMMAND = "claude"
 
 # The CLI declares no window. Every model it can select has at least this much.
@@ -184,3 +186,50 @@ async def stream_events(
         if stderr is not None:
             stderr.cancel()
         os.unlink(system_file)
+
+
+async def _chunks(cfg, system: str, blocks: list[dict],
+                  reasoning: bool | None) -> AsyncIterator[dict]:
+    tool_idx: dict[int, int] = {}
+    async with aclosing(stream_events(
+            cfg.base_url, cfg.model, system, blocks, api_key=cfg.api_key,
+            thinking=reasoning,
+            idle_timeout=float(cfg.options.get("request_timeout", 600)))) as events:
+        async for event in events:
+            for chunk in anthropic.chunks(event, tool_idx):
+                yield chunk
+
+
+class ClaudeCode(Provider):
+    name = "claude_code"
+    label = "Claude Code (CLI)"
+    default_url = DEFAULT_COMMAND
+    command = True
+    native_tools = False
+    # The CLI lists nothing: the model is an alias it knows (sonnet, opus...).
+    list_models = None
+
+    def endpoint(self, base):
+        # Not a URL: only the trace reads it for this provider.
+        return f"{self.name}:{base or DEFAULT_COMMAND}"
+
+    def in_cloud(self, model):
+        return True
+
+    async def probe(self, client, base, c, out):
+        # "reachable" means the CLI is installed.
+        out["reachable"] = find_executable(c.get("base_url")) is not None
+        out["n_ctx_max"] = CONTEXT_WINDOW
+
+    def open_stream(self, cfg, history: list[dict], reasoning: bool | None):
+        """(request for the trace, chunks) for one turn. `history` is already
+        in the text protocol and fitted to the window: the CLI gets a single
+        text turn and no tool schemas, and the sampler is not exposed."""
+        system = anthropic.system_text(history)
+        blocks = single_turn(anthropic.messages(history))
+        request = {"model": cfg.model, "system": system,
+                   "messages": [{"role": "user", "content": blocks}]}
+        return request, _chunks(cfg, system, blocks, reasoning)
+
+
+PROVIDER = ClaudeCode()

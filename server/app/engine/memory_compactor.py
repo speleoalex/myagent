@@ -39,7 +39,8 @@ from collections import Counter
 
 from app.engine import prompts
 from app.engine.executor import AgentExecutor
-from app.engine.llm_provider import OUTPUT_TRUNCATED, LLMProvider
+from app.engine.llm_provider import LLMProvider
+from app.engine.providers.base import OUTPUT_TRUNCATED
 from app.engine.reasoning import strip_reasoning
 from app.models import Agent, ModelConfig
 from app.storage.memory import MemoryStore, topic_slug
