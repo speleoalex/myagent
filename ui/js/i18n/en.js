@@ -99,6 +99,7 @@ I18n.translations.en = {
     'agents.avatarSaved': 'Avatar updated',
     'agents.avatarNotSaved': 'The agent was created, but the avatar was not saved: {error}',
     'agents.avatarBadType': 'This file is not an image the browser can read',
+    'agents.nativeTextHint': 'Shipped text: shown elsewhere as \u201c{text}\u201d until you change it.',
     'agents.model': 'Model',
     'agents.reasoning': 'Reasoning',
     'agents.reasoningModel': 'As the model',

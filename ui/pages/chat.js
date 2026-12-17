@@ -94,7 +94,10 @@ function Chat({ args }) {
         };
         // One function for the page's life: the messages are memoized, and a
         // new one each render would redraw every message on every token.
-        store.current.name = id => (store.current.agents || []).find(agent => agent.id === id)?.name || id || '';
+        store.current.name = id => {
+            const agent = (store.current.agents || []).find(agent => agent.id === id);
+            return agent ? App.agentName(agent) : id || '';
+        };
         // Same contract as name(): one stable function for the page's life,
         // because the messages are memoized on it. No agent (the Auto
         // sentinel) or no picture at all gives the bundled default icon.
@@ -706,7 +709,7 @@ function Chat({ args }) {
                             chat.agentId = event.target.value; chat.reasoning = null; redraw();
                         }}>
                     <option value="auto">${i18n('chat.agentAuto')}</option>
-                    ${chat.agents.map(agent => html`<option value=${agent.id}>${agent.name}</option>`)}
+                    ${chat.agents.map(agent => html`<option value=${agent.id}>${App.agentName(agent)}</option>`)}
                 </select>`}
                 ${!readOnly && chat.models.length > 0 && html`<select class=${'form-select chat-model-select' + (chat.modelOverride ? ' border-primary' : fallback ? ' border-warning' : '')}
                         aria-label=${i18n('chat.modelTitle')} value=${chat.modelOverride || ''}

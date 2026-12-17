@@ -29,7 +29,7 @@ function AgentTree({ agent, agentsById, toolsById, path, depth }) {
             : !targets.length
             ? html`<li class="text-secondary"><i class="bi bi-slash-circle"></i> ${i18n('agents.previewNoDelegate')}</li>`
             : targets.map(other => {
-                const head = html`<i class="bi bi-robot"></i> ${other.name} <small class="text-secondary">(${other.id})</small>`;
+                const head = html`<i class="bi bi-robot"></i> ${App.agentName(other)} <small class="text-secondary">(${other.id})</small>`;
                 if (path.includes(other.id)) return html`<li>${head} <span class="badge text-bg-secondary">${i18n('agents.previewCycle')}</span></li>`;
                 return html`<li><details><summary>${head}</summary>
                     <${AgentTree} agent=${other} agentsById=${agentsById} toolsById=${toolsById}
@@ -57,11 +57,11 @@ async function showAgentPreview(agent, agents, tools) {
     dialog.addEventListener('close', close);
     render(html`
         <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
-            <h5 class="mb-0"><i class="bi bi-diagram-3"></i> ${i18n('agents.previewTitle', { name: agent.name || agent.id })}</h5>
+            <h5 class="mb-0"><i class="bi bi-diagram-3"></i> ${i18n('agents.previewTitle', { name: App.agentName(agent) })}</h5>
             <button type="button" class="btn-close" aria-label=${i18n('common.close')} onClick=${() => dialog.close()}></button>
         </div>
         <div class="agent-tree"><div class="agent-node">
-            <div class="agent-node-head"><i class="bi bi-robot"></i> <strong>${agent.name || agent.id}</strong>
+            <div class="agent-node-head"><i class="bi bi-robot"></i> <strong>${App.agentName(agent)}</strong>
                 ${agent.model_id && html` <span class="badge text-bg-secondary">${agent.model_id}</span>`}</div>
             <${AgentTree} agent=${agent} agentsById=${agentsById} toolsById=${toolsById} path=${[agent.id]} depth=${0} />
         </div></div>`, dialog);

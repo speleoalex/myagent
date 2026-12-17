@@ -345,6 +345,12 @@ const App = {
         return this.apiUrl('/files/' + p) + (q.length ? '?' + q.join('&') : '');
     },
 
+    /** The name an agent is shown with: a native one's in the UI language
+     *  while it is unedited (I18n.native). */
+    agentName(agent) {
+        return I18n.native(agent.name) || agent.id;
+    },
+
     /** URL of an agent's avatar, or the bundled neutral icon when it has none.
      *  `agent.avatar` is the picture file's mtime (the server derives it), so
      *  a new picture is a new URL and the browser drops the old one; the key

@@ -99,6 +99,7 @@ I18n.translations.it = {
     'agents.avatarSaved': 'Avatar aggiornato',
     'agents.avatarNotSaved': 'L\'agente è stato creato, ma l\'avatar non è stato salvato: {error}',
     'agents.avatarBadType': 'Questo file non è un\'immagine che il browser sa leggere',
+    'agents.nativeTextHint': 'Testo predefinito: altrove \u00e8 mostrato come \u00ab{text}\u00bb finch\u00e9 non lo modifichi.',
     'agents.model': 'Modello',
     'agents.reasoning': 'Ragionamento',
     'agents.reasoningModel': 'Come il modello',
@@ -1199,4 +1200,98 @@ I18n.translations.it = {
     'folderPicker.loading': 'Caricamento\u2026',
     'folderPicker.empty': 'Nessuna sottocartella.',
     'folderPicker.unreadable': 'Cartella non leggibile dal server.'
+};
+
+/**
+ * The texts the native agents ship with (server/config/agents), keyed by the
+ * English original: I18n.native(). A shipped text that changes gets a new
+ * entry and the old one STAYS, because every install keeps the copy it was
+ * seeded with (on 2026-12-17 the three nodes still showed the 2026-07 master
+ * description).
+ */
+I18n.nativeTexts.it = {
+    // agent-manager
+    'Agent Manager':
+        'Gestore agenti',
+    'Creates and updates MyAgent agents through the manage_agents tool':
+        'Crea e aggiorna gli agenti di MyAgent con lo strumento manage_agents',
+    // coder
+    'Coder':
+        'Programmatore',
+    'Writes, runs and fixes code and scripts in the user\'s workspace (Python, bash, JavaScript, SQL, config files) — and actually executes them to check they work. Use it whenever the user asks to write a program or a script, to debug or fix code, to run or test something, or to process or convert data with a script. For an HTML page, report or dashboard use html-designer instead.':
+        'Scrive, esegue e corregge codice e script nella workspace dell\'utente (Python, bash, JavaScript, SQL, file di configurazione) e li esegue davvero per verificare che funzionino. Usalo ogni volta che l\'utente chiede di scrivere un programma o uno script, di trovare o correggere errori nel codice, di eseguire o provare qualcosa, o di elaborare o convertire dati con uno script. Per una pagina HTML, un report o una dashboard usa invece html-designer.',
+    'Writes, runs, debugs and fixes code and scripts (Python, bash, JavaScript, SQL, config files) in the user\'s workspace, and executes them to check they work.':
+        'Scrive, esegue, mette a punto e corregge codice e script (Python, bash, JavaScript, SQL, file di configurazione) nella workspace dell\'utente, e li esegue per verificare che funzionino.',
+    'Writes, runs, debugs and fixes code and scripts (Python, bash, JavaScript, SQL, config files) in the user\'s workspace, and executes them to check they work. Also builds HTML pages, reports and dashboards shown in the chat, and web pages published on the web.':
+        'Scrive, esegue, mette a punto e corregge codice e script (Python, bash, JavaScript, SQL, file di configurazione) nella workspace dell\'utente, e li esegue per verificare che funzionino. Crea anche pagine HTML, report e dashboard mostrati in chat, e pagine pubblicate sul web.',
+    // conversation
+    'Conversation':
+        'Conversazione',
+    'This agent is specialized in making conversation and interacting with the user':
+        'Questo agente è specializzato nel conversare e nell\'interagire con l\'utente',
+    'Small talk and open-ended conversation. No tools and no internet: it answers from the model alone.':
+        'Chiacchiere e conversazione libera. Niente strumenti e niente internet: risponde solo con il modello.',
+    'Small talk and open-ended conversation: chat, opinions, and light questions that need no specialist.':
+        'Chiacchiere e conversazione libera: chat, opinioni e domande leggere che non richiedono uno specialista.',
+    'Chat with no tools: greetings, small talk, opinions, translating or rewriting a text the user gives. Cannot check facts, the time, files or the web.':
+        'Chat senza strumenti: saluti, chiacchiere, opinioni, tradurre o riscrivere un testo dato dall\'utente. Non può verificare fatti, l\'ora, file o il web.',
+    // home-automation
+    'Home Automation':
+        'Domotica',
+    'Controls IoT devices on the local network over their HTTP APIs (Home Assistant, Shelly, Tasmota, ESPHome, ...) — customize it with your own devices':
+        'Controlla i dispositivi IoT della rete locale tramite le loro API HTTP (Home Assistant, Shelly, Tasmota, ESPHome, ...): personalizzalo con i tuoi dispositivi',
+    'Controls IoT devices on the local network over their HTTP APIs (Home Assistant, Shelly, Tasmota, ESPHome, …).':
+        'Controlla i dispositivi IoT della rete locale tramite le loro API HTTP (Home Assistant, Shelly, Tasmota, ESPHome, …).',
+    // html-designer: no longer shipped, still on installs seeded before 2026-12-03
+    'HTML Designer':
+        'Designer HTML',
+    'Creates HTML pages, reports, dashboards and presentations, and delivers them to the chat as files.':
+        'Crea pagine HTML, report, dashboard e presentazioni, e li consegna in chat come file.',
+    'Creates HTML pages, reports, dashboards and presentations and delivers them to the user\'s chat. Use it whenever the user asks for a web page, an HTML report, a chart or dashboard, or an update to a page it previously created.':
+        'Crea pagine HTML, report, dashboard e presentazioni e li consegna nella chat dell\'utente. Usalo ogni volta che l\'utente chiede una pagina web, un report HTML, un grafico o una dashboard, o l\'aggiornamento di una pagina creata in precedenza.',
+    // illustrator
+    'Illustrator':
+        'Illustratore',
+    'Draws pictures from a description and edits existing images in the workspace (restyle, retouch, repaint a masked area), showing the result in the chat.':
+        'Disegna immagini da una descrizione e modifica le immagini esistenti nella workspace (cambio di stile, ritocco, ridipintura di un\'area mascherata), mostrando il risultato in chat.',
+    'Draws pictures from a description, edits existing images in the workspace (restyle, retouch, repaint a masked area) and cuts subjects out of photos onto a transparent, uniform or new background, showing the result in the chat.':
+        'Disegna immagini da una descrizione, modifica le immagini esistenti nella workspace (cambio di stile, ritocco, ridipintura di un\'area mascherata) e ritaglia i soggetti dalle foto su uno sfondo trasparente, uniforme o nuovo, mostrando il risultato in chat.',
+    // librarian
+    'Librarian':
+        'Bibliotecario',
+    'Answers from the offline library: local Wikipedia (ZIM) archives and your own notes and documents — no internet needed':
+        'Risponde dalla biblioteca offline: archivi locali di Wikipedia (ZIM) e le tue note e i tuoi documenti, senza bisogno di internet',
+    'Answers from the offline library: local Wikipedia (ZIM) archives and your own notes and documents — no internet needed. If this agent is available you MUST use it for any encyclopedic or general-knowledge answer (people, places, history, geography, science, definitions, stable facts) — even if you think you know the answer, and even if the answer already appears earlier in this conversation: verify it here instead of repeating it. Never say an answer comes from the local library or encyclopedia unless it comes from this agent\'s reply in THIS turn.':
+        'Risponde dalla biblioteca offline: archivi locali di Wikipedia (ZIM) e le tue note e i tuoi documenti, senza bisogno di internet. Se questo agente è disponibile DEVI usarlo per ogni risposta enciclopedica o di cultura generale (persone, luoghi, storia, geografia, scienza, definizioni, fatti stabili), anche se pensi di conoscere la risposta e anche se compare già prima in questa conversazione: verificala qui invece di ripeterla. Non dire mai che una risposta viene dalla biblioteca locale o dall\'enciclopedia se non viene dalla risposta di questo agente in QUESTO turno.',
+    'General and encyclopedic knowledge — people, places, history, geography, science, definitions — answered offline from local Wikipedia archives and the user\'s own notes and documents.':
+        'Cultura generale ed enciclopedica (persone, luoghi, storia, geografia, scienza, definizioni), con risposte offline dagli archivi locali di Wikipedia e dalle note e dai documenti dell\'utente.',
+    // master
+    'Master Agent':
+        'Agente principale',
+    'Main agent that orchestrates other agents':
+        'Agente principale che coordina gli altri agenti',
+    'Reminders, scheduled and recurring jobs, messages to people, and requests that need several agents in turn (research, then write a page or a file). Also questions about what this assistant can do.':
+        'Promemoria, attività programmate e ricorrenti, messaggi alle persone e richieste che servono più agenti uno dopo l\'altro (cercare, poi scrivere una pagina o un file). Anche domande su cosa sa fare questo assistente.',
+    // myagent-manager
+    'MyAgent Manager':
+        'Gestore di MyAgent',
+    'Changes MyAgent itself: creates or changes agents and tools, sets up checks that alert the user, changes MyAgent\'s code.':
+        'Modifica MyAgent stesso: crea o modifica agenti e strumenti, imposta controlli che avvisano l\'utente, modifica il codice di MyAgent.',
+    // sysadmin
+    'System Administrator':
+        'Amministratore di sistema',
+    'Executes shell commands, reads files, and writes files/directories on the local system':
+        'Esegue comandi shell, legge file e scrive file e cartelle sul sistema locale',
+    'This machine: the current date and time, disk space, processes, system information, any shell command. Reads and writes files, and turns PDFs, images and audio into text (summaries, transcriptions).':
+        'Questa macchina: data e ora attuali, spazio su disco, processi, informazioni di sistema, qualsiasi comando shell. Legge e scrive file, e trasforma PDF, immagini e audio in testo (riassunti, trascrizioni).',
+    // tool-manager
+    'Tool Manager':
+        'Gestore strumenti',
+    'Creates, inspects, tests and updates MyAgent tools through the manage_tools tool':
+        'Crea, esamina, prova e aggiorna gli strumenti di MyAgent con lo strumento manage_tools',
+    // web-researcher
+    'Web Researcher':
+        'Ricercatore web',
+    'Answers questions using live web information (search + page reading in one step)':
+        'Risponde alle domande con informazioni aggiornate dal web (ricerca e lettura delle pagine in un solo passo)'
 };

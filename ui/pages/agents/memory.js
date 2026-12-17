@@ -175,7 +175,7 @@ function MemoryList({ id }) {
     }));
     return html`<div class="page-narrow">
         ${memory && !memory.enabled && html`<div class="alert alert-secondary">${i18n('memory.off')}</div>`}
-        <${List} icon="bi-journal-text" title=${i18n('memory.title', { name: agent?.name || id })} rows=${rows}
+        <${List} icon="bi-journal-text" title=${i18n('memory.title', { name: agent ? App.agentName(agent) : id })} rows=${rows}
                  empty=${failed ? i18n('memory.loadError') : i18n('memory.empty')} />
         ${memory && html`<${Section} icon="bi-eye" title=${i18n('memory.promptTitle')}>
             <div class="form-text mt-0 mb-2">${i18n('memory.promptHint')}</div>

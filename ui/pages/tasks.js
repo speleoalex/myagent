@@ -36,7 +36,7 @@ function Tasks() {
         const href = `#/tasks/edit/${encodeURIComponent(task.id)}`;
         return {
             key: task.id, href, title: taskTitle(task),
-            detail: [agent ? agent.name : task.agent_id, describeSchedule(task),
+            detail: [agent ? App.agentName(agent) : task.agent_id, describeSchedule(task),
                      task.enabled ? `${i18n('tasks.colNext')} ${formatWhen(task.next_at)}` : ''].filter(Boolean).join(' · '),
             badges: html`
                 ${!task.enabled && html` <span class="badge fw-normal text-bg-secondary">${i18n('tasks.disabled')}</span>`}

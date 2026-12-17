@@ -131,11 +131,11 @@ function Agents() {
         const href = `#/agents/edit/${encodeURIComponent(agent.id)}`;
         const tools = (agent.tools || []).length;
         return {
-            key: agent.id, href, title: agent.name, group: 'installed',
+            key: agent.id, href, title: App.agentName(agent), group: 'installed',
             lead: html`<img class="agent-avatar me-2" src=${App.avatarUrl(agent)} alt="" />`,
             detail: [agent.id, !agent.model_id || agent.model_id === 'default' ? i18n('agents.modelBadgeDefault') : agent.model_id,
                      tools === 1 ? i18n('agents.toolsBadgeOne') : i18n('agents.toolsBadge', { count: tools }),
-                     agent.description].filter(Boolean).join(' · '),
+                     I18n.native(agent.description)].filter(Boolean).join(' · '),
             badges: html`
                 ${agent.live && agentBadge('live', { style: STATE_STYLES[state] || 'text-bg-secondary',
                     title: wakeSummary((status || {})[agent.id]).join(' · '),
@@ -161,14 +161,14 @@ function Agents() {
                 modified && { label: i18n('agents.reset'), icon: 'bi-arrow-counterclockwise', onClick: async () =>
                     await confirmDialog({ text: i18n('agents.confirmReset'), action: i18n('agents.reset') }) && importNative(agent.id, true) },
                 { label: i18n('common.delete'), icon: 'bi-trash', danger: true, onClick: async () =>
-                    await confirmDialog({ text: i18n('agents.confirmDelete', { name: agent.name }), action: i18n('common.delete'), danger: true })
+                    await confirmDialog({ text: i18n('agents.confirmDelete', { name: App.agentName(agent) }), action: i18n('common.delete'), danger: true })
                     && run(() => App.api('DELETE', `/agents/${encodeURIComponent(agent.id)}`), 'agents.deleted') },
             ],
         };
     };
     const missing = entry => ({
-        key: 'native-' + entry.id, title: entry.name, group: 'missing',
-        detail: [entry.id, entry.model_id, entry.description].filter(Boolean).join(' · '),
+        key: 'native-' + entry.id, title: App.agentName(entry), group: 'missing',
+        detail: [entry.id, entry.model_id, I18n.native(entry.description)].filter(Boolean).join(' · '),
         actions: [{ label: i18n('agents.import'), icon: 'bi-download', onClick: () => importNative(entry.id, false) }],
     });
 

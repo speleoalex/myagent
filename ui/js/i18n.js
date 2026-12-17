@@ -11,6 +11,9 @@ const I18n = {
     locale: 'en',
     STORAGE_KEY: 'myagent_locale',
     translations: { en: {}, it: {} },
+    // Texts the app ships in English (the native agents' names and
+    // descriptions), translated: see native().
+    nativeTexts: {},
 
     init() {
         const saved = localStorage.getItem(this.STORAGE_KEY);
@@ -35,6 +38,16 @@ const I18n = {
             });
         }
         return text;
+    },
+
+    /** A text the app ships, in the UI language while it is still the
+     *  original. The dictionary is keyed by the English text itself, every
+     *  version ever shipped: an install keeps the copy it was seeded with, and
+     *  a text the user edited finds no entry and is shown as written. Only for
+     *  display: the model keeps reading the stored English. */
+    native(text) {
+        const dict = this.nativeTexts[this.locale];
+        return dict && Object.hasOwn(dict, text) ? dict[text] : text;
     },
 
     /** Merge translations that arrive at runtime ({en: {key: text}, it: …}),

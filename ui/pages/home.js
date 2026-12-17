@@ -60,8 +60,8 @@ const AgentCard = ({ agent, chatting, turns }) => html`
                     </span>`}
                 </span>
                 <div class="agent-card-text">
-                    <div class="fw-semibold mb-1">${agent.name || agent.id}${agent.live && agentBadge('live')}</div>
-                    ${agent.description && html`<div class="small text-secondary home-agent-desc">${agent.description}</div>`}
+                    <div class="fw-semibold mb-1">${App.agentName(agent)}${agent.live && agentBadge('live')}</div>
+                    ${agent.description && html`<div class="small text-secondary home-agent-desc">${I18n.native(agent.description)}</div>`}
                 </div>
             </div>
             ${chatting && html`<div class="card-footer bg-transparent border-0 pt-0 text-end">
@@ -106,7 +106,7 @@ function Home() {
         && (agent.callable_agents || []).length > 0;
     const rank = (agent) => agent.live ? 0 : delegates(agent) ? 1 : agent.callable === false ? 3 : 2;
     const sorted = [...(agents || [])].sort((x, y) => rank(x) - rank(y)
-        || (x.name || x.id).localeCompare(y.name || y.id));
+        || App.agentName(x).localeCompare(App.agentName(y)));
 
     // The tasks tile is always drawn: it is the way into the tasks, so it
     // cannot wait for one to exist, and a tile that shows up late would push
@@ -118,12 +118,12 @@ function Home() {
                 <${Tile} href="#/agents" tone="success" value=${live.length} label=${i18n('home.liveAgents')}
                          icon=${live.some(agent => turns.some(turn => turn.agent_id === agent.id)) ? SPINNER : 'bi bi-broadcast'}>
                     <span class="home-stat-avatars">${live.slice(0, 4).map(agent => html`
-                        <img class="agent-avatar" key=${agent.id} src=${App.avatarUrl(agent)} alt="" title=${agent.name || agent.id} />`)}</span>
+                        <img class="agent-avatar" key=${agent.id} src=${App.avatarUrl(agent)} alt="" title=${App.agentName(agent)} />`)}</span>
                 <//>`}
             <${Tile} href="#/tasks" tone="primary"
                      icon=${turns.some(turn => turn.kind === 'task') ? SPINNER : 'bi bi-calendar-event'}
                      value=${nextTask ? formatWhen(nextTask.next_at) : tasks ? i18n('home.noTasks') : '—'}
-                     label=${nextTask ? i18n('home.nextRun') + (nextAgent ? ' · ' + (nextAgent.name || nextAgent.id) : '')
+                     label=${nextTask ? i18n('home.nextRun') + (nextAgent ? ' · ' + App.agentName(nextAgent) : '')
                                       : i18n('nav.tasks')} />
         </div>
         <h2 class="h5 mt-4 mb-3">${i18n('home.agents')}</h2>

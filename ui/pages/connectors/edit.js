@@ -332,7 +332,7 @@ function BindingEdit({ args }) {
                     <select class="form-select" value=${form.agent_id} onChange=${e => set({ agent_id: e.target.value })}>
                         <option value="">${i18n('connectors.agentNone')}</option>
                         <option value="auto">${i18n('chat.agentAuto')}</option>
-                        ${agents.map(agent => html`<option value=${agent.id}>${agent.name || agent.id}</option>`)}
+                        ${agents.map(agent => html`<option value=${agent.id}>${App.agentName(agent)}</option>`)}
                         ${form.agent_id && form.agent_id !== 'auto' && !agents.some(agent => agent.id === form.agent_id)
                             && html`<option value=${form.agent_id}>${form.agent_id} — ${i18n('agents.bindingMissing')}</option>`}
                     </select>

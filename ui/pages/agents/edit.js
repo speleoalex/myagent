@@ -191,6 +191,13 @@ const toolText = (prefix, tool, fallback) => {
     return i18n(key) === key ? fallback || '' : i18n(key);
 };
 
+/** Why a shipped name or description reads in English here and translated
+ *  everywhere else (I18n.native): the field holds what the model reads. */
+const nativeHint = text => {
+    const shown = I18n.native(text);
+    return shown !== text && i18n('agents.nativeTextHint', { text: shown });
+};
+
 const Warn = ({ when, children }) => when ? html`<div class="form-text text-warning-emphasis">
     <i class="bi bi-exclamation-triangle"></i> ${children}</div>` : null;
 
@@ -557,11 +564,11 @@ function AgentEdit({ args, query }) {
                         <i class="bi bi-trash"></i> ${i18n('agents.avatarRemove')}</button>`}
                 </div>
             <//>
-            <${Field} label=${i18n('common.name')}>
+            <${Field} label=${i18n('common.name')} hint=${nativeHint(form.name)}>
                 <input type="text" class="form-control" value=${form.name} required
                        onInput=${e => set({ name: e.target.value, ...(!id && { id: App.slugify(e.target.value) }) })} />
             <//>
-            <${Field} label=${i18n('common.description')}>
+            <${Field} label=${i18n('common.description')} hint=${nativeHint(form.description)}>
                 <input type="text" class="form-control" value=${form.description} onInput=${e => set({ description: e.target.value })} />
             <//>
             <${Field} label=${i18n('agents.model')}>
