@@ -4,8 +4,8 @@ A tool that lets an agent read a Tuya (Smart Life) thermostat and set it:
 target temperature, heating on or off. It talks to the device itself over the
 LAN, so it works with the internet down and nothing goes through Tuya's cloud.
 
-Kept in `contrib/` because it depends on a device you may not have. `install.sh`
-at the repo root skips this folder.
+An [add-on](../../docs/ADDONS.md): kept in `contrib/` because it depends on a
+device you may not have, and installed on request.
 
 ## Requirements
 
@@ -13,14 +13,17 @@ at the repo root skips this folder.
 - A thermostat that speaks Tuya protocol **3.3**. Versions 3.4 and 3.5, and the
   3.3 devices that need the "device22" query, are not supported: the tool says
   so instead of failing obscurely.
-- The Python package `cryptography` for the `python3` that runs the tool
-  (Debian and Ubuntu: `python3-cryptography`, usually already installed).
+
+The Python package `cryptography` is installed with the add-on, into the
+server's virtualenv.
 
 ## Install
 
+Open **Tools → Add-ons**, show the catalog and install *Tuya thermostat*. From
+a terminal, for a per-user install and a checkout in `~/src/myagent`:
+
 ```bash
-cp -r contrib/tuya-thermostat/thermostat ~/myagent/tools/
-chmod +x ~/myagent/tools/thermostat/run
+cd ~/myagent/bin/server && .venv/bin/python -m app.addons install --path ~/src/myagent/contrib/tuya-thermostat
 ```
 
 No restart. Then open **Tools → Thermostat → Settings** and fill in:
@@ -101,6 +104,7 @@ is only shown in the status.
 ## Try it by hand
 
 ```bash
-echo '{"action":"status"}' | TOOL_ADDRESS=192.168.0.3 TOOL_DEVICE_ID=... \
-  TOOL_LOCAL_KEY=... ~/myagent/tools/thermostat/run
+echo '{"action":"status"}' | MYAGENT_APP_DIR=~/myagent/bin/server \
+  TOOL_ADDRESS=192.168.0.3 TOOL_DEVICE_ID=... TOOL_LOCAL_KEY=... \
+  ~/myagent/tools/thermostat/run
 ```

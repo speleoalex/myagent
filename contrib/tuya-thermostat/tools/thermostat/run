@@ -1,0 +1,8 @@
+#!/bin/sh
+# thermostat launcher: `cryptography` (requirements.txt) is installed in the
+# app virtualenv, so that Python runs the tool. The system one is the fallback
+# for a copy made by hand, where the package may be installed system-wide.
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+PY="${MYAGENT_APP_DIR:+$MYAGENT_APP_DIR/.venv/bin/python}"
+[ -x "$PY" ] || PY=python3
+exec "$PY" "$DIR/thermostat.py"

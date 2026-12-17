@@ -1,0 +1,12 @@
+{
+  "id": "tuya-thermostat",
+  "name": {
+    "en": "Tuya thermostat",
+    "it": "Termostato Tuya"
+  },
+  "description": {
+    "en": "Read and set a Tuya (Smart Life) thermostat over the local network, without the cloud.",
+    "it": "Legge e regola un termostato Tuya (Smart Life) dalla rete locale, senza passare dal cloud."
+  },
+  "version": "1.0.0"
+}

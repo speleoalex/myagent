@@ -233,9 +233,9 @@ copy shipped with the install when offline.
 ```
 
 `version` must match the manifest at that location: it is what the UI compares
-with the installed one to offer an update. `kind` is `plugin`, or a kind
-a plugin defines for its own extensions — the connectors plugin uses `channel`
-(see `connectors/README.md`). Publishing a plugin kept in another repository is
+with the installed one to offer an update. `kind` is `plugin`, `addon` (tools
+and skills, see [ADDONS.md](ADDONS.md)), or a kind a plugin defines for its own
+extensions — the connectors plugin uses `channel` (see `connectors/README.md`). Publishing a plugin kept in another repository is
 adding an entry here; nothing else in the core changes.
 
 ### Trust

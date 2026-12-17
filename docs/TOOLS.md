@@ -607,3 +607,7 @@ To make a tool part of the repository, add its folder to `server/tools/`: it
 is the native catalog, so the tool is immediately available to every install
 after an upgrade — no import, no seeding. Users who edit it get a local copy
 and can go back with **Reset** in the UI.
+
+A tool that only some installs can use (it drives a device, or fits one kind of
+machine) is published as an [add-on](ADDONS.md) instead: a folder of
+`contrib/`, installed on request from **Tools → Add-ons**.

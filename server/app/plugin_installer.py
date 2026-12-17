@@ -153,7 +153,7 @@ def _extract_subdir(archive: Path, subdir: str, out: Path) -> str:
     return commit
 
 
-def _fetch(source: dict, work: Path, say: Log) -> tuple[Path, dict]:
+def fetch(source: dict, work: Path, say: Log) -> tuple[Path, dict]:
     """Materialize ``source`` as a directory under ``work``; return it with the
     provenance to record."""
     if source.get("path"):
@@ -197,7 +197,7 @@ def read_json(path: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def _staging(parent: Path, package_id: str, suffix: str) -> Path:
+def staging(parent: Path, package_id: str, suffix: str) -> Path:
     return parent / f".{package_id}.{suffix}"
 
 
@@ -209,11 +209,11 @@ def installed_info(directory: Path, manifest_name: str = PLUGIN_MANIFEST) -> dic
         "version": str(manifest.get("version") or ""),
         "description": manifest.get("description") or "",
         "source": read_json(directory / PROVENANCE_FILE),
-        "can_rollback": _staging(directory.parent, directory.name, "prev").is_dir(),
+        "can_rollback": staging(directory.parent, directory.name, "prev").is_dir(),
     }
 
 
-def _install_requirements(tree: Path, say: Log) -> None:
+def _install_requirements(tree: Path, label: str, say: Log) -> None:
     """Every requirements.txt of the package, into the interpreter that is
     running — which is the server's own virtualenv, from the API and from the
     scripts alike. A failure is a warning: the package is still installed and
@@ -222,7 +222,8 @@ def _install_requirements(tree: Path, say: Log) -> None:
         lines = req.read_text(encoding="utf-8", errors="replace").splitlines()
         if not any(line.strip() and not line.strip().startswith("#") for line in lines):
             continue  # comments only
-        name = req.parent.name
+        # The tree is a staging folder: its own name says nothing.
+        name = label if req.parent == tree else req.parent.name
         say(f"Installing dependencies for '{name}' (can be hundreds of MB)…")
         result = subprocess.run(
             [sys.executable, "-m", "pip", "install", "-q",
@@ -241,6 +242,37 @@ def _core_imports() -> bool:
         stderr=subprocess.DEVNULL).returncode == 0
 
 
+def place(tree: Path, dest: Path, provenance: dict, say: Log) -> None:
+    """Put a copy of ``tree`` at ``dest``: dependencies first, then the swap,
+    the folder it replaces kept beside it for :func:`rollback`. The one place
+    that writes an installed folder, for every kind of package."""
+    parent, name = dest.parent, dest.name
+    parent.mkdir(parents=True, exist_ok=True)
+    new = staging(parent, name, "new")
+    prev = staging(parent, name, "prev")
+    shutil.rmtree(new, ignore_errors=True)
+    say(f"Installing '{name}' to {dest}")
+    shutil.copytree(tree, new, ignore=shutil.ignore_patterns(
+        "__pycache__", "*.pyc", PROVENANCE_FILE))
+    try:
+        (new / PROVENANCE_FILE).write_text(json.dumps(
+            {**provenance, "installed_at": int(time.time())}, indent=2))
+        _install_requirements(new, name, say)
+        if not _core_imports():
+            raise InstallError(
+                "the server's virtualenv no longer imports after installing "
+                "the dependencies: NOT activating the package. Reinstall "
+                "MyAgent (./install.sh) to repair the environment.")
+        # Also when there is nothing to replace: a copy left by a folder that
+        # was deleted since is not this install's previous version.
+        shutil.rmtree(prev, ignore_errors=True)
+        if dest.exists():
+            dest.rename(prev)
+        new.rename(dest)
+    finally:
+        shutil.rmtree(new, ignore_errors=True)
+
+
 def install(source: dict, dest_parent: Path, *,
             manifest_name: str = PLUGIN_MANIFEST, id_key: str = "id",
             required: tuple[str, ...] = ("plugin.py",),
@@ -255,7 +287,7 @@ def install(source: dict, dest_parent: Path, *,
     """
     dest_parent = Path(dest_parent)
     with tempfile.TemporaryDirectory(prefix="myagent-install-") as tmp:
-        tree, provenance = _fetch(source, Path(tmp), say)
+        tree, provenance = fetch(source, Path(tmp), say)
         manifest = read_json(tree / manifest_name)
         if not manifest:
             raise InstallError(f"the package has no valid {manifest_name}")
@@ -278,29 +310,8 @@ def install(source: dict, dest_parent: Path, *,
                 f"'{package_id}' needs plugin API {needs}, this MyAgent provides "
                 f"{PLUGIN_API}: update MyAgent first")
 
-        dest_parent.mkdir(parents=True, exist_ok=True)
         dest = dest_parent / package_id
-        new = _staging(dest_parent, package_id, "new")
-        prev = _staging(dest_parent, package_id, "prev")
-        shutil.rmtree(new, ignore_errors=True)
-        say(f"Installing '{package_id}' to {dest}")
-        shutil.copytree(tree, new, ignore=shutil.ignore_patterns(
-            "__pycache__", "*.pyc", PROVENANCE_FILE))
-        try:
-            (new / PROVENANCE_FILE).write_text(json.dumps(
-                {**provenance, "installed_at": int(time.time())}, indent=2))
-            _install_requirements(new, say)
-            if not _core_imports():
-                raise InstallError(
-                    "the server's virtualenv no longer imports after installing "
-                    "the dependencies: NOT activating the package. Reinstall "
-                    "MyAgent (./install.sh) to repair the environment.")
-            if dest.exists():
-                shutil.rmtree(prev, ignore_errors=True)
-                dest.rename(prev)
-            new.rename(dest)
-        finally:
-            shutil.rmtree(new, ignore_errors=True)
+        place(tree, dest, provenance, say)
     say(f"Installed '{package_id}'.")
     return {"id": package_id, **installed_info(dest, manifest_name)}
 
@@ -319,17 +330,17 @@ def uninstall(dest_parent: Path, package_id: str) -> None:
     if not dest.is_dir():
         raise InstallError(f"'{package_id}' is not installed")
     shutil.rmtree(dest)
-    shutil.rmtree(_staging(dest.parent, package_id, "prev"), ignore_errors=True)
+    shutil.rmtree(staging(dest.parent, package_id, "prev"), ignore_errors=True)
 
 
 def rollback(dest_parent: Path, package_id: str) -> None:
     """Swap the package with the version it replaced (so a rollback can itself
     be rolled back)."""
     dest = _package_dir(dest_parent, package_id)
-    prev = _staging(dest.parent, package_id, "prev")
+    prev = staging(dest.parent, package_id, "prev")
     if not prev.is_dir():
         raise InstallError(f"no previous version of '{package_id}' is kept")
-    aside = _staging(dest.parent, package_id, "new")
+    aside = staging(dest.parent, package_id, "new")
     shutil.rmtree(aside, ignore_errors=True)
     if dest.exists():
         dest.rename(aside)
@@ -380,15 +391,25 @@ def load_index() -> dict:
 
 
 def catalog(kind: str, dest_parent: Path, manifest_name: str = PLUGIN_MANIFEST) -> dict:
-    """The index entries of one kind, each with what is installed locally."""
+    """The index entries of one kind, each with what is installed locally, for
+    packages that are one folder named by their id."""
+    dest_parent = Path(dest_parent)
+    return marked_catalog(kind, {
+        d.name: installed_info(d, manifest_name)["version"]
+        for d in (dest_parent.iterdir() if dest_parent.is_dir() else ())
+        if d.is_dir() and not d.name.startswith(".")})
+
+
+def marked_catalog(kind: str, versions: dict[str, str]) -> dict:
+    """The index entries of one kind, marked against ``versions``: the
+    installed packages of that kind, id -> version."""
     index = load_index()
     entries = []
     for entry in index["entries"]:
         if entry["kind"] != kind:
             continue
-        directory = Path(dest_parent) / entry["id"]
-        installed = directory.is_dir()
-        version = installed_info(directory, manifest_name)["version"] if installed else ""
+        installed = entry["id"] in versions
+        version = versions.get(entry["id"], "")
         entries.append({
             **entry, "installed": installed, "installed_version": version,
             "update_available": installed and bool(entry["version"])
@@ -465,13 +486,14 @@ JOB = InstallJob()
 # CLI — what connectors/install.sh and update.sh call
 # --------------------------------------------------------------------------- #
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="python -m app.plugin_installer",
-        description="Install a MyAgent plugin from a local directory or GitHub.")
+def run_cli(prog: str, description: str, install_source: Callable[[dict], object],
+            argv: list[str] | None = None) -> int:
+    """`install --path DIR | --repo OWNER/NAME [--ref] [--subdir]`, the same
+    command line for every kind of package."""
+    parser = argparse.ArgumentParser(prog=prog, description=description)
     sub = parser.add_subparsers(dest="command", required=True)
     cmd = sub.add_parser("install")
-    cmd.add_argument("--path", help="a local plugin directory (holds plugin.json)")
+    cmd.add_argument("--path", help="a local directory holding the package")
     cmd.add_argument("--repo", help="GitHub repository, owner/name")
     cmd.add_argument("--ref", default="main")
     cmd.add_argument("--subdir", default="")
@@ -481,11 +503,18 @@ def main(argv: list[str] | None = None) -> int:
     source = ({"path": args.path} if args.path
               else {"repo": args.repo, "ref": args.ref, "subdir": args.subdir})
     try:
-        install(source, config.PLUGINS_DIR, say=print)
+        install_source(source)
     except InstallError as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 1
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    return run_cli(
+        "python -m app.plugin_installer",
+        "Install a MyAgent plugin from a local directory or GitHub.",
+        lambda source: install(source, config.PLUGINS_DIR, say=print), argv)
 
 
 if __name__ == "__main__":

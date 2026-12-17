@@ -35,6 +35,8 @@ function Tools() {
             detail: tool.description ? `${meta} — ${tool.description}` : meta,
             badges: html`
                 ${tool.modified && html` <span class="badge fw-normal text-bg-warning">${i18n('tools.statusModified')}</span>`}
+                ${tool.addon && html` <span class="badge fw-normal text-bg-light border" title=${i18n('tools.fromAddonHint', { name: tool.addon })}>
+                    <i class="bi bi-box-seam"></i> ${i18n('tools.fromAddon')}</span>`}
                 ${(tool.config || []).length > 0 && html` <span class="badge fw-normal text-bg-info" title=${i18n('tools.hasSettings')}>
                     <i class="bi bi-gear"></i></span>`}`,
             actions: href ? [

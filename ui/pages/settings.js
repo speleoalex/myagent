@@ -474,82 +474,31 @@ function Updates() {
         </div>`;
 }
 
-function PluginRow({ title, detail, badge, error, children }) {
-    return html`<div class="list-group-item">
-        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center">
-            <div><strong>${title}</strong> ${badge && html`<span class=${'badge ' + badge[0]}>${i18n(badge[1])}</span>`}
-                <div class="small text-secondary text-break">${detail}</div></div>
-            <div class="d-flex flex-wrap gap-2">${children}</div>
-        </div>
-        ${error && html`<pre class="update-output small text-danger mb-0 mt-2">${error}</pre>`}
-    </div>`;
-}
-
-/** Installed plugins, the catalog, the running install job and the restart
- *  that makes a change take effect. Nothing about a plugin is kept in the
- *  page: every action ends by asking the server again. */
+/** Installed plugins, the catalog and the restart that makes a change take
+ *  effect. Nothing about a plugin is kept in the page: every action ends by
+ *  asking the server again. */
 function Plugins() {
     const [data, reload, error] = useApi('/plugins');
-    // Fetched on demand: it is a request to GitHub.
-    const [catalog, setCatalog] = useState(null);
+    const [stamp, setStamp] = useState(0);
     const [restart, setRestart] = useState('');
     const timer = useRef();
-    const jobSeen = useRef();
-    const repo = useRef(), ref = useRef(), subdir = useRef();
     const job = data?.job || {};
     const busy = job.state === 'running';
-
-    const loadCatalog = async () => {
-        try {
-            setCatalog(await App.api('GET', '/plugins/catalog'));
-        } catch (failure) {
-            App.toast(failure.message, 'danger');
-        }
-        reload();
-    };
     useInterval(reload, busy ? 2000 : 0);
-    useEffect(() => {
-        // The job this page was following just ended: the catalog's marks are stale.
-        if (jobSeen.current === 'running' && !busy) {
-            if (job.state === 'done') App.toast(i18n('settings.pluginInstallDone'));
-            if (catalog) loadCatalog();
-        }
-        jobSeen.current = job.state;
-    }, [job.state]);
     useEffect(() => () => clearTimeout(timer.current), []);
 
     if (data === undefined) return null;
     if (!data) return html`<p class="text-danger">${error.message}</p>`;
 
-    // An install (the only request with a body) is followed through its job.
-    // Anything else changes the catalog's "installed" marks at once.
-    const request = async (method, path, body) => {
+    const change = async (confirmKey, action, danger, method, id, step = '') => {
+        if (!await confirmDialog({ text: i18n(confirmKey, { name: id }), action: i18n(action), danger })) return;
         try {
-            await App.api(method, path, body);
+            await App.api(method, `/plugins/${encodeURIComponent(id)}${step}`);
         } catch (failure) {
             App.toast(failure.message, 'danger');
         }
-        if (catalog && !body) loadCatalog(); else reload();
-    };
-    const install = id => request('POST', '/plugins/install', { id });
-    const rollback = async id => {
-        if (await confirmDialog({ text: i18n('settings.pluginConfirm.rollback', { name: id }), action: i18n('settings.pluginRollback') })) {
-            request('POST', `/plugins/${encodeURIComponent(id)}/rollback`);
-        }
-    };
-    const uninstall = async id => {
-        if (await confirmDialog({ text: i18n('settings.pluginConfirm.uninstall', { name: id }), action: i18n('settings.pluginUninstall'), danger: true })) {
-            request('DELETE', `/plugins/${encodeURIComponent(id)}`);
-        }
-    };
-    const installFromRepo = async () => {
-        const source = { repo: repo.current.value.trim(), ref: ref.current.value.trim(), subdir: subdir.current.value.trim() };
-        if (!source.repo) return repo.current.focus();
-        // Asked every time, with the repository spelled out: this runs that
-        // repository's code inside the server, with access to every secret.
-        if (await confirmDialog({ text: i18n('settings.pluginConfirm.repo', { repo: source.repo }), action: i18n('settings.pluginInstall'), danger: true })) {
-            request('POST', '/plugins/install', source);
-        }
+        reload();
+        setStamp(stamp + 1);
     };
     // The pid survives a restart in place: the marker of the new server is boot_id.
     const restartServer = async () => {
@@ -577,25 +526,24 @@ function Plugins() {
     };
     if (restart === 'waiting') return html`<${Spinner} text=${i18n('settings.restarting')} />`;
 
-    // A name or description is either a string or one string per language.
-    const text = value => (value && typeof value === 'object' ? value[I18n.locale] || value.en : value) || '';
     const detail = plugin => [plugin.id, plugin.version && `v${plugin.version}`, plugin.source?.repo
         && `${plugin.source.repo}@${(plugin.source.commit || plugin.source.ref || '').slice(0, 12)}`].filter(Boolean).join(' · ');
     const button = (label, icon, style, onClick) => html`
         <button type="button" class=${'btn btn-sm ' + style} disabled=${busy} onClick=${onClick}>
             <i class=${'bi ' + icon}></i> ${i18n(label)}</button>`;
-    const uninstallButton = id => button('settings.pluginUninstall', 'bi-trash', 'btn-outline-danger', () => uninstall(id));
+    const uninstallButton = id => button('settings.pluginUninstall', 'bi-trash', 'btn-outline-danger',
+        () => change('settings.pluginConfirm.uninstall', 'settings.pluginUninstall', true, 'DELETE', id));
     const installed = [
         ...data.plugins.map(plugin => html`
-            <${PluginRow} title=${text(plugin.name) || plugin.id} detail=${detail(plugin)} error=${!plugin.loaded && plugin.error}
+            <${PackageRow} title=${localText(plugin.name) || plugin.id} detail=${detail(plugin)} error=${!plugin.loaded && plugin.error}
                     badge=${plugin.removed ? ['bg-secondary', 'settings.pluginRemoved']
                         : plugin.loaded ? ['bg-success', 'settings.pluginActive'] : ['bg-danger', 'settings.pluginBroken']}>
-                ${!plugin.removed && plugin.can_rollback && button('settings.pluginRollback', 'bi-arrow-counterclockwise',
-                    'btn-outline-secondary', () => rollback(plugin.id))}
+                ${!plugin.removed && plugin.can_rollback && button('settings.pluginRollback', 'bi-arrow-counterclockwise', 'btn-outline-secondary',
+                    () => change('settings.pluginConfirm.rollback', 'settings.pluginRollback', false, 'POST', plugin.id, '/rollback'))}
                 ${!plugin.removed && uninstallButton(plugin.id)}
             <//>`),
         ...data.pending.map(plugin => html`
-            <${PluginRow} title=${text(plugin.name) || plugin.id} detail=${detail(plugin)}
+            <${PackageRow} title=${localText(plugin.name) || plugin.id} detail=${detail(plugin)}
                     badge=${['bg-warning text-dark', 'settings.pluginPending']}>${uninstallButton(plugin.id)}<//>`),
     ];
 
@@ -603,48 +551,16 @@ function Plugins() {
         ${restart === 'timeout' && html`<p class="text-warning">${i18n('settings.restartTimeout')}</p>`}
         ${data.restart_needed && html`<div class="alert alert-warning">
             ${i18n(data.can_restart ? 'settings.pluginRestartNeeded' : 'settings.pluginRestartManual')}</div>`}
-        ${busy && html`<${Spinner} text=${i18n('settings.pluginInstalling', { name: job.target })} />`}
-        ${job.state === 'error' && html`<p class="text-danger mb-1">${i18n('settings.pluginInstallFailed', { name: job.target })}</p>`}
-        ${(busy || job.state === 'error') && html`<pre class="update-output small">${job.log}</pre>`}
 
         ${installed.length ? html`<div class="list-group mb-3">${installed}</div>`
             : html`<p class="text-secondary">${i18n('settings.pluginsNone')}</p>`}
 
-        ${catalog && html`
-            <h6>${i18n('settings.pluginCatalog')}</h6>
-            ${catalog.origin === 'bundled' && html`<div class="form-text mb-2">${i18n('settings.pluginCatalogOffline')}</div>`}
-            ${catalog.entries.length ? html`<div class="list-group mb-3">
-                ${catalog.entries.map(entry => html`
-                    <${PluginRow} title=${text(entry.name)}
-                            detail=${text(entry.description) + (entry.version ? ` · v${entry.version}` : '')}
-                            badge=${entry.installed && !entry.update_available && ['bg-secondary', 'settings.pluginInstalled']}>
-                        ${!entry.installed ? button('settings.pluginInstall', 'bi-download', 'btn-primary', () => install(entry.id))
-                            : entry.update_available && button('settings.pluginUpdate', 'bi-arrow-up-circle', 'btn-primary', () => install(entry.id))}
-                    <//>`)}
-            </div>` : html`<p class="text-secondary">${i18n('settings.pluginCatalogEmpty')}</p>`}`}
-
-        <div class="d-flex flex-wrap gap-2 mb-3">
-            <button type="button" class="btn btn-outline-primary" onClick=${loadCatalog}>
-                <i class="bi bi-arrow-repeat"></i> ${i18n(catalog ? 'settings.pluginCatalogRefresh' : 'settings.pluginCatalogShow')}</button>
+        <${Catalog} path="/plugins" job=${job} reload=${reload} stamp=${stamp} empty="settings.pluginCatalogEmpty"
+                repoHint="settings.pluginFromRepoHint" repoConfirm="settings.pluginConfirm.repo">
             ${data.can_restart && html`
                 <button type="button" class=${'btn ' + (data.restart_needed ? 'btn-warning' : 'btn-outline-secondary')} onClick=${restartServer}>
                     <i class="bi bi-arrow-clockwise"></i> ${i18n('settings.restart')}</button>`}
-        </div>
-
-        <details class="advanced">
-            <summary>${i18n('settings.pluginFromRepo')}</summary>
-            <div class="form-text mb-2">${i18n('settings.pluginFromRepoHint')}</div>
-            <div class="row g-2">
-                <div class="col-md-5"><input type="text" class="form-control" ref=${repo}
-                    placeholder=${i18n('settings.pluginRepo')} aria-label=${i18n('settings.pluginRepo')} /></div>
-                <div class="col-md-3"><input type="text" class="form-control" ref=${ref}
-                    placeholder=${i18n('settings.pluginRef')} aria-label=${i18n('settings.pluginRef')} /></div>
-                <div class="col-md-4"><input type="text" class="form-control" ref=${subdir}
-                    placeholder=${i18n('settings.pluginSubdir')} aria-label=${i18n('settings.pluginSubdir')} /></div>
-            </div>
-            <button type="button" class="btn btn-outline-danger mt-2" disabled=${busy} onClick=${installFromRepo}>
-                <i class="bi bi-download"></i> ${i18n('settings.pluginInstall')}</button>
-        </details>`;
+        <//>`;
 }
 
 // ------------------------------------------------------------ diagnostics

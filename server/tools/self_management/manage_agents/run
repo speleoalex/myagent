@@ -115,15 +115,20 @@ def _walk_layer(root: Path | None) -> dict:
     out = {}
     if root is None or not root.is_dir():
         return out
-    entries = sorted(e for e in root.iterdir() if e.is_dir())
+    # Dot-names are the installer's staging folders (.<id>.prev), never tools.
+    def folders(parent: Path) -> list:
+        return sorted(e for e in parent.iterdir()
+                      if e.is_dir() and not e.name.startswith("."))
+
+    entries = folders(root)
     for e in entries:
         if (e / "tool.json").exists():
             out.setdefault(e.name, (e, None))
     for e in entries:
         if (e / "tool.json").exists():
             continue
-        for sub in sorted(e.iterdir()):
-            if sub.is_dir() and (sub / "tool.json").exists():
+        for sub in folders(e):
+            if (sub / "tool.json").exists():
                 out.setdefault(sub.name, (sub, e.name))
     return out
 

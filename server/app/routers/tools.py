@@ -1,12 +1,11 @@
 import json
-import shutil
 import stat
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from app import config
+from app import addons, config
 from app.ids import is_valid_id
 from app.storage.sessions import write_json
 from app.tools import tool_config
@@ -35,11 +34,13 @@ def _annotate(registry, meta: dict) -> dict:
     by the scan; ``has_override`` = a user copy shadows the bundled original
     (reset applies); ``modified`` = that copy actually differs."""
     tid = meta["id"]
+    user = registry.user_dir(tid)
     return {
         **meta,
-        "has_override": registry.native_dir(tid) is not None
-        and registry.user_dir(tid) is not None,
+        "has_override": registry.native_dir(tid) is not None and user is not None,
         "modified": registry.is_modified(tid),
+        # Installed by an add-on: its next update replaces local edits.
+        "addon": addons.addon_of(user) if user is not None else "",
     }
 
 
@@ -243,19 +244,6 @@ async def update_tool(tool_id: str, req: ToolUpdateRequest, request: Request):
     return meta
 
 
-def _remove_user_copy(request: Request, path: Path) -> None:
-    """Delete a tool folder in the user dir, sweeping the group folder if it
-    ends up empty (an empty group would linger as a phantom category)."""
-    shutil.rmtree(path)
-    parent = path.parent
-    if parent != _tools_dir(request):
-        try:
-            parent.rmdir()
-        except OSError:
-            pass
-    _registry(request).mark_dirty()
-
-
 @router.post("/{tool_id}/reset")
 async def reset_tool(tool_id: str, request: Request):
     """Discard the user's copy of a native tool: the bundled original shows
@@ -269,7 +257,7 @@ async def reset_tool(tool_id: str, request: Request):
     user_copy = registry.user_dir(tool_id)
     if user_copy is None:
         raise HTTPException(400, "Nothing to reset: no local copy")
-    _remove_user_copy(request, user_copy)
+    registry.remove_user_copy(user_copy)
     d = registry.get_definition(tool_id)
     return _annotate(registry, d) if d else {"ok": True}
 
@@ -293,7 +281,7 @@ async def delete_tool(tool_id: str, request: Request):
     if meta.get("internal"):
         raise HTTPException(400, "Cannot delete internal tools")
 
-    _remove_user_copy(request, user_copy)
+    registry.remove_user_copy(user_copy)
     # Its settings may be credentials: they do not outlive the tool.
     tool_config.drop(tool_id)
     return {"ok": True}

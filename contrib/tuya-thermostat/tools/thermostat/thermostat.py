@@ -36,9 +36,13 @@ VERSION_HEADER = b"3.3" + bytes(12)
 # Frames are a few hundred bytes: a longer one is not a thermostat talking.
 MAX_FRAME = 4096
 # A guard against a slip of the model (210 for 21), not the device's range:
-# the device applies its own limits and the status printed back shows them.
+# the device applies its own limits, and a value it did not take is an error.
 MIN_TARGET = 5.0
 MAX_TARGET = 35.0
+# The device acknowledges a write and still answers the old values for a
+# moment (about two seconds, seen live), so the status is read until it agrees.
+SETTLE_WAIT = 6
+SETTLE_EVERY = 0.5
 DATAPOINT = re.compile(r"([a-z_]+)=(\d+)(?:/(\d+))?")
 
 
@@ -143,6 +147,16 @@ class Device:
         if code:
             raise ToolError(f"thermostat refused the command (code {code})")
 
+    def settled(self, values):
+        """The status once it shows `values`, or the last one read, and which."""
+        deadline = time.monotonic() + SETTLE_WAIT
+        while True:
+            status = self.status()
+            shown = all(status.get(number) == value for number, value in values.items())
+            if shown or time.monotonic() >= deadline:
+                return status, shown
+            time.sleep(SETTLE_EVERY)
+
 
 def render(values, points):
     # Without a map the raw datapoints are shown: that is how the map is written.
@@ -208,13 +222,20 @@ def main():
     try:
         if values:
             device.control(values)
-        lines = render(device.status(), points)
+            status, shown = device.settled(values)
+        else:
+            status, shown = device.status(), True
     except socket.timeout:
         raise ToolError("thermostat did not answer") from None
     except OSError:
         raise ToolError("connection to the thermostat lost") from None
     finally:
         device.sock.close()
+    lines = render(status, points)
+    if not shown:
+        # The status goes out all the same: it says what the device did instead.
+        print("\n".join(lines))
+        raise ToolError("thermostat does not show the requested values")
     print("\n".join(["OK"] + lines))
 
 

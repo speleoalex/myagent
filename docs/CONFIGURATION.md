@@ -16,8 +16,8 @@ touches your data:
 ├── config/      # agents, models (API keys, 0600), MCP servers, settings, tools/ (tool settings, 0600) — small & precious: back this up
 ├── connectors/  # channel bindings (bot tokens and device keys, 0600), grants, address book
 ├── plugins/     # installed plugins — code, replaceable (see PLUGINS.md)
-├── tools/       # your tools: the ones you (or the AI) create, plus your edits to the built-in ones
-├── skills/      # your skills (SKILL.md folders) and your edits to the built-in ones
+├── tools/       # your tools: the ones you (or the AI) create, your edits to the built-in ones, the ones of an add-on (see ADDONS.md)
+├── skills/      # your skills (SKILL.md folders), your edits to the built-in ones, the ones of an add-on
 ├── library/     # your offline knowledge: Wikipedia ZIM archives + notes/documents
 ├── workspace/   # working directory for agents' file operations (+ _attachments/ scratch, _resources/ files shown in chat)
 ├── sessions/    # chat state: current, history, connector channels

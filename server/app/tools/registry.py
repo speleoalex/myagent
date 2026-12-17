@@ -84,6 +84,25 @@ def _detect_language(run_path: Path) -> str | None:
     return label
 
 
+def layer_folders(root: Path | None) -> dict[str, tuple[Path, str | None]]:
+    """The tools of one layer, ``id -> (folder, category)``, read from disk
+    with no registry: for code that runs outside the server's event loop (the
+    add-on installer's thread, its command line)."""
+    return ToolRegistry._walk_layer(root)[0]
+
+
+def remove_tool_folder(path: Path, tools_dir: Path) -> None:
+    """Delete a tool folder of the user dir, sweeping the group folder if it
+    ends up empty (an empty group would linger as a phantom category)."""
+    shutil.rmtree(path)
+    parent = path.parent
+    if parent != tools_dir:
+        try:
+            parent.rmdir()
+        except OSError:
+            pass
+
+
 class ToolRegistry:
     """Folder-based tool registry: the user dir overlaid on the bundled catalog.
 
@@ -237,7 +256,13 @@ class ToolRegistry:
                 return
             out[tool_id] = (entry, category)
 
-        entries = sorted(e for e in root.iterdir() if e.is_dir())
+        # Dot-names are never tools: the installer stages a folder and keeps
+        # the one it replaced beside the tool as `.<id>.new` / `.<id>.prev`.
+        def folders(parent: Path) -> list[Path]:
+            return sorted(e for e in parent.iterdir()
+                          if e.is_dir() and not e.name.startswith("."))
+
+        entries = folders(root)
         groups = []
         for entry in entries:
             if (entry / "tool.json").exists():
@@ -248,8 +273,8 @@ class ToolRegistry:
             gj = entry / "group.json"
             if gj.exists():
                 group_meta[entry.name] = gj
-            for sub in sorted(entry.iterdir()):
-                if sub.is_dir() and (sub / "tool.json").exists():
+            for sub in folders(entry):
+                if (sub / "tool.json").exists():
                     add(sub, entry.name)
         return out, group_meta
 
@@ -561,6 +586,11 @@ class ToolRegistry:
         tool itself. None when the tool is served straight from the bundle."""
         self._scan()
         return self._user_dirs.get(tool_id)
+
+    def remove_user_copy(self, path: Path) -> None:
+        """Delete a tool folder of the user dir and see it gone at once."""
+        remove_tool_folder(path, self._tools_dir)
+        self.mark_dirty()
 
     def tool_dir(self, tool_id: str) -> Path | None:
         """Where a tool's folder actually IS — the user's copy-on-write copy

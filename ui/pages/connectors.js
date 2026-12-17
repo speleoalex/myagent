@@ -46,74 +46,42 @@ const STATES = { running: ['text-bg-success', 'connectors.stateRunning'], error:
  *  plugin finds, installed ones live in the user's layer, no restart. */
 function ChannelTypes() {
     const [state, setState] = useState(null);
-    const [catalog, setCatalog] = useState(null);
-    const [repo, setRepo] = useState({ repo: '', ref: '', subdir: '' });
-    const load = async (withCatalog = catalog !== null) => {
+    const [stamp, setStamp] = useState(0);
+    const load = async () => {
         try {
-            const [status, job, entries] = await Promise.all([App.api('GET', '/connectors/status'), App.api('GET', '/connectors/channels/job'),
-                withCatalog ? App.api('GET', '/connectors/channels/catalog') : null]);
+            const [status, job] = await Promise.all([App.api('GET', '/connectors/status'), App.api('GET', '/connectors/channels/job')]);
             (status.channels || []).forEach(channel => I18n.extend(channel.i18n));
             setState({ channels: status.channels || [], job });
-            if (entries) setCatalog(entries.entries);
         } catch (error) {
             setState({ error: error.message });
         }
     };
-    useEffect(() => { load(false); }, []);
+    useEffect(() => { load(); }, []);
     const busy = state?.job?.state === 'running';
-    useInterval(() => load(), busy ? 2000 : 0);
+    useInterval(load, busy ? 2000 : 0);
     if (!state) return html`<div class="spinner-border spinner-border-sm"></div>`;
     if (state.error) return html`<div class="text-danger">${state.error}</div>`;
 
-    const run = async call => {
-        try { await call(); } catch (error) { App.toast(error.message, 'danger'); }
+    const uninstall = async type => {
+        if (!await confirmDialog({ text: i18n('connectors.channelUninstallConfirm', { name: type }), action: i18n('settings.pluginUninstall'), danger: true })) return;
+        try {
+            await App.api('DELETE', `/connectors/channels/${encodeURIComponent(type)}`);
+        } catch (error) {
+            App.toast(error.message, 'danger');
+        }
         load();
+        setStamp(stamp + 1);
     };
-    const install = body => run(() => App.api('POST', '/connectors/channels/install', body));
-    const text = value => value && typeof value === 'object' ? value[I18n.locale] || value.en || '' : value || '';
-    const item = (key, title, detail, action, error) => html`<div class="list-row d-block" key=${key}>
-        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center">
-            <div><strong>${title}</strong><div class="small text-secondary">${detail}</div></div>${action}
-        </div>
-        ${error && html`<pre class="small text-danger mb-0 mt-2 text-wrap">${error}</pre>`}
-    </div>`;
-    const button = (label, icon, onClick, cls = 'btn-primary') => html`<button type="button" class=${'btn ' + cls}
-        disabled=${busy} onClick=${onClick}><i class=${'bi ' + icon}></i> ${i18n(label)}</button>`;
-    const { job } = state;
     return html`
-        <div class="list-rows mb-3">${state.channels.map(channel => item(channel.type,
-            html`<i class=${'bi ' + (channel.icon || 'bi-plug')}></i> ${channel.label}`,
-            [channel.type, channel.version && `v${channel.version}`, i18n('connectors.layer.' + channel.layer)].filter(Boolean).join(' · '),
-            channel.layer === 'user' && button('settings.pluginUninstall', 'bi-trash', async () =>
-                await confirmDialog({ text: i18n('connectors.channelUninstallConfirm', { name: channel.type }), action: i18n('settings.pluginUninstall'), danger: true })
-                && run(() => App.api('DELETE', `/connectors/channels/${encodeURIComponent(channel.type)}`)), 'btn-outline-danger'),
-            !channel.loaded && channel.error))}</div>
-        ${(busy || job.state === 'error') && html`<div class=${busy ? '' : 'text-danger'}>
-            ${busy && html`<span class="spinner-border spinner-border-sm"></span> `}
-            ${i18n(busy ? 'settings.pluginInstalling' : 'settings.pluginInstallFailed', { name: job.target })}</div>
-            <pre class="small text-wrap">${job.log}</pre>`}
-        ${catalog && html`<h6>${i18n('settings.pluginCatalog')}</h6>
-            ${catalog.length ? html`<div class="list-rows mb-3">${catalog.map(entry => item(entry.id, text(entry.name),
-                text(entry.description) + (entry.version ? ` · v${entry.version}` : ''),
-                !entry.installed ? button('settings.pluginInstall', 'bi-download', () => install({ id: entry.id }))
-                    : entry.update_available ? button('settings.pluginUpdate', 'bi-arrow-up-circle', () => install({ id: entry.id }))
-                    : html`<span class="badge text-bg-secondary">${i18n('settings.pluginInstalled')}</span>`))}</div>`
-                : html`<p class="text-secondary">${i18n('connectors.catalogEmpty')}</p>`}`}
-        <button type="button" class="btn btn-outline-primary mb-3" onClick=${() => load(true)}>
-            <i class="bi bi-arrow-repeat"></i> ${i18n(catalog ? 'settings.pluginCatalogRefresh' : 'settings.pluginCatalogShow')}</button>
-        <div class="form-text mb-2">${i18n('connectors.fromRepoHint')}</div>
-        <div class="row g-2 mb-2">
-            ${[['repo', 'owner/repository', 'settings.pluginRepo', 'col-md-5'], ['ref', 'main', 'settings.pluginRef', 'col-md-3'],
-               ['subdir', i18n('settings.pluginSubdir'), 'settings.pluginSubdir', 'col-md-4']].map(([key, placeholder, label, cls]) => html`
-                <div class=${cls}><input type="text" class="form-control" placeholder=${placeholder} aria-label=${i18n(label)}
-                    value=${repo[key]} onInput=${e => setRepo({ ...repo, [key]: e.target.value })} /></div>`)}
-        </div>
-        ${button('settings.pluginInstall', 'bi-download', async () => {
-            const wanted = { repo: repo.repo.trim(), ref: repo.ref.trim(), subdir: repo.subdir.trim() };
-            if (wanted.repo && await confirmDialog({ text: i18n('settings.pluginConfirm.repo', { repo: wanted.repo }), action: i18n('settings.pluginInstall'), danger: true })) {
-                install(wanted);
-            }
-        }, 'btn-outline-danger')}`;
+        <div class="list-group mb-3">${state.channels.map(channel => html`
+            <${PackageRow} key=${channel.type} title=${html`<i class=${'bi ' + (channel.icon || 'bi-plug')}></i> ${channel.label}`}
+                    detail=${[channel.type, channel.version && `v${channel.version}`, i18n('connectors.layer.' + channel.layer)].filter(Boolean).join(' · ')}
+                    error=${!channel.loaded && channel.error}>
+                ${channel.layer === 'user' && html`<button type="button" class="btn btn-sm btn-outline-danger" disabled=${busy}
+                    onClick=${() => uninstall(channel.type)}><i class="bi bi-trash"></i> ${i18n('settings.pluginUninstall')}</button>`}
+            <//>`)}</div>
+        <${Catalog} path="/connectors/channels" job=${state.job} reload=${load} stamp=${stamp} empty="connectors.catalogEmpty"
+                repoHint="connectors.fromRepoHint" repoConfirm="settings.pluginConfirm.repo" />`;
 }
 
 function Bindings() {

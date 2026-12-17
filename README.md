@@ -235,6 +235,8 @@ already built in to help: **[docs/COMPLIANCE.md](docs/COMPLIANCE.md)**.
 - [Writing tools](docs/TOOLS.md) — anatomy of a tool, the `run` contract, a
   worked example
 - [Writing skills](docs/SKILLS.md) — instructions on disk, read on demand
+- [Add-ons](docs/ADDONS.md) — tools and skills outside the app, installed from
+  the catalog (`contrib/`)
 - [Writing plugins](docs/PLUGINS.md) — the plugin contract, isolation rules
 - [Architecture](docs/ARCHITECTURE.md) — request flow, executor, providers,
   context-window probing, storage

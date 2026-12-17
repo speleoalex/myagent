@@ -1,0 +1,2 @@
+# AES for the Tuya frames: the one thing the standard library lacks.
+cryptography
