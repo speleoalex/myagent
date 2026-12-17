@@ -24,6 +24,9 @@ from app.engine.reasoning import ReasoningSplitter
 from app.engine.toolcall_parser import parse_tool_calls_from_text, stray_tool_call
 from app.engine.turn.history import (clean_conversation, cut_text, flatten_content,
                                      newest_turns, split_history)
+from app.engine.turn.tool_calls import (ACTIVATE_TOOLS, MAX_MALFORMED_RETRIES, drop_repeats,
+                                        looks_like_tool_call, parsed_args, tool_call_args,
+                                        tool_call_key, tool_call_name)
 from app.engine.turn.state import ModelReply, TurnState
 from app.tools import resources as resource_channel
 from app.tools.registry import ToolRegistry
@@ -53,12 +56,6 @@ _NOTIFY_TARGETS_MAX = 20
 # "your own": _with_scheduling_targets amends the description in the same pass
 # that adds the parameter, so the schema and the prose can never disagree.
 _SCHEDULING_TOOLS = ("manage_tasks", "autonomy_control")
-
-# The gate of Agent.lazy_tools: the one schema an agent with the flag on
-# starts its turn with. Named here rather than looked up, because three
-# separate rules key on it (it is exempt from max_tool_calls, its round is
-# refunded, and it is injected without a grant).
-_ACTIVATE_TOOLS = "activate_tools"
 
 # What a turn from a messaging channel is told about a tool that changes
 # MyAgent (AgentExecutor.external): held, but not from there.
@@ -128,9 +125,6 @@ _REPEATED_CALLS_PROMPT = prompts.REPEATED_CALLS
 #: carries prompts.REPEATED_TOOL_NOTE. 3 because two pages of a document is
 #: normal reading and ten is the loop this exists for.
 _REPEAT_TOOL_NUDGE_AT = 3
-_MAX_MALFORMED_RETRIES = 2
-
-
 async def _to_wav(raw: bytes) -> bytes | None:
     """``raw`` audio in any container as 16 kHz mono wav, or None. The output
     goes to a file, not a pipe: on a pipe ffmpeg cannot seek back to write the
@@ -153,23 +147,6 @@ async def _to_wav(raw: bytes) -> bytes | None:
         if proc.returncode != 0 or not dst.exists():
             return None
         return dst.read_bytes()
-
-
-def _parsed_args(tc: dict) -> dict | None:
-    """A tool call's arguments, None when they are not a JSON object."""
-    raw = tc["function"].get("arguments", "{}")
-    if isinstance(raw, dict):
-        return raw
-    try:
-        args = json.loads(raw)
-    except (json.JSONDecodeError, TypeError):
-        return None
-    return args if isinstance(args, dict) else None
-
-
-def _tool_call_args(tc: dict) -> dict:
-    """A tool call's arguments as a dict — {} when they don't parse."""
-    return _parsed_args(tc) or {}
 
 
 # How many delegations of one round run at the same time. A guard, not a
@@ -197,9 +174,9 @@ def _started_together(tool_calls: list[dict], index: int) -> list[dict]:
     other two tools may depend on each other (write a file, then read it). One
     whose arguments do not parse ends the run, and is refused at its own turn."""
     batch = [tool_calls[index]]
-    if _tool_call_name(batch[0]) == DELEGATION_TOOL:
+    if tool_call_name(batch[0]) == DELEGATION_TOOL:
         for tc in tool_calls[index + 1:index + _DELEGATIONS_AT_ONCE]:
-            if _tool_call_name(tc) != DELEGATION_TOOL or _parsed_args(tc) is None:
+            if tool_call_name(tc) != DELEGATION_TOOL or parsed_args(tc) is None:
                 break
             batch.append(tc)
     return batch
@@ -216,29 +193,6 @@ def _step_summary(step: dict) -> dict:
         if step.get(key):
             out[key] = step[key]
     return out
-
-
-def _tool_call_name(tc: dict) -> str:
-    return ((tc.get("function") or {}).get("name") or "")
-
-
-def _tool_call_key(tc: dict) -> tuple[str, str]:
-    """Normalize a tool call into a hashable (name, args) key for dedup."""
-    name = tc["function"]["name"]
-    raw = tc["function"].get("arguments", "{}")
-    try:
-        args = json.loads(raw) if isinstance(raw, str) else raw
-        # For call_agent, dedup by (agent_id, message): the SAME agent may be
-        # called again with a DIFFERENT message (multi-step orchestration), but
-        # an identical repeat is still skipped (prevents model looping).
-        if name == "call_agent" and isinstance(args, dict) and "agent_id" in args:
-            return (name, json.dumps(
-                {"agent_id": args["agent_id"], "message": args.get("message", "")},
-                sort_keys=True,
-            ))
-        return (name, json.dumps(args, sort_keys=True))
-    except (json.JSONDecodeError, TypeError):
-        return (name, str(raw))
 
 
 def _need_met(need: str, agent: dict) -> bool:
@@ -301,7 +255,7 @@ def lendable(definition: dict) -> bool:
     those that change MyAgent ("restore_point": true). Lent, those would come
     without the managing agent's prompt, budget and model, and the restore
     point and the channel barrier read the agent's own grant."""
-    return not definition.get("restore_point") and definition["id"] != _ACTIVATE_TOOLS
+    return not definition.get("restore_point") and definition["id"] != ACTIVATE_TOOLS
 
 
 def changes_myagent(tool_registry: ToolRegistry, tool_id: str) -> bool:
@@ -996,7 +950,7 @@ class AgentExecutor:
         callable when the turn offers it."""
         if self.external and changes_myagent(self.tool_registry, tool_id):
             return False
-        if tool_id == _ACTIVATE_TOOLS and (self._lazy_catalogue or self._turn_skills):
+        if tool_id == ACTIVATE_TOOLS and (self._lazy_catalogue or self._turn_skills):
             return True
         if any(d["id"] == tool_id for d in self._full_tool_defs):
             return True
@@ -1156,7 +1110,7 @@ class AgentExecutor:
         for it, and what the agent then does with shell_exec or the file tools
         in the same turn is covered too. "" to go on; an ERROR when no point
         could be taken: nothing runs without the way back."""
-        if func_name == _ACTIVATE_TOOLS:
+        if func_name == ACTIVATE_TOOLS:
             return ""
         if self._restore_task is None:
             if not self._changes_myagent():
@@ -1380,10 +1334,10 @@ class AgentExecutor:
         self._turn_skills = self.offered_skills()
         if not getattr(self.agent, "lazy_tools", False) or not full_defs:
             return
-        if self.tool_registry.get_definition(_ACTIVATE_TOOLS) is None:
+        if self.tool_registry.get_definition(ACTIVATE_TOOLS) is None:
             log.warning(
                 "Agent '%s' asks for lazy tools but '%s' is not installed — "
-                "sending every schema instead", self.agent.id, _ACTIVATE_TOOLS)
+                "sending every schema instead", self.agent.id, ACTIVATE_TOOLS)
             return
         known = {d["id"] for d in full_defs}
         catalogue = []
@@ -1467,7 +1421,7 @@ class AgentExecutor:
         offered = list(self._turn_skills.values())
         if not remaining and not offered:
             return None
-        base = self.tool_registry.get_definition(_ACTIVATE_TOOLS)
+        base = self.tool_registry.get_definition(ACTIVATE_TOOLS)
         if base is None:
             return None
         td = copy.deepcopy(base)
@@ -1526,7 +1480,7 @@ class AgentExecutor:
     def _lazy_callable_defs(self, tool_defs: list[dict]) -> list[dict]:
         """Everything the model may INVOKE right now — wider than what is sent.
 
-        The text-protocol parser and _looks_like_tool_call must work off this:
+        The text-protocol parser and looks_like_tool_call must work off this:
         scoped to the sent list, a local model that names a tool its agent holds
         but has not loaded would have its call silently read as prose, and the
         turn would end with an apology instead of the work."""
@@ -1545,7 +1499,7 @@ class AgentExecutor:
         work."""
         if not self._lazy_catalogue and not self._turn_skills:
             return False
-        return (tool_call.get("function") or {}).get("name") == _ACTIVATE_TOOLS
+        return (tool_call.get("function") or {}).get("name") == ACTIVATE_TOOLS
 
     def _delivery_tool(self, tool_defs: list[dict],
                        preferred: tuple[str, ...] = ()) -> str | None:
@@ -1627,7 +1581,7 @@ class AgentExecutor:
         protocol, whose parsed calls carry no id — there the assistant content
         already holds the call's JSON, so appending it alone loses nothing."""
         calls = [tc for tc in refused_calls
-                 if pair_with and _tool_call_name(tc) == pair_with]
+                 if pair_with and tool_call_name(tc) == pair_with]
         ids = [tc.get("id") for tc in calls]
         if calls and all(ids) and len(set(ids)) == len(ids):
             messages.append({"role": "assistant", "content": full_content or None,
@@ -2269,9 +2223,9 @@ class AgentExecutor:
                 fn = tc.get("function") or {}
                 if fn.get("name"):
                     names.append(fn["name"])
-                    keys.append(_tool_call_key(tc))
+                    keys.append(tool_call_key(tc))
                     if not args:
-                        args = _tool_call_args(tc) or {}
+                        args = tool_call_args(tc) or {}
             out.append({"i": i, "tool": ", ".join(names) or "?",
                         "names": names, "arguments": args, "keys": keys})
         return out
@@ -2387,7 +2341,7 @@ class AgentExecutor:
         # memory_note, memory_read…" told the next turn which tools it had a
         # second time, and asked to look in a folder the 4B read memory topics
         # instead (Orin, 2026-12-04). What is switched on is in the schemas.
-        facts = [t for t in self._tool_results if t.get("tool") != _ACTIVATE_TOOLS]
+        facts = [t for t in self._tool_results if t.get("tool") != ACTIVATE_TOOLS]
         window = facts[-self._TOOL_RESULTS_WINDOW:]
         lines = []
         for pos, t in enumerate(reversed(window)):      # newest first
@@ -2484,19 +2438,6 @@ class AgentExecutor:
         self._system_suffix = suffix
         system_content = self._system_prompt_with_tools(tool_defs) + suffix
         return system_content, tool_defs, openai_tools
-
-    # A reply that carries the shape of a tool call: a JSON-ish object mentioning
-    # the call keys or a fenced json block. Deliberately narrow — it only gates
-    # the "resend that call" retry, and prose must never match.
-    _CALL_SHAPE = re.compile(r'"name"\s*:|"arguments"\s*:|"parameters"\s*:|```json', re.I)
-
-    def _looks_like_tool_call(self, content: str, tool_defs: list[dict]) -> bool:
-        """True when the model clearly ATTEMPTED a tool call that failed to parse:
-        the text has the call shape and names one of this agent's tools."""
-        text = (content or "").strip()
-        if "{" not in text or not self._CALL_SHAPE.search(text):
-            return False
-        return any(d["id"] in text for d in tool_defs)
 
     def _parse_text_tool_calls(self, content: str, tool_defs: list[dict]) -> list[dict] | None:
         """Fallback parsing of tool calls from plain text (delegates to
@@ -2768,7 +2709,7 @@ class AgentExecutor:
                 continue
 
             if tool_calls:
-                tool_calls, nudge = self._drop_repeats(turn, tool_calls, full_content)
+                tool_calls, nudge = drop_repeats(turn, tool_calls, full_content)
                 if nudge:
                     turn.add_control(_REPEATED_CALLS_PROMPT)
                     continue
@@ -3062,18 +3003,18 @@ class AgentExecutor:
         text_mode = self.provider.supports_tools is False
         # In NATIVE mode a structured call is how the model calls tools, so
         # prose is only scavenged when it carries an explicit JSON call shape
-        # (_looks_like_tool_call) — a final answer that merely MENTIONS tool
+        # (looks_like_tool_call) — a final answer that merely MENTIONS tool
         # names (e.g. «retrieve it with memory_read(s-000014)») must survive as
         # the answer, not get eaten and replayed as junk calls. In text mode
         # the reply is the only call channel, so parse always.
-        if text_mode or self._looks_like_tool_call(content, callable_defs):
+        if text_mode or looks_like_tool_call(content, callable_defs):
             parsed = self._parse_text_tool_calls(content, callable_defs)
             if parsed:
                 log.info("Stream fallback: parsed %d tool call(s) from text", len(parsed))
                 trace.log(f"  Parsed from text: {json.dumps(parsed, ensure_ascii=False)}")
                 return parsed, False
-            if (text_mode and turn.malformed_retries < _MAX_MALFORMED_RETRIES
-                    and self._looks_like_tool_call(content, callable_defs)):
+            if (text_mode and turn.malformed_retries < MAX_MALFORMED_RETRIES
+                    and looks_like_tool_call(content, callable_defs)):
                 # The model decided on a tool but its JSON doesn't parse — one
                 # stray quote inside a message is enough. Treating that as the
                 # final answer silently drops the step it had decided on (and
@@ -3093,43 +3034,6 @@ class AgentExecutor:
             trace.log(f"  Call to an unheld tool: {json.dumps(stray, ensure_ascii=False)}")
             return [stray], False
         return None, False
-
-    def _drop_repeats(self, turn: TurnState, tool_calls: list[dict],
-                      content: str) -> tuple[list[dict] | None, bool]:
-        """The calls left once those repeated within the reply, or already run
-        this turn, are dropped; and whether to tell the model none is left."""
-        seen = set()
-        unique = []
-        for tc in tool_calls:
-            key = _tool_call_key(tc)
-            repeat = key in turn.executed_calls
-            if repeat and turn.recallable.get(key):
-                # Its result was demoted to a stub that said "call it
-                # again": honour that once. Without this the model obeys
-                # our own instruction and the call vanishes.
-                turn.recallable.pop(key, None)
-                turn.pinned.add(key)
-                repeat = False
-                trace.log(f"  RECALL allowed: {key[0]}({key[1][:80]})")
-            if key in seen or repeat:
-                trace.log(f"  DEDUP skipped: {key[0]}({key[1][:80]})")
-                continue
-            seen.add(key)
-            unique.append(tc)
-        if len(unique) < len(tool_calls):
-            log.info("Filtered tool calls: %d -> %d", len(tool_calls), len(unique))
-        if not unique and not content.strip():
-            # EVERY call was a repeat and the model said nothing else.
-            # Falling through leaves an assistant turn with content None
-            # and breaks out mute, which then trips the forced synthesis
-            # — a turn that ends in an apology because we swallowed its
-            # calls without a word. Say so instead, once, in the shape
-            # the malformed-call retry already uses.
-            if turn.dedup_nudges < _MAX_MALFORMED_RETRIES:
-                turn.dedup_nudges += 1
-                trace.log("  ALL CALLS DEDUPED -> nudging for an answer")
-                return None, True
-        return unique or None, False
 
     def _budget_gate(self, turn: TurnState, tool_calls: list[dict] | None, content: str,
                      callable_defs: list[dict]) -> tuple[list[dict] | None, bool]:
@@ -3157,7 +3061,7 @@ class AgentExecutor:
         for idx, tc in enumerate(tool_calls):
             if self._is_gate_call(tc):
                 free_idx.add(idx)
-            elif (turn.delivery_round and _tool_call_name(tc) == turn.delivery_tool
+            elif (turn.delivery_round and tool_call_name(tc) == turn.delivery_tool
                     and turn.delivery_calls < _DELIVERY_CALLS_MAX):
                 turn.delivery_calls += 1
                 trace.log(f"  DELIVERY: {turn.delivery_tool} let past the budget "
@@ -3169,7 +3073,7 @@ class AgentExecutor:
                                else "max_iterations")
             refused_calls = [tc for i, tc in enumerate(tool_calls)
                              if i not in free_idx]
-            refused = ", ".join(_tool_call_name(tc) for tc in refused_calls)
+            refused = ", ".join(tool_call_name(tc) for tc in refused_calls)
             # The agent holds a tool that PRODUCES the turn's artifact
             # (notify_user unattended, where nobody would read a forced
             # answer; a declared writer attended, where the answer
@@ -3183,7 +3087,7 @@ class AgentExecutor:
             if not turn.delivery_offered:
                 turn.delivery_tool = self._delivery_tool(
                     callable_defs,
-                    preferred=tuple(_tool_call_name(tc) for tc in refused_calls))
+                    preferred=tuple(tool_call_name(tc) for tc in refused_calls))
             if turn.delivery_tool and not turn.delivery_offered:
                 turn.delivery_offered = turn.delivery_round = True
                 trace.log(
@@ -3300,13 +3204,13 @@ class AgentExecutor:
             # Malformed arguments: report the error instead of silently
             # running the tool with empty args (which can do the wrong thing,
             # e.g. file_write with no path).
-            func_args = _parsed_args(tc)
+            func_args = parsed_args(tc)
             if func_args is None:
                 raw_args = tc["function"].get("arguments", "{}")
                 result = f"ERROR: Could not parse tool arguments: {raw_args}"
                 if not self._is_gate_call(tc):
                     turn.total_tool_calls += 1
-                turn.executed_calls.add(_tool_call_key(tc))
+                turn.executed_calls.add(tool_call_key(tc))
                 step = self._make_step(func_name, {}, result)
                 turn.trace_steps.append(step)
                 yield {"type": "tool_start", "data": {"tool": func_name, "arguments": {}}}
@@ -3325,10 +3229,10 @@ class AgentExecutor:
                     trace.log(f"  PARALLEL: {len(batch)} delegations started together")
                 for number, started in enumerate(batch, call):
                     yield {"type": "tool_start", "data": {
-                        "tool": _tool_call_name(started),
-                        "arguments": _tool_call_args(started), "call": number}}
-                    self._launch(number, _tool_call_name(started),
-                                 _tool_call_args(started))
+                        "tool": tool_call_name(started),
+                        "arguments": tool_call_args(started), "call": number}}
+                    self._launch(number, tool_call_name(started),
+                                 tool_call_args(started))
 
             # Concurrent execution: agent_event envelopes pushed by a
             # delegated sub-agent stream out HERE, between its step's
@@ -3361,7 +3265,7 @@ class AgentExecutor:
             # position): the same call a minute later is a new question.
             if (not result.lstrip().startswith("ERROR")
                     and func_name not in self._device_tools):
-                turn.executed_calls.add(_tool_call_key(tc))
+                turn.executed_calls.add(tool_call_key(tc))
             result = self._result_notes(turn, func_name, result,
                                         call_idx == len(tool_calls) - 1, callable_defs)
             # Rich trace step (full result + the sub-agent trace
@@ -3407,7 +3311,7 @@ class AgentExecutor:
                 "role": "assistant",
                 "content": f"{prompts.USED_TOOL_PREFIX} {names})\n" + "\n".join(
                     json.dumps({"name": tc["function"]["name"],
-                                "arguments": _tool_call_args(tc)}, ensure_ascii=False)
+                                "arguments": tool_call_args(tc)}, ensure_ascii=False)
                     for tc in tool_calls),
             }
             turn.messages.append({

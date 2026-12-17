@@ -7,4 +7,6 @@ the turn does lives here:
   dialogue.
 - ``state``: ``TurnState`` and ``ModelReply``, what one turn carries from phase
   to phase.
+- ``tool_calls``: the shape of a tool call, a call that did not
+  parse, repeated calls.
 """
