@@ -12,6 +12,8 @@ the turn does lives here:
   scheduling, invoked skills).
 - ``state``: ``TurnState`` and ``ModelReply``, what one turn carries from phase
   to phase.
+- ``system_prompt``: the system prompt: tool instructions, agent directory, targets
+  of the scheduling and notification tools, skills, date, attachments.
 - ``tool_calls``: the shape of a tool call, a call that did not
   parse, repeated calls.
 """

@@ -28,11 +28,12 @@ import re
 from app import config, skills
 from app.engine import prompts
 from app.engine.default_model import resolve_default
-from app.engine.executor import Stores, directory_entry
+from app.engine.executor import Stores
 from app.engine.llm_provider import LLMProvider
 from app.engine.reasoning import strip_reasoning
 from app.engine.turn.history import is_scaffolding_message
 from app.engine.turn.permissions import lendable
+from app.engine.turn.system_prompt import directory_entry
 from app.models import ChatMessage, ModelConfig
 from app.tools.registry import ToolRegistry
 
