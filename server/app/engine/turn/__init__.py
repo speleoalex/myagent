@@ -18,6 +18,7 @@ the turn does lives here:
   to phase.
 - ``system_prompt``: the system prompt: tool instructions, agent directory, targets
   of the scheduling and notification tools, skills, date, attachments.
+- ``text_calls``: tool calls written in a reply's text.
 - ``tool_calls``: the shape of a tool call, a call that did not
   parse, repeated calls.
 - ``tool_round``: running the tool calls of a round: launch, sub-agents, trace
