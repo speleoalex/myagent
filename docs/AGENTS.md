@@ -211,7 +211,8 @@ camera of whoever is chatting with it, and use the tools a satellite offers
 (its screen, its position, a shell) from any chat. The switch only says the
 agent may: each tool is then switched on on the device that has it, in the
 chat or in the satellite's page. Off by default. See
-[TOOLS.md](TOOLS.md#tools-that-run-on-the-users-device).
+[TOOLS.md](TOOLS.md#tools-that-run-on-the-users-device). The same switch gives
+the agent the tools of [any device that offers its own](#devices-that-offer-their-own-tools).
 
 *Reasoning* (General tab, under the model) decides whether a thinking model
 reasons for this agent: *as the model* keeps the model's own setting, *off*
@@ -393,6 +394,149 @@ the exact URL, the exact header — because the model copies them.
 For protocols beyond HTTP (MQTT, Zigbee, serial, GPIO) write a tool: a folder
 with a `tool.json` and a `run` script that shells out to `mosquitto_pub`, a
 Python library, or whatever your hardware speaks. See [TOOLS.md](TOOLS.md).
+
+## Devices that offer their own tools
+
+The list above suits a device you can only call. When you write the device's
+software, let the device describe its own tools instead. MyAgent offers them
+to the agents as they are, a new tool on the device reaches them without
+touching MyAgent, and nothing has to be copied into a prompt. A bedside pulse
+oximeter, say, offers `read_vitals` and `read_night`, and an agent answers
+"how was my oxygen last night?" from the device itself, on your network.
+
+The device answers the same requests as a [satellite](../satellite/README.md):
+plain HTTP and JSON, so any language will do, a microcontroller included.
+
+| Request | Answer |
+|---|---|
+| `GET /tools` | `{"tools": [...]}`, each with `name`, `description` and `parameters` (JSON Schema), as in a [`tool.json`](TOOLS.md#tooljson) |
+| `POST /tool` with `{"name", "arguments"}` | `{"result": "text"}` or `{"error": "text"}`; a tool declared with `"returns": "image"` answers `{"image": "data:image/png;base64,..."}` |
+| `GET /health` | `{"name": "..."}`, for the test button of the channel form |
+
+Every request carries `Authorization: Bearer <key>`: refuse the others.
+
+A complete device in Python, standard library only. Replace the two functions
+with real readings:
+
+```python
+#!/usr/bin/env python3
+"""A bedside monitor that offers its readings to MyAgent's agents."""
+import hmac
+import json
+import os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+KEY = os.environ["DEVICE_KEY"]  # the same key goes into the channel in MyAgent
+
+TOOLS = [
+    {"name": "read_vitals",
+     "description": "Current heart rate and blood oxygen (SpO2).",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "read_night",
+     "description": "Lowest SpO2 and highest heart rate of the last N hours.",
+     "parameters": {"type": "object",
+                    "properties": {"hours": {"type": "integer", "description": "1 to 24"}},
+                    "required": ["hours"]}},
+]
+
+
+def read_vitals(args):  # read the sensor here
+    return {"result": "OK heart rate 72 bpm, SpO2 97%"}
+
+
+def read_night(args):
+    hours = int(args.get("hours", 8))
+    if not 1 <= hours <= 24:
+        return {"error": "hours must be 1 to 24"}
+    return {"result": f"OK last {hours} h: SpO2 min 91%, heart rate max 88 bpm"}
+
+
+RUN = {"read_vitals": read_vitals, "read_night": read_night}
+
+
+class Device(BaseHTTPRequestHandler):
+    def answer(self, status, body):
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def allowed(self):
+        sent = self.headers.get("Authorization", "").encode()
+        if hmac.compare_digest(sent, f"Bearer {KEY}".encode()):
+            return True
+        self.answer(401, {"detail": "wrong key"})
+
+    def do_GET(self):
+        if not self.allowed():
+            return
+        if self.path == "/tools":
+            self.answer(200, {"tools": TOOLS})
+        elif self.path == "/health":
+            self.answer(200, {"name": "Bedside monitor"})
+        else:
+            self.answer(404, {"detail": "not found"})
+
+    def do_POST(self):
+        if not self.allowed():
+            return
+        if self.path != "/tool":
+            return self.answer(404, {"detail": "not found"})
+        call = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        run = RUN.get(call.get("name"))
+        self.answer(200, run(call.get("arguments") or {}) if run else {"error": "no such tool"})
+
+
+ThreadingHTTPServer(("0.0.0.0", 8765), Device).serve_forever()
+```
+
+```bash
+openssl rand -hex 24 > device.key
+DEVICE_KEY=$(cat device.key) python3 device.py
+```
+
+Then in MyAgent, with the [connectors plugin](../connectors/README.md)
+installed:
+
+1. **Channels → New channel**, type *Satellite*: an id such as `monitor`,
+   *Device URL* `http://<device>:8765`, *Shared key* the content of
+   `device.key`, and an *Agent that answers* (this device never writes to it,
+   so any agent will do). The test button calls `/health`.
+2. On each agent that may read the device, switch on *Can use the tools of the
+   user's device* (Tools tab).
+
+The model sees `monitor_read_vitals` and `monitor_read_night`, described as
+`On <channel name>: ...`. The channel id comes first so the model knows which
+device it is asking, and two devices never clash.
+
+What to know:
+
+- **Every agent with that switch gets them**: device tools are not granted one
+  by one. To give them to a single agent, make the device an
+  [MCP server](MCP.md) over HTTP instead. Same idea, granted tool by tool in
+  the agent form and usable by other MCP hosts, but the device needs an MCP
+  library.
+- **Health data is personal.** A reading reaches the agent's model: with a
+  local model it stays on your machines, with a cloud model every reading the
+  agent asks for goes to that provider. Give these tools to agents on a local
+  model.
+- **The key travels in clear** over plain HTTP: keep the device on your LAN or
+  a VPN.
+- **Limits.** The list is asked at most once a minute and gets 3 seconds: a
+  device that does not answer offers nothing until the next try. A call gets
+  75 seconds and a text result is cut at 4,000 characters. Tool names use
+  lowercase letters, digits and `_`.
+- **Messages to the device** are optional: give it `POST /say`, taking
+  `{"text": "..."}`, and add it to the address book as for a satellite, and
+  `notify_user` can write to its screen or speaker.
+
+To be warned when a value goes out of range without a model reading every
+measurement, use a scheduled task with a
+[check](AUTONOMY.md#checks-wake-the-agent-only-when-there-is-something-to-do).
+A check runs one of the agent's folder tools, not a device tool: write a small
+[tool](TOOLS.md) that asks the device and prints only what is out of range.
 
 ## Writing your own agents
 

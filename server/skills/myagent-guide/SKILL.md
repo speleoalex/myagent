@@ -13,7 +13,7 @@ The id of a result names its file. What each file is about:
 - FEATURES.md: everything MyAgent does, one line each
 - INSTALL.md: installing, updating, uninstalling, Docker, troubleshooting
 - CONFIGURATION.md: folders, backup, environment variables, image generation, semantic search, debug log
-- AGENTS.md: the bundled agents, the agent form, home automation, scanning the network, writing an agent
+- AGENTS.md: the bundled agents, the agent form, home automation, devices that offer their own tools, scanning the network, writing an agent
 - AUTONOMY.md: scheduled tasks, autonomous agents, notifications
 - TOOLS.md: writing a tool
 - SKILLS.md: writing a skill

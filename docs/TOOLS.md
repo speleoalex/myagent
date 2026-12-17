@@ -624,7 +624,8 @@ create the folder and switch it on.
 The server asks the device for `GET /tools` at most once a minute and calls
 `POST /tool` with `{name, arguments}`; both carry the binding's token. A
 satellite that is off offers nothing, and costs a turn three seconds once a
-minute at most.
+minute at most. Any device can answer these requests and offer its own tools:
+see [AGENTS.md](AGENTS.md#devices-that-offer-their-own-tools).
 
 ## Shipping a tool with the app
 
