@@ -10,7 +10,6 @@ const { html, render, useState, useEffect, useLayoutEffect, useRef } = htmPreact
 
 const Pages = {
     routes: {},
-    mounted: false,
     // True while a form holds unsaved changes (components/form-page.js).
     unsaved: false,
 
@@ -20,20 +19,13 @@ const Pages = {
         this.routes[file.replace(/^.*\/pages\//, '').replace(/\.js$/, '')] = component;
     },
 
-    /** Show the page for a hash path, split on "/". False when no file answers it. */
+    /** Show the page for a hash path, split on "/": the home when no file
+     *  answers it, so every URL lands on a page. */
     show(container, parts, query) {
-        for (let n = parts.length; n > 0; n--) {
-            const component = this.routes[parts.slice(0, n).join('/')];
-            if (!component) continue;
-            // Markup left by a page written the old way is not Preact's to diff.
-            if (!this.mounted) container.innerHTML = '';
-            render(html`<${component} args=${parts.slice(n)} query=${query} />`, container);
-            this.mounted = true;
-            return true;
-        }
-        if (this.mounted) render(null, container);
-        this.mounted = false;
-        return false;
+        let n = parts.length;
+        while (n > 0 && !this.routes[parts.slice(0, n).join('/')]) n--;
+        const component = this.routes[parts.slice(0, n).join('/')] || this.routes.home;
+        render(html`<${component} args=${parts.slice(n)} query=${query} />`, container);
     },
 };
 

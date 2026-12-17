@@ -11,7 +11,9 @@
  *   {role: 'user', text, attachments, transcribed, ts}   transcribed: a voice message
  *   {role: 'error' | 'notice', text, ts}
  *   {role: 'assistant', flow, reasoning, reasoningLive, context, resources,
- *    sources, ts, agentId, waiting, stopped, empty, hidden, rev}
+ *    sources, ts, agentId, turnAgent, guest, waiting, stopped, empty, hidden, rev}
+ *   turnAgent: who answered the turn; agentId: the one named above the answer
+ *   (labelAgents); guest: a notification another agent pushed in, signed
  * A tool call: {tool, arguments, running, result, sub, open, userToggled}
  * A sub-agent: {agentId, live, reasoning, reply, items: [call | {error}]}
  */
@@ -106,20 +108,40 @@ function messagesFromSession(session) {
             // A notification another agent pushed into this chat is signed,
             // or it reads as something this chat's agent said.
             const owner = lastAgent || session.agent_id;
-            const guest = message.notification && message.agent_id && message.agent_id !== owner;
+            const guest = !!(message.notification && message.agent_id && message.agent_id !== owner);
             const flow = tools.length ? [{ type: 'tools', calls: tools.map(callFromStep) }] : [];
             flow.push({ type: 'text', text: message.text || '' });
             out.push(newAnswer({
                 flow, waiting: false, reasoning: message.reasoning || '', context: message.context || null,
                 ...collectDelivered(tools), ts: message.ts,
-                agentId: guest ? message.agent_id : (session.agent_auto && lastAgent) || null,
+                guest, agentId: guest ? message.agent_id : null, turnAgent: guest ? null : owner || null,
             }));
             tools = [];
         } else if (message.role === 'error' || message.role === 'notice') {
             out.push({ role: message.role, key: messageKey(), text: message.text || '', ts: message.ts });
         }
     }
+    labelAgents(out, !!session.agent_auto);
     return out;
+}
+
+/** Name the agent above an answer: every answer in auto mode; otherwise
+ *  only where the agent changes, and only in a chat more than one agent
+ *  answered (with one agent throughout, the card on top already says it).
+ *  A change bumps `rev`: the answers are memoized on it. */
+function labelAgents(messages, auto) {
+    const answers = messages.filter(message => message.role === 'assistant' && !message.guest);
+    const mixed = new Set(answers.map(answer => answer.turnAgent).filter(Boolean)).size > 1;
+    let previous = null;
+    for (const answer of answers) {
+        if (!answer.turnAgent) continue;
+        const label = auto || (mixed && answer.turnAgent !== previous) ? answer.turnAgent : null;
+        previous = answer.turnAgent;
+        if (answer.agentId !== label) {
+            answer.agentId = label;
+            answer.rev++;
+        }
+    }
 }
 
 /** The running call a result or a sub-agent belongs to: the one the server
@@ -278,6 +300,7 @@ function applyEvent(answer, state, event, on) {
             }
             answer.context = data?.context || null;
             answer.ts = localIso();
+            if (trace?.agent_id) answer.turnAgent = answer.turnAgent || trace.agent_id;
             if (on.auto() && trace?.agent_id) answer.agentId = answer.agentId || trace.agent_id;
             break;
         }
@@ -293,7 +316,7 @@ function applyEvent(answer, state, event, on) {
             break;
         case 'agent':
             // Auto mode names the agent before the first token.
-            answer.agentId = data;
+            answer.agentId = answer.turnAgent = data;
             break;
         case 'notice':
             on.notice(data);

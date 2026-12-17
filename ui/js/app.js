@@ -9,8 +9,6 @@ const App = {
     // Installed plugins, keyed by id (null until the first probe resolves).
     plugins: null,
     _pluginsPromise: null,
-    // The one live timer of the current page, cleared on navigation.
-    pageInterval: null,
 
     init() {
         this.container = document.getElementById('app');
@@ -24,7 +22,7 @@ const App = {
         this.pluginsReady();
         // Which server this is — name and color in the navbar. Not awaited
         // either: the pages render, the brand fills in when /system/info
-        // answers (renderHome awaits it, it wants the name in its title).
+        // answers.
         this.instancePromise = this.loadInstance();
         // One question at a time: back pressed twice while it is open only
         // moves where "leave" goes, instead of stacking a second dialog.
@@ -43,7 +41,6 @@ const App = {
             Pages.unsaved = false;
             this.route();
         });
-        this._wireReveal();
         this._wireLogout();
         this.route();
         this.updateActiveNav();
@@ -221,36 +218,6 @@ const App = {
         else window.addEventListener('resize', apply);
     },
 
-    /** Markup for the "show it" button beside a secret input. A password field
-     * you cannot read is a field you cannot check for a typo, and these are
-     * pasted values (API keys, bearer tokens, a device's shared key) where one
-     * wrong character produces an authentication error that names nothing.
-     *
-     * Put it inside a Bootstrap .input-group with the input. */
-    revealButton(inputId) {
-        return `<button type="button" class="btn btn-outline-secondary" tabindex="-1"
-                data-reveal="${this.escAttr(inputId)}" aria-pressed="false"
-                title="${this.escAttr(i18n('common.reveal'))}"
-                aria-label="${this.escAttr(i18n('common.reveal'))}"><i class="bi bi-eye"></i></button>`;
-    },
-
-    /** One delegated listener, installed once. The SPA re-renders whole forms,
-     * so per-button wiring would have to be redone by every page that grows a
-     * secret field — and the one that forgets ships a dead button. */
-    _wireReveal() {
-        document.addEventListener('click', (event) => {
-            const btn = event.target.closest?.('[data-reveal]');
-            if (!btn) return;
-            const input = document.getElementById(btn.dataset.reveal);
-            if (!input) return;
-            const show = input.type === 'password';
-            input.type = show ? 'text' : 'password';
-            btn.setAttribute('aria-pressed', String(show));
-            btn.title = btn.ariaLabel = i18n(show ? 'common.hide' : 'common.reveal');
-            btn.innerHTML = `<i class="bi bi-eye${show ? '-slash' : ''}"></i>`;
-        });
-    },
-
     /** Which optional plugins this server has, probed once per page load.
      *
      * Menu entries marked [data-plugin="<id>"] start hidden in the HTML and are
@@ -280,16 +247,6 @@ const App = {
         return (await this.pluginsReady())[id];
     },
 
-    /** One repeating timer at a time, owned by the current page.
-     *
-     * route() clears it, so a page can poll without cleaning up after itself.
-     * Guarding inside the callback instead would leave the timer alive for the
-     * whole session and stack a new one on every re-render. */
-    setPageInterval(fn, ms) {
-        clearInterval(this.pageInterval);
-        this.pageInterval = setInterval(fn, ms);
-    },
-
     // Translate the static chrome (navbar labels) that lives outside the SPA
     // container. Page content is translated on (re-)render via i18n() calls.
     // Language and theme controls live in the Settings screen.
@@ -306,11 +263,6 @@ const App = {
     },
 
     route() {
-        // Stop the previous page's polling before anything else: its callback
-        // would otherwise keep fetching (and writing into a DOM that is gone).
-        clearInterval(this.pageInterval);
-        this.pageInterval = null;
-
         // A Bootstrap modal (the folder picker) may still be open. A page
         // change replaces #app without Bootstrap's own cleanup, which would
         // leave a stuck backdrop and a scroll-locked body: clear those.
@@ -329,13 +281,7 @@ const App = {
         const [path, search] = (location.hash || '#/').slice(2).split('?');
         const parts = path.split('/');
 
-        // Pages under pages/ answer their own path; the home is the last
-        // page still written the old way.
-        if (Pages.show(this.container, parts.filter(Boolean), Object.fromEntries(new URLSearchParams(search)))) {
-            return this.updateActiveNav();
-        }
-
-        this.renderHome();
+        Pages.show(this.container, parts.filter(Boolean), Object.fromEntries(new URLSearchParams(search)));
         this.updateActiveNav();
     },
 
@@ -654,148 +600,8 @@ const App = {
         });
     },
 
-    /** Wire an "Explore" button to fill a text input from pickFolder(). The
-     * typed value is the starting point, so the picker opens where it points. */
-    wireFolderPicker(buttonId, inputId) {
-        const btn = document.getElementById(buttonId);
-        const input = document.getElementById(inputId);
-        if (!btn || !input) return;
-        btn.onclick = async () => {
-            const path = await this.pickFolder(input.value.trim());
-            if (path === null) return;
-            input.value = path;
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-        };
-    },
-
     slugify(text) {
         return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    },
-
-    autoId(nameInputId, idInputId) {
-        const nameEl = document.getElementById(nameInputId);
-        const idEl = document.getElementById(idInputId);
-        if (!nameEl || !idEl || idEl.readOnly) return;
-        nameEl.addEventListener('input', () => {
-            idEl.value = this.slugify(nameEl.value);
-        });
-    },
-
-    /** The one thing the counters can't say: will a message get an answer?
-     * Nothing is drawn when all is well — this page is seen constantly, and a
-     * permanent green banner is noise. Driven strictly off `ready === false`,
-     * never off how many models happen to be configured. */
-    readinessBanner(r) {
-        if (!r) return '';
-        if (r.ready === false) {
-            return `
-                <div class="alert alert-warning text-start mt-3">
-                    <strong>${this.esc(i18n('home.notReady'))}</strong>
-                    <div class="small mt-1">${this.esc(r.detail || '')}</div>
-                    <div class="mt-2">
-                        <a href="#/models" class="btn btn-sm btn-warning">${this.esc(i18n('home.notReadyModels'))}</a>
-                        <a href="#/settings" class="btn btn-sm btn-outline-secondary">${this.esc(i18n('nav.settings'))}</a>
-                    </div>
-                </div>`;
-        }
-        if (r.auto) {
-            return `
-                <div class="alert alert-secondary text-start mt-3 small">
-                    ${this.esc(i18n('home.autoModel', { model: r.model || '' }))}
-                    <a href="#/settings/models">${this.esc(i18n('home.autoModelFix'))}</a>
-                </div>`;
-        }
-        return '';
-    },
-
-    /** Compact timestamp for dashboard rows: time alone if today, otherwise a
-     * short date + time. Not a duration — the reader just needs to place the
-     * row ("this morning" vs "last week") at a glance. */
-    async renderHome() {
-        // Each call caught on its own: the page degrades panel by panel (an
-        // older server without /tasks must not blank the whole page).
-        const [agents, tasks, ready] = await Promise.all([
-            // The agents a user can talk to: the same list the chat offers.
-            this.api('GET', '/agents?selectable=true').catch(() => []),
-            this.api('GET', '/tasks').catch(() => []),
-            // Whether a message would actually get an answer.
-            this.api('GET', '/system/ready').catch(() => null),
-        ]);
-
-        // Runtime state worth a line, and only when there is some: what runs
-        // on its own (autonomous agents, scheduled runs).
-        const liveCount = agents.filter(a => a.live).length;
-        const nextRun = tasks.filter(t => t.enabled !== false && t.next_at)
-            .map(t => t.next_at).sort()[0];
-        const status = [
-            liveCount ? `<a href="#/agents">${this.esc(i18n('home.liveAgents', { n: liveCount }))}</a>` : '',
-            nextRun ? `<a href="#/tasks">${this.esc(i18n('home.nextRun', { when: formatWhen(nextRun) }))}</a>` : '',
-        ].filter(Boolean).join(' · ');
-
-        // Autonomous agents first: they work on their own, and their card is
-        // where that shows. Then the ones that really delegate (call_agent and
-        // someone to call): they reach every other agent. Last, the agents no
-        // other agent may call (Tool Manager, Agent Manager): picked on
-        // purpose, to configure. An autonomous agent is often kept out of
-        // delegation too, which is why `live` is tested before `callable`.
-        const delegates = (a) => (a.tools || []).includes('call_agent')
-            && (a.callable_agents || []).length > 0;
-        const rank = (a) => a.live ? 0 : delegates(a) ? 1 : a.callable === false ? 3 : 2;
-        agents.sort((x, y) => rank(x) - rank(y)
-            || (x.name || x.id).localeCompare(y.name || y.id));
-
-        // The page is about what can be done here: one card per agent, each
-        // opening a chat with it. The question box above is the shortcut for
-        // "I don't know which one": a new chat in auto mode.
-        const card = (a) => `
-            <div class="col-12 col-sm-6 col-lg-4">
-                <a href="#/chat/${this.escAttr(a.id)}" class="card h-100 home-agent text-decoration-none">
-                    <div class="card-body d-flex gap-3">
-                        <img class="agent-avatar agent-avatar-lg" src="${this.escAttr(this.avatarUrl(a))}" alt="">
-                        <div class="home-agent-text">
-                            <div class="fw-semibold mb-1">
-                                ${this.esc(a.name || a.id)}
-                                ${a.live ? `<span class="badge text-bg-success ms-1">${this.esc(i18n('home.liveBadge'))}</span>` : ''}
-                            </div>
-                            ${a.description ? `<div class="small text-secondary home-agent-desc">${this.esc(a.description)}</div>` : ''}
-                        </div>
-                    </div>
-                </a>
-            </div>`;
-
-        this.container.innerHTML = `
-            <div class="home-wrap mx-auto mt-3">
-                <div class="text-center">
-                    ${this.readinessBanner(ready)}
-                    <form id="home-ask" class="home-ask mx-auto mt-3">
-                        <div class="input-group input-group-lg">
-                            <input type="text" id="home-ask-input" class="form-control" autocomplete="off"
-                                   placeholder="${this.escAttr(i18n('home.askPlaceholder'))}"
-                                   aria-label="${this.escAttr(i18n('home.askPlaceholder'))}">
-                            <button class="btn btn-primary" type="submit" aria-label="${this.escAttr(i18n('home.askSend'))}">
-                                <i class="bi bi-send"></i>
-                            </button>
-                        </div>
-                    </form>
-                    <a href="#/chat" class="d-inline-block mt-2 py-2">
-                        <i class="bi bi-chat-text"></i> ${this.esc(i18n('home.continueChat'))}
-                    </a>
-                    ${status ? `<div class="small text-secondary mt-1">${status}</div>` : ''}
-                </div>
-                <h2 class="h5 mt-4 mb-3">${this.esc(i18n('home.capabilities'))}</h2>
-                ${agents.length ? `<div class="row g-3">${agents.map(card).join('')}</div>` : `
-                <div class="text-secondary">${this.esc(i18n('chat.noAgents'))}
-                    <a href="#/agents/edit">${this.esc(i18n('chat.createAgent'))}</a></div>`}
-            </div>`;
-
-        document.getElementById('home-ask').addEventListener('submit', (evt) => {
-            evt.preventDefault();
-            const text = document.getElementById('home-ask-input').value.trim();
-            if (!text) return;
-            // Picked up by pages/chat.js: a fresh chat in auto mode, sent.
-            chatPending.prompt = text;
-            location.hash = '#/chat';
-        });
     },
 };
 

@@ -132,8 +132,8 @@ details.page-section:not([open]) > summary {
 }
 /* An agent's picture (App.avatarUrl): round, cropped, and never squeezed by a
    long name beside it. Sizes: 32 px in lists and the chat's agent picker,
-   18 px in the "via agent" line, 64 px in the agent form and on the home
-   cards. */
+   18 px in the "via agent" line, 64 px in the agent form, on the home cards
+   and on the chat's agent card. */
 .agent-avatar {
     width: 32px;
     height: 32px;
@@ -248,8 +248,61 @@ details.page-section:not([open]) > summary {
     max-width: 960px;
 }
 
-.home-ask {
-    max-width: 640px;
+/* What runs on its own, one tile per fact; each is a link to where it is
+   managed. The tiles share the row and stack on a phone, and take no room
+   when there are none. */
+.home-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+.home-status:empty {
+    display: none;
+}
+.home-stat {
+    flex: 1 1 17rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-lg);
+    background: var(--bs-tertiary-bg);
+    color: var(--bs-body-color);
+    text-decoration: none;
+}
+.home-stat-icon {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    font-size: 1.25rem;
+}
+.home-stat-value,
+.home-stat-label {
+    display: block;
+}
+.home-stat-value {
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+.home-stat-label {
+    font-size: 0.875rem;
+    color: var(--bs-secondary-color);
+}
+/* The autonomous agents' pictures, overlapping; the ring keeps them apart. */
+.home-stat-avatars {
+    display: flex;
+    flex: 0 0 auto;
+    padding-left: 8px;
+}
+.home-stat-avatars .agent-avatar {
+    margin-left: -8px;
+    box-shadow: 0 0 0 2px var(--bs-tertiary-bg);
 }
 
 /* An agent card is one big link into a chat with it. */
@@ -262,11 +315,35 @@ details.page-section:not([open]) > summary {
     border-color: var(--bs-primary);
     transform: translateY(-2px);
 }
-/* Beside the picture: without this a long unbroken name pushes the card wider
-   than its column. */
-.home-agent-text {
+.home-stat:hover,
+.home-stat:focus-visible {
+    border-color: var(--bs-primary);
+}
+/* Beside a picture or an icon: without this a long unbroken name pushes the
+   box wider than its column. */
+.agent-card-text {
     min-width: 0;
     overflow-wrap: anywhere;
+}
+/* The agent at work: a spinner over the corner of its picture, which takes
+   no room of its own. */
+.home-agent-picture {
+    position: relative;
+    flex: 0 0 auto;
+    align-self: flex-start;
+}
+.home-agent-working {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--bs-body-bg);
+    color: var(--bs-warning-text-emphasis);
+    box-shadow: 0 0 0 2px var(--bs-warning-border-subtle);
 }
 /* Seed descriptions run to several sentences: three lines say what the agent
    is for, the rest is for the agent's own page. */
@@ -1099,7 +1176,19 @@ details.page-section:not([open]) > summary {
     text-align: left;
 }
 
-/* Auto mode: which agent answered, shown as a header above the answer */
+/* Whose chat this is, above the first message. */
+.chat-agent-card {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    max-width: 36rem;
+    margin: 0 auto 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--bs-border-radius-lg);
+    background: var(--bs-tertiary-bg);
+}
+
+/* Which agent answered, above the answer (labelAgents in lib/chat-turn.js) */
 .msg-agent {
     font-size: 0.68rem;
     opacity: 0.55;

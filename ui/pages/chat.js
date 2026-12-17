@@ -1,11 +1,9 @@
 'use strict';
 
-/** Text from the home page's question box, sent once when the chat opens. */
-const chatPending = { prompt: null };
-
 {
 /* #/chat                 the current chat
- * #/chat/<agent>         the current chat, answered by that agent
+ * #/chat/<agent>         the chat with that agent: the current one when it is
+ *                        theirs, a new one otherwise
  * #/chat/session/<id>    a stored chat, or a live one another channel writes
  *
  * The address says what is shown, so a chat can be linked and back/forward
@@ -90,7 +88,7 @@ function Chat({ args }) {
         store.current = {
             agents: undefined, models: [], sessions: undefined, current: null,
             agentId: 'auto', urlAgentApplied: null, modelOverride: null, reasoning: null, caps: null,
-            messages: [], sessionId: null, live: false, sending: false,
+            messages: [], sessionId: null, storedAgent: '', live: false, sending: false,
             attachments: [], pasted: 0, text: '', historyOpen: false, dragging: false, voice: null,
             turn: null, watch: null, stick: true, view: null, loaded: false,
         };
@@ -176,6 +174,13 @@ function Chat({ args }) {
     const runAnswer = async (request, controller, speak = false) => {
         const answer = newAnswer();
         pushMessage(answer);
+        // A chat of this page: the agent picked answers, unless auto picks
+        // it (then the stream names it). A watched session is labelled when
+        // it is read back.
+        if (!viewing()) {
+            if (chat.agentId !== 'auto') answer.turnAgent = chat.agentId;
+            labelAgents(chat.messages, chat.agentId === 'auto');
+        }
         if (speak) Voice.begin(answer.key);
         chat.stick = true;
         redraw();
@@ -222,6 +227,7 @@ function Chat({ args }) {
         if (chat.turn !== controller) return;
         chat.turn = null;
         chat.sending = false;
+        if (!viewing()) labelAgents(chat.messages, chat.agentId === 'auto');
         redraw();
         sendQueued();
         const session = await App.api('GET', '/sessions/current').catch(() => null);
@@ -305,16 +311,31 @@ function Chat({ args }) {
         chat.loaded = false;
         return chat.view = {};
     };
+    /** Archive the current chat and start an empty one with `agentId`. What
+     *  was written for the old chat does not follow. */
+    const startChat = async agentId => {
+        const session = await App.api('POST', '/sessions/new', { agent_id: agentId }).catch(() => null);
+        chat.attachments = [];
+        queue.length = 0;
+        loadSessions();
+        return session;
+    };
     const showCurrent = async () => {
         const view = newView();
         chat.sessionId = null;
         chat.live = false;
-        const session = await App.api('GET', '/sessions/current').catch(() => null) || { messages: [] };
+        let session = await App.api('GET', '/sessions/current').catch(() => null) || { messages: [] };
         if (chat.view !== view) return;
-        // An agent in the address is a pick, once: afterwards the session's
-        // agent wins again (resuming a chat restores the agent it had).
+        // An agent in the address asks for the chat with it, once per arrival:
+        // afterwards the session's agent wins again, so a new chat or another
+        // agent picked on the same address stays. A chat in auto mode is
+        // nobody's, whoever answered last.
         const picked = urlAgent && urlAgent !== chat.urlAgentApplied && chat.agents.some(agent => agent.id === urlAgent);
         chat.urlAgentApplied = urlAgent;
+        if (picked && (session.agent_auto || session.agent_id !== urlAgent)) {
+            session = await startChat(urlAgent) || session;
+            if (chat.view !== view) return;
+        }
         if (picked) chat.agentId = urlAgent;
         // "auto" has its own flag: agent_id holds who answered the last turn.
         else if (session.agent_auto) chat.agentId = 'auto';
@@ -344,6 +365,7 @@ function Chat({ args }) {
         // address says so.
         if (!session) return location.replace('#/chat');
         chat.sessionId = id;
+        chat.storedAgent = session.agent_auto ? 'auto' : session.agent_id || '';
         // A live channel session is read only because its channel is still
         // writing it: there is nothing to resume, and it is watched instead.
         const row = (chat.sessions || []).find(entry => entry.id === id);
@@ -381,21 +403,12 @@ function Chat({ args }) {
         if (!chat.agents?.length) return;
         dropStreams();
         chat.historyOpen = false;
-        (shownId ? showStored(shownId) : showCurrent()).then(async () => {
-            // The home page's question: a new topic, so a new chat in auto.
-            // While this chat still answers, it waits in the box instead.
-            const prompt = chatPending.prompt;
-            chatPending.prompt = null;
-            if (!prompt || shownId) return;
-            if (chat.sending) {
-                chat.text = prompt;
-                return redraw();
-            }
-            chat.agentId = 'auto';
-            await App.api('POST', '/sessions/new', { agent_id: 'auto' }).catch(() => null);
-            await showCurrent();
-            send(prompt);
-        });
+        if (shownId) {
+            // Coming back from a stored chat is a new arrival for the agent
+            // in the address.
+            chat.urlAgentApplied = null;
+            showStored(shownId);
+        } else showCurrent();
     }, [chat.agents, shownId, urlAgent, reloads]);
 
     // Which model will answer, and whether it can be told not to reason, is
@@ -428,10 +441,7 @@ function Chat({ args }) {
     /* ---- actions ------------------------------------------------------- */
 
     const newChat = async () => {
-        await App.api('POST', '/sessions/new', { agent_id: chat.agentId }).catch(() => null);
-        chat.attachments = [];
-        queue.length = 0;
-        loadSessions();
+        await startChat(chat.agentId);
         if (location.hash.startsWith('#/chat/session/')) location.hash = '#/chat';
         else setReloads(n => n + 1);
     };
@@ -647,6 +657,12 @@ function Chat({ args }) {
 
     const caps = chat.caps;
     const readOnly = viewing();
+    // Whose chat this is: the agent a stored chat was held with, the one
+    // picked to answer otherwise.
+    const shownAgentId = readOnly ? chat.storedAgent : chat.agentId;
+    const shownAgent = chat.agents.find(agent => agent.id === shownAgentId);
+    const shownAgentName = shownAgentId === 'auto' ? i18n('chat.agentAuto') : name(shownAgentId);
+    const shownAgentText = shownAgentId === 'auto' ? i18n('chat.agentAutoHint') : shownAgent?.description;
     // A pick wins over the agent's own model too; with no pick, an agent
     // that fixes its model answers with it, and the empty option says so.
     const pinned = !!(caps?.pinned && caps.model_id);
@@ -679,18 +695,20 @@ function Chat({ args }) {
             <div class="chat-head">
                 <button type="button" class="btn btn-outline-secondary history-open" title=${i18n('chat.historyTitle')} aria-label=${i18n('chat.historyTitle')}
                         onClick=${() => { chat.historyOpen = true; redraw(); }}><i class="bi bi-clock-history"></i></button>
-                <img class="agent-avatar me-1" src=${App.avatarUrl(chat.agents.find(agent => agent.id === chat.agentId))} alt="" />
-                <select class="form-select chat-agent-select" aria-label=${i18n('nav.agents')} value=${chat.agentId}
+                <img class="agent-avatar me-1" src=${App.avatarUrl(shownAgent)} alt="" />
+                ${readOnly
+                    // A stored chat has nothing to pick: it says who answered.
+                    ? html`<span class="fw-semibold text-truncate">${shownAgentName}</span>`
+                    : html`<select class="form-select chat-agent-select" aria-label=${i18n('nav.agents')} value=${chat.agentId}
                         onChange=${event => {
                             // The lightbulb starts again from the new agent's own
                             // setting: a choice made for one agent is not one for all.
                             chat.agentId = event.target.value; chat.reasoning = null; redraw();
-                            if (readOnly) location.hash = '#/chat';
                         }}>
                     <option value="auto">${i18n('chat.agentAuto')}</option>
                     ${chat.agents.map(agent => html`<option value=${agent.id}>${agent.name}</option>`)}
-                </select>
-                ${chat.models.length > 0 && html`<select class=${'form-select chat-model-select' + (chat.modelOverride ? ' border-primary' : fallback ? ' border-warning' : '')}
+                </select>`}
+                ${!readOnly && chat.models.length > 0 && html`<select class=${'form-select chat-model-select' + (chat.modelOverride ? ' border-primary' : fallback ? ' border-warning' : '')}
                         aria-label=${i18n('chat.modelTitle')} value=${chat.modelOverride || ''}
                         title=${fallback || i18n('chat.modelTitle')}
                         onChange=${event => { chat.modelOverride = event.target.value || null; redraw(); }}>
@@ -713,6 +731,14 @@ function Chat({ args }) {
             </div>`}
             <div class="chat-messages flex-grow-1 overflow-auto border rounded p-3 mb-2" ref=${box}
                  onScroll=${event => { const el = event.currentTarget; chat.stick = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
+                ${shownAgentId && html`<div class="chat-agent-card">
+                    <img class="agent-avatar agent-avatar-lg" src=${App.avatarUrl(shownAgent)} alt="" />
+                    <div class="agent-card-text">
+                        <div class="fw-semibold">${shownAgentName}
+                            ${shownAgent?.live && html` <span class="badge text-bg-success ms-1">${i18n('agents.liveBadge')}</span>`}</div>
+                        ${shownAgentText && html`<div class="small text-secondary">${shownAgentText}</div>`}
+                    </div>
+                </div>`}
                 ${visible.map((message, index) => {
                     const turn = message.role === 'user' ? userTurn++ : null;
                     return html`<${ChatMessage} key=${message.key} msg=${message} rev=${message.rev} name=${name} avatar=${avatar}

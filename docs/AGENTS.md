@@ -85,7 +85,9 @@ agent directory) and routed to the agent best suited to answer it — a small
 starts, says who that was. Follow-ups stick: a
 message like "try again" or "more detail" goes back to the agent that just
 answered. When the classifier can't decide, the chat's last-used agent answers
-instead, and a notice above the answer says so. Auto respects the same opt-out as delegation: agents with
+instead, and a notice above the answer says so. Outside Auto the label
+appears only where you switched agent mid-chat, on the first answer of each
+agent, so a chat held with one agent stays clean. Auto respects the same opt-out as delegation: agents with
 *callable* off (Tool Manager, Agent Manager) are never auto-picked — except
 Master, which stays the natural target for general questions. Nor are agents
 whose tools all wait on setup: the Librarian with an empty library (and no
@@ -95,11 +97,23 @@ is something to search. A tool declares that setup in `tool.json`
 
 ## The home page
 
-![The home page: a question box, then one card per agent](images/home.png)
+![The home page: what runs on its own, then one card per agent](images/home.png)
 
-The home page opens on a question box, which starts a chat in **Auto** mode,
-and a card for every enabled agent with its picture: one click opens a chat
-with it. The cards come in this order, by name within each group:
+The home page shows a card for every enabled agent with its picture. One click
+opens the chat with that agent: the current chat when it is already theirs, a
+new one otherwise (the previous chat goes to the history). The agent of the
+chat in progress has a *continue chat* badge on its card. Inside a chat, a
+card above the first message says which agent it is held with.
+
+When something runs on its own, two tiles sit above the cards: how many
+autonomous agents are on, and when the next scheduled task runs and for whom.
+
+An agent at work right now, in a chat, on a messaging channel, in a background
+job or in a scheduled run, has a spinner on its picture; hover it to read what
+it is doing. The page checks every few seconds, and nothing moves while every
+agent is idle.
+
+The cards come in this order, by name within each group:
 
 1. autonomous agents (*live* on), marked with a badge;
 2. agents that delegate: they have `call_agent` and someone to call (Master);
