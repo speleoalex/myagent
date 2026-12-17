@@ -19,6 +19,7 @@ from app.engine import model_probe
 from app.engine.default_model import resolve_default
 from app.engine.memory_compactor import cancel_compaction, schedule_compaction
 from app.ids import is_valid_id
+from app.storage.attachments import MAX_BYTES, is_text, store_attachment
 from app.storage.channel_sessions import mark_operator_turn
 from app.models import (Agent, ChatRequest, ChatResponse, ChatMessage,
                         DeviceResult, ModelConfig, SpeakRequest, TranscribeRequest)
@@ -419,6 +420,24 @@ async def chat_inject(request: Request, agent_id: str = "", lend: bool = True) -
 # a video: Safari's recording becomes .m4a.
 _VOICE_EXT = {"webm": ".webm", "ogg": ".ogg", "mp4": ".m4a", "x-m4a": ".m4a",
               "aac": ".aac", "mpeg": ".mp3", "wav": ".wav", "x-wav": ".wav"}
+
+
+@router.post("/attachments")
+async def chat_attachment(request: Request, name: str = "file") -> dict:
+    """A file for the next message, stored as it came: the message then names
+    it by ``path``, so a tool finds the original (a picture's, not the preview
+    the vision model gets) and the session never holds its bytes. A raw body,
+    not a multipart form, so no extra dependency is needed. ``kind`` says
+    whether its content can go into the prompt as text."""
+    if int(request.headers.get("content-length") or 0) > MAX_BYTES:
+        raise HTTPException(413, "File too large")
+    raw = await request.body()
+    if len(raw) > MAX_BYTES:
+        raise HTTPException(413, "File too large")
+    path = store_attachment(raw, name)
+    if not path:
+        raise HTTPException(500, "The file could not be saved")
+    return {"path": path, "kind": "text" if is_text(raw) else "file"}
 
 
 @router.post("/transcribe")

@@ -997,6 +997,7 @@ I18n.translations.en = {
     'chat.pastedImage': 'Pasted image',
     'chat.fileTooLarge': 'File "{name}" too large (max 20 MB)',
     'chat.readError': 'Could not read "{name}": {error}',
+    'chat.uploading': 'Uploading the file…',
     'chat.noResponse': 'No response',
     'chat.contextCompacted': '{n} older tool result(s) shortened to fit the context',
     'chat.contextTitle': '{used} of {window} tokens estimated ({reserve} reserved for the tool schemas and the answer; window: {source})',

@@ -997,6 +997,7 @@ I18n.translations.it = {
     'chat.pastedImage': 'Immagine incollata',
     'chat.fileTooLarge': 'File "{name}" troppo grande (max 20 MB)',
     'chat.readError': 'Impossibile leggere "{name}": {error}',
+    'chat.uploading': 'Caricamento del file…',
     'chat.noResponse': 'Nessuna risposta',
     'chat.contextCompacted': '{n} risultati di tool più vecchi accorciati per stare nel contesto',
     'chat.contextTitle': '{used} token stimati su {window} ({reserve} riservati agli schemi dei tool e alla risposta; finestra: {source})',

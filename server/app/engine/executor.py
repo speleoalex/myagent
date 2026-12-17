@@ -125,6 +125,15 @@ _REPEATED_CALLS_PROMPT = prompts.REPEATED_CALLS
 #: carries prompts.REPEATED_TOOL_NOTE. 3 because two pages of a document is
 #: normal reading and ten is the loop this exists for.
 _REPEAT_TOOL_NUDGE_AT = 3
+# Percent of the room for messages (`_turn_fit`) the text attachments of one
+# message may take together. A share and not a number of characters, so a
+# large window reads whole documents. The rest of the turn needs room for tool
+# results and the answer; a model that needs more of a long file reads it from
+# the path the message names, which is what the 2026-12-17 chat on the Orin
+# lacked: a 13k-character attachment had no file behind it.
+_ATTACHED_TEXT_SHARE = 30
+
+
 async def _to_wav(raw: bytes) -> bytes | None:
     """``raw`` audio in any container as 16 kHz mono wav, or None. The output
     goes to a file, not a pipe: on a pipe ffmpeg cannot seek back to write the
@@ -1732,12 +1741,14 @@ class AgentExecutor:
             pass
 
     def _materialize_attachments(self, attachments: list[dict] | None):
-        """Write each binary attachment (image/audio/other) to a file under the
-        workspace and stamp its workspace-relative ``path`` on the dict, so the
-        model can hand that path to a tool (e.g. document_extract) regardless of
-        whether it can read the content inline. Text attachments stay inline-only
-        (no path needed). Files are content-addressed (md5) so the same upload
-        reused across turns keeps a stable path and isn't rewritten."""
+        """Give every attachment a file under the workspace and stamp its
+        workspace-relative ``path`` on the dict, so the model can hand that
+        path to a tool (document_extract, a copy into a folder) regardless of
+        whether it can read the content inline. One uploaded before the
+        message already has it; one that came inline (pasted text, a channel's
+        file) is written here. Files are content-addressed (md5) so the same
+        attachment reused across turns keeps a stable path and isn't rewritten.
+        An attachment left with neither a file nor data is dropped."""
         if not attachments:
             return attachments
         workdir = config.workspace_dir() / "_attachments"
@@ -1751,20 +1762,24 @@ class AgentExecutor:
         out: list[dict] = []
         for att in attachments:
             att = dict(att or {})
-            kind = att.get("kind")
+            kind = att.get("kind") or "file"
             data = att.get("data") or ""
-            # Already materialized (e.g. forwarded to a sub-agent) or plain text.
-            if kind == "text" or not data or (att.get("path") and (config.workspace_dir() / att["path"]).exists()):
-                out.append(att)
+            if att.get("path"):
+                # Uploaded, or forwarded to a sub-agent. Gone (swept after
+                # 24h, an old message resent) = a path to nothing.
+                if (config.workspace_dir() / att["path"]).is_file():
+                    out.append(att)
+                    continue
+                del att["path"]
+            if not data:
                 continue
-            raw = self._decode_attachment_data(data)
-            if raw is None:
-                out.append(att)
-                continue
-            name = att.get("name") or (kind or "file")
-            path = store_attachment(raw, name, kind or "file")
-            if path:
-                att["path"] = path  # relative to the tool workspace cwd
+            # Text too: "archive it in that folder" needs a file to copy.
+            raw = (data.encode("utf-8") if kind == "text"
+                   else self._decode_attachment_data(data))
+            if raw is not None:
+                path = store_attachment(raw, att.get("name") or kind, kind)
+                if path:
+                    att["path"] = path  # relative to the tool workspace cwd
             out.append(att)
         return out
 
@@ -1775,7 +1790,8 @@ class AgentExecutor:
         (images if supports_vision, audio if supports_audio); otherwise the file
         is left out of the content and reached via its workspace path (listed in
         the attachment manifest) using a tool. Text attachments are always folded
-        in as labeled blocks, and every stored file is named with its path.
+        in as labeled blocks (see _attached_text), and every stored file is
+        named with its path.
         Returns a plain string when nothing is inlined, or
         a multimodal parts list otherwise."""
         if not attachments:
@@ -1783,6 +1799,8 @@ class AgentExecutor:
 
         vision = getattr(self.model_config, "supports_vision", True)
         audio_ok = getattr(self.model_config, "supports_audio", False)
+        texts = sum(1 for att in attachments if att.get("kind") == "text")
+        budget = self._turn_fit * _ATTACHED_TEXT_SHARE // 100 // max(texts, 1)
 
         text_blocks: list[str] = []
         media_parts: list[dict] = []
@@ -1790,28 +1808,25 @@ class AgentExecutor:
             kind = att.get("kind")
             name = att.get("name") or "file"
             data = att.get("data") or ""
-            if not data:
+            path = att.get("path")
+            if kind == "text":
+                text_blocks.append(self._attached_text(name, data, path, budget))
                 continue
-            if kind == "image":
-                if vision:
-                    media_parts.append({"type": "image_url", "image_url": {"url": data}})
-                # else: not inlined — model reads it via path (manifest)
-            elif kind == "audio":
-                if audio_ok:
-                    b64, fmt = self._audio_inline(data, att.get("mime"))
-                    if b64:
-                        media_parts.append(
-                            {"type": "input_audio", "input_audio": {"data": b64, "format": fmt}}
-                        )
-                # else: not inlined — model transcribes it via path (manifest)
-            elif kind == "text":
-                text_blocks.append(f"[File: {name}]\n{data}")
-            # other/binary kinds (e.g. pdf): never inlined — path-only
-            # The path goes in the MESSAGE, not only in the turn's manifest:
-            # the message is what the stored conversation keeps, so a follow-up
-            # question about the file still knows where it is.
-            if att.get("path"):
-                text_blocks.append(f"[Attached file: {name}, saved at {att['path']}]")
+            if kind == "image" and data and vision:
+                media_parts.append({"type": "image_url", "image_url": {"url": data}})
+            elif kind == "audio" and data and audio_ok:
+                b64, fmt = self._audio_inline(data, att.get("mime"))
+                if b64:
+                    media_parts.append(
+                        {"type": "input_audio", "input_audio": {"data": b64, "format": fmt}}
+                    )
+            # Not inlined (a binary file, a picture or a recording this model
+            # cannot take): reached by its path. The path goes in the MESSAGE,
+            # not only in the turn's manifest: the message is what the stored
+            # conversation keeps, so a follow-up question about the file still
+            # knows where it is.
+            if path:
+                text_blocks.append(f"[Attached file: {name}, saved at {path}]")
 
         combined = message or ""
         if text_blocks:
@@ -1825,6 +1840,25 @@ class AgentExecutor:
             parts.append({"type": "text", "text": combined})
         parts.extend(media_parts)
         return parts
+
+    def _attached_text(self, name: str, text: str, path: str | None, budget: int) -> str:
+        """One text attachment as the model reads it, cut past ``budget``
+        tokens (0 = the room is not measured: whole). An uploaded one arrives
+        as its path alone, and its content is read here."""
+        if not text and path:
+            try:
+                text = (config.workspace_dir() / path).read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                text = ""
+        head = f"[File: {name}" + (f", saved at {path}" if path else "")
+        cost = self._estimate_text_tokens(text) if budget else 0
+        if cost > budget:
+            scale = budget / cost
+            head += f". CUT to the first {int(len(text) * scale)} of {len(text)} characters"
+            if path:
+                head += ": the rest is in the file"
+            text = cut_text(text, scale)
+        return f"{head}]\n{text}"
 
     async def _audio_for_model(self, attachments: list[dict] | None):
         """input_audio takes wav or mp3 only (OpenAI, llama.cpp): a recording

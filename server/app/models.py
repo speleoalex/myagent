@@ -622,8 +622,13 @@ class ChatMessage(BaseModel):
 class Attachment(BaseModel):
     name: str
     kind: str  # "image" | "audio" | "text" (anything else is treated as a binary file)
-    data: str  # image/audio: data: URI (base64) — text: extracted file content
+    # image/audio: data: URI (base64); text: the content. Empty when the file
+    # was uploaded first and only ``path`` names it.
+    data: str = ""
     mime: str | None = None
+    # A file POST /api/chat/attachments stored. Only that shape: a path the
+    # client chose freely would point the model at any file in the workspace.
+    path: str | None = Field(default=None, pattern=r"^_attachments/[A-Za-z0-9_.-]+$")
 
 
 class DeviceTool(BaseModel):

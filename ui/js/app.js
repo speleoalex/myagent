@@ -446,12 +446,14 @@ const App = {
         throw new Error(i18n('auth.required'));
     },
 
+    /** A Blob or File body goes as it is (an upload), anything else as JSON. */
     async api(method, path, body = null) {
+        const raw = body instanceof Blob;
         const opts = {
             method,
-            headers: { 'Content-Type': 'application/json', ...this.authHeaders() },
+            headers: { 'Content-Type': raw ? 'application/octet-stream' : 'application/json', ...this.authHeaders() },
         };
-        if (body) opts.body = JSON.stringify(body);
+        if (body) opts.body = raw ? body : JSON.stringify(body);
         const res = await fetch(this.apiUrl(path), opts);
         if (res.status === 401) this._handleUnauthorized();
         if (!res.ok) {

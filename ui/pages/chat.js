@@ -14,11 +14,11 @@
  * long async flows, and each must read what is true now, not what was true
  * when it started.
  */
+// The server's limit too (MAX_BYTES in server/app/storage/attachments.py).
 const MAX_FILE = 20 * 1024 * 1024;
 // Past this, pasted text goes in as a file: a wall of text in the box hides
 // the question, and a file keeps its own name in the turn.
 const PASTE_AS_FILE = 4000;
-const ATTACH_ACCEPT = 'image/*,text/*,.txt,.md,.csv,.json,.log,.py,.js,.html,.css,.xml,.yaml,.yml';
 // A voice message stops by itself here: whisper on a CPU takes about a third of
 // the recording's length, and a forgotten microphone should not cost minutes.
 const MAX_VOICE_SECONDS = 120;
@@ -33,17 +33,29 @@ const canRecord = () => window.isSecureContext && !!navigator.mediaDevices?.getU
  * page and coming back keeps them; they belong to the current chat. */
 const queue = [];
 
-/** Only the fields the API takes: stored attachments also carry the
- *  workspace path the executor gave them. */
-const forSend = attachment => ({ name: attachment.name, kind: attachment.kind, data: attachment.data, mime: attachment.mime || null });
+/** Only the fields the API takes. An uploaded file travels as its path:
+ *  `data` is then the picture's preview or nothing. */
+const forSend = attachment => ({ name: attachment.name, kind: attachment.kind, data: attachment.data || '',
+    mime: attachment.mime || null, path: attachment.path || null });
 
-function readFile(file, asDataUrl) {
+/** Any file, uploaded as it is before the message: tools then find the
+ *  original (not the preview a vision model sees), and the chat never carries
+ *  its bytes. The server says whether it is text; a picture the browser can
+ *  draw also gets a preview, one it cannot (HEIC) is just a file. */
+async function uploadAttachment(file) {
+    const stored = await App.api('POST', '/chat/attachments?name=' + encodeURIComponent(file.name), file);
+    const preview = file.type.startsWith('image/') ? await downscale(file, 1280).catch(() => null) : null;
+    return preview
+        ? { name: file.name, kind: 'image', data: preview, mime: 'image/jpeg', path: stored.path }
+        : { name: file.name, kind: stored.kind, mime: file.type || null, path: stored.path };
+}
+
+function readDataUrl(file) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
         reader.onerror = () => reject(reader.error || new Error('read error'));
-        if (asDataUrl) reader.readAsDataURL(file);
-        else reader.readAsText(file);
+        reader.readAsDataURL(file);
     });
 }
 
@@ -489,10 +501,12 @@ function Chat({ args }) {
     /** The message with the picked skill in front, as written by hand: the
      *  server reads it. Typed or spoken, the skill is used up by sending. */
     const skillText = text => chat.skill ? `/${chat.skill.id}${text ? ' ' + text : ''}` : text;
-    /** What the box holds, taken out of it; null when it is empty. */
+    const uploading = () => chat.attachments.some(attachment => attachment.uploading);
+    /** What the box holds, taken out of it; null when it is empty or a file
+     *  is still on its way (the message would go without it). */
     const takeDraft = () => {
         const text = skillText(chat.text.trim());
-        if (viewing() || (!text && !chat.attachments.length)) return null;
+        if (viewing() || uploading() || (!text && !chat.attachments.length)) return null;
         const draft = { key: messageKey(), text, attachments: chat.attachments };
         chat.text = '';
         chat.attachments = [];
@@ -590,7 +604,7 @@ function Chat({ args }) {
     };
     const transcribe = async (voice, blob) => {
         try {
-            const data = await readFile(blob, true);
+            const data = await readDataUrl(blob);
             // The UI's language as a hint: whisper misreads short clips
             // ("Ciao!" came out as Portuguese) unless told what to expect.
             const result = await App.api('POST', '/chat/transcribe', { data, language: I18n.locale });
@@ -619,15 +633,20 @@ function Chat({ args }) {
                 pushMessage({ role: 'error', key: messageKey(), text: i18n('chat.fileTooLarge', { name: file.name }), ts: localIso() });
                 continue;
             }
+            // Its chip shows at once and becomes the attachment when the
+            // upload ends; removed meanwhile, it stays removed.
+            const pending = { name: file.name, uploading: true };
+            chat.attachments = [...chat.attachments, pending];
+            redraw();
             try {
-                chat.attachments = [...chat.attachments, file.type.startsWith('image/')
-                    ? { name: file.name, kind: 'image', data: await downscale(file, 1280), mime: 'image/jpeg' }
-                    : { name: file.name, kind: 'text', data: await readFile(file), mime: file.type || 'text/plain' }];
+                const done = await uploadAttachment(file);
+                chat.attachments = chat.attachments.map(attachment => attachment === pending ? done : attachment);
             } catch (error) {
+                chat.attachments = chat.attachments.filter(attachment => attachment !== pending);
                 pushMessage({ role: 'error', key: messageKey(), text: i18n('chat.readError', { name: file.name, error: error.message }), ts: localIso() });
             }
+            redraw();
         }
-        redraw();
     };
     const paste = event => {
         if (viewing()) return;
@@ -876,7 +895,8 @@ function Chat({ args }) {
                     <button type="button" class="btn-close ms-1" aria-label=${i18n('common.delete')} onClick=${() => toggleDevice(tool)}></button>
                 </span>`)}
                 ${chat.attachments.map((attachment, index) => html`<span class="badge text-bg-light border d-inline-flex align-items-center p-1 attach-chip" key=${index}>
-                    ${attachment.kind === 'image' ? html`<img src=${attachment.data} alt="" class="me-1" />` : html`<i class="bi bi-file-earmark-text me-1"></i>`}
+                    ${attachment.uploading ? html`<span class="spinner-border spinner-border-sm me-1" role="status" aria-label=${i18n('chat.uploading')}></span>`
+                        : attachment.kind === 'image' ? html`<img src=${attachment.data} alt="" class="me-1" />` : html`<i class="bi bi-file-earmark-text me-1"></i>`}
                     <span class="small">${attachment.name}</span>
                     <button type="button" class="btn-close ms-1" aria-label=${i18n('common.delete')}
                             onClick=${() => { chat.attachments = chat.attachments.filter((_, n) => n !== index); redraw(); }}></button>
@@ -912,7 +932,7 @@ function Chat({ args }) {
                         aria-pressed=${Voice.enabled} title=${i18n('chat.readRepliesTitle')} aria-label=${i18n('chat.readReplies')}
                         onClick=${() => { Voice.setEnabled(!Voice.enabled); redraw(); }}><i class=${'bi ' + (Voice.enabled ? 'bi-volume-up-fill' : 'bi-volume-mute')}></i></button>`}
                 ${!chat.sending
-                    ? html`<button type="button" class="btn btn-primary" aria-label=${i18n('chat.send')} disabled=${readOnly} onClick=${submit}><i class="bi bi-send"></i></button>`
+                    ? html`<button type="button" class="btn btn-primary" aria-label=${i18n('chat.send')} disabled=${readOnly || uploading()} onClick=${submit}><i class="bi bi-send"></i></button>`
                     : !hasDraft
                     ? html`<button type="button" class="btn btn-danger" title=${i18n('chat.stop')} aria-label=${i18n('chat.stop')}
                                    onClick=${() => { Voice.stop(); App.api('POST', '/chat/stop').catch(() => null); }}><i class="bi bi-stop-fill"></i></button>`
@@ -927,7 +947,7 @@ function Chat({ args }) {
                 ${starters.map(skill => html`<button type="button" class="btn btn-sm btn-outline-secondary" key=${skill.id}
                         title=${skill.description} onClick=${() => pickSkill(skill)}><i class="bi bi-lightning-charge"></i> /${skill.id}</button>`)}
             </div>`}
-            <input type="file" ref=${fileInput} multiple hidden accept=${ATTACH_ACCEPT}
+            <input type="file" ref=${fileInput} multiple hidden
                    onChange=${event => { addFiles([...event.target.files]); event.target.value = ''; }} />
         </div>
     </div>`;

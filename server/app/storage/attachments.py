@@ -1,11 +1,12 @@
-"""Where binary attachments land on disk so tools can open them.
+"""Where attachments land on disk so tools can open them.
 
-Attachments arrive as base64 in a chat request, but tools take paths. They are
+Attachments arrive in a chat request, but tools take paths. They are
 written under ``<workspace>/_attachments/`` and addressed by content hash, so the
 same upload reused across turns keeps a stable path and is never rewritten.
 
-Shared because there are two producers: the executor, materializing a turn's
-attachments for the model to reference, and a connector plugin storing an
+Shared because there are three producers: the web chat's upload (the original
+file, before the message names it by path), the executor materializing what
+came inline (pasted text, channel files), and a connector plugin storing an
 inbound voice note before handing it to the transcription tool.
 
 ``_resources/`` is the sibling dir with the OPPOSITE retention: ``_attachments``
@@ -26,6 +27,23 @@ log = logging.getLogger(__name__)
 
 SUBDIR = "_attachments"
 RESOURCES_SUBDIR = "_resources"
+
+#: The largest file a chat takes. The web UI checks the same number before
+#: uploading (MAX_FILE in ui/pages/chat.js).
+MAX_BYTES = 20 * 1024 * 1024
+
+
+def is_text(raw: bytes) -> bool:
+    """Whether a file can go into a prompt as it is: UTF-8 without NUL bytes.
+    Decided on the bytes, not on the name or the browser's type, which is
+    often empty and says nothing about a file with an unknown extension."""
+    if b"\0" in raw:
+        return False
+    try:
+        raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
 
 
 def store_attachment(raw: bytes, name: str, kind: str = "file") -> str | None:

@@ -35,6 +35,13 @@ connectors/            # optional Telegram plugin: source only, NOT deployed
 ## Request flow
 
 1. The frontend sends to `POST /api/chat/stream` (SSE) or `POST /api/chat`.
+   A file attached in the web chat is uploaded first, as it is, with
+   `POST /api/chat/attachments?name=` (raw body, max 20 MB): it lands in
+   `workspace/_attachments/` and the message carries only its `path` (plus a
+   downscaled preview for a picture). The executor gives every other
+   attachment a file there too, so any of them can be read by a tool or
+   archived; a text file goes into the prompt up to a share of the model's
+   window, the rest stays in the file.
 2. `server/app/routers/chat.py` → `AgentExecutor`
    (`server/app/engine/executor.py`).
 3. `AgentExecutor` loops: LLM call → parse tool calls → execute tools →
