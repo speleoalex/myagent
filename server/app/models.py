@@ -715,6 +715,12 @@ class ChatRequest(BaseModel):
     # there. Only the streaming web chat reads it (the device is called back
     # on the turn's event stream), and only for an agent with `device_tools`.
     device: DeviceDeclaration | None = None
+    # The tools the user switched on for THIS chat with the "+" (web chat
+    # only, AgentExecutor.chat_tools): one the agent holds is shown from the
+    # first round, one it lacks is lent for the turn. Sent with every
+    # message, like model_override, and kept on the current session for the
+    # UI. Ignored on a channel session (session_id). Unknown ids are ignored.
+    tools: list[str] = []
     # Set by the server when `agent_id` arrived as the "auto" sentinel and was
     # resolved to a concrete agent (routers/chat.py, the connectors plugin): it
     # tells the channel turn that this session's history may hold other

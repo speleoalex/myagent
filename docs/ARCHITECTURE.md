@@ -629,6 +629,25 @@ every turn of an agent with the flag. The user-facing side and the wire contract
   reaches the model in a turn-control user message that is flattened to
   `[image]` after one round and never stored.
 
+## Tools switched on for a chat
+
+`ChatRequest.tools` lists registry tools the user switched on for the web
+chat. It travels with every message, like `model_override`, and is kept on
+the current session as `tools_on` for the UI. The chat router copies it to
+`executor.chat_tools`. A channel session ignores it, and the executor drops
+it when `external` is set.
+
+- A tool the agent holds behind the lazy-tools gate is visible from the first
+  round: it joins `_lazy_tools`, the same set the device tools use.
+- A tool the agent lacks is **lent** if `lendable()` in `engine/executor.py` allows it
+  (not the gate, not a `restore_point` tool). Its definition joins the
+  turn's, so `_may_call` lets it run, and `_granted_tools()` counts it, so a
+  skill that needs it is offered and is not refused.
+- `call_agent`, jobs and wakes build their own executor, so nothing lent
+  goes past the chat's agent.
+- `agent_router.invocation_agent` counts the lent tools for the chat's own
+  agent: a skill whose missing tool was lent keeps the chat where it is.
+
 ## Long-term memory (per-agent)
 
 Opt-in, off by default: an agent with `memory_enabled: true` remembers across

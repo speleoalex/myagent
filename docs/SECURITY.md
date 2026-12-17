@@ -86,6 +86,16 @@ may still use them, behind a restore point, and you are told what it changed
 `shell_exec` and the file tools reach the same files, so an agent you talk to
 from a channel should not hold them either if that matters to you.
 
+**Tools lent to a web chat.** A web chat can switch on, for that chat only, a
+tool its agent does not hold (the `tools` field of the chat request). The
+agent may then call it in that chat as if it held it. Lending exists only in
+the web chat, which is reached only with the API key. A channel, a scheduled
+task or a background job never lends, and an agent called from the chat does
+not inherit what was lent. `manage_agents`, `manage_tools` and `manage_code`
+are never lent: grant them on the agent's page, where the grant shows. The
+agent's sandbox and the tool's own checks still apply. Lending `shell_exec` or
+a file tool gives that chat everything the table above says.
+
 None of this is a sandbox: that is a separate switch, described next. And if
 two people need different levels of trust, give each their own instance under
 their own system user.

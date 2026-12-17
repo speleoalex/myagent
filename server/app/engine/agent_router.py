@@ -28,7 +28,7 @@ import re
 from app import config, skills
 from app.engine import prompts
 from app.engine.default_model import resolve_default
-from app.engine.executor import AgentExecutor, Stores, directory_entry
+from app.engine.executor import AgentExecutor, Stores, directory_entry, lendable
 from app.engine.llm_provider import LLMProvider
 from app.engine.reasoning import strip_reasoning
 from app.models import ChatMessage, ModelConfig
@@ -249,19 +249,27 @@ def _usable(stores: Stores, agent_id: str | None) -> bool:
 
 
 def invocation_agent(invoked: skills.Invocation, stores: Stores,
-                     tool_registry: ToolRegistry, first: str | None) -> str | None:
+                     tool_registry: ToolRegistry, first: str | None,
+                     lent: list[str] | None = None) -> str | None:
     """The agent a skill invocation runs on: the one a skill names (when it
     exists and is on), else the first enabled agent holding every tool the
     skills need, trying ``first``, then master, then the others by id. None
-    when no agent has them: the executor then refuses with the list."""
+    when no agent has them: the executor then refuses with the list.
+
+    ``lent``: the tools the user lent the web chat (ChatRequest.tools), which
+    ``first``, the chat's agent, holds for this turn."""
     for skill in invoked.skills:
         if skill.agent and _usable(stores, skill.agent):
             return skill.agent
     needed = {t for s in invoked.skills for t in s.tools}
+    extra = {d["id"] for d in tool_registry.get_definitions_for_agent(lent or [])
+             if lendable(d)}
     order = [first, _MASTER_ID, *sorted(a["id"] for a in stores.agents.list_all())]
     for aid in dict.fromkeys(a for a in order if a):
-        if _usable(stores, aid) and needed <= set(
-                tool_registry.expand_tool_ids(stores.agents.get(aid).get("tools", []))):
+        if not _usable(stores, aid):
+            continue
+        held = set(tool_registry.expand_tool_ids(stores.agents.get(aid).get("tools", [])))
+        if needed <= held | (extra if aid == first else set()):
             return aid
     return None
 

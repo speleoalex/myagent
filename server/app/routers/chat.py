@@ -47,9 +47,9 @@ def _record_user(session: dict, req: ChatRequest) -> None:
                      req.transcribed)
 
 
-def _remember_model_override(session: dict, req: ChatRequest) -> None:
-    """Keep the chat's model pick and reasoning switch on the CURRENT
-    session, for the UI only.
+def _remember_chat_choices(session: dict, req: ChatRequest) -> None:
+    """Keep the chat's model pick, reasoning switch and switched-on tools on
+    the CURRENT session, for the UI only.
 
     The override itself travels in every request — this stored copy is what
     lets the selector survive a page reload without pretending to be a
@@ -66,11 +66,15 @@ def _remember_model_override(session: dict, req: ChatRequest) -> None:
         session.pop("reasoning", None)
     else:
         session["reasoning"] = req.reasoning
+    if req.tools:
+        session["tools_on"] = req.tools
+    else:
+        session.pop("tools_on", None)
 
 
 def _remember_agent_auto(session: dict, on: bool) -> None:
     """Keep the chat's Auto mode on the CURRENT session, for the UI only —
-    the exact mirror of _remember_model_override. It needs its own key because
+    the exact mirror of _remember_chat_choices. It needs its own key because
     record_user_turn overwrites session["agent_id"] with the RESOLVED agent on
     every turn (which is also what makes the last-used fallback work), so the
     combo could never read "auto" back from there."""
@@ -105,7 +109,7 @@ async def _route_auto(req: ChatRequest, request: Request, session: dict,
     req.agent_auto = was_auto
     if invoked and not was_auto:
         req.agent_id = invocation_agent(invoked, stores, request.app.state.tool_registry,
-                                        req.agent_id) or req.agent_id
+                                        req.agent_id, req.tools) or req.agent_id
     return note
 
 
@@ -157,11 +161,12 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
         return await run_channel_turn(req, request.app.state.named_sessions, executor,
                                       reply_to=reply_address("named", req.session_id))
     executor.reply_to = reply_address("web", session["id"])
+    executor.chat_tools = req.tools
 
     # A compaction still running for this chat would compete with THIS turn for
     # the model, and phase C would discard its result anyway.
     cancel_compaction(session["id"])
-    _remember_model_override(session, req)
+    _remember_chat_choices(session, req)
     prior = [ChatMessage(**m) for m in session.get("conversation", [])]
     mark_foreign_if_auto(prior, session, req.agent_id)
     attachments = [a.model_dump() for a in req.attachments] or None
@@ -236,7 +241,8 @@ async def chat_stream(req: ChatRequest, request: Request):
 
     cancel_compaction(sid)  # same reason as in chat() above
     executor.reply_to = reply_address("web", sid)
-    _remember_model_override(session, req)
+    executor.chat_tools = req.tools
+    _remember_chat_choices(session, req)
 
     prior = [ChatMessage(**m) for m in session.get("conversation", [])]
     mark_foreign_if_auto(prior, session, req.agent_id)

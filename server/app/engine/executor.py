@@ -331,6 +331,15 @@ def directory_entry(a: dict, tool_registry: ToolRegistry) -> str | None:
     return f"- {a['id']}: {desc} [tools: {can}]"
 
 
+def lendable(definition: dict) -> bool:
+    """Whether the user may lend this tool to a web chat's agent
+    (AgentExecutor.chat_tools): any but the gate, which grants nothing, and
+    those that change MyAgent ("restore_point": true). Lent, those would come
+    without the managing agent's prompt, budget and model, and the restore
+    point and the channel barrier read the agent's own grant."""
+    return not definition.get("restore_point") and definition["id"] != _ACTIVATE_TOOLS
+
+
 @dataclass
 class Stores:
     agents: JsonStore
@@ -454,6 +463,14 @@ class AgentExecutor:
         # id -> the device that runs it (this turn's, or a satellite).
         self._device_tools: dict[str, str | None] = {}
         self._device_of: dict = {}
+        # The tools the user switched on for this chat with the web chat's "+"
+        # (ChatRequest.tools), set by the chat router. One the agent holds is
+        # shown from the first round, past the gate; one it lacks is LENT
+        # (_lent), callable in this turn as if granted. Never passed on by
+        # call_agent, nor set by a channel, a wake or a job: lending is the
+        # owner's gesture, made where the owner is.
+        self.chat_tools: list[str] = []
+        self._lent: set[str] = set()
         # The tool calls running now, by call number (see _CALL): one, or
         # the delegations of a round that were started together.
         self._calls: dict[int, asyncio.Task] = {}
@@ -920,11 +937,12 @@ class AgentExecutor:
     def _granted_tools(self) -> set[str]:
         """The agent's tool grants with group wildcards (``<category>/*``)
         expanded — the wildcard-aware form of ``x in self.agent.tools``.
-        Without the tools that change MyAgent in a turn from outside."""
+        Without the tools that change MyAgent in a turn from outside, with
+        those the user lent this chat (chat_tools)."""
         granted = set(self.tool_registry.expand_tool_ids(self.agent.tools))
         if self.external:
             granted = {tid for tid in granted if not self._changes_myagent_tool(tid)}
-        return granted
+        return granted | self._lent
 
     def _changes_myagent_tool(self, tool_id: str) -> bool:
         return bool((self.tool_registry.get_definition(tool_id) or {}).get("restore_point"))
@@ -2750,6 +2768,16 @@ class AgentExecutor:
         invoked: skills.Invocation | None = None,
     ):
         self._debug_reset(user_message)
+        # Never from outside: whoever writes to a bot is not necessarily the
+        # owner. First, because the refusal below counts what is lent.
+        chat_tools = [] if self.external else self.chat_tools
+        await self.tool_registry.ensure_mcp(chat_tools)
+        chosen = self.tool_registry.get_definitions_for_agent(chat_tools)
+        held = set(self.tool_registry.expand_tool_ids(self.agent.tools))
+        lent_defs = [d for d in chosen if d["id"] not in held and lendable(d)]
+        self._lent = {d["id"] for d in lent_defs}
+        if self._lent:
+            self._debug_log(f"  LENT by the user: {', '.join(sorted(self._lent))}")
         refused = self._invocation_refusal(invoked) if invoked else ""
         if refused:
             # The conversation goes back as it came: the model never saw this
@@ -2799,14 +2827,18 @@ class AgentExecutor:
         remote = self.tool_registry.remote_devices
         tool_defs += self._device_defs(
             await remote() if remote and self.agent.device_tools else [])
+        # In the turn's definitions, so _may_call lets them run. Once: an MCP
+        # tool can be held through a wildcard that `held` does not expand.
+        known = {d["id"] for d in tool_defs}
+        tool_defs += [d for d in lent_defs if d["id"] not in known]
         # Agent.lazy_tools: the CONNECTION stays eager (ensure_mcp above runs on
         # the whole grant — a server that is down must be known now, not
         # halfway through the turn), only the VISIBILITY is deferred. Inert
         # unless the agent asked for it.
         self._lazy_begin_turn(tool_defs)
         # Never behind the gate: the user has just switched them on, and they
-        # are few.
-        self._lazy_tools.update(self._device_tools)
+        # are few. A chosen tool neither held nor lent is not in the turn.
+        self._lazy_tools.update(self._device_tools, (d["id"] for d in chosen))
         for skill in (invoked.skills if invoked else ()):
             # Its text is this turn's message: offered again, a small model
             # would spend a round loading it.
