@@ -21,7 +21,7 @@ from app.models import CHAT_KIND, Agent, ChatMessage, ChatResponse, ModelConfig
 from app.engine.default_model import resolve_default
 from app.engine.llm_provider import LLMProvider
 from app.engine.reasoning import ReasoningSplitter
-from app.engine.turn_state import TurnState
+from app.engine.turn_state import ModelReply, TurnState
 from app.engine.toolcall_parser import parse_tool_calls_from_text, stray_tool_call
 from app.tools import resources as resource_channel
 from app.tools.registry import ToolRegistry
@@ -2914,59 +2914,11 @@ class AgentExecutor:
 
             # Stream LLM response token by token
             pre_tools = self.provider.supports_tools  # to detect a mid-call downgrade
+            reply = ModelReply()
             try:
-                full_content = ""
-                tool_calls_accum: dict[int, dict] = {}
-                # Chain-of-thought is a SEPARATE channel: it never enters
-                # full_content, so it reaches neither conversation[] (and thus
-                # the next round's prompt) nor the reply the channels deliver
-                # and a satellite speaks. One splitter per LLM call.
-                splitter = ReasoningSplitter()
-                # Rounds are concatenated into one block; separate them.
-                pending_sep = "\n\n" if turn.reasoning else ""
-
-                async for chunk in self.provider.chat_completion_stream(
-                    messages=turn.messages,
-                    tools=turn.openai_tools,
-                    temperature=current_temp,
-                ):
-                    # `or [{}]`, not a .get default: some endpoints (NVIDIA
-                    # among them) close the stream with a usage-only chunk
-                    # whose "choices" is PRESENT but empty, and [0] on it
-                    # raised IndexError after the tool call had already
-                    # arrived — the whole turn died as "list index out of
-                    # range". Same guard as _accumulate in llm_provider.
-                    delta = (chunk.get("choices") or [{}])[0].get("delta") or {}
-                    events, full_content, added, pending_sep = self._reasoning_events(
-                        splitter.feed(delta), full_content, pending_sep)
-                    turn.reasoning += added
-                    for ev in events:
-                        yield ev
-
-                    if delta.get("tool_calls"):
-                        for tc_delta in delta["tool_calls"]:
-                            idx = tc_delta.get("index", 0)
-                            if idx not in tool_calls_accum:
-                                tool_calls_accum[idx] = {
-                                    "id": tc_delta.get("id", f"call_{uuid.uuid4().hex[:8]}"),
-                                    "type": "function",
-                                    "function": {"name": "", "arguments": ""},
-                                }
-                            if tc_delta.get("id"):
-                                tool_calls_accum[idx]["id"] = tc_delta["id"]
-                            func = tc_delta.get("function", {})
-                            if func.get("name"):
-                                tool_calls_accum[idx]["function"]["name"] += func["name"]
-                            if func.get("arguments"):
-                                tool_calls_accum[idx]["function"]["arguments"] += func["arguments"]
-
-                # Release whatever was held back as a possibly-cut-off tag.
-                events, full_content, added, pending_sep = self._reasoning_events(
-                    (*splitter.finish(), False), full_content, pending_sep)
-                turn.reasoning += added
-                for ev in events:
-                    yield ev
-
+                async for event in self._stream_reply(turn, reply, turn.messages,
+                                                      turn.openai_tools, current_temp):
+                    yield event
             except Exception as e:
                 # Ask the provider to explain it: only it knows which backend it
                 # was talking to and at which URL (see LLMProvider.explain_error).
@@ -2978,8 +2930,8 @@ class AgentExecutor:
                 # salvage a partial answer (tool results this turn) or surface
                 # the error. Either way the error is reported if no reply exists.
                 break
-
-            tool_calls = [tool_calls_accum[i] for i in sorted(tool_calls_accum)] if tool_calls_accum else None
+            full_content = reply.content
+            tool_calls = reply.tool_calls()
 
             # Debug log LLM response (complete)
             if turn.reasoning:
@@ -3044,152 +2996,9 @@ class AgentExecutor:
                 break
 
             # Execute tool calls and stream results
-            call_result_parts = []
-            round_images: list[dict] = []
-            for call_idx, tc in enumerate(tool_calls):
-                func_name = tc["function"]["name"]
-                call_id = tc.get("id", "")
-
-                # Malformed arguments: report the error instead of silently
-                # running the tool with empty args (which can do the wrong thing,
-                # e.g. file_write with no path).
-                func_args = _parsed_args(tc)
-                if func_args is None:
-                    raw_args = tc["function"].get("arguments", "{}")
-                    result = f"ERROR: Could not parse tool arguments: {raw_args}"
-                    if not self._is_gate_call(tc):
-                        turn.total_tool_calls += 1
-                    turn.executed_calls.add(_tool_call_key(tc))
-                    step = self._make_step(func_name, {}, result)
-                    turn.trace_steps.append(step)
-                    yield {"type": "tool_start", "data": {"tool": func_name, "arguments": {}}}
-                    yield {"type": "tool_result", "data": _step_summary(step)}
-                    if self.provider.supports_tools is False:
-                        call_result_parts.append(f"- {func_name}: {result}")
-                    else:
-                        turn.messages.append({"role": "tool", "tool_call_id": call_id, "content": result})
-                    continue
-
-                # The step this call becomes numbers it. Delegations that
-                # follow one another start together: each announces itself
-                # here, in order, and is waited for at its own turn in this
-                # loop, so results and steps keep the order of the calls.
-                call = len(turn.trace_steps)
-                if call not in self._calls:
-                    batch = _started_together(tool_calls, call_idx)
-                    if len(batch) > 1:
-                        self._debug_log(f"  PARALLEL: {len(batch)} delegations started together")
-                    for number, started in enumerate(batch, call):
-                        yield {"type": "tool_start", "data": {
-                            "tool": _tool_call_name(started),
-                            "arguments": _tool_call_args(started), "call": number}}
-                        self._launch(number, _tool_call_name(started),
-                                     _tool_call_args(started))
-
-                # Concurrent execution: agent_event envelopes pushed by a
-                # delegated sub-agent stream out HERE, between its step's
-                # tool_start and tool_result — exactly where the UI nests them.
-                result = ""
-                async for kind, item in self._follow(call):
-                    if kind == "event":
-                        yield item
-                    else:
-                        result = item
-                if not self._is_gate_call(tc):
-                    turn.total_tool_calls += 1
-
-                # Resource markers come out HERE, before the result flows
-                # anywhere: the model (and the text protocol's replay) sees the
-                # short note, the UI gets {path, mime, title, size} on the step.
-                # Source markers too, leaving no note at all.
-                result, step_resources, step_sources = resource_channel.extract(
-                    result, config.workspace_dir(), unattended=self.unattended
-                )
-                if self._device_tools.get(func_name) == "image":
-                    round_images += step_resources
-
-                # A call that FAILED has not been answered, so it must stay
-                # retryable: keying the dedup on (name, args) alone turned the
-                # archive's own "the database is busy, retry in about 10
-                # seconds" into a final answer — observed 2026-11-11, when a
-                # mail report was forced out of half the data it had asked
-                # for. The turn's max_tool_calls is what bounds the retries.
-                #
-                # A device tool reads the world as it is now (the screen, the
-                # position): the same call a minute later is a new question.
-                if (not result.lstrip().startswith("ERROR")
-                        and func_name not in self._device_tools):
-                    turn.executed_calls.add(_tool_call_key(tc))
-                result = self._result_notes(turn, func_name, result,
-                                            call_idx == len(tool_calls) - 1, callable_defs)
-                # Rich trace step (full result + the sub-agent trace
-                # call_agent_handler recorded for this call). The SSE/
-                # tool_results summary is a projection of the same step —
-                # single source of truth.
-                self.seen_texts.append(result)
-                step = self._make_step(func_name, func_args, result,
-                                       resources=step_resources,
-                                       sources=step_sources, call=call)
-                turn.trace_steps.append(step)
-                yield {"type": "tool_result", "data": {**_step_summary(step), "call": call}}
-                self._debug_log(f"  Tool result: {func_name} -> {trace.content(result)}")
-
-                if self.provider.supports_tools is False:
-                    call_result_parts.append(f"- {func_name}: {result}")
-                else:
-                    turn.messages.append({
-                        "role": "tool",
-                        "tool_call_id": call_id,
-                        "content": result,
-                    })
-
-            # For models without tool support: the text protocol has no
-            # role:tool message, so the results come back as a labeled user turn
-            # and the assistant turn replays the call the model just made.
-            #
-            # That replay matters. The turn used to be a bare "(used tool: X)"
-            # marker, and models COPIED it as their next reply — a dead end: a
-            # marker carries no call, so the turn ended there and a second agent
-            # could never be reached. Echoing the canonical JSON teaches the
-            # protocol instead, and the worst case (an identical repeat) is
-            # caught by the dedup above rather than losing the turn. The marker
-            # stays as the first line: is_scaffolding_message() keys on it to
-            # keep this plumbing out of the next turn's history.
-            if self.provider.supports_tools is False and call_result_parts:
-                names = ", ".join(tc["function"]["name"] for tc in tool_calls)
-                turn.messages[-1] = {
-                    "role": "assistant",
-                    "content": f"{prompts.USED_TOOL_PREFIX} {names})\n" + "\n".join(
-                        json.dumps({"name": tc["function"]["name"],
-                                    "arguments": _tool_call_args(tc)}, ensure_ascii=False)
-                        for tc in tool_calls),
-                }
-                turn.messages.append({
-                    "role": "user",
-                    "content": (prompts.TOOL_RESULTS_PREFIX + "\n"
-                                + "\n\n".join(call_result_parts)
-                                + prompts.TOOL_RESULTS_NUDGE),
-                })
-                # The answering temperature belongs to the answer. While the
-                # budget still allows a tool call, the next turn is a DECISION,
-                # so keep the tool-calling temperature for it.
-                if ((turn.total_tool_calls >= turn.max_tool_calls and not turn.delivery_round)
-                        or turn.iterations + 1 >= self.agent.max_iterations):
-                    turn.use_response_temp = True
-                self._debug_log("  Added 'decide: next tool or answer' nudge")
-
-            # A picture a tool returned reaches the model in a user turn:
-            # `tool` messages are text only on OpenAI-compatible endpoints.
-            # The text protocol has just written one, so the picture rides it
-            # (two user turns in a row break the templates that alternate).
-            image_parts = self._image_parts(round_images)
-            if image_parts:
-                if self.provider.supports_tools is False:
-                    turn.messages[-1]["content"] = [
-                        {"type": "text", "text": turn.messages[-1]["content"]}] + image_parts
-                else:
-                    turn.add_control([{"type": "text", "text": prompts.TOOL_IMAGES}] + image_parts)
-                turn.shown_images.append(len(turn.messages) - 1)
+            async for event in self._run_calls(turn, tool_calls, callable_defs):
+                yield event
+            self._hand_back_results(turn, tool_calls)
 
             # Something was switched on this round: rebuild the payload so the
             # next call carries the schemas that just became visible.
@@ -3225,38 +3034,10 @@ class AgentExecutor:
         # last no-tool synthesis from the tool results, streaming it to the user
         # (avoids ending the turn with the bare "(used tool: ...)" marker).
         if self._is_degenerate_reply(final_text) and turn.trace_steps:
-            yield {"type": "clear_tokens"}
-            forced = ""
-            splitter = ReasoningSplitter()
-            pending_sep = "\n\n" if turn.reasoning else ""
-            try:
-                async for chunk in self.provider.chat_completion_stream(
-                    messages=self._synthesis_messages(turn.messages, turn.trace_steps),
-                    tools=None,
-                    temperature=self._synthesis_temp(),
-                ):
-                    # See the main loop above: usage-only chunks have choices=[].
-                    delta = (chunk.get("choices") or [{}])[0].get("delta") or {}
-                    events, forced, added, pending_sep = self._reasoning_events(
-                        splitter.feed(delta), forced, pending_sep)
-                    turn.reasoning += added
-                    for ev in events:
-                        yield ev
-                events, forced, added, pending_sep = self._reasoning_events(
-                    (*splitter.finish(), False), forced, pending_sep)
-                turn.reasoning += added
-                for ev in events:
-                    yield ev
-            except Exception as e:
-                log.warning("Forced answer stream failed: %s", e)
-            if forced.strip():
-                final_text = forced.strip()
-                # Into `messages` too: the conversation handed back is built
-                # from it, and without this the turn's only real answer never
-                # reached the stored history — the next turn saw the question
-                # and no reply.
-                turn.messages.append({"role": "assistant", "content": final_text})
-                self._debug_log("  Forced final answer synthesized")
+            forced = ModelReply()
+            async for event in self._forced_answer(turn, forced):
+                yield event
+            final_text = forced.content.strip() or final_text
 
         # No usable reply produced this turn: surface the LLM error (rather than
         # ending on an empty reply or, worse, echoing a prior turn's answer).
@@ -3397,6 +3178,61 @@ class AgentExecutor:
             turn.messages[0] = system
         else:
             turn.messages.append(system)
+
+    async def _stream_reply(self, turn: TurnState, reply: ModelReply, messages: list[dict],
+                            tools: list[dict] | None, temperature):
+        """One model call: its answer and reasoning stream out as events, its
+        content and tool calls collect in ``reply``. A failure of the call is
+        raised to the caller, with what arrived until then left in ``reply``."""
+        # Chain-of-thought is a SEPARATE channel: it never enters
+        # reply.content, so it reaches neither conversation[] (and thus
+        # the next round's prompt) nor the reply the channels deliver
+        # and a satellite speaks. One splitter per LLM call.
+        splitter = ReasoningSplitter()
+        # Rounds are concatenated into one block; separate them.
+        pending_sep = "\n\n" if turn.reasoning else ""
+
+        async for chunk in self.provider.chat_completion_stream(
+            messages=messages,
+            tools=tools,
+            temperature=temperature,
+        ):
+            # `or [{}]`, not a .get default: some endpoints (NVIDIA
+            # among them) close the stream with a usage-only chunk
+            # whose "choices" is PRESENT but empty, and [0] on it
+            # raised IndexError after the tool call had already
+            # arrived — the whole turn died as "list index out of
+            # range". Same guard as _accumulate in llm_provider.
+            delta = (chunk.get("choices") or [{}])[0].get("delta") or {}
+            events, reply.content, added, pending_sep = self._reasoning_events(
+                splitter.feed(delta), reply.content, pending_sep)
+            turn.reasoning += added
+            for ev in events:
+                yield ev
+
+            if delta.get("tool_calls"):
+                for tc_delta in delta["tool_calls"]:
+                    idx = tc_delta.get("index", 0)
+                    if idx not in reply.calls:
+                        reply.calls[idx] = {
+                            "id": tc_delta.get("id", f"call_{uuid.uuid4().hex[:8]}"),
+                            "type": "function",
+                            "function": {"name": "", "arguments": ""},
+                        }
+                    if tc_delta.get("id"):
+                        reply.calls[idx]["id"] = tc_delta["id"]
+                    func = tc_delta.get("function", {})
+                    if func.get("name"):
+                        reply.calls[idx]["function"]["name"] += func["name"]
+                    if func.get("arguments"):
+                        reply.calls[idx]["function"]["arguments"] += func["arguments"]
+
+        # Release whatever was held back as a possibly-cut-off tag.
+        events, reply.content, added, pending_sep = self._reasoning_events(
+            (*splitter.finish(), False), reply.content, pending_sep)
+        turn.reasoning += added
+        for ev in events:
+            yield ev
 
     def _calls_in_text(self, turn: TurnState, content: str,
                        callable_defs: list[dict]) -> tuple[list[dict] | None, bool]:
@@ -3634,6 +3470,177 @@ class AgentExecutor:
                 else prompts.BUDGET_WARNING_NO_RESERVE)
             self._debug_log(f"  BUDGET WARNING: {left} of {turn.max_tool_calls} left")
         return result
+
+    async def _run_calls(self, turn: TurnState, tool_calls: list[dict],
+                         callable_defs: list[dict]):
+        """Run the round's tool calls, streaming their start, their sub-agents'
+        events and their results, and record each result for the model."""
+        turn.round_results.clear()
+        turn.round_images.clear()
+        for call_idx, tc in enumerate(tool_calls):
+            func_name = tc["function"]["name"]
+            call_id = tc.get("id", "")
+
+            # Malformed arguments: report the error instead of silently
+            # running the tool with empty args (which can do the wrong thing,
+            # e.g. file_write with no path).
+            func_args = _parsed_args(tc)
+            if func_args is None:
+                raw_args = tc["function"].get("arguments", "{}")
+                result = f"ERROR: Could not parse tool arguments: {raw_args}"
+                if not self._is_gate_call(tc):
+                    turn.total_tool_calls += 1
+                turn.executed_calls.add(_tool_call_key(tc))
+                step = self._make_step(func_name, {}, result)
+                turn.trace_steps.append(step)
+                yield {"type": "tool_start", "data": {"tool": func_name, "arguments": {}}}
+                yield {"type": "tool_result", "data": _step_summary(step)}
+                self._hand_result(turn, func_name, call_id, result)
+                continue
+
+            # The step this call becomes numbers it. Delegations that
+            # follow one another start together: each announces itself
+            # here, in order, and is waited for at its own turn in this
+            # loop, so results and steps keep the order of the calls.
+            call = len(turn.trace_steps)
+            if call not in self._calls:
+                batch = _started_together(tool_calls, call_idx)
+                if len(batch) > 1:
+                    self._debug_log(f"  PARALLEL: {len(batch)} delegations started together")
+                for number, started in enumerate(batch, call):
+                    yield {"type": "tool_start", "data": {
+                        "tool": _tool_call_name(started),
+                        "arguments": _tool_call_args(started), "call": number}}
+                    self._launch(number, _tool_call_name(started),
+                                 _tool_call_args(started))
+
+            # Concurrent execution: agent_event envelopes pushed by a
+            # delegated sub-agent stream out HERE, between its step's
+            # tool_start and tool_result — exactly where the UI nests them.
+            result = ""
+            async for kind, item in self._follow(call):
+                if kind == "event":
+                    yield item
+                else:
+                    result = item
+            if not self._is_gate_call(tc):
+                turn.total_tool_calls += 1
+
+            # Resource markers come out HERE, before the result flows
+            # anywhere: the model (and the text protocol's replay) sees the
+            # short note, the UI gets {path, mime, title, size} on the step.
+            # Source markers too, leaving no note at all.
+            result, step_resources, step_sources = resource_channel.extract(
+                result, config.workspace_dir(), unattended=self.unattended
+            )
+            if self._device_tools.get(func_name) == "image":
+                turn.round_images += step_resources
+
+            # A call that FAILED has not been answered, so it must stay
+            # retryable: keying the dedup on (name, args) alone turned the
+            # archive's own "the database is busy, retry in about 10
+            # seconds" into a final answer — observed 2026-11-11, when a
+            # mail report was forced out of half the data it had asked
+            # for. The turn's max_tool_calls is what bounds the retries.
+            #
+            # A device tool reads the world as it is now (the screen, the
+            # position): the same call a minute later is a new question.
+            if (not result.lstrip().startswith("ERROR")
+                    and func_name not in self._device_tools):
+                turn.executed_calls.add(_tool_call_key(tc))
+            result = self._result_notes(turn, func_name, result,
+                                        call_idx == len(tool_calls) - 1, callable_defs)
+            # Rich trace step (full result + the sub-agent trace
+            # call_agent_handler recorded for this call). The SSE/
+            # tool_results summary is a projection of the same step —
+            # single source of truth.
+            self.seen_texts.append(result)
+            step = self._make_step(func_name, func_args, result,
+                                   resources=step_resources,
+                                   sources=step_sources, call=call)
+            turn.trace_steps.append(step)
+            yield {"type": "tool_result", "data": {**_step_summary(step), "call": call}}
+            self._debug_log(f"  Tool result: {func_name} -> {trace.content(result)}")
+
+            self._hand_result(turn, func_name, call_id, result)
+
+    def _hand_result(self, turn: TurnState, func_name: str, call_id: str, result: str) -> None:
+        """A result as the protocol carries it back: a tool message, or a line
+        of the round's text-protocol reply (see _hand_back_results)."""
+        if self.provider.supports_tools is False:
+            turn.round_results.append(f"- {func_name}: {result}")
+        else:
+            turn.messages.append({"role": "tool", "tool_call_id": call_id, "content": result})
+
+    def _hand_back_results(self, turn: TurnState, tool_calls: list[dict]) -> None:
+        """Close the round for the model: the text protocol's replay of the
+        calls with their results, and the pictures the tools returned."""
+        # For models without tool support: the text protocol has no
+        # role:tool message, so the results come back as a labeled user turn
+        # and the assistant turn replays the call the model just made.
+        #
+        # That replay matters. The turn used to be a bare "(used tool: X)"
+        # marker, and models COPIED it as their next reply — a dead end: a
+        # marker carries no call, so the turn ended there and a second agent
+        # could never be reached. Echoing the canonical JSON teaches the
+        # protocol instead, and the worst case (an identical repeat) is
+        # caught by the dedup above rather than losing the turn. The marker
+        # stays as the first line: is_scaffolding_message() keys on it to
+        # keep this plumbing out of the next turn's history.
+        if self.provider.supports_tools is False and turn.round_results:
+            names = ", ".join(tc["function"]["name"] for tc in tool_calls)
+            turn.messages[-1] = {
+                "role": "assistant",
+                "content": f"{prompts.USED_TOOL_PREFIX} {names})\n" + "\n".join(
+                    json.dumps({"name": tc["function"]["name"],
+                                "arguments": _tool_call_args(tc)}, ensure_ascii=False)
+                    for tc in tool_calls),
+            }
+            turn.messages.append({
+                "role": "user",
+                "content": (prompts.TOOL_RESULTS_PREFIX + "\n"
+                            + "\n\n".join(turn.round_results)
+                            + prompts.TOOL_RESULTS_NUDGE),
+            })
+            # The answering temperature belongs to the answer. While the
+            # budget still allows a tool call, the next turn is a DECISION,
+            # so keep the tool-calling temperature for it.
+            if ((turn.total_tool_calls >= turn.max_tool_calls and not turn.delivery_round)
+                    or turn.iterations + 1 >= self.agent.max_iterations):
+                turn.use_response_temp = True
+            self._debug_log("  Added 'decide: next tool or answer' nudge")
+
+        # A picture a tool returned reaches the model in a user turn:
+        # `tool` messages are text only on OpenAI-compatible endpoints.
+        # The text protocol has just written one, so the picture rides it
+        # (two user turns in a row break the templates that alternate).
+        image_parts = self._image_parts(turn.round_images)
+        if image_parts:
+            if self.provider.supports_tools is False:
+                turn.messages[-1]["content"] = [
+                    {"type": "text", "text": turn.messages[-1]["content"]}] + image_parts
+            else:
+                turn.add_control([{"type": "text", "text": prompts.TOOL_IMAGES}] + image_parts)
+            turn.shown_images.append(len(turn.messages) - 1)
+
+    async def _forced_answer(self, turn: TurnState, reply: ModelReply):
+        """A last answer without tools, from the turn's tool results, streamed
+        to the user like any reply and added to ``turn.messages``."""
+        yield {"type": "clear_tokens"}
+        try:
+            async for event in self._stream_reply(
+                    turn, reply, self._synthesis_messages(turn.messages, turn.trace_steps),
+                    None, self._synthesis_temp()):
+                yield event
+        except Exception as e:
+            log.warning("Forced answer stream failed: %s", e)
+        if reply.content.strip():
+            # Into `messages` too: the conversation handed back is built
+            # from it, and without this the turn's only real answer never
+            # reached the stored history — the next turn saw the question
+            # and no reply.
+            turn.messages.append({"role": "assistant", "content": reply.content.strip()})
+            self._debug_log("  Forced final answer synthesized")
 
     def _conversation_out(self, turn: TurnState) -> list[ChatMessage]:
         """The conversation the caller stores: the whole window, not what was

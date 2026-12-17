@@ -96,8 +96,24 @@ class TurnState:
     # Messages holding a picture a tool returned in the last round. The model
     # sees them once.
     shown_images: list[int] = field(default_factory=list)
+    # The current round, filled by _run_calls: its results as lines of the
+    # text protocol's reply, and the pictures its tools returned.
+    round_results: list[str] = field(default_factory=list)
+    round_images: list[dict] = field(default_factory=list)
 
     def add_control(self, content: str | list) -> None:
         """Append a message of the loop's own, kept out of the stored history."""
         self.messages.append({"role": "user", "content": content})
         self.control_indices.add(len(self.messages) - 1)
+
+
+@dataclass
+class ModelReply:
+    """One model call's reply as it streams in. The caller owns it, so what
+    arrived before a failure is still there when the stream raises."""
+    content: str = ""
+    # Native tool calls, by the index the stream gives each one.
+    calls: dict[int, dict] = field(default_factory=dict)
+
+    def tool_calls(self) -> list[dict] | None:
+        return [self.calls[i] for i in sorted(self.calls)] if self.calls else None
