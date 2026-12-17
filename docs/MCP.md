@@ -60,7 +60,8 @@ dead server would silently lose those grants.
 - Authentication is a static bearer token or custom headers; OAuth flows are
   not supported.
 - Tokens in `env`/`headers` are stored under `~/myagent/config/mcp/` with
-  `0600` permissions and are never sent back to the browser.
+  `0600` permissions; the form shows them, the bearer covered until its eye is
+  pressed.
 
 ## Security
 

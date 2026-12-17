@@ -24,8 +24,9 @@ from myagent_connectors.services import services
 router = APIRouter()
 
 
-def _masked(data: dict) -> dict:
-    """The public shape of a binding: validated through the model, secrets masked.
+def _public(data: dict) -> dict:
+    """The public shape of a binding: validated through the model. Token and
+    password included: the form covers them (app.routers.secrets).
 
     Going through ``Binding`` matters for more than tidiness — it is what makes a
     response agree with the schema. Stored files written before identifiers became
@@ -37,11 +38,6 @@ def _masked(data: dict) -> dict:
         data = Binding(**data).model_dump()
     except Exception:
         data = dict(data)
-    if data.get("token"):
-        data["token"] = SECRET_MASK
-    # never leak the plaintext activation password either
-    if data.get("password"):
-        data["password"] = SECRET_MASK
     return data
 
 
@@ -56,7 +52,7 @@ async def list_bindings(request: Request):
     svc = services(request)
     out = []
     for data in svc.bindings.list_all():
-        d = _masked(data)
+        d = _public(data)
         d["status"] = svc.manager.status(data["id"])
         out.append(d)
     return out
@@ -65,22 +61,9 @@ async def list_bindings(request: Request):
 @router.get("/{binding_id}")
 async def get_binding(binding_id: str, request: Request):
     svc = services(request)
-    d = _masked(get_or_404(svc.bindings, binding_id, "Binding"))
+    d = _public(get_or_404(svc.bindings, binding_id, "Binding"))
     d["status"] = svc.manager.status(binding_id)
     return d
-
-
-@router.get("/{binding_id}/token")
-async def reveal_token(binding_id: str, request: Request):
-    """The stored secret in clear, for the form's eye button only.
-
-    Every other response masks it, so a list or a page load never carries it;
-    this one is asked for explicitly by someone already past the /api key gate,
-    which is the same trust as the PUT that can overwrite it. Without it the
-    eye could only ever reveal the mask itself.
-    """
-    data = get_or_404(services(request).bindings, binding_id, "Binding")
-    return {"token": data.get("token", "")}
 
 
 @router.post("")
@@ -89,7 +72,7 @@ async def create_binding(binding: Binding, request: Request):
     require_absent(svc.bindings, binding.id, "Binding")
     svc.bindings.save(binding.id, binding.model_dump())
     await svc.manager.reconcile(binding.id)
-    return _masked(svc.bindings.get(binding.id))
+    return _public(svc.bindings.get(binding.id))
 
 
 @router.put("/{binding_id}")
@@ -102,16 +85,17 @@ async def update_binding(binding_id: str, binding: Binding, request: Request):
     if binding.id != binding_id:
         raise HTTPException(400, "id mismatch")
     data = binding.model_dump()
-    # Masked/empty secrets mean "keep the stored value".
-    if data.get("token") in ("", SECRET_MASK):
-        data["token"] = existing.get("token", "")
-    if data.get("password") in ("", SECRET_MASK):
-        data["password"] = existing.get("password", "")
+    # The form shows the stored secrets, so what it sends is what is meant: an
+    # emptied password removes it. Only the old mask means "keep the stored
+    # value" (app.routers.secrets).
+    for key in ("token", "password"):
+        if data.get(key) == SECRET_MASK:
+            data[key] = existing.get(key, "")
     svc.bindings.save(binding_id, data)
     # Saving is also the way out of an auto-pause: editing the configuration is
     # an explicit statement of intent (same rule as re-saving a live agent).
     await svc.manager.reconcile(binding_id)
-    return _masked(svc.bindings.get(binding_id))
+    return _public(svc.bindings.get(binding_id))
 
 
 @router.delete("/{binding_id}")
@@ -140,10 +124,6 @@ class TestReq(BaseModel):
     url: str = ""    # device URL, for channels verified by probing the device
     settings: dict = {}  # channel settings (mail server, protocol…), same shape as Binding.settings
     check: str = ""      # one of the manifest's sections[].tests[].id; "" = everything
-
-
-class CheckReq(BaseModel):
-    check: str = ""
 
 
 async def _verify(binding: Binding, request: Request, check: str = "") -> dict:
@@ -177,20 +157,11 @@ async def _verify(binding: Binding, request: Request, check: str = "") -> dict:
 
 @router.post("/test")
 async def test_token(req: TestReq, request: Request):
-    """Validate credentials before saving them."""
+    """Validate the credentials the form shows, saved or not."""
     if req.token in ("", SECRET_MASK):
         raise HTTPException(400, "Provide a token to test")
     return await _verify(Binding(id="probe", type=req.type, token=req.token,
                                  url=req.url, settings=req.settings or {}), request, req.check)
-
-
-@router.post("/{binding_id}/test")
-async def test_binding(binding_id: str, request: Request, req: CheckReq | None = None):
-    """Validate the STORED credentials: the UI only ever sees the mask, so it
-    cannot send the token back for a plain /test. The body is optional (the
-    old no-body POST still works); it only carries `check`."""
-    data = get_or_404(services(request).bindings, binding_id, "Binding")
-    return await _verify(Binding(**data), request, req.check if req else "")
 
 
 # ------------------------------------------------------- device configuration

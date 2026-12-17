@@ -13,32 +13,20 @@ from app.locality import model_in_cloud
 
 router = APIRouter()
 
-# Stored API keys are write-only: GET returns the shared sentinel and a PUT
-# that sends it back keeps the saved key (see app.routers.secrets).
-API_KEY_MASK = SECRET_MASK
-
-
 def _store(request: Request):
     return request.app.state.stores.models
 
 
-def _masked(data: dict) -> dict:
-    """Never expose stored API keys to the frontend."""
-    if data.get("api_key"):
-        data = {**data, "api_key": API_KEY_MASK}
-    return data
-
-
 def _public(data: dict) -> dict:
     """Stored config as the frontend should see it: normalized through the model
-    (so legacy fields like options.num_ctx surface as context_window) and with
-    the API key masked."""
+    (so legacy fields like options.num_ctx surface as context_window). The API
+    key is included: the form covers it (see app.routers.secrets)."""
     try:
         data = ModelConfig(**data).model_dump()
     except Exception:
         pass  # malformed stored config: hand it back as-is rather than 500
     backend = providers.get(data.get("provider"))
-    return {**_masked(data), "cloud": model_in_cloud(data),
+    return {**data, "cloud": model_in_cloud(data),
             # A server the user runs: the lists ask it what it serves.
             "local": backend.local,
             # Tool calls travel as text: what a response temperature acts on.
@@ -114,7 +102,7 @@ def _remote_key(req: RemoteModelsRequest, request: Request) -> str:
     # Empty or masked key + an existing config: reuse the stored key — but ONLY
     # if the request targets that model's own base_url. Otherwise a caller could
     # exfiltrate the stored secret by pointing base_url at an arbitrary host.
-    if api_key in ("", API_KEY_MASK) and req.model_id:
+    if api_key in ("", SECRET_MASK) and req.model_id:
         stored = _store(request).get(req.model_id) or {}
         stored_base = (stored.get("base_url") or "").rstrip("/")
         if stored_base and stored_base == req.base_url.rstrip("/"):
@@ -176,7 +164,7 @@ async def create_model(model: ModelConfig, request: Request):
     # A new model (typically just imported from Ollama) can be the answer the
     # fallback resolver was looking for — see _forget_probe.
     default_model.invalidate()
-    return _masked(model.model_dump())
+    return model.model_dump()
 
 
 def _forget_probe(*cfgs: dict | None) -> None:
@@ -199,18 +187,18 @@ async def update_model(model_id: str, model: ModelConfig, request: Request):
     require_exists(store, model_id, "Model")
     existing = store.get(model_id) or {}
     model.id = model_id
-    # API key handling (write-only — the frontend only ever holds the mask):
-    #  - the mask sentinel means "keep the stored key" (field untouched);
+    # API key handling:
+    #  - the mask sentinel means "keep the stored key" (app.routers.secrets);
     #  - anything else (including an empty string) is taken literally, so the
     #    key can be replaced or explicitly cleared.
     # No provider is exempt: see the note in app.models on why "local means
     # keyless" was wrong and what it destroyed.
-    if model.api_key == API_KEY_MASK:
+    if model.api_key == SECRET_MASK:
         model.api_key = existing.get("api_key", "")
     store.save(model_id, model.model_dump())
     # base_url / model may have changed: the old and new targets are both stale.
     _forget_probe(existing, model.model_dump())
-    return _masked(model.model_dump())
+    return model.model_dump()
 
 
 @router.delete("/{model_id}")

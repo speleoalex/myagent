@@ -249,10 +249,16 @@ conversations among them. Never run that PHP as the account MyAgent runs as.
 | MCP tokens and headers | `~/myagent/config/mcp/` | `0600` |
 | Bot tokens, device keys | `~/myagent/connectors/bindings/` | `0600` |
 
-All of them are masked by the API and never sent back to the browser — with one
-deliberate exception: `GET /api/system/api-key` returns this server's own key in
-clear, because the caller just presented it, and masking it would only stop you
-from copying it to your phone.
+The API returns all of them as they are, together with the tool settings
+marked `secret`: whoever holds this server's API key must always be able to see
+a key they saved, and the forms keep each one covered until its eye is pressed.
+That reach is no wider than before: the same caller could already overwrite
+any of them, and install a plugin that reads them all. Agents do not get it:
+`http_request` refuses to call this server's own API.
+
+A page or a script written before this still sends `********` back for a
+secret it never saw. The mask is never stored: on a write it keeps the stored
+value.
 
 Bot tokens are also kept out of logs: an httpx error message contains the
 request URL, which for Telegram contains the token, so those are redacted and

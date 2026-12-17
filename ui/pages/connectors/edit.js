@@ -8,7 +8,6 @@
  */
 'use strict';   // keeps the functions below local to this block
 {
-const MASK = '********';
 const NEW_BINDING = {
     id: '', name: '', type: '', enabled: true, agent_id: '', token: '', url: '', access_mode: 'allowlist',
     allowed_ids: [], allowed_usernames: [], password: '', session_prefix: '', welcome: '', help_text: '',
@@ -47,31 +46,6 @@ function toBinding(form, channel) {
         allowed_ids: tokens.filter(token => /^[+-]?\d+$/.test(token)),
         allowed_usernames: tokens.filter(token => !/^[+-]?\d+$/.test(token)).map(token => token.replace(/^@/, '').toLowerCase()),
     };
-}
-
-/** The secret, masked, with an eye. A saved one arrives as the mask: the eye
- *  asks for the stored value first, or it would reveal asterisks. Password
- *  managers are kept out: one silently replacing a token is a bug nobody sees. */
-function TokenField({ value, onInput, label, savedId, children }) {
-    const [shown, setShown] = useState(false);
-    const toggle = async () => {
-        if (!shown && savedId && value === MASK) {
-            try {
-                onInput((await App.api('GET', `/connectors/bindings/${encodeURIComponent(savedId)}/token`)).token || '');
-            } catch (error) {
-                return App.toast(error.message, 'danger');
-            }
-        }
-        setShown(!shown);
-    };
-    const eye = i18n('connectors.tokenShow');
-    return html`<div class="input-group">
-        <input type=${shown ? 'text' : 'password'} class="form-control font-monospace" value=${value} aria-label=${label}
-               autocomplete="new-password" spellcheck="false" onInput=${e => onInput(e.target.value)} />
-        <button type="button" class="btn btn-outline-secondary" title=${eye} aria-label=${eye} aria-pressed=${shown} onClick=${toggle}>
-            <i class=${'bi ' + (shown ? 'bi-eye-slash' : 'bi-eye')}></i></button>
-        ${children}
-    </div>`;
 }
 
 const TestResult = ({ result }) => !result ? null : result.error
@@ -230,15 +204,10 @@ function BindingEdit({ args }) {
     const test = async check => {
         const missing = missingSetting(channel, form.settings);
         if (missing) return setTests({ ...tests, [check]: { error: i18n('connectors.settingRequired', { field: i18n(missing.label || missing.key) }) } });
-        // The page only ever has the mask: for a saved channel left on it,
-        // the server tests what it stored.
-        const useStored = id && (!payload.token || payload.token === MASK);
-        if (!useStored && !payload.token) return setTests({ ...tests, [check]: { error: i18n('connectors.tokenRequired') } });
+        if (!payload.token) return setTests({ ...tests, [check]: { error: i18n('connectors.tokenRequired') } });
         setTests({ ...tests, [check]: null });
         try {
-            const answer = useStored
-                ? await App.api('POST', `/connectors/bindings/${encodeURIComponent(id)}/test`, { check })
-                : await App.api('POST', '/connectors/bindings/test', { type: form.type, token: payload.token, url: payload.url, settings: payload.settings, check });
+            const answer = await App.api('POST', '/connectors/bindings/test', { type: form.type, token: payload.token, url: payload.url, settings: payload.settings, check });
             setTests(current => ({ ...current, [check]: answer }));
             // What the far end calls itself is a fine name, while creating
             // and into an empty field only.
@@ -278,7 +247,7 @@ function BindingEdit({ args }) {
 
     const token = html`<${Field} label=${label('token', 'connectors.token')} hint=${hint('token', 'connectors.tokenHint')}
                                  class=${(channel.sections || []).length ? 'col-12 col-md-6' : 'mb-3'}>
-        <${TokenField} value=${form.token} label=${label('token', 'connectors.token')} savedId=${id} onInput=${value => set({ token: value })}>
+        <${SecretField} value=${form.token} label=${label('token', 'connectors.token')} onInput=${value => set({ token: value })}>
             ${!sectionTests.length && html`<button type="button" class="btn btn-outline-secondary" onClick=${() => test('')}>
                 <i class="bi bi-plug"></i> ${i18n('connectors.test')}</button>`}
         <//>

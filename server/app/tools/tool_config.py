@@ -14,8 +14,8 @@ The Tools page renders the form, the values are stored under
 the tool receives them as environment variables: ``smtp_host`` arrives as
 ``TOOL_SMTP_HOST``. A prefix, not the bare key, so a tool cannot shadow
 ``PATH`` or a ``MYAGENT_*`` variable by declaring it. Secrets follow the rule of
-every other secret in the app (routers/secrets.py): masked on read, and the
-mask sent back means "keep what is stored".
+every other secret in the app (routers/secrets.py): returned as they are, the
+form covers them, and the old mask sent back means "keep what is stored".
 """
 from __future__ import annotations
 
@@ -65,14 +65,8 @@ def env(tool_id: str, meta: dict) -> dict[str, str]:
 
 
 def public(tool_id: str, meta: dict) -> dict:
-    """Fields and values for the UI, secrets masked."""
-    declared = fields(meta)
-    current = values(tool_id, meta)
-    return {
-        "fields": declared,
-        "values": {f["key"]: (SECRET_MASK if f["secret"] and current[f["key"]]
-                              else current[f["key"]]) for f in declared},
-    }
+    """Fields and values for the UI. Secrets included: the form covers them."""
+    return {"fields": fields(meta), "values": values(tool_id, meta)}
 
 
 def save(tool_id: str, meta: dict, submitted: dict) -> None:

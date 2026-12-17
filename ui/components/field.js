@@ -34,16 +34,20 @@ function Switch({ label, hint, state, checked, onChange, children }) {
     </div>`;
 }
 
-/** A secret that can be looked at: masked until the eye is pressed. */
-function SecretField({ value, onInput, placeholder }) {
+/** A secret: covered until the eye is pressed, and always there to be seen
+ *  (the server returns it as it is). Password managers are kept out: one
+ *  silently replacing a token is a bug nobody sees. `children` go after the
+ *  eye, in the same group (a Test button). */
+function SecretField({ value, onInput, placeholder, label, children }) {
     const [shown, setShown] = useState(false);
-    const label = i18n(shown ? 'common.hide' : 'common.reveal');
+    const eye = i18n(shown ? 'common.hide' : 'common.reveal');
     return html`<div class="input-group">
-        <input type=${shown ? 'text' : 'password'} class="form-control" value=${value} placeholder=${placeholder}
-               autocomplete="new-password" onInput=${e => onInput(e.target.value)} />
-        <button type="button" class="btn btn-outline-secondary" title=${label} aria-label=${label}
+        <input type=${shown ? 'text' : 'password'} class="form-control font-monospace" value=${value} placeholder=${placeholder}
+               aria-label=${label} autocomplete="new-password" spellcheck="false" onInput=${e => onInput(e.target.value)} />
+        <button type="button" class="btn btn-outline-secondary" title=${eye} aria-label=${eye}
                 aria-pressed=${shown} onClick=${() => setShown(!shown)}>
             <i class=${'bi ' + (shown ? 'bi-eye-slash' : 'bi-eye')}></i></button>
+        ${children}
     </div>`;
 }
 

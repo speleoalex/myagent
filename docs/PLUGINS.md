@@ -89,7 +89,7 @@ unnecessary. What the connectors plugin uses:
 | `app.storage.store.JsonStore` | one JSON file per record, atomic, 0600 |
 | `app.storage.attachments.store_attachment` | put binary content where tools can open it |
 | `app.storage.sessions.write_json` | atomic write of a single document |
-| `app.routers.secrets.SECRET_MASK` | the write-only-secret sentinel |
+| `app.routers.secrets.SECRET_MASK` | the "keep the stored secret" sentinel on writes |
 | `app.engine.channel_turn.run_channel_turn` | one agent turn on a channel session |
 | `app.engine.executor.AgentExecutor` | build an executor for an agent |
 | `app.models.ChatRequest` | the validated turn request |

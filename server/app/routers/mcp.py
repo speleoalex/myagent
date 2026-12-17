@@ -25,31 +25,22 @@ def _manager(request: Request):
     return request.app.state.mcp
 
 
-def _masked(data: dict) -> dict:
-    out = dict(data)
-    if out.get("bearer"):
-        out["bearer"] = SECRET_MASK
-    for field in ("env", "headers"):
-        values = out.get(field)
-        if isinstance(values, dict):
-            out[field] = {k: (SECRET_MASK if v else v) for k, v in values.items()}
-    return out
-
-
 def _public(data: dict, request: Request) -> dict:
-    """Stored config as the frontend should see it: normalized, masked, plus live status."""
+    """Stored config as the frontend should see it: normalized, plus live
+    status. Secrets included: the form covers them (app.routers.secrets)."""
     try:
         data = McpServer(**data).model_dump()
     except (ValidationError, TypeError):
         pass  # malformed stored config: hand it back as-is rather than 500
-    out = _masked(data)
+    out = dict(data)
     out["status"] = _manager(request).status(data.get("id") or "")
     out["cloud"] = mcp_in_cloud(data)
     return out
 
 
 def _unmask(new: McpServer, existing: dict) -> McpServer:
-    """Resolve mask sentinels against the stored config, per key."""
+    """Resolve the mask sentinel (app.routers.secrets) against the stored
+    config, per key."""
     if new.bearer == SECRET_MASK:
         new.bearer = existing.get("bearer", "")
     for field in ("env", "headers"):
@@ -93,10 +84,9 @@ async def test_server(draft: TestRequest, request: Request):
     cfg = draft.model_copy()  # _unmask mutates; FastAPI already validated it
     existing = _manager(request).raw_get(cfg.id)
     # Mask sentinels are resolved from the stored config ONLY when this draft
-    # still points at the same target. Otherwise a caller could probe
-    # {"id": "<known>", "url": "http://attacker/", "bearer": "********"} and have
-    # us deliver the stored token there — the whole point of keeping secrets
-    # write-only. When the target differs, masked values resolve to empty.
+    # still points at the same target: a probe of another address carries no
+    # intent to reuse this server's token. When the target differs, masked
+    # values resolve to empty.
     if existing and _same_target(cfg, existing):
         cfg = _unmask(cfg, existing)
     else:

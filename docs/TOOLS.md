@@ -97,7 +97,7 @@ instead of inventing its own file:
   {"key": "smtp_host", "label": "SMTP server", "default": "smtp.example.com"},
   {"key": "smtp_user", "label": "User"},
   {"key": "smtp_password", "label": "Password", "secret": true,
-   "description": "Stored on this server only, never shown again."}
+   "description": "Stored on this server only."}
 ]
 ```
 
@@ -108,9 +108,9 @@ run receives each non-empty value as an environment variable named after the
 key with a `TOOL_` prefix: `smtp_host` arrives as `TOOL_SMTP_HOST`. A missing
 variable means "not configured", and the tool should say so in its error.
 
-Keys are lowercase letters, digits and `_`. A `secret` field is masked when
-read back (`GET /api/tools/{id}/config`), and sending the mask back keeps the
-stored value. The values are dropped when the tool is deleted. The model never
+Keys are lowercase letters, digits and `_`. A `secret` field is covered in the
+form until its eye is pressed; `GET /api/tools/{id}/config` returns it as it is,
+like every secret of the app ([SECURITY.md](SECURITY.md#where-the-secrets-are)). The values are dropped when the tool is deleted. The model never
 sees any of this: only `name`, `description` and `parameters` reach it.
 
 ## Tool groups (categories)

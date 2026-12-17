@@ -311,7 +311,7 @@ function ModelEdit({ args }) {
                        onInput=${e => set({ base_url: e.target.value })} />
             <//>
             ${!cli && html`<${Field} label=${i18n('models.apiKey')}
-                    hint=${i18n('models.apiKeyHint') + (stored.api_key ? ' ' + i18n('models.apiKeyKeep') : '')}>
+                    hint=${i18n('models.apiKeyHint')}>
                 <${SecretField} value=${model.api_key} onInput=${value => set({ api_key: value })} />
             <//>`}
             <${Field} label=${i18n('models.modelName')} hint=${nameHint}>

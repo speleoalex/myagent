@@ -588,8 +588,8 @@ returns `{"ok": false, "error": ...}` with HTTP 200 on failure),
 `POST /api/mcp/import` (a Claude Desktop / VS Code `mcpServers` blob),
 `GET /api/mcp/status`. The tool catalogue reaches the UI through the unified
 `GET /api/tools` (each MCP entry marked `source: "mcp"`). Secrets (`bearer`, `env` and
-`headers` values) are write-only: masked on GET, and a PUT that echoes the mask
-keeps the stored value. Note that configuring a stdio server means running a
+`headers` values) are returned as they are, like every secret of the app (see
+SECURITY.md, *Where the secrets are*). Note that configuring a stdio server means running a
 local command — the same capability `POST /api/tools` already grants by writing
 an executable `run` script.
 
@@ -895,7 +895,7 @@ form show, per contact, the bot a notification would leave from and who answers;
 which stores a person's NAME — the same string `notify_user`'s `to` takes, resolved
 by the same code, so a default target is checkable and survives that person's chat
 id changing. A raw id still works (a group's is negative and no address book can
-hold it). Secrets are masked, never forwarded. Without the plugin the routes do not exist, so the fetches fail and the
+hold it). Neither route carries a credential. Without the plugin the routes do not exist, so the fetches fail and the
 form falls back to a text input — which is the right control in that state, since
 the id must still be typeable.
 
@@ -1025,7 +1025,7 @@ never re-derives them from `$HOME`:
 | Path | Env override | Contents |
 |---|---|---|
 | `~/myagent/config/agents/` | `MYAGENT_CONFIG` | one JSON per agent |
-| `~/myagent/config/models/` | `MYAGENT_CONFIG` | LLM configs; a remote `api_key` is stored 0600, masked in the API, and PUT treats mask/empty as "keep" |
+| `~/myagent/config/models/` | `MYAGENT_CONFIG` | LLM configs; an `api_key` is stored 0600 and returned as it is (the form covers it) |
 | `~/myagent/config/settings.json` | `MYAGENT_CONFIG` | default model, provider base URLs |
 | `~/myagent/config/api_key` | `MYAGENT_CONFIG` | the API key when managed at runtime (Settings → API key), 0600; absent = no auth. `MYAGENT_API_KEY` overrides it and makes it read-only |
 | `~/myagent/config/mcp/` | `MYAGENT_CONFIG` | one JSON per MCP server (0600: `env`/`headers` may hold secrets) + `cache/` with the discovered tool catalogue |
