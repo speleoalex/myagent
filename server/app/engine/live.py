@@ -12,14 +12,19 @@ from __future__ import annotations
 import asyncio
 import logging
 
+from app.storage.sessions import now_iso
+
 log = logging.getLogger(__name__)
 
 
 class LiveRun:
     """One in-flight generation for a session."""
 
-    def __init__(self, session_id: str):
+    def __init__(self, session_id: str, agent_id: str, kind: str):
         self.session_id = session_id
+        self.agent_id = agent_id
+        self.kind = kind                      # chat | job | wake | task
+        self.started = now_iso()
         self.events: list[dict] = []          # buffered events (for replay)
         self.done = False
         self.stopped = False
@@ -76,10 +81,17 @@ class LiveRunManager:
         r = self.runs.get(session_id)
         return r is not None and not r.done
 
-    def start(self, session_id: str, drive) -> LiveRun:
+    def active(self) -> list[dict]:
+        """The runs in flight, as the activity list reports them."""
+        return [{"session_id": run.session_id, "agent_id": run.agent_id,
+                 "kind": run.kind, "source": "", "since": run.started}
+                for run in self.runs.values() if not run.done]
+
+    def start(self, session_id: str, drive, *, agent_id: str, kind: str) -> LiveRun:
         """Start a background run. ``drive`` is an async callable(run) that
-        produces the turn's events via ``run.emit(...)`` and persists it."""
-        run = LiveRun(session_id)
+        produces the turn's events via ``run.emit(...)`` and persists it.
+        ``agent_id`` and ``kind`` say whose work it is, for the activity list."""
+        run = LiveRun(session_id, agent_id, kind)
         self.runs[session_id] = run
         run.task = asyncio.create_task(self._drive(run, drive))
         return run

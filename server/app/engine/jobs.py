@@ -215,7 +215,7 @@ class JobRunner:
 
         job["started"] = now_iso()
         self.tasks.save_job(t)
-        run = self.live.start(sid, drive)
+        run = self.live.start(sid, drive, agent_id=worker, kind="job")
         timeout = (agent.autonomous or AutonomousConfig()).wake_timeout_s
         timed_out = False
         try:
@@ -361,7 +361,7 @@ class JobRunner:
         record_user_turn(session, header, [], job["caller_id"], job=t["id"])
         drive = make_web_drive(executor, message, prior, None, session,
                                self.sessions, self.live)
-        run = self.live.start(sid, drive)
+        run = self.live.start(sid, drive, agent_id=job["caller_id"], kind="chat")
         try:
             await run.task
         except (asyncio.CancelledError, Exception):

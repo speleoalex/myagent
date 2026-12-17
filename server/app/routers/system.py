@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from app import config
 from app.config import save_settings
-from app.engine import default_model, embedding, imagegen
+from app.engine import channel_turn, default_model, embedding, imagegen
 from app.models import Settings
 from app.tools import sandbox
 
@@ -123,6 +123,19 @@ async def ready(request: Request):
     except ValueError as e:
         return {"ready": False, "model": None, "auto": False, "detail": str(e)}
     return {"ready": True, "model": cfg.name, "auto": bool(note), "detail": note}
+
+
+@router.get("/activity")
+async def activity(request: Request) -> list[dict]:
+    """What each agent is doing right now, one entry per turn in flight:
+    ``{session_id, agent_id, kind, source, since}``. ``kind`` is chat (web
+    chat), job (background job), wake or task (autonomous wake, with or without
+    a due task) or channel (a messaging channel, named by ``source``). An agent
+    called inside another's turn is not listed: that turn is its caller's."""
+    live = {run["session_id"]: run for run in request.app.state.live.active()}
+    # A job's turn is a channel turn inside a live run, which already says it.
+    return [*live.values(), *(turn for turn in channel_turn.running()
+                              if turn["session_id"] not in live)]
 
 
 @router.get("/settings")

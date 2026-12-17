@@ -9,15 +9,36 @@ take it.
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 
 from app.models import ChatRequest, ChatResponse, ChatMessage
 from app.engine.agent_router import mark_foreign, mark_guest_notifications
 from app.engine.memory_compactor import cancel_compaction, schedule_compaction
 from app.storage.channel_sessions import holding
 from app.storage.sessions import (delegation_history, memory_context,
-                                  recent_tools, record_turn,
+                                  now_iso, recent_tools, record_turn,
                                   record_user_turn, steps_from, title_from,
                                   tool_history)
+
+# The turns in flight, by session id. A messaging channel's turn runs under no
+# LiveRun, so without this nothing could tell that its agent is working.
+_running: dict[str, dict] = {}
+
+
+def running() -> list[dict]:
+    """The channel turns in flight, in the shape of LiveRunManager.active()."""
+    return list(_running.values())
+
+
+@contextmanager
+def _in_flight(req: ChatRequest):
+    _running[req.session_id] = {"session_id": req.session_id, "agent_id": req.agent_id,
+                                "kind": "channel", "source": req.source or "",
+                                "since": now_iso()}
+    try:
+        yield
+    finally:
+        _running.pop(req.session_id, None)
 
 
 async def run_channel_turn(req: ChatRequest, named, executor, *,
@@ -82,7 +103,7 @@ async def run_channel_turn(req: ChatRequest, named, executor, *,
         # Tell the code the turn runs that THIS session's lock is taken, so a
         # notify_user to the person being answered does not wait on it (see
         # app.storage.channel_sessions.holding).
-        with holding(named, sid):
+        with holding(named, sid), _in_flight(req):
             response = await executor.run(model_message, prior, attachments,
                                           memory_context=memory_context(session),
                                           transcribed=req.transcribed,

@@ -505,7 +505,8 @@ class AutonomyService:
                 agent, wake_tasks, granted, next_task=upcoming)
             drive = self._make_autonomous_drive(agent, executor, sid, prompt,
                                                 result, wake_tasks)
-            run = self.live.start(sid, drive)
+            run = self.live.start(sid, drive, agent_id=aid,
+                                  kind="task" if due_ids else "wake")
             try:
                 await asyncio.wait_for(asyncio.shield(run.task), cfg.wake_timeout_s)
             except asyncio.TimeoutError:

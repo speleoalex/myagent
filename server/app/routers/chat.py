@@ -236,7 +236,7 @@ async def chat_stream(req: ChatRequest, request: Request):
                         session_store, live,
                         announce_agent=req.agent_id if req.agent_auto else None,
                         transcribed=req.transcribed)
-    run = live.start(sid, drive)
+    run = live.start(sid, drive, agent_id=req.agent_id, kind="chat")
     return _sse(run.subscribe())
 
 
