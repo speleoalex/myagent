@@ -33,8 +33,8 @@ body {
     padding: 0.1rem 0.5rem;
 }
 
-/* Output of update.sh (Settings -> Server -> Updates): long lines wrap, a
-   long log scrolls inside its box. */
+/* Text shown as it is (the output of update.sh, a log, what an agent's model
+   reads of its memory): long lines wrap, a long text scrolls inside its box. */
 .update-output {
     white-space: pre-wrap;
     overflow-wrap: anywhere;

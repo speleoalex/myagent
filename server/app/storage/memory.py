@@ -7,19 +7,19 @@ Layout (one directory per agent under ``config.MEMORY_DIR``):
     └── chunks/
         └── 260730143012.md          # one archived item (summary or note)
 
-``memory.md`` has three parts, split by two load-bearing markers:
+``memory.md`` is split by load-bearing markers:
 
     # Memory — <agent_id>
-    ## Profile        <- everything BEFORE "## Notes" is user prose, never touched
-    ## Notes          <- index lines for explicit memory_note facts (cap NOTES_CAP)
-    ## Recent         <- index lines for auto-archived conversation summaries (cap INDEX_CAP)
+    ## Profile        <- user prose, never touched
+    ## Topics         <- one line per subject (cap TOPICS_CAP), see add_topic
+    ## Notes          <- legacy index lines, no longer written
+    ## Recent         <- legacy index lines, no longer written
 
-Index lines look like ``- 260730143012 — one-line summary``; anything after a
-marker that doesn't match that shape is preserved but not counted (tolerant to
-hand editing). Evicted lines disappear from memory.md only — the chunk files
-stay on disk and remain reachable through ``search``. Notes get their own
-section and a higher cap because explicit "remember this" facts outrank
-automatic summaries.
+A topic evicted by the cap disappears from memory.md only: its chunk files
+stay on disk and remain reachable through ``search``. The legacy index lines
+look like ``- 260730143012 — one-line summary``; files written before the
+topic store still hold them, and ``forget_topic`` is the only code that edits
+them.
 
 A chunk file is frontmatter + body. The body is ONLY the summary (or the full
 note text): full transcripts already live in the sessions store, the single
@@ -28,17 +28,17 @@ ground truth — memory never duplicates them.
 This module is STORAGE ONLY — no LLM calls (summaries are produced by
 :mod:`app.engine.memory_compactor`) — so it is fully testable on a temp dir.
 
-Concurrency contract: MUTATING calls (``write_chunk``, ``add_to_index``,
-``add_note``) must run while holding ``lock(agent_id)`` and only do file I/O
-(never LLM work: milliseconds, not minutes). Pure reads are safe lock-free:
+Concurrency contract: MUTATING calls (``write_chunk``, ``add_topic``,
+``add_note``, ``forget_topic``) must run while holding ``lock(agent_id)`` and
+only do file I/O (never LLM work: milliseconds, not minutes). Pure reads are
+safe lock-free:
 writes are atomic replaces, so readers see the old or the new file, never a
 torn one.
 
-Crash safety: a chunk file is always written BEFORE memory.md references it.
-A chunk missing from the index is still found by ``search`` (which scans the
-files, not the index), and the compactor's idempotent retry — keyed on the
-content ``hash`` in the frontmatter — repairs the index without re-paying the
-LLM. ``add_to_index`` is a no-op when the id is already listed.
+Crash safety: a chunk file is always written BEFORE its topic line. A chunk
+whose line was never written is still found by ``search`` (which scans the
+files), and the compactor's idempotent retry — keyed on the content ``hash``
+in the frontmatter — files it without re-paying the LLM.
 
 Legacy: the previous tree store (``tree.json`` + ``chunks/c-*.json``) is
 simply ignored — all globs here are ``*.md``.
@@ -63,15 +63,12 @@ log = logging.getLogger(__name__)
 TOPICS_HEADER = "## Topics"
 NOTES_HEADER = "## Notes"
 RECENT_HEADER = "## Recent"
-# Index caps: explicit notes outlive conversation summaries in the prompt.
-NOTES_CAP = 20
-INDEX_CAP = 10
 # One entry per SUBJECT, not per event, so the cap can be higher without the
 # prompt growing the way Notes did: an entry is superseded, not appended.
 TOPICS_CAP = 25
 # Defensive cap on what get_memory_md hands to the prompt builder.
 MD_MAX_CHARS = 4000
-# One index line: "- <id> — <summary>".
+# One line of the legacy ## Notes / ## Recent indexes: "- <id> — <summary>".
 # Chunk ids are local timestamps. TWO widths are legal, on purpose: ids written
 # before 2026-08-10 are YYMMDDHHMMSS (12 digits), new ones are YYYYMMDDHHMMSS
 # (14) because "260810190008" is unreadable in an index line a human is meant to
@@ -172,7 +169,7 @@ def _chunk_sort_key(stem: str) -> tuple[str, int]:
 
     Filenames are NOT lexicographically comparable once the widths mix: a new
     "20260810..." sorts BEFORE a legacy "260810...", which would make every new
-    chunk look like the oldest one in _iter_chunks. Normalize the legacy form to
+    chunk look like the oldest one in iter_chunks. Normalize the legacy form to
     four-digit years (the store was created in the 2020s, so the century is not
     in doubt) and compare the collision suffix as a NUMBER — otherwise "-10"
     sorts before "-2".
@@ -435,9 +432,49 @@ class MemoryStore:
             lines = self._md_path(agent_id).read_text(encoding="utf-8").splitlines()
         except OSError:
             return None
-        key = topic_key(self.aliases(agent_id).get(topic_key(topic), topic))
+        key = self.subject_key(agent_id, topic)
         return next((m.group("text") for m in _topic_entries(lines)
                      if topic_key(m.group("topic")) == key), None)
+
+    def subject_key(self, agent_id: str, topic: str,
+                    aliases: dict[str, str] | None = None) -> str:
+        """topic_key of the subject a name stands for, aliases resolved. Pass
+        ``aliases`` when resolving many names, to read the file once."""
+        if aliases is None:
+            aliases = self.aliases(agent_id)
+        return topic_key(aliases.get(topic_key(topic), topic))
+
+    def topic_list(self, agent_id: str) -> list[dict]:
+        """Every subject the memory holds, newest line first:
+        ``{topic, text, verified, listed, chunks}``.
+
+        ``chunks`` are the ids tied to the subject by construction: a
+        ``topic:`` in the frontmatter, or, for chunks written before that
+        field, a body that is the line's own text. ``listed`` is False for a
+        subject the cap pushed out of ``## Topics`` while its chunks stayed:
+        without those entries it could be searched but never forgotten."""
+        try:
+            lines = self._md_path(agent_id).read_text(encoding="utf-8").splitlines()
+        except OSError:
+            lines = []
+        aliases = self.aliases(agent_id)
+        found: dict[str, dict] = {}
+        for m in _topic_entries(lines):
+            found.setdefault(self.subject_key(agent_id, m.group("topic"), aliases), {
+                "topic": m.group("topic"), "text": m.group("text"),
+                "verified": m.group("date") or "", "listed": True, "chunks": []})
+        by_text = {entry["text"]: entry for entry in found.values()}
+        for chunk_id, meta, body in self.iter_chunks(agent_id):
+            named = meta.get("topic", "")
+            if named:
+                entry = found.setdefault(self.subject_key(agent_id, named, aliases), {
+                    "topic": named, "text": "", "verified": meta.get("date", "")[:10],
+                    "listed": False, "chunks": []})
+            else:
+                entry = by_text.get(" ".join(body.split()))
+            if entry:
+                entry["chunks"].append(chunk_id)
+        return list(found.values())
 
     def _match_topic(self, agent_id: str, topic: str,
                      existing: list[str]) -> tuple[str, list[str]]:
@@ -477,7 +514,7 @@ class MemoryStore:
         meta, body = _parse_front(text)
         return {"id": chunk_id, "meta": meta, "body": body}
 
-    def _iter_chunks(self, agent_id: str, newest_first: bool = True):
+    def iter_chunks(self, agent_id: str, newest_first: bool = True):
         """Yield (chunk_id, meta, body) for every chunk file."""
         chunks_dir = self._chunks_dir(agent_id)
         if not chunks_dir.is_dir():
@@ -500,7 +537,7 @@ class MemoryStore:
         session splice. Chunks are small (summaries only), the scan is cheap."""
         if not hash_:
             return None
-        for cid, meta, _body in self._iter_chunks(agent_id):
+        for cid, meta, _body in self.iter_chunks(agent_id):
             if meta.get("hash") == hash_ and (
                 not session_id or meta.get("session", "") == session_id
             ):
@@ -525,7 +562,7 @@ class MemoryStore:
         # search, and the 4B opened it (Orin, 2026-12-04).
         need = (len(words) + 1) // 2
         results: list[dict] = []
-        for cid, meta, body in self._iter_chunks(agent_id):
+        for cid, meta, body in self.iter_chunks(agent_id):
             text = (body + " " + meta.get("keywords", "")
                     + " " + meta.get("session", "")).lower()
             if words and sum(t in text for t in words) < need:
@@ -540,7 +577,7 @@ class MemoryStore:
                     "score": score,
                 })
         # Three stable sorts, least significant first: recency, note-priority,
-        # score. _iter_chunks already yields newest first.
+        # score. iter_chunks already yields newest first.
         results.sort(key=lambda r: 0 if r["kind"] == "note" else 1)
         results.sort(key=lambda r: -r["score"])
         return results[:max_results]
@@ -548,7 +585,7 @@ class MemoryStore:
     def list_recent(self, agent_id: str, n: int = 5) -> list[dict]:
         """Newest chunks (any kind) — the fallback for vague searches."""
         out = []
-        for cid, meta, body in self._iter_chunks(agent_id):
+        for cid, meta, body in self.iter_chunks(agent_id):
             out.append({
                 "id": cid,
                 "date": meta.get("date", ""),
@@ -597,55 +634,104 @@ class MemoryStore:
                            "\n".join(front) + "\n" + (body or "").strip() + "\n")
         return chunk_id
 
-    def add_to_index(self, agent_id: str, chunk_id: str, line_summary: str,
-                     kind: str = "conversation") -> None:
-        """Add one line to memory.md's index (## Notes for notes, ## Recent
-        otherwise), newest on top, capped per section. User prose before the
-        markers is preserved byte-for-byte; non-index lines inside a section
-        are preserved in place. Idempotent: an id already listed is a no-op
-        (the crash-retry path re-runs this). Caller must hold lock(agent_id)."""
-        target = NOTES_HEADER if kind == "note" else RECENT_HEADER
-        cap = NOTES_CAP if kind == "note" else INDEX_CAP
-        path = self._md_path(agent_id)
+    def index_lines(self, agent_id: str) -> list[tuple[str, str]]:
+        """(chunk id, text) of the lines in the legacy ``## Notes`` and
+        ``## Recent`` indexes. A line can outlive its chunk file, and is then
+        the last place the fact is written."""
+        try:
+            lines = self._md_path(agent_id).read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return []
+        found = []
+        section = None
+        for line in lines:
+            stripped = line.strip()
+            if stripped.startswith("## "):
+                section = stripped
+            elif (section in (NOTES_HEADER, RECENT_HEADER)
+                  and (m := _INDEX_LINE.match(stripped))):
+                found.append((m.group(1), m.group(2)))
+        return found
+
+    def set_chunk_topic(self, agent_id: str, chunk_id: str, topic: str) -> None:
+        """Record in a chunk the subject it was filed under: the link
+        forget_topic follows. Written after add_topic, which is what decides
+        the title (alias, same key, overlap). Caller must hold lock(agent_id)."""
+        path = self._chunk_path(agent_id, chunk_id)
         try:
             text = path.read_text(encoding="utf-8")
         except OSError:
-            text = ""
-        if not text.strip():
-            text = _template(agent_id)
-        lines = text.splitlines()
-        for marker in (NOTES_HEADER, RECENT_HEADER):
-            if not any(l.strip() == marker for l in lines):
-                if lines and lines[-1].strip():
-                    lines.append("")
-                lines += [marker, ""]
+            return
+        head, closing, body = text.partition("\n---\n")
+        if not text.startswith("---") or not closing:
+            return
+        front = [line for line in head.split("\n") if not line.startswith("topic:")]
+        _write_text_atomic(path, "\n".join(front + [f"topic: {topic}"]) + closing + body)
 
-        out: list[str] = []
+    def forget_topic(self, agent_id: str, topic: str, chunk_ids: list[str]) -> dict:
+        """Remove a subject from the memory: its ``## Topics`` line, the
+        aliases that lead to it, the given chunks and their lines in the
+        legacy indexes. Returns ``{line, aliases, chunks}``: whether a line
+        went, how many aliases, the ids that left a file or an index line.
+
+        ``chunk_ids`` is the caller's choice: which chunks belong to a subject
+        is certain only for the ones topic_list returns. An id whose file is
+        already gone still clears its index line, the only trace left of it.
+
+        Caller must hold lock(agent_id)."""
+        aliases = self.aliases(agent_id)
+        key = self.subject_key(agent_id, topic, aliases)
+        ids = {i for i in chunk_ids if _VALID_CHUNK_ID.match(i or "")}
+        gone = {"line": False, "aliases": 0, "chunks": []}
+        removed: set[str] = set()
+
+        path = self._md_path(agent_id)
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            lines = []
+        kept: list[str] = []
         section = None
-        kept = 0  # conforming entries kept in the target section
-        added = False
         for line in lines:
             stripped = line.strip()
-            if stripped in (NOTES_HEADER, RECENT_HEADER):
+            if stripped.startswith("## "):
                 section = stripped
-                out.append(line)
-                if section == target:
-                    out.append(f"- {chunk_id} — {_line_summary(line_summary)}")
-                    added = True
-                continue
-            m = _INDEX_LINE.match(stripped)
-            if section == target and m:
-                if m.group(1) == chunk_id:
-                    return  # already indexed: idempotent no-op, don't rewrite
-                kept += 1
-                if kept >= cap:  # new entry took one slot: evict the oldest
+            elif section == TOPICS_HEADER:
+                m = _TOPIC_LINE.match(stripped)
+                if m and self.subject_key(agent_id, m.group("topic"), aliases) == key:
+                    gone["line"] = True
                     continue
-            out.append(line)
-        if not added:  # defensive: markers were just ensured above
-            out += [target, f"- {chunk_id} — {_line_summary(line_summary)}"]
-        path.parent.mkdir(parents=True, exist_ok=True)
-        _write_text_atomic(path, "\n".join(out).rstrip() + "\n")
-        self._md_cache.pop(agent_id, None)
+            elif (section in (NOTES_HEADER, RECENT_HEADER)
+                  and (m := _INDEX_LINE.match(stripped)) and m.group(1) in ids):
+                removed.add(m.group(1))
+                continue
+            kept.append(line)
+        if len(kept) != len(lines):
+            _write_text_atomic(path, "\n".join(kept).rstrip() + "\n")
+            self._md_cache.pop(agent_id, None)
+
+        # Same care as _register_alias: a broken file is a human's, left alone.
+        try:
+            data = json.loads(self._aliases_path(agent_id).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = None
+        if isinstance(data, dict):
+            left = {alias: canonical for alias, canonical in data.items()
+                    if not (isinstance(alias, str) and isinstance(canonical, str)
+                            and key in (topic_key(alias), topic_key(canonical)))}
+            gone["aliases"] = len(data) - len(left)
+            if gone["aliases"]:
+                _write_text_atomic(self._aliases_path(agent_id),
+                                   json.dumps(left, ensure_ascii=False, indent=2) + "\n")
+
+        for chunk_id in ids:
+            try:
+                self._chunk_path(agent_id, chunk_id).unlink()
+                removed.add(chunk_id)
+            except OSError:
+                pass
+        gone["chunks"] = sorted(removed)
+        return gone
 
     def add_topic(self, agent_id: str, topic: str, summary: str,
                   verified: str | None = None,
@@ -696,8 +782,9 @@ class MemoryStore:
                 agent_id, topic, [m.group("topic") for m in present])
             topic = _clean_topic(topic)
         else:
-            if any(m.group("text") == text for m in present):
-                return topic, []
+            same = next((m for m in present if m.group("text") == text), None)
+            if same:
+                return same.group("topic"), []
             base, n = topic[:56], 1
             while topic_key(topic) in taken:
                 n += 1
@@ -777,6 +864,7 @@ class MemoryStore:
         else:
             filed, similar = self.add_topic(agent_id, topic_slug(body), body,
                                             replace=False)
+        self.set_chunk_topic(agent_id, chunk_id, filed)
         return chunk_id, filed, similar
 
     # ------------------------------------------------------------------ utils

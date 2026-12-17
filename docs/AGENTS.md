@@ -148,6 +148,13 @@ Five tabs — General, Tools, Memory, Autonomy, Advanced — with state indicato
 in the tab labels, so you can see from the outside which panes have something
 switched on.
 
+What an agent remembers has a page of its own, **Memory** in the agent's "⋯"
+menu: its topics, and the text its model reads at every turn. **Forget** on a
+topic first shows everything that holds it (archived notes and summaries,
+conversations, wake log, tasks) and removes only what you confirm. A
+conversation can be left, deleted, or cleared of what the model reads while
+its transcript stays.
+
 Some grants are managed rather than picked: the three memory tools follow the
 single *memory* switch, and `call_agent` (with `recall_delegation`, which reads
 what an earlier `call_agent` returned and is useless alone) follows *can

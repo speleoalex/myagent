@@ -710,6 +710,15 @@ class AutonomyService:
         runs = read_json(self._runs_path(agent_id)) or []
         return [r for r in runs if not task_id or task_id in r.get("task_ids", [])]
 
+    def forget_runs(self, agent_id: str, started: list[str]) -> int:
+        """Drop from the run log the wakes that began at these times; returns
+        how many went. Synchronous like _log_run, so the two never interleave."""
+        runs = read_json(self._runs_path(agent_id)) or []
+        kept = [r for r in runs if r.get("started") not in started]
+        if len(kept) != len(runs):
+            write_json(self._runs_path(agent_id), kept)
+        return len(runs) - len(kept)
+
     def running_since(self, agent_id: str, task_id: str) -> str:
         """When the wake running *task_id* started, "" when it is not running."""
         run = self._running.get(agent_id)

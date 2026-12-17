@@ -132,8 +132,10 @@ class NamedSessionStore:
             return s
         return new_session(session_id, agent_id, channel=session_id, source="")
 
-    def save(self, session_id: str, session: dict) -> dict:
-        session["updated_at"] = now_iso()
+    def save(self, session_id: str, session: dict, touch: bool = True) -> dict:
+        """``touch=False`` keeps ``updated_at`` (see SessionStore.persist)."""
+        if touch:
+            session["updated_at"] = now_iso()
         write_json(self._path(session_id), session)
         return session
 

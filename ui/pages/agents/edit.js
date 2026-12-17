@@ -539,6 +539,7 @@ function AgentEdit({ args, query }) {
                 id && { label: i18n('agents.chat'), icon: 'bi-chat-dots', onClick: () => { location.hash = '#/chat/' + encodeURIComponent(id); } },
                 { label: i18n('agents.preview'), icon: 'bi-diagram-3',
                   onClick: () => showAgentPreview({ ...payload, id: payload.id || i18n('agents.previewNewId'), name: payload.name || payload.id }, agents, tools) },
+                id && { label: i18n('agents.memory'), icon: 'bi-journal-text', onClick: () => { location.hash = '#/agents/memory/' + encodeURIComponent(id); } },
                 id && { label: i18n('agents.clone'), icon: 'bi-copy', onClick: () => { location.hash = '#/agents/edit?from=' + encodeURIComponent(id); } },
                 id && { label: i18n('agents.exportPackage'), icon: 'bi-box-arrow-up', onClick: () => exportAgent(id) },
                 data.modified && { label: i18n('agents.reset'), icon: 'bi-arrow-counterclockwise', onClick: reset },

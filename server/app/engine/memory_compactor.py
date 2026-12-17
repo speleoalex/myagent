@@ -19,11 +19,11 @@ Crash-safe write order: select head → summarize (NO lock held — an LLM call
 takes 10-60s on a local model and would starve the agent's memory tools) →
 then, under ``memory.lock(agent_id)`` for milliseconds: re-check the content
 hash (two concurrent compactions may race; the loser reuses the winner's
-chunk), chunk file, index line → ONLY THEN re-read the session, verify the
+chunk), chunk file, topic line → ONLY THEN re-read the session, verify the
 selected head is still there, splice and persist. Nothing is ever removed from
 the conversation before it is durable in memory; a crash in between is healed
-by the content-hash dedup (the retry finds the chunk, repairs the index —
-``add_to_index`` is idempotent — and only redoes the splice). Any failure —
+by the content-hash dedup (the retry finds the chunk, files it again — the
+same text under ``add_topic`` is a no-op — and only redoes the splice). Any failure —
 model down, garbage summary, session moved on — aborts silently: behavior
 degrades to exactly today's, retried next turn.
 
@@ -473,7 +473,7 @@ def cancel_compaction(session_id: str) -> bool:
     ``live.is_active`` — but only AFTER paying for the summarization, and on a
     single-slot local server that generation competes with the answer the user
     is waiting for. Cancelling is free: the pipeline is crash-safe by design
-    (content-hash dedup + idempotent add_to_index), so the next turn's
+    (content-hash dedup + a no-op add_topic on the same text), so the next turn's
     compaction picks the work up again, reusing any chunk already written.
     """
     return cancel_background(_compaction_key(session_id))
@@ -589,6 +589,7 @@ async def _compact_one(agent: Agent, model_config: ModelConfig,
         else:
             topic, _ = memory.add_topic(agent.id, topic_slug(summary), summary,
                                         replace=False)
+        memory.set_chunk_topic(agent.id, chunk_id, topic)
 
     # Phase C — only now touch the session: re-read it fresh and make sure the
     # head we archived is still exactly its beginning (a concurrent turn, a

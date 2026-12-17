@@ -67,7 +67,7 @@ from app.tools.memory_tools import (
 from app.icon_tint import icon_bytes
 from app.plugins import load_plugins, start_plugins, stop_plugins
 from app.routers import (agents, tools, llm_models, chat, mcp, system, sessions,
-                         autonomy, files, index, plugins, skills, tasks)
+                         autonomy, files, index, memory, plugins, skills, tasks)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -350,6 +350,7 @@ app.state.index = index_service
 
 # Include API routers
 app.include_router(agents.router, prefix="/api/agents", tags=["agents"])
+app.include_router(memory.router, prefix="/api/agents", tags=["memory"])
 app.include_router(tools.router, prefix="/api/tools", tags=["tools"])
 app.include_router(llm_models.router, prefix="/api/models", tags=["models"])
 app.include_router(chat.router, prefix="/api/chat", tags=["chat"])

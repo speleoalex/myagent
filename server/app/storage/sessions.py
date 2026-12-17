@@ -389,12 +389,15 @@ class SessionStore:
         cur = read_json(self.current_file) if self.current_file.exists() else None
         return cur is not None and cur.get("id") == session_id
 
-    def persist(self, session: dict) -> dict:
+    def persist(self, session: dict, touch: bool = True) -> dict:
         """Write a session back to wherever it currently lives: current.json if
         it is still the active chat, otherwise history/<id>.json. Used by
         background generation, which may finish after the user has already
-        started/opened a different chat (so current.json must not be clobbered)."""
-        session["updated_at"] = now_iso()
+        started/opened a different chat (so current.json must not be clobbered).
+        ``touch=False`` keeps ``updated_at``: housekeeping is not a turn, and
+        the history sorts on it."""
+        if touch:
+            session["updated_at"] = now_iso()
         sid = session.get("id")
         if self.is_current(sid):
             write_json(self.current_file, session)
@@ -519,3 +522,8 @@ class SessionStore:
             f.unlink()
             return True
         return False
+
+    def discard_current(self) -> None:
+        """Drop the active chat without archiving it; the next read starts an
+        empty one."""
+        self.current_file.unlink(missing_ok=True)

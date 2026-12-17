@@ -591,14 +591,14 @@ chats. The store is plain Markdown, readable and hand-editable:
 - **Store** (`server/app/storage/memory.py`) — one directory per agent under
   `~/myagent/memory/<agent_id>/`: a `memory.md` injected whole into the prompt
   (as the `## Memory` section) plus flat `chunks/<YYMMDDHHMMSS>.md` files, one
-  per archived item. `memory.md` has three parts split by two load-bearing
-  markers: everything before `## Notes` is user prose (a durable profile,
-  edited by hand, preserved byte-for-byte); `## Notes` indexes explicit
-  `memory_note` facts (cap 20); `## Recent` indexes automatic conversation
-  summaries (cap 10, newest on top). Explicit "remember this" facts outrank
-  automatic summaries: their own section, a higher cap, and first place in
-  `memory_search` results. Evicted index lines disappear from `memory.md`
-  only — the chunk files stay on disk and remain searchable. A chunk is
+  per archived item. `memory.md` is split by load-bearing markers:
+  `## Profile` is user prose (a durable profile, edited by hand, never
+  touched); `## Topics` holds one line per subject (cap 25), which a new fact
+  on the same subject replaces. `## Notes` and `## Recent` are the indexes of
+  the store before topics: files written then still hold them, nothing writes
+  them any more. Explicit "remember this" facts come first in `memory_search`
+  results. A topic pushed out by the cap disappears from `memory.md` only —
+  its chunk files stay on disk and remain searchable. A chunk is
   frontmatter + body, where the body is ONLY the summary (or the full note
   text): the complete transcripts already live in the sessions store, the
   single ground truth — memory never duplicates them. Storage only, no LLM
@@ -607,12 +607,13 @@ chats. The store is plain Markdown, readable and hand-editable:
   background after a persisted turn. When the session's cleaned conversation
   exceeds `agent.memory_threshold` (estimated tokens, default 4000), the oldest
   turns are summarized with the agent's own model (no lock held — an LLM call
-  takes 10-60s locally), written as a chunk, indexed in `memory.md`, and
+  takes 10-60s locally), written as a chunk, filed under a topic in `memory.md`, and
   spliced out of `conversation[]`. The summary also goes into
   `session["memory"] = {archived_user_turns, context[]}` — never into
   `conversation[]` (that would break the scaffolding predicate and the rewind
-  endpoint). A `memory_note` lands straight in the `## Notes` index with no
-  LLM involved, so it reaches new sessions immediately. A `memory_search`
+  endpoint). A `memory_note` lands straight in `## Topics` with no LLM
+  involved, so it reaches new sessions immediately. Every chunk records in
+  its frontmatter the `topic` it was filed under. A `memory_search`
   with no keyword match still lists the most recent entries (vague queries
   like "what do you remember?" would otherwise read as an empty memory);
   a chunk must hold at least half of the query's words, and a number adds to
@@ -629,17 +630,34 @@ chats. The store is plain Markdown, readable and hand-editable:
   the pipeline is crash-safe — the next turn's compaction reuses any chunk
   already written, matched by content hash.
 
-Crash safety: chunk file → `memory.md` index → session splice, in that order,
-with a content-hash dedup making the retry idempotent (`add_to_index` is a
-no-op on an already-listed id) — nothing is ever removed from a conversation
-before it is durable in memory, and a chunk missing from the index is still
-found by `memory_search`, which scans the files, not the index. A failed or
+Crash safety: chunk file → topic line in `memory.md` → session splice, in that
+order, with a content-hash dedup making the retry idempotent (`add_topic` is a
+no-op on the same text) — nothing is ever removed from a conversation before it
+is durable in memory, and a chunk whose line was never written is still found
+by `memory_search`, which scans the files. A failed or
 garbage summary aborts the whole pass (behavior degrades to exactly today's).
 
 Memory holds only what was compacted, and a short chat never is. So after its
 own results `memory_search` adds one line: how many earlier chats in
 `recall_conversation`'s scope mention the query, and the call that reads them.
 The chat being answered is not counted.
+
+**Forgetting a subject** (`server/app/engine/memory_forget.py`, the Memory
+page of an agent, `#/agents/memory/<id>`). A subject is more than its line: the
+chunks keep every superseded version, the sessions keep the summaries and the
+talk itself, the run log and the tasks may name it, and a session that still
+holds it in `conversation[]` hands it back to the compactor at its next turn.
+So forgetting is two calls, both POST (the subject's name must not end in the
+access log): `POST /api/agents/{id}/memory/forget/preview` returns everything
+that holds the subject and writes nothing, `POST /api/agents/{id}/memory/forget`
+removes what the user picked. What is tied to the subject by construction (the
+`topic` of a chunk, a session summary filed under it) comes back ticked; what
+only names the searched words is proposed with an excerpt. A transcript is
+never edited word by word: a session is left, deleted, or cleared of what the
+model reads (`conversation[]` and the summaries, the transcript stays). A
+session with a turn in progress is skipped and reported. Only the UI and the
+API forget: there is no tool for the model. The debug logs and the files an
+agent wrote are out of reach.
 
 Access: memory is strictly per-agent (`call_agent` transfers none), and
 `memory_enabled: false` (the default) is a hard exclusion — the three internal
