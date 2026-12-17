@@ -1,0 +1,103 @@
+"""The state of one turn of the agent loop.
+
+AgentExecutor._run_stream_inner opens it, every phase of the loop reads and
+writes it, and nothing here outlives the turn. One object, so that a phase can
+be a method taking the turn instead of a stretch of one long function sharing
+forty local variables.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+@dataclass
+class TurnState:
+    # What the turn was given. Constant once the turn is open.
+    attachments: list[dict] | None
+    memory_context: list | None
+    transcribed: bool
+    max_tool_calls: int  # hard limit per run
+    # Turns answered by other agents, quoted in the system prompt.
+    foreign_context: str | None = None
+    # The whole history window, foreign turns included: what goes back to the
+    # caller. Only part of it is sent as messages.
+    history: list[dict] = field(default_factory=list)
+
+    # The payload of the next model call.
+    messages: list[dict] = field(default_factory=list)
+    tool_defs: list[dict] = field(default_factory=list)
+    openai_tools: list[dict] | None = None
+    history_end: int = 0  # index in `messages` where the injected history ends
+    turn_start: int = 0   # index in `messages` after this turn's user message
+
+    iterations: int = 0
+    total_tool_calls: int = 0
+    # Rich recursive trace (full results + sub-agents).
+    trace_steps: list[dict] = field(default_factory=list)
+    # (name, args) keys already run.
+    executed_calls: set[tuple] = field(default_factory=set)
+    # Keys the demotion pass has granted ONE re-execution to, because their
+    # result is no longer in the payload (see _fit_context), plus the keys
+    # that already used their grant and must not be demoted again.
+    recallable: dict[tuple, int] = field(default_factory=dict)
+    pinned: set[tuple] = field(default_factory=set)
+    # Last context snapshot, for ChatResponse.context.
+    ctx_state: dict = field(default_factory=dict)
+    ctx_peak: int = 0  # the turn's high-water mark, which is what we report
+    ctx_demoted: int = 0
+    # Calls per tool name, this turn.
+    tool_repeats: dict[str, int] = field(default_factory=dict)
+    # Tools we already warned about repeating.
+    repeat_nudged: set[str] = field(default_factory=set)
+    dedup_nudges: int = 0       # bounded "you already ran those" retries
+    malformed_retries: int = 0  # text-mode tool calls we asked the model to resend
+    # Chain-of-thought of every round, kept out of the answer.
+    reasoning: str = ""
+    # One free redo when the endpoint rejects `tools` mid-run.
+    tools_downgrade_retried: bool = False
+    # Switch to response_temperature after tool results.
+    use_response_temp: bool = False
+    # Last LLM failure, surfaced if no reply.
+    stream_error: str | None = None
+
+    # The reserved delivery round (see the budget check). Offered once; while
+    # it lasts, delivery_tool alone is let past max_tool_calls, at most
+    # _DELIVERY_CALLS_MAX times.
+    delivery_tool: str | None = None
+    delivery_round: bool = False
+    delivery_offered: bool = False
+    delivery_calls: int = 0
+    # Which countdown notes already rode a tool result this turn. The count is
+    # emitted at two counts only, the quarter mark and 1, so this set can hold
+    # two entries, never one per count.
+    budget_warned: set[int] = field(default_factory=set)
+    # The extra no-tool round of a turn that ran out of budget with no
+    # delivery tool to reserve (see the budget check). Kept apart from
+    # `delivery_offered` so the two rounds cannot be confused for one another.
+    honest_round_used: bool = False
+    # One extra pass the limits themselves do not count: a reserved round is
+    # opened AFTER the last allowed iteration has been spent, and without this
+    # the opening would be refused by the loop guard. Which is what happened
+    # on the Orin, 2026-11-27: 20 tool calls and 10 iterations reached
+    # together, a turn holding file_write, and no delivery round, because
+    # `iterations < max_iterations` was false at the only moment it mattered.
+    # The turn ended with the work done and the file unwritten.
+    extra_round: bool = False
+
+    # Synthetic user turns the loop injects to steer ITSELF: the malformed
+    # retry, the dedup nudge, the reserved round's prompt and the exhaustion
+    # notice. They must reach the model in this turn and must never be stored
+    # as dialogue. Measured on the Orin, 2026-11-27: "THIS TURN IS OVER ...
+    # with ONE exception: file_write" came back in the NEXT turn's history as
+    # if the user had written it, and the agent quoted it as something it had
+    # been told.
+    control_indices: set[int] = field(default_factory=set)
+    # Messages holding a picture a tool returned in the last round. The model
+    # sees them once.
+    shown_images: list[int] = field(default_factory=list)
+
+    def add_control(self, content: str | list) -> None:
+        """Append a message of the loop's own, kept out of the stored history."""
+        self.messages.append({"role": "user", "content": content})
+        self.control_indices.add(len(self.messages) - 1)
