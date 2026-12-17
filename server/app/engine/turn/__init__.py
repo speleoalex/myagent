@@ -12,6 +12,7 @@ the turn does lives here:
   dialogue.
 - ``limits``: the turn's limits: call and iteration budget, delivery round,
   countdown, forced answer.
+- ``loop``: the agent loop of a turn: control flow, opening, reply, closing.
 - ``offered_tools``: the tools a turn offers: grant, lent, device, skills, and the
   activate_tools gate.
 - ``permissions``: who may call what (grants, lending, delegation,
