@@ -44,7 +44,7 @@ sudo apt install libportaudio2 alsa-utils   # mic capture + playback
 ## Pairing with MyAgent
 
 1. Edit `config.json`: set `myagent_url` to your server.
-2. In the MyAgent UI, **Connectors → New bot**: type *Satellite*, id =
+2. In the MyAgent UI, **Channels → New channel**: type *Satellite*, id =
    `binding_id` from the config, *Device URL* = `http://<device-ip>:8899`,
    token = the shared key, and pick the agent that answers.
 3. Optional: create an address-book contact whose *satellite* handle is the
@@ -115,7 +115,7 @@ read at startup, so restart after editing by hand.
 ### From MyAgent, without ssh
 
 The tuning fields are also editable from the binding's page in MyAgent
-(**Connectors → the device → *Device settings***), which reads and writes this
+(**Channels → the device → *Device settings***), which reads and writes this
 same file — a second door onto it, not a replacement. Language, voice and the
 audio thresholds apply **immediately**, without a restart. Installing a voice
 from that box downloads it here into `voices/` and starts using it.
