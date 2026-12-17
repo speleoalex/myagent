@@ -354,8 +354,8 @@ function AgentTasks({ id, tasks, onChange }) {
 }
 
 /** Pinned skills (Agent.skills). A pinned id that no longer resolves stays,
- *  ticked, so it goes away only when unticked; one too large to pin can be
- *  unpinned but not pinned. */
+ *  ticked, so it goes away only when unticked; one too large to pin, or that
+ *  only the user starts, can be unpinned but not pinned. */
 function SkillPicker({ skills, pinned, onChange }) {
     const usable = skills.filter(skill => skill.enabled && skill.valid);
     const known = new Set(usable.map(skill => skill.id));
@@ -369,7 +369,8 @@ function SkillPicker({ skills, pinned, onChange }) {
     return html`
         ${usable.map(skill => box(skill.id, html`<strong>${skill.id}</strong>
             ${skill.origin === 'custom' && html` <span class="badge text-bg-secondary">${i18n('agents.skillUser')}</span>`}
-            ${!skill.pinnable && html` <span class="badge text-bg-warning">${i18n('agents.skillTooLarge')}</span>`}`,
+            ${!skill.pinnable && html` <span class="badge text-bg-warning">${i18n(skill.model_invocable
+                ? 'agents.skillTooLarge' : 'agents.skillUserOnly')}</span>`}`,
             skill.description + (skill.tools.length ? ' · ' + i18n('agents.skillNeedsTools', { tools: skill.tools.join(', ') }) : ''),
             !skill.pinnable && !pinned.includes(skill.id)))}
         ${pinned.filter(id => !known.has(id)).map(id => box(id, html`<span class="text-secondary">${id}</span>

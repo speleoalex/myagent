@@ -1,6 +1,7 @@
 ---
 description: Create, change, test or delete MyAgent's tools: the scripts agents call.
 tools: manage_tools
+agent: myagent-manager
 ---
 
 # Instructions for building a tool

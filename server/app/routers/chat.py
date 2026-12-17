@@ -7,8 +7,8 @@ import logging
 import re
 from functools import partial
 
-from app import config, speech
-from app.engine.agent_router import AUTO, resolve_auto
+from app import config, skills, speech
+from app.engine.agent_router import AUTO, invocation_agent, resolve_auto
 from app.engine.channel_turn import run_channel_turn
 from app.engine.session_turn import make_web_drive, mark_foreign_if_auto
 from app.engine.device_tools import DeviceTools
@@ -81,12 +81,17 @@ def _remember_agent_auto(session: dict, on: bool) -> None:
 
 
 async def _route_auto(req: ChatRequest, request: Request, session: dict,
-                      named: bool = False) -> str | None:
+                      named: bool = False,
+                      invoked: skills.Invocation | None = None) -> str | None:
     """Resolve agent_id "auto" → a concrete id, IN PLACE on ``req``; returns
     the fallback note (or None). The resolution itself is agent_router.
     resolve_auto, shared with the connectors plugin — this wrapper owns the
     web session's Auto flag (web only: a channel session has no selector to
-    restore), ``req.agent_auto`` and the HTTP error shape."""
+    restore), ``req.agent_auto`` and the HTTP error shape.
+
+    ``invoked`` (web only): a skill takes the chat to the agent it runs on
+    even when an agent is selected, and the stream names it so the selector
+    follows. A channel's agent is fixed: there the executor refuses."""
     stores: Stores = request.app.state.stores
     was_auto = req.agent_id == AUTO and stores.agents.get(AUTO) is None
     if not named:
@@ -98,6 +103,9 @@ async def _route_auto(req: ChatRequest, request: Request, session: dict,
     except ValueError as e:
         raise HTTPException(404, str(e))
     req.agent_auto = was_auto
+    if invoked and not was_auto:
+        req.agent_id = invocation_agent(invoked, stores, request.app.state.tool_registry,
+                                        req.agent_id) or req.agent_id
     return note
 
 
@@ -114,11 +122,13 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
     # busy chat never pays a classification call.
     session = None
     routed_note = None
+    invoked = None
     if not req.session_id:
         session = session_store.get_current()
         if live.is_active(session["id"]):
             raise HTTPException(409, "A generation is already running for this chat")
-        routed_note = await _route_auto(req, request, session)
+        invoked = skills.invocation(req.message)
+        routed_note = await _route_auto(req, request, session, invoked=invoked)
         if live.is_active(session["id"]):  # the classification took time
             raise HTTPException(409, "A generation is already running for this chat")
     elif req.agent_id == AUTO:
@@ -160,12 +170,13 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
     await asyncio.to_thread(session_store.save_current, session)
 
     mark_operator_turn()
-    response = await executor.run(req.message, prior, attachments,
+    response = await executor.run(invoked.text if invoked else req.message, prior, attachments,
                                   memory_context=memory_context(session),
                                   transcribed=req.transcribed,
                                   delegations=delegation_history(session),
                                   tool_results=tool_history(session),
-                                  recent_tools=recent_tools(session))
+                                  recent_tools=recent_tools(session),
+                                  invoked=invoked)
 
     conv = [m.model_dump(exclude_none=True) for m in response.conversation]
     steps = steps_from(response.trace, response.tool_results)
@@ -195,7 +206,9 @@ async def chat_stream(req: ChatRequest, request: Request):
     if live.is_active(sid):
         return _sse(live.get(sid).subscribe())
 
-    routed_note = await _route_auto(req, request, session)
+    invoked = skills.invocation(req.message)
+    requested = req.agent_id
+    routed_note = await _route_auto(req, request, session, invoked=invoked)
     # Re-checked: the classification above can take seconds, and live.start()
     # overwrites silently — a second Send in that window must attach, not
     # start a twin run on the same session.
@@ -232,10 +245,11 @@ async def chat_stream(req: ChatRequest, request: Request):
     _record_user(session, req)
     await asyncio.to_thread(session_store.save_current, session)
 
-    drive = make_web_drive(executor, req.message, prior, attachments, session,
-                        session_store, live,
-                        announce_agent=req.agent_id if req.agent_auto else None,
-                        transcribed=req.transcribed)
+    drive = make_web_drive(executor, invoked.text if invoked else req.message, prior,
+                        attachments, session, session_store, live,
+                        announce_agent=(req.agent_id if req.agent_auto
+                                        or req.agent_id != requested else None),
+                        transcribed=req.transcribed, invoked=invoked)
     run = live.start(sid, drive, agent_id=req.agent_id, kind="chat")
     return _sse(run.subscribe())
 

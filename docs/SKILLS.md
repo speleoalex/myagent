@@ -66,6 +66,11 @@ tools: file_write, make_dir, show_file
 | `description` | yes | the line the model reads to decide whether the skill fits the job; a folder without it is skipped, with a warning in the log |
 | `tools` | no | tool ids the instructions rely on, separated by commas or spaces; the skill is offered only to agents that hold all of them, and loading it switches them on for an agent with lazy tools. Without it, every agent sees the skill |
 | `enabled` | no | `false` switches the skill off |
+| `user-invocable` | no | `false`: you cannot start it with `/`, only the agent loads it. Default `true` |
+| `disable-model-invocation` | no | `true`: only you start it. The agent does not see it in `activate_tools` and it cannot be pinned. Default `false` |
+| `agent` | no | the agent the skill runs on when you start it, see [Starting a skill yourself](#starting-a-skill-yourself). An id that names no agent on this install is ignored |
+
+The last three keys are Claude Code's, with its defaults.
 
 To switch off a shipped skill on one install, give it a folder of its own in
 `~/myagent/skills/` holding only this:
@@ -80,7 +85,8 @@ The folder name is the skill's id: lowercase letters, digits, `-` and `_`.
 
 `{docs_dir}` in the instructions is replaced with the folder that holds this
 manual when the agent reads them. That folder is in a different place in every
-install mode, so a skill cannot write it out. It is the only placeholder.
+install mode, so a skill cannot write it out. The other placeholders are for a
+skill you start yourself, below.
 
 ## How the agent gets it
 
@@ -106,6 +112,8 @@ script.
 When the skill's folder holds other files, the reply ends with the folder and
 their names. The agent needs `file_read` to open them.
 
+A skill with `disable-model-invocation: true` is not in the list.
+
 ## Pinning a skill to an agent
 
 Loading relies on the model choosing to do it, and on a small model
@@ -119,13 +127,60 @@ of its instructions at every turn.
   agent exists for, and keep them short.
 - A `SKILL.md` over 8 KB cannot be pinned: it is skipped rather than cut, and
   the agent list shows a *Skill problem* badge. The same badge appears when a
-  pinned skill is missing or switched off, or needs a tool the agent lacks.
+  pinned skill is missing or switched off, needs a tool the agent lacks, or
+  has `disable-model-invocation: true` (then it is not injected either).
 - A pinned skill is not offered again by `activate_tools`. The other skills
   still are.
 
 Exporting an agent (*Agents → ⋯ → Export*) includes the pinned skills of your
 layer. Shipped skills are not included, since every install has them; one that
 the other install lacks is listed when the package is imported.
+
+## Starting a skill yourself
+
+Write `/` and the skill's id at the start of a message. Whatever follows is
+its arguments:
+
+```text
+/html-page a page with this week's sales
+```
+
+The agent gets the skill's text in place of your message, with the arguments
+filled in, and the tools the skill names are switched on. It does not have to
+decide to load anything, which is what a small model gets wrong. This works in
+the web chat, from a messaging channel (Telegram commands have no `-`: write
+`/html_page`, the `_` is read as `-`) and as the prompt of a scheduled task.
+
+- The text stays in the conversation, so your next message can build on it.
+  It is paid again at every later turn, like a pinned skill, and has the same
+  8 KB cap.
+- A message that only looks like a command, such as `/tmp/notes.txt` or an
+  id no skill has, is sent as it is.
+- A skill gives the agent no tool it lacks. When the agent cannot run it, the
+  turn ends with an error that names the missing tools and the agents that
+  have them, and no model is called.
+- In the web chat a skill can move the chat to another agent: the one its
+  `agent` key names or, when the selected agent lacks its tools, the first
+  agent that has them. The agent selector follows, and the next messages go
+  there too. On Auto the skill decides, with no classification. A channel's
+  agent is fixed: there a skill of another agent is refused.
+- A task an agent scheduled cannot start a skill with
+  `disable-model-invocation: true`, and `manage_tasks` refuses to create one.
+
+In the text of the skill, when you start it:
+
+| Placeholder | Becomes |
+|---|---|
+| `$ARGUMENTS` | everything after the id |
+| `$0`, `$1`, ... or `$ARGUMENTS[0]`, ... | one argument, counting from 0, split like a shell: `"two words"` is one. With no such argument it stays as written |
+| `${CLAUDE_SKILL_DIR}` | the skill's folder |
+| `\$0` | the text `$0` |
+
+When the text uses none of them, the arguments are added at the end as
+`ARGUMENTS: ...`. These are Claude Code's placeholders. Claude Code's
+`` !`command` `` lines, which run a shell before the text is sent, are not
+run here: they would run in the server, outside the agent's tools and
+sandbox.
 
 ## Writing one
 

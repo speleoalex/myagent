@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import contextmanager
 
+from app import skills
 from app.models import ChatRequest, ChatResponse, ChatMessage
 from app.engine.agent_router import mark_foreign, mark_guest_notifications
 from app.engine.memory_compactor import cancel_compaction, schedule_compaction
@@ -43,7 +44,8 @@ def _in_flight(req: ChatRequest):
 
 async def run_channel_turn(req: ChatRequest, named, executor, *,
                            event_sink=None, reply_to: dict | None = None,
-                           report_of: str = "", external: bool = True) -> ChatResponse:
+                           report_of: str = "", external: bool = True,
+                           typed: bool = True) -> ChatResponse:
     """Run one turn against a channel-scoped named session (external
     connectors). Serialized per session_id so concurrent messages from the same
     external chat can't interleave their conversation writes.
@@ -61,7 +63,12 @@ async def run_channel_turn(req: ChatRequest, named, executor, *,
 
     ``external`` (AgentExecutor.external) is set here, the one way in for a
     connector plugin, which may be older than the flag: a turn is from
-    outside unless its caller, a job, says otherwise."""
+    outside unless its caller, a job, says otherwise.
+
+    ``typed``: a person wrote ``req.message``, so a ``/skill`` in it is
+    invoked (skills.invocation). False for a job's turns, whose message a
+    model wrote: ``external`` cannot tell, a job launched from a channel
+    keeps it."""
     sid = req.session_id
     executor.external = external
     if reply_to is not None:
@@ -101,9 +108,10 @@ async def run_channel_turn(req: ChatRequest, named, executor, *,
         # No English words in the wrapper: a small model reads the FIRST line
         # of the user turn as the user's language, and "Message from" was
         # enough to flip whole replies to English (observed on Qwen3-VL-4B).
-        model_message = req.message
+        invoked = skills.invocation(req.message) if typed else None
+        model_message = invoked.text if invoked else req.message
         if req.sender:
-            model_message = f"[{req.sender}]\n{req.message}"
+            model_message = f"[{req.sender}]\n{model_message}"
 
         # Tell the code the turn runs that THIS session's lock is taken, so a
         # notify_user to the person being answered does not wait on it (see
@@ -115,7 +123,7 @@ async def run_channel_turn(req: ChatRequest, named, executor, *,
                                           delegations=delegation_history(session),
                                           tool_results=tool_history(session),
                                           recent_tools=recent_tools(session),
-                                          event_sink=event_sink)
+                                          event_sink=event_sink, invoked=invoked)
 
         conv = [m.model_dump(exclude_none=True) for m in response.conversation]
         record_user_turn(session,

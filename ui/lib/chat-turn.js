@@ -315,7 +315,8 @@ function applyEvent(answer, state, event, on) {
             on.error(String(data));
             break;
         case 'agent':
-            // Auto mode names the agent before the first token.
+            // Auto mode, or a skill run on another agent, names the agent
+            // before the first token.
             answer.agentId = answer.turnAgent = data;
             break;
         case 'notice':

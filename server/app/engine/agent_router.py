@@ -25,7 +25,7 @@ import asyncio
 import logging
 import re
 
-from app import config
+from app import config, skills
 from app.engine import prompts
 from app.engine.default_model import resolve_default
 from app.engine.executor import AgentExecutor, Stores, directory_entry
@@ -248,6 +248,24 @@ def _usable(stores: Stores, agent_id: str | None) -> bool:
     return data is not None and data.get("enabled", True)
 
 
+def invocation_agent(invoked: skills.Invocation, stores: Stores,
+                     tool_registry: ToolRegistry, first: str | None) -> str | None:
+    """The agent a skill invocation runs on: the one a skill names (when it
+    exists and is on), else the first enabled agent holding every tool the
+    skills need, trying ``first``, then master, then the others by id. None
+    when no agent has them: the executor then refuses with the list."""
+    for skill in invoked.skills:
+        if skill.agent and _usable(stores, skill.agent):
+            return skill.agent
+    needed = {t for s in invoked.skills for t in s.tools}
+    order = [first, _MASTER_ID, *sorted(a["id"] for a in stores.agents.list_all())]
+    for aid in dict.fromkeys(a for a in order if a):
+        if _usable(stores, aid) and needed <= set(
+                tool_registry.expand_tool_ids(stores.agents.get(aid).get("tools", []))):
+            return aid
+    return None
+
+
 async def resolve_auto(agent_id: str, message: str, session: dict, stores: Stores,
                        tool_registry: ToolRegistry,
                        model_override: str | None = None) -> tuple[str, str | None]:
@@ -263,7 +281,8 @@ async def resolve_auto(agent_id: str, message: str, session: dict, stores: Store
     resolved id every turn) → master → first enabled agent; none at all →
     ValueError. The last-used agent is also the classifier's HINT: a
     retry-shaped message names no topic, and continuing with whoever just
-    answered is what it means.
+    answered is what it means. A message that invokes a skill (``/id``) is
+    never classified, it names no topic: it goes where invocation_agent says.
 
     Shared by the web chat router and the connectors plugin (a binding whose
     agent is "auto"): one resolution, two entry points."""
@@ -279,6 +298,10 @@ async def resolve_auto(agent_id: str, message: str, session: dict, stores: Store
         fallback = enabled[0] if enabled else None
     if fallback is None:
         raise ValueError("No enabled agents to route to")
+    invoked = skills.invocation(message)
+    if invoked:
+        return invocation_agent(invoked, stores, tool_registry,
+                                last if _usable(stores, last) else None) or fallback, None
     picked = await pick_agent(message, stores, tool_registry,
                               model_override=model_override,
                               last_agent_id=last if _usable(stores, last) else None)

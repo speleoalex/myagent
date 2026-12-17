@@ -55,7 +55,7 @@ import shutil
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from app import config, restore_points
+from app import config, restore_points, skills
 from app.engine import health, prompts, task_check
 from app.engine.executor import NOTIFY_USER, AgentExecutor, newest_turns
 from app.engine.jobs import reply_address
@@ -255,15 +255,18 @@ def task_history(session: dict, task: dict | None, budget_tokens: int,
 def build_wake_prompt(agent: Agent, task: dict | None,
                       granted_tools: set[str] | None = None,
                       next_task: dict | None = None, state: str = "",
-                      found: str = "") -> str:
+                      found: str = "", invoked: skills.Invocation | None = None) -> str:
     """The user message of a wake. A self-check (Task.kind introspection)
     gets its own frame: what it asks, then ``state``, and NOOP as the normal
     answer, because it is a look around and not an order. ``found`` is what
-    the task's check printed, the reason this wake happens at all."""
+    the task's check printed, the reason this wake happens at all.
+    ``invoked``: the skill the task's prompt invokes (``/id``), whose text is
+    quoted in place of the prompt."""
     # Group wildcards (<category>/*) in agent.tools hide the concrete ids, so
     # the caller passes the expanded set; fall back to the raw list when not.
     granted = granted_tools if granted_tools is not None else set(agent.tools)
-    check = task_prompt(task) if task and task.get("kind") == INTROSPECTION else ""
+    asked = invoked.text if invoked else task_prompt(task) if task else ""
+    check = asked if task and task.get("kind") == INTROSPECTION else ""
     if check:
         task = None   # none of a due task's lines below: nothing is due
     lines = [
@@ -283,8 +286,7 @@ def build_wake_prompt(agent: Agent, task: dict | None,
     if task:
         # The whole text: it is the order of this turn, and a cut one is
         # carried out by half.
-        lines.append("\nTask due now, carry it out in THIS wake:\n"
-                     f"[{_when(task)}] {(task.get('prompt') or '').strip()}")
+        lines.append(f"\nTask due now, carry it out in THIS wake:\n[{_when(task)}] {asked}")
         if found:
             # Data under the order, the whole of it: it is what the task acts on.
             lines.append(f"Output of its check ({task_check.describe(TaskCheck(**task['check']))}):\n"
@@ -606,10 +608,14 @@ class AutonomyService:
                 state = introspection_state(
                     self.tasks, aid, task["id"], await health.problem_lines(
                         self.stores.models, self.tool_registry, task.get("last_run") or ""))
+            # A task an agent scheduled may not start what only the user may
+            # (manage_tasks refuses it too, but a user's task can be edited).
+            invoked = skills.invocation(task_prompt(task), from_user=task.get(
+                "source") != "agent") if task else None
             prompt = build_wake_prompt(agent, task, granted, next_task=upcoming,
-                                       state=state, found=found)
+                                       state=state, found=found, invoked=invoked)
             drive = self._make_autonomous_drive(agent, executor, sid, prompt,
-                                                result, task)
+                                                result, task, invoked)
             run = self.live.start(sid, drive, agent_id=aid,
                                   kind="task" if task else "wake")
             try:
@@ -838,7 +844,8 @@ class AutonomyService:
         return result if isinstance(result, str) and result.startswith("ERROR") else ""
 
     def _make_autonomous_drive(self, agent: Agent, executor, sid: str,
-                               prompt: str, result: dict, task: dict | None):
+                               prompt: str, result: dict, task: dict | None,
+                               invoked: skills.Invocation | None = None):
         """Mirror of routers.chat._make_drive on the named-session store,
         plus the NOOP contract. The session is loaded INSIDE named.lock(sid)
         (layer 3), so a user turn in the same session can't interleave.
@@ -873,7 +880,7 @@ class AutonomyService:
                     cancel_compaction(sid)  # do not race this wake for the model
                     async for event in executor.run_stream(
                             prompt, prior, None, memory_context(session),
-                            recent_tools=recent_tools(session)):
+                            recent_tools=recent_tools(session), invoked=invoked):
                         et = event.get("type")
                         if et == "tool_result":
                             tool_events.append(event.get("data", {}))

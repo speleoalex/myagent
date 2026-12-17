@@ -1,6 +1,7 @@
 ---
 description: Change MyAgent's own code (server, web pages, manual), or find the cause of a bug in it.
 tools: manage_code, file_read, file_search, file_edit, file_write, list_dir, shell_exec
+agent: myagent-manager
 ---
 
 # Instructions for changing MyAgent's code

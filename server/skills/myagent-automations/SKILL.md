@@ -1,6 +1,7 @@
 ---
 description: Set up an automation: "check X and tell me when Y", "warn me if Z happens".
 tools: manage_tools, manage_agents, manage_tasks, notify_user
+agent: myagent-manager
 ---
 
 # Instructions for "check X and tell me when Y"

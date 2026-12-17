@@ -167,6 +167,12 @@ function Chat({ args }) {
         // "read replies" on (an attach replays from the start: never read).
         event: event => {
             if (event.type === 'device_call') DeviceTools.answer(event.data || {});
+            // A skill the server sent to the agent it runs on: the chat stays
+            // with that agent for the next messages, as if picked by hand.
+            if (event.type === 'agent' && chat.agentId !== 'auto' && !viewing()) {
+                chat.agentId = event.data;
+                chat.reasoning = null;
+            }
             if (Voice.current !== answer.key) return;
             if (event.type === 'token') Voice.feed(event.data || '');
             else if (event.type === 'clear_tokens') Voice.discard();

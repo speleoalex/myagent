@@ -22,7 +22,23 @@ agent that cannot write files never hears about publishing. No ``tools`` means
 every agent.
 
 ``{docs_dir}`` in the instructions becomes the folder of the app's own manual
-(``config.DOCS_DIR``) when they are read. It is the only placeholder.
+(``config.DOCS_DIR``) when they are read.
+
+The USER can invoke a skill too, writing ``/id arguments`` (the chat, a
+channel, the prompt of a task): ``invocation`` recognizes it and ``invoke``
+turns it into the text the model reads in place of the message, the body with
+Claude Code's placeholders filled in (``$ARGUMENTS``, ``$0``..., ``$ARGUMENTS[N]``,
+``${CLAUDE_SKILL_DIR}``). Recognized only by the callers whose text a person
+wrote, never in the executor: a model that delegates or schedules ``/init``
+must not get what only the user may start. Claude Code's keys, with its
+defaults: ``user-invocable: false`` leaves a skill to the model alone,
+``disable-model-invocation: true`` to the user alone. ``agent`` names the
+agent a user's invocation runs on: a skill that is an agent's trade (managing
+MyAgent) needs its prompt, budget and model, not only its tools. An id that
+names no agent here is ignored, so a skill written for Claude Code still
+installs. Claude Code's ``!`command``` preprocessing is
+not supported: it would run a shell in the server, outside every grant and
+sandbox, from a file any agent with file tools can write.
 
 Only the catalogue (id, description) reaches the model, as entries of the
 ``activate_tools`` gate beside the tool categories: a turn's cost is quadratic
@@ -54,6 +70,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import shlex
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -74,6 +91,12 @@ _ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 # place in every install mode, and a model copies a path, it does not work
 # one out.
 DOCS_DIR_TOKEN = "{docs_dir}"
+# `/id` at the start of a message, then a space or the end: "/home/x.txt" and
+# "/tmp," are not commands. Upper case is accepted for a phone's autocapital.
+_COMMAND_RE = re.compile(r"/([A-Za-z0-9][A-Za-z0-9_-]*)(?:\s+|$)")
+# Claude Code's placeholders, an escaped one (\$0) included so it can be kept.
+_PLACEHOLDER_RE = re.compile(
+    r"\\?\$(?:ARGUMENTS\[(\d+)\]|(\d+)|ARGUMENTS|\{CLAUDE_SKILL_DIR\})")
 
 # Folders already reported as skipped. Module-level because the scan runs on
 # every turn and a broken folder left on disk would otherwise warn each time
@@ -91,10 +114,24 @@ class Skill:
     description: str
     tools: tuple[str, ...]
     dir: Path
+    user_invocable: bool = True
+    model_invocable: bool = True
+    agent: str = ""
 
     @property
     def file(self) -> Path:
         return self.dir / SKILL_FILE
+
+
+@dataclass(frozen=True)
+class Invocation:
+    """Skills the user invoked for one message."""
+    skills: tuple[Skill, ...]
+    # What the model reads in place of the message.
+    text: str
+    # The skills' share of ``text``, held to MAX_PINNED_BYTES: it stays in the
+    # conversation, so it is paid at every later turn like a pinned skill.
+    body_bytes: int
 
 
 def split_front_matter(text: str) -> tuple[dict[str, str], str]:
@@ -127,6 +164,13 @@ def _skip(folder: Path, why: str) -> None:
 
 
 _OFF = {"false", "no", "off", "0"}
+_ON = {"true", "yes", "on", "1"}
+
+
+def _flag(meta: dict[str, str], key: str, default: bool) -> bool:
+    """A front matter boolean, spelled as Claude Code accepts it."""
+    value = meta.get(key, "").lower()
+    return True if value in _ON else False if value in _OFF else default
 
 
 def _load_layer(root: Path, into: dict[str, Skill | None]) -> None:
@@ -149,7 +193,7 @@ def _load_layer(root: Path, into: dict[str, Skill | None]) -> None:
         except OSError as e:
             _skip(folder, str(e))
             continue
-        if meta.get("enabled", "").lower() in _OFF:
+        if not _flag(meta, "enabled", True):
             into[folder.name] = None
             continue
         description = meta.get("description", "")
@@ -157,7 +201,11 @@ def _load_layer(root: Path, into: dict[str, Skill | None]) -> None:
             _skip(folder, "front matter has no description")
             continue
         tools = tuple(t for t in re.split(r"[,\s]+", meta.get("tools", "")) if t)
-        into[folder.name] = Skill(folder.name, description, tools, folder)
+        into[folder.name] = Skill(
+            folder.name, description, tools, folder,
+            user_invocable=_flag(meta, "user-invocable", True),
+            model_invocable=not _flag(meta, "disable-model-invocation", False),
+            agent=meta.get("agent", ""))
 
 
 def load_skills() -> dict[str, Skill]:
@@ -195,6 +243,69 @@ def pinned_body(skill: Skill) -> str | None:
     return body(skill)
 
 
+def invocation(text: str, from_user: bool = True) -> Invocation | None:
+    """The skill a message invokes, when it opens with ``/id`` naming one the
+    user may start; otherwise None, and the text stays an ordinary message.
+
+    ``_`` stands for ``-``: Telegram allows no hyphen in a command. With
+    ``from_user`` False (a task an agent scheduled) a skill only the user may
+    start is not recognized."""
+    text = text.lstrip()
+    match = _COMMAND_RE.match(text)
+    if not match:
+        return None
+    name = match.group(1).lower()
+    found = load_skills()
+    skill = found.get(name) or found.get(name.replace("_", "-"))
+    if skill is None or not skill.user_invocable or not (from_user or skill.model_invocable):
+        return None
+    return invoke([skill], text[match.end():].strip())
+
+
+def invoke(chosen: list[Skill], arguments: str) -> Invocation | None:
+    """``chosen`` invoked with ``arguments``: the bodies in order, with the
+    placeholders filled in as Claude Code does. ``$ARGUMENTS`` is all of them,
+    ``$N`` and ``$ARGUMENTS[N]`` one, from 0, split like a shell (an index
+    with no argument stays as written), ``${CLAUDE_SKILL_DIR}`` the skill's
+    folder. Arguments no placeholder took are appended as ``ARGUMENTS:``.
+    None when a body cannot be read."""
+    try:
+        words = shlex.split(arguments)
+    except ValueError:      # an unbalanced quote
+        words = arguments.split()
+    received = False
+
+    def fill(skill: Skill):
+        def placeholder(match: re.Match) -> str:
+            nonlocal received
+            whole = match.group(0)
+            if whole.startswith("\\"):
+                return whole[1:]
+            if whole.endswith("}"):
+                return str(skill.dir)
+            index = match.group(1) or match.group(2)
+            if index is None:
+                received = True
+                return arguments
+            if int(index) < len(words):
+                received = True
+                return words[int(index)]
+            return whole
+        return placeholder
+
+    parts, size = [], 0
+    for skill in chosen:
+        text = body(skill)
+        if text is None:
+            return None
+        size += len(text.encode("utf-8"))
+        parts.append(_PLACEHOLDER_RE.sub(fill(skill), text))
+    out = "\n\n".join(parts)
+    if arguments and not received:
+        out += f"\n\nARGUMENTS: {arguments}"
+    return Invocation(tuple(chosen), out, size)
+
+
 def extra_files(skill: Skill) -> list[str]:
     """What the skill's folder holds besides SKILL.md (a template, a script)."""
     return [name for name in _files(skill.dir) if name != SKILL_FILE]
@@ -202,7 +313,8 @@ def extra_files(skill: Skill) -> list[str]:
 
 def pin_warnings(pinned: list[str], granted: set[str]) -> list[dict]:
     """What is wrong with an agent's pinned skills, for the agent list:
-    ``missing`` (no such skill, or switched off), ``too_large`` (refused, see
+    ``missing`` (no such skill, or switched off), ``user_only``
+    (``disable-model-invocation``: not injected), ``too_large`` (refused, see
     MAX_PINNED_BYTES) or ``tools`` (it relies on tools the agent lacks: still
     injected, but the agent cannot follow it). Empty when all is well."""
     found = load_skills()
@@ -211,6 +323,8 @@ def pin_warnings(pinned: list[str], granted: set[str]) -> list[dict]:
         skill = found.get(sid)
         if skill is None:
             out.append({"id": sid, "reason": "missing"})
+        elif not skill.model_invocable:
+            out.append({"id": sid, "reason": "user_only"})
         elif pinned_body(skill) is None:
             out.append({"id": sid, "reason": "too_large"})
         elif not set(skill.tools) <= granted:
@@ -272,7 +386,8 @@ def inventory() -> list[dict]:
         except OSError:
             text, size = "", 0
         meta = parse_front_matter(text)
-        enabled = meta.get("enabled", "").lower() not in _OFF
+        enabled = _flag(meta, "enabled", True)
+        model_invocable = not _flag(meta, "disable-model-invocation", False)
         out.append({
             "id": sid,
             "description": meta.get("description", ""),
@@ -284,7 +399,9 @@ def inventory() -> list[dict]:
             # A switched-off copy needs no description; anything else does.
             "valid": bool(text) and (not enabled or bool(meta.get("description"))),
             "size": size,
-            "pinnable": 0 < size <= MAX_PINNED_BYTES,
+            # A skill only the user starts is never in a prompt by itself.
+            "model_invocable": model_invocable,
+            "pinnable": 0 < size <= MAX_PINNED_BYTES and model_invocable,
             "files": sorted(_files(folder)),
         })
     return out
@@ -295,7 +412,7 @@ def content_error(text: str) -> str | None:
     if len(text.encode("utf-8")) > MAX_SKILL_BYTES:
         return f"SKILL.md is larger than {MAX_SKILL_BYTES // 1024} KB"
     meta = parse_front_matter(text)
-    if meta.get("enabled", "").lower() in _OFF:
+    if not _flag(meta, "enabled", True):
         return None
     if not meta.get("description"):
         return "the front matter needs a description: line"

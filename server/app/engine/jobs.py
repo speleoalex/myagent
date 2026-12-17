@@ -214,7 +214,8 @@ class JobRunner:
         async def drive(run):
             out["response"] = await run_channel_turn(req, self.named, executor,
                                                      event_sink=run.emit,
-                                                     external=executor.external)
+                                                     external=executor.external,
+                                                     typed=False)
 
         job["started"] = now_iso()
         self.tasks.save_job(t)
@@ -382,7 +383,8 @@ class JobRunner:
                 response = await run_channel_turn(req, self.named, executor,
                                                   reply_to=executor.reply_to,
                                                   report_of=t["id"],
-                                                  external=executor.external)
+                                                  external=executor.external,
+                                                  typed=False)
                 reply, resources = response.reply, _trace_resources(response.trace)
             except Exception as e:
                 log.warning("job %s: report turn failed (%s), result recorded "

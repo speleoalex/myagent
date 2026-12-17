@@ -57,6 +57,11 @@ _SCHEDULING_TOOLS = ("manage_tasks", "autonomy_control")
 # refunded, and it is injected without a grant).
 _ACTIVATE_TOOLS = "activate_tools"
 
+# What a turn from a messaging channel is told about a tool that changes
+# MyAgent (AgentExecutor.external): held, but not from there.
+_FROM_CHANNEL = ("changes MyAgent: not from a messaging channel. "
+                 "The user can ask for it in the web chat.")
+
 # The delivery tool of an unattended turn. When a wake spends its whole
 # max_tool_calls on gathering, the reply it is forced into reaches nobody (the
 # wake prompt says so: the reply is only logged). So the budget check offers ONE
@@ -1103,8 +1108,7 @@ class AgentExecutor:
                             self.agent.id, func_name)
                 # Held, but not from here: said, so the model can tell the user.
                 if self.external and self._changes_myagent_tool(func_name):
-                    return (f"ERROR: '{func_name}' changes MyAgent: not from a messaging "
-                            "channel. The user can ask for it in the web chat.")
+                    return f"ERROR: '{func_name}' {_FROM_CHANNEL}"
                 # Same text as a name the registry does not know: whether the
                 # tool exists elsewhere is none of this agent's business.
                 return f"ERROR: Unknown tool '{func_name}'"
@@ -2057,10 +2061,43 @@ class AgentExecutor:
     def offered_skills(self) -> dict[str, skills.Skill]:
         """The skills this agent may load through the activate_tools gate:
         those whose tools it holds (the full grant, so lazy tools change
-        nothing), minus the pinned ones, which are already in its prompt."""
+        nothing), minus the pinned ones, which are already in its prompt, and
+        those only the user starts. A skill's ``agent`` does not count here:
+        it says where the USER's invocation runs, and an agent the owner gave
+        the same tools finds the same instructions."""
         pinned = set(getattr(self.agent, "skills", None) or [])
         return {s.id: s for s in skills.skills_for(self._granted_tools())
-                if s.id not in pinned}
+                if s.id not in pinned and s.model_invocable}
+
+    def _invocation_refusal(self, invoked: skills.Invocation) -> str:
+        """Why this turn cannot run the skills the user invoked, as the ERROR
+        they read, or "". Decided before any model call: a model handed
+        instructions it cannot follow improvises with what it has."""
+        if invoked.body_bytes > skills.MAX_PINNED_BYTES:
+            return (f"ERROR: /{invoked.skills[0].id} is larger than "
+                    f"{skills.MAX_PINNED_BYTES // 1024} KB.")
+        granted = self._granted_tools()
+        for skill in invoked.skills:
+            # An id no agent has here is ignored: a skill written for Claude
+            # Code names its sub-agent types.
+            other = (self.stores.agents.get(skill.agent)
+                     if skill.agent and skill.agent != self.agent.id else None)
+            if other is not None:
+                off = "" if other.get("enabled", True) else ", which is switched off"
+                return f"ERROR: /{skill.id} runs on agent '{skill.agent}'{off}."
+            missing = sorted(set(skill.tools) - granted)
+            if not missing:
+                continue
+            held = set(self.tool_registry.expand_tool_ids(self.agent.tools))
+            if self.external and set(missing) <= held:
+                return f"ERROR: /{skill.id} {_FROM_CHANNEL}"
+            holders = [a["id"] for a in self.stores.agents.list_all()
+                       if a.get("enabled", True) and set(missing)
+                       <= set(self.tool_registry.expand_tool_ids(a.get("tools", [])))]
+            return (f"ERROR: /{skill.id} needs {', '.join(missing)}. Agent "
+                    f"'{self.agent.id}' does not have {'it' if len(missing) == 1 else 'them'}."
+                    + (f" Agents that do: {', '.join(holders)}." if holders else ""))
+        return ""
 
     def load_skill(self, skill: skills.Skill) -> str | None:
         """What the gate returns for ``skill``: its instructions and the tools
@@ -2097,6 +2134,10 @@ class AgentExecutor:
         out = ""
         for sid in dict.fromkeys(getattr(self.agent, "skills", None) or []):
             skill = found.get(sid)
+            if skill and not skill.model_invocable:
+                log.warning("Agent '%s': pinned skill '%s' is started only by the "
+                            "user, not injected", self.agent.id, sid)
+                continue
             body = skills.pinned_body(skill) if skill else None
             if body is None:
                 log.warning("Agent '%s': pinned skill '%s' %s, not injected",
@@ -2591,6 +2632,7 @@ class AgentExecutor:
         delegations: list[dict] | None = None,
         tool_results: list[dict] | None = None,
         recent_tools: list[str] | None = None,
+        invoked: skills.Invocation | None = None,
     ) -> ChatResponse:
         """Non-streaming entry point: drain run_stream() and return the final
         ChatResponse (single implementation of the loop lives there).
@@ -2605,7 +2647,8 @@ class AgentExecutor:
                                            memory_context, transcribed=transcribed,
                                            delegations=delegations,
                                            tool_results=tool_results,
-                                           recent_tools=recent_tools):
+                                           recent_tools=recent_tools,
+                                           invoked=invoked):
             et = event.get("type")
             if et == "done":
                 response = ChatResponse(**event.get("data", {}))
@@ -2636,8 +2679,15 @@ class AgentExecutor:
         delegations: list[dict] | None = None,
         tool_results: list[dict] | None = None,
         recent_tools: list[str] | None = None,
+        invoked: skills.Invocation | None = None,
     ):
         """The agent loop, as an async generator of SSE-compatible event dicts.
+
+        ``invoked``: the skills the user invoked with this message
+        (skills.invocation), recognized by the caller, the only one that knows
+        a person wrote the text. ``user_message`` already holds their text in
+        place of the command; here the turn is refused when this agent cannot
+        run them, and their tools are switched on.
 
         ``transcribed`` marks a message that arrived as speech and was
         machine-transcribed (voice satellite, Telegram voice note): the system
@@ -2675,7 +2725,8 @@ class AgentExecutor:
                                                       transcribed=transcribed,
                                                       delegations=delegations,
                                                       tool_results=tool_results,
-                                                      recent_tools=recent_tools):
+                                                      recent_tools=recent_tools,
+                                                      invoked=invoked):
                 yield event
         finally:
             # Runs on normal completion AND on generator abort (Stop button /
@@ -2696,8 +2747,20 @@ class AgentExecutor:
         delegations: list[dict] | None = None,
         tool_results: list[dict] | None = None,
         recent_tools: list[str] | None = None,
+        invoked: skills.Invocation | None = None,
     ):
         self._debug_reset(user_message)
+        refused = self._invocation_refusal(invoked) if invoked else ""
+        if refused:
+            # The conversation goes back as it came: the model never saw this
+            # message, so there is nothing for a later turn to remember.
+            self._debug_log(f"  {refused}")
+            yield {"type": "error", "data": refused}
+            yield {"type": "done", "data": ChatResponse(
+                reply=refused, trace=self._build_trace(refused, 0, []),
+                conversation=[m.model_copy(update={"foreign": None})
+                              for m in conversation or []]).model_dump()}
+            return
         # What sub-agents reported in the PREVIOUS turns (this turn's own
         # delegations are still in `messages` below, so they need no recall).
         # Sub-agents get nothing: call_agent_handler runs them without this
@@ -2744,6 +2807,13 @@ class AgentExecutor:
         # Never behind the gate: the user has just switched them on, and they
         # are few.
         self._lazy_tools.update(self._device_tools)
+        for skill in (invoked.skills if invoked else ()):
+            # Its text is this turn's message: offered again, a small model
+            # would spend a round loading it.
+            self._turn_skills.pop(skill.id, None)
+            added = self._lazy_activate_tools(skill.tools)
+            if added:
+                self._debug_log(f"  LAZY /{skill.id} switched on: {', '.join(added)}")
         await self._lazy_restore(tool_defs, recent_tools)
         tool_defs = self._lazy_filter(tool_defs)
 

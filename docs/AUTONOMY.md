@@ -22,6 +22,11 @@ Or just ask the agent, if it has the `manage_tasks` tool (the bundled
 > *"every Monday at 9, prepare my week"*
 > *"what is your next task?"*
 
+A task's prompt can start a skill: `/name arguments`, as in the chat (see
+[SKILLS.md](SKILLS.md#starting-a-skill-yourself)). The wake carries the
+skill's text in place of the prompt. A task an agent scheduled cannot start a
+skill that only the user may start.
+
 Tasks are stored in `~/myagent/config/tasks/`, one JSON file each — they are
 configuration, not runtime state, because a schedule is your intent and belongs
 in your backup.

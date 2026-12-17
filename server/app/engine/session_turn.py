@@ -27,15 +27,17 @@ def mark_foreign_if_auto(prior, session: dict, agent_id: str) -> None:
 
 
 def make_web_drive(executor, message, prior, attachments, session, session_store, live=None,
-                   announce_agent: str | None = None, transcribed: bool = False):
+                   announce_agent: str | None = None, transcribed: bool = False,
+                   invoked=None):
     """Build the async routine that drives one turn: stream events from the
     executor, persist the turn, and emit each event into the LiveRun. On Stop
     (task cancellation) it persists the partial answer instead of losing it.
 
-    ``announce_agent`` (Auto mode): the RESOLVED agent id, emitted as the very
-    first event so the UI can label the bubble before the first token — the
-    ``done`` trace carries it too, but only at the end of the turn. Not
-    persisted: the reload path reads the id from the recorded user turn."""
+    ``announce_agent`` (Auto mode, or a skill that runs on another agent):
+    the RESOLVED agent id, emitted as the very first event so the UI can label
+    the bubble before the first token — the ``done`` trace carries it too, but
+    only at the end of the turn. Not persisted: the reload path reads the id
+    from the recorded user turn. ``invoked``: see AgentExecutor.run_stream."""
     async def drive(run):
         tool_events: list[dict] = []
         reply_text = ""
@@ -50,7 +52,8 @@ def make_web_drive(executor, message, prior, attachments, session, session_store
                     transcribed=transcribed,
                     delegations=delegation_history(session),
                     tool_results=tool_history(session),
-                    recent_tools=recent_tools(session)):
+                    recent_tools=recent_tools(session),
+                    invoked=invoked):
                 et = event.get("type")
                 # agent_event (a sub-agent's live tokens/tools) is deliberately
                 # pass-through: it must reach SSE via run.emit below but never

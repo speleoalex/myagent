@@ -18,7 +18,7 @@ from pathlib import Path
 
 # Module-level on purpose (no import cycle: executor -> registry, and neither
 # imports this module; main.py wires the handlers after both are loaded).
-from app import config as app_config
+from app import config as app_config, skills
 from app.engine import cron as cron_parser, prompts, task_check
 from app.engine.executor import AgentExecutor
 from app.models import INTROSPECTION, Task, TaskCheck
@@ -1498,6 +1498,12 @@ async def manage_tasks_handler(
                 f"seconds), at (an ISO timestamp) or cron (recurring). "
                 f"{_CRON_HINT} {_RETRY_NOW}")
 
+    # A skill only the user may start (disable-model-invocation) is not the
+    # prompt of a task a model writes: the wake would start it for the model.
+    invoked = skills.invocation(prompt or "")
+    if invoked and not all(s.model_invocable for s in invoked.skills):
+        return (f"{_NOT_SCHEDULED} /{invoked.skills[0].id} can be started only "
+                "by the user, not by a task you schedule.")
     if act == "add":
         if not (prompt or "").strip() and not check:
             # Observed: the model put the task's NAME in task_id and left prompt

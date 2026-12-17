@@ -38,7 +38,9 @@ MCP server, which is a different thing (MyAgent has those too, under *MCP*).
   archived into the web history with a channel badge.
 - **Access control** per binding: `allowlist` (user ids and/or @usernames),
   `password` (`/start <password>` unlocks, grants persist), or `open`.
-- **Built-in commands**: `/start`, `/help`, `/reset`, `/model`.
+- **Built-in commands**: `/start`, `/help`, `/reset`, `/model`. Any other
+  `/name` that names a skill starts it on the bound agent, with `_` for `-`
+  (see `docs/SKILLS.md`, *Starting a skill yourself*).
   `/model` shows the model answering the chat and the numbered list of chat
   models; `/model <number|id|name>` switches the chat to one of them until
   `/reset` (or `/model default`), like the web chat's model selector. As there,
