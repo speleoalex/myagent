@@ -665,7 +665,9 @@ they may switch on, each with what picking it does. The answer comes from the
 same rules the turn applies (`invocation_agent`, `lendable`), so the menu
 never offers what the turn refuses. A picked skill is sent as the text
 `/id arguments`: the request has no field for it, and the server recognises
-it as if typed.
+it as if typed. The task form asks the same endpoint with `lend=false`: a task
+lends nothing, so a tool its agent lacks moves the skill to an agent that has
+it, or makes it missing.
 
 ## Long-term memory (per-agent)
 

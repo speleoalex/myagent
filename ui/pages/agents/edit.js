@@ -370,7 +370,7 @@ function SkillPicker({ skills, pinned, onChange }) {
         ${usable.map(skill => box(skill.id, html`<strong>${skill.id}</strong>
             ${skill.origin === 'custom' && html` <span class="badge text-bg-secondary">${i18n('agents.skillUser')}</span>`}
             ${!skill.pinnable && html` <span class="badge text-bg-warning">${i18n(skill.model_invocable
-                ? 'agents.skillTooLarge' : 'agents.skillUserOnly')}</span>`}`,
+                ? 'agents.skillTooLarge' : 'skills.userOnly')}</span>`}`,
             skill.description + (skill.tools.length ? ' · ' + i18n('agents.skillNeedsTools', { tools: skill.tools.join(', ') }) : ''),
             !skill.pinnable && !pinned.includes(skill.id)))}
         ${pinned.filter(id => !known.has(id)).map(id => box(id, html`<span class="text-secondary">${id}</span>

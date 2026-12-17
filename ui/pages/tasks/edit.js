@@ -162,6 +162,10 @@ function TaskEdit({ args, query }) {
     const [agents] = useApi('/agents');
     const [stored, setStored] = useState();
     const [task, setTask] = useState();
+    // The skills the prompt may start with /, as the chat's "+" lists them
+    // but with nothing lent: a task runs with its agent's own tools.
+    const [inject] = useApi(task?.agent_id ? `/chat/inject?lend=false&agent_id=${encodeURIComponent(task.agent_id)}` : null);
+    const promptField = useRef();
     const set = patch => setTask(current => ({ ...current, ...patch }));
     const setControls = patch => setTask(current => ({ ...current, controls: { ...current.controls, ...patch } }));
     useEffect(() => {
@@ -223,6 +227,19 @@ function TaskEdit({ args, query }) {
     <//>
     ${!selfCheck && html`<${CheckField} task=${task} agent=${agent} set=${set} />`}`;
     const promptHelp = selfCheck ? 'tasks.selfCheckPromptHelp' : task.checkTool ? 'tasks.checkPromptHelp' : 'tasks.promptHelp';
+    const agentName = agentId => App.agentName((agents || []).find(a => a.id === agentId) || { id: agentId });
+    // While the first word is typed after `/`, the matching skills; once one
+    // is named, why this task's agent could not run it. The self-check keeps
+    // its agent, so it gets neither.
+    const typed = !selfCheck && inject && /^\/(\S*)$/.exec(task.prompt);
+    const offered = typed ? matchSkills(inject.skills, typed[1]) : [];
+    const named = !selfCheck && !offered.length && /^\/(\S+)/.exec(task.prompt);
+    const blocked = named && (inject?.skills || []).find(skill => skill.id === named[1].toLowerCase().replace(/_/g, '-')
+        && (skill.runs_on || skill.missing.length));
+    const pickSkill = skill => {
+        set({ prompt: `/${skill.id} `, ...(skill.runs_on && { agent_id: skill.runs_on }) });
+        promptField.current?.focus();
+    };
     return html`<${FormPage} title=${selfCheck ? i18n('tasks.selfCheck') : i18n(id ? 'tasks.editTitle' : 'tasks.newTitle')} back="#/tasks"
             dirty=${JSON.stringify(task) !== JSON.stringify(stored)} onSave=${save}
             saveLabel=${i18n(id ? 'common.save' : 'common.create')}
@@ -237,9 +254,14 @@ function TaskEdit({ args, query }) {
                 </select>
             <//>
             <${Field} label=${i18n('tasks.fieldPrompt')} hint=${i18n(promptHelp)}>
-                <textarea class="form-control" rows=${selfCheck ? 5 : 3} required=${!selfCheck && !task.checkTool} value=${task.prompt}
-                          placeholder=${selfCheck ? task.default_prompt : i18n('tasks.promptPlaceholder')}
+                <textarea ref=${promptField} class="form-control" rows=${selfCheck ? 5 : 3} required=${!selfCheck && !task.checkTool}
+                          value=${task.prompt} placeholder=${selfCheck ? task.default_prompt : i18n('tasks.promptPlaceholder')}
                           onInput=${e => set({ prompt: e.target.value })}></textarea>
+                ${offered.length > 0 && html`<div class="dropdown-menu show position-static inject-menu w-100 mt-1">
+                    <${SkillList} skills=${offered} name=${agentName} onPick=${pickSkill} /></div>`}
+                ${blocked && html`<div class="form-text text-warning-emphasis">
+                    <i class="bi bi-exclamation-triangle"></i> ${blocked.runs_on ? i18n('tasks.skillOtherAgent', { id: blocked.id, agent: agentName(blocked.runs_on) })
+                                      : i18n('tasks.skillMissing', { id: blocked.id, tools: blocked.missing.join(', ') })}</div>`}
             <//>
             <${ScheduleField} controls=${task.controls} set=${setControls} />
             <${Switch} label=${i18n('tasks.fieldEnabled')} checked=${task.enabled} onChange=${on => set({ enabled: on })} />

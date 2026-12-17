@@ -9,6 +9,8 @@ function skillBadges(skill) {
     return html`
         ${skill.modified && html` <span class="badge fw-normal text-bg-warning">${i18n('skills.modified')}</span>`}
         ${!skill.enabled && html` <span class="badge fw-normal text-bg-secondary">${i18n('skills.off')}</span>`}
+        ${!skill.model_invocable && html` <span class="badge fw-normal text-bg-light border">${i18n('skills.userOnly')}</span>`}
+        ${!skill.user_invocable && html` <span class="badge fw-normal text-bg-light border">${i18n('skills.agentOnly')}</span>`}
         ${!skill.valid && html` <span class="badge fw-normal text-bg-danger" title=${i18n('skills.invalidHint')}>${i18n('skills.invalid')}</span>`}`;
 }
 

@@ -345,7 +345,7 @@ async def chat_capabilities(request: Request, agent_id: str = "",
 
 
 @router.get("/inject")
-async def chat_inject(request: Request, agent_id: str = "") -> dict:
+async def chat_inject(request: Request, agent_id: str = "", lend: bool = True) -> dict:
     """What the chat's "+" offers with ``agent_id``: the skills the user may
     start and the tools they may switch on or lend, each with what picking it
     does. Decided by the rules the turn applies (invocation_agent,
@@ -358,7 +358,11 @@ async def chat_inject(request: Request, agent_id: str = "") -> dict:
     (it cannot run). One whose agent is switched off is left out: it runs
     nowhere. A tool: ``state`` is ``on`` (always in the turn), ``gate``
     (held behind activate_tools), ``lend`` or ``locked`` (granted only on
-    the agent's page); ``tokens`` is what its schema adds to every request."""
+    the agent's page); ``tokens`` is what its schema adds to every request.
+
+    ``lend=false`` is the task form's question: a task lends nothing, so a
+    tool its agent lacks moves the skill to an agent that has it, or is
+    missing."""
     stores: Stores = request.app.state.stores
     registry: ToolRegistry = request.app.state.tool_registry
     agent = stores.agents.get(agent_id) if agent_id and agent_id != AUTO else None
@@ -378,13 +382,13 @@ async def chat_inject(request: Request, agent_id: str = "") -> dict:
                "runs_on": "", "lend": [], "missing": []}
         if held is not None:
             target = invocation_agent((skill,), stores, registry, agent_id,
-                                      list(skill.tools)) or agent_id
+                                      list(skill.tools) if lend else None) or agent_id
             if target != agent_id:
                 row["runs_on"] = target
             else:
                 absent = [t for t in skill.tools if t not in held]
                 can_lend = {d["id"] for d in registry.get_definitions_for_agent(absent)
-                            if lendable(d)}
+                            if lendable(d)} if lend else set()
                 row["lend"] = [t for t in absent if t in can_lend]
                 row["missing"] = [t for t in absent if t not in can_lend]
         out_skills.append(row)

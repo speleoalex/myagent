@@ -27,6 +27,12 @@ A task's prompt can start a skill: `/name arguments`, as in the chat (see
 skill's text in place of the prompt. A task an agent scheduled cannot start a
 skill that only the user may start.
 
+In the task form, `/` at the start of the prompt lists the skills. A task
+lends no tools, so the list says when a skill runs on another agent: picking
+it makes that agent the task's. A prompt naming a skill the task's agent
+cannot run gets a warning under the field, before the task fails at its first
+run.
+
 Tasks are stored in `~/myagent/config/tasks/`, one JSON file each — they are
 configuration, not runtime state, because a schedule is your intent and belongs
 in your backup.

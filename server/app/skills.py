@@ -405,6 +405,7 @@ def inventory() -> list[dict]:
             # A switched-off copy needs no description; anything else does.
             "valid": bool(text) and (not enabled or bool(meta.get("description"))),
             "size": size,
+            "user_invocable": _flag(meta, "user-invocable", True),
             # A skill only the user starts is never in a prompt by itself.
             "model_invocable": model_invocable,
             "pinnable": 0 < size <= MAX_PINNED_BYTES and model_invocable,
