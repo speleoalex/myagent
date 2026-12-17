@@ -22,7 +22,7 @@ touches your data:
 ├── workspace/   # working directory for agents' file operations (+ _attachments/ scratch, _resources/ files shown in chat)
 ├── sessions/    # chat state: current, history, connector channels
 ├── memory/      # per-agent long-term memory (only for agents that enable it)
-├── autonomy/    # live agents' state and run log (only for started agents)
+├── autonomy/    # state and run log of the agents that ran a task
 ├── state/       # what each tool remembers between runs (MYAGENT_STATE_DIR), one folder per tool
 ├── cache/       # derived data, safe to delete (pdftext/: PDF text layers; index/: semantic indexes)
 └── logs/        # debug.log (only while the debug trace is on in Settings)
@@ -209,7 +209,7 @@ own, and its own variable wins over the root:
 | `MYAGENT_SESSIONS` | `$MYAGENT_HOME/sessions` | chat sessions |
 | `MYAGENT_MEMORY` | `$MYAGENT_HOME/memory` | per-agent long-term memory |
 | `MYAGENT_AVATARS` | `$MYAGENT_HOME/avatars` | one picture per agent, named by its id |
-| `MYAGENT_AUTONOMY` | `$MYAGENT_HOME/autonomy` | live agents' state and run log |
+| `MYAGENT_AUTONOMY` | `$MYAGENT_HOME/autonomy` | state and run log of the agents that ran a task |
 | `MYAGENT_STATE` | `$MYAGENT_HOME/state` | what tools remember between runs; each tool gets its subfolder as `MYAGENT_STATE_DIR` |
 | `MYAGENT_LIBRARY` | `$MYAGENT_HOME/library` | offline knowledge folder (library tools) |
 | `MYAGENT_CACHE` | `$MYAGENT_HOME/cache` | derived data — currently the PDF text layers the library search reads; deleting it only costs one re-extraction |

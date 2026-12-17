@@ -35,7 +35,7 @@ def _public(data: dict) -> dict:
         return data
 
 
-async def _with_status(data: dict, registry: ToolRegistry) -> dict:
+async def _with_status(data: dict, registry: ToolRegistry, tasks) -> dict:
     """``_public`` plus read-only states, never stored (the PUT body ignores
     them):
 
@@ -47,8 +47,10 @@ async def _with_status(data: dict, registry: ToolRegistry) -> dict:
       pointed at an unmounted NAS for days.
     - ``skill_warnings``: what is wrong with its pinned skills
       (skills.pin_warnings); a skill deleted or switched off would otherwise
-      vanish from the prompt without a word."""
+      vanish from the prompt without a word.
+    - ``live``: it runs tasks on its own (TaskStore.is_live)."""
     out = _public(data)
+    out["live"] = tasks.is_live(data)
     agent_id = out.get("id") if isinstance(out.get("id"), str) else ""
     out["avatar"] = _avatar_stamp(agent_id)
     try:
@@ -172,19 +174,11 @@ def _native_agents_dir() -> Path:
 def _agent_fingerprint(data: dict) -> dict:
     """Normalize an agent dict through the Agent model for comparison, so that
     omitted defaults and key ordering don't register as spurious differences.
-    Falls back to the raw dict if the data doesn't validate.
-
-    ``live`` is deliberately excluded: it is the runtime on/off switch (stored
-    in the agent file only so a started agent survives a restart), not part of
-    the definition. Starting or stopping an agent must not flag it as locally
-    modified — and it is `import_native_agent` that keeps the two consistent by
-    preserving the flag across a reset."""
+    Falls back to the raw dict if the data doesn't validate."""
     try:
-        out = Agent(**data).model_dump()
+        return Agent(**data).model_dump()
     except Exception:
-        out = dict(data)
-    out.pop("live", None)
-    return out
+        return dict(data)
 
 
 class AgentImportRequest(BaseModel):
@@ -208,8 +202,8 @@ async def list_agents(request: Request, selectable: bool = False):
     if selectable:
         agents = [a for a in agents if a.get("enabled", True)]
     # Concurrently: each check may wait out its timeout on a dead mount.
-    registry = request.app.state.tool_registry
-    return list(await asyncio.gather(*(_with_status(a, registry) for a in agents)))
+    registry, tasks = request.app.state.tool_registry, request.app.state.tasks
+    return list(await asyncio.gather(*(_with_status(a, registry, tasks) for a in agents)))
 
 
 # --- Native agent catalog ------------------------------------------------
@@ -274,11 +268,6 @@ async def import_native_agent(agent_id: str, req: AgentImportRequest, request: R
         agent = Agent(**data)
     except Exception as e:
         raise HTTPException(422, f"Native agent is malformed: {e}")
-    # A reset restores the DEFINITION. Whether the agent is currently running is
-    # operational state the user drives from its card, so carry it over instead
-    # of silently starting or stopping the agent (see _agent_fingerprint).
-    if installed is not None:
-        agent.live = bool(installed.get("live", False))
     store.save(agent_id, agent.model_dump())
     return agent.model_dump()
 
@@ -344,7 +333,7 @@ async def export_agent(agent_id: str, request: Request):
 @router.get("/{agent_id}")
 async def get_agent(agent_id: str, request: Request):
     return await _with_status(get_or_404(_store(request), agent_id, "Agent"),
-                              request.app.state.tool_registry)
+                              request.app.state.tool_registry, request.app.state.tasks)
 
 
 def _check_timezone(agent: Agent) -> None:

@@ -20,9 +20,9 @@ MCP servers (their
 own configuration, named in the manifest so the gap is visible).
 
 Import is all-or-nothing on conflicts: every collision is found BEFORE the
-first write, and without ``overwrite`` nothing is written. The agent arrives
-with ``live`` off, whatever it had: an agent that starts running tasks the
-moment it lands on another machine is a surprise nobody asked for.
+first write, and without ``overwrite`` nothing is written. Its tasks arrive
+disabled, whatever they were: an agent that starts running tasks the moment it
+lands on another machine is a surprise nobody asked for.
 """
 from __future__ import annotations
 
@@ -189,7 +189,6 @@ def import_agent(blob: bytes, stores, tasks, registry, *, overwrite: bool = Fals
         raise
     except Exception as e:
         raise PackageError(f"agent.json is not a valid agent: {e}") from None
-    agent.live = False
 
     task_list = []
     for name in sorted(n for n in files if n.startswith("tasks/")):
@@ -201,6 +200,7 @@ def import_agent(blob: bytes, stores, tasks, registry, *, overwrite: bool = Fals
             raise PackageError(f"{name} is not a valid task: {e}") from None
         if task.agent_id != agent.id:
             raise PackageError(f"{name} belongs to another agent ({task.agent_id})")
+        task.enabled = False
         task_list.append(task)
 
     tools_root = Path(registry.tools_dir)

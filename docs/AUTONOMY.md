@@ -1,13 +1,9 @@
 # Autonomous agents and scheduled tasks
 
-Any agent can run unattended. Two things are needed, and only two:
-
-1. switch **Live** on (in the agent editor, or with *Run autonomously* in the
-   ⋯ menu on its card);
-2. give it at least one **task**.
-
-An agent with no task stays idle, live or not — there is no separate heartbeat.
-A routine is just a task with a recurring schedule.
+Any agent can run unattended: give it a **task**. An agent with at least one
+enabled task is **live**, and its card says so. There is no switch beside the
+tasks and no separate heartbeat: a routine is just a task with a recurring
+schedule. To stop an agent, disable its tasks, or disable the agent.
 
 ## Tasks
 
@@ -16,9 +12,8 @@ where the *when* is a set of presets — once, every N minutes or hours, daily,
 certain days of the week, or a raw cron expression — with a preview of the next
 runs.
 
-Or just ask the agent, if it has the `manage_tasks` tool — the bundled
-**Master** ships with it (and with `autonomy_control`, so it can switch its own
-live mode on when you ask for a reminder):
+Or just ask the agent, if it has the `manage_tasks` tool (the bundled
+**Master** ships with it):
 
 > *"wake up in an hour and remind me to call the accountant"*
 > *"every Monday at 9, prepare my week"*
@@ -29,7 +24,8 @@ configuration, not runtime state, because a schedule is your intent and belongs
 in your backup.
 
 A one-shot task that has run stays in the list, disabled, as a visible record
-you can delete.
+you can delete. An agent imported from a package arrives with its tasks
+disabled: enable them when you are ready.
 
 ## What a wake looks like
 
@@ -56,7 +52,7 @@ previous runs, each as the request and the final reply, never the tool calls
 and never another task's runs. They may fill at most a quarter of the model's
 context; what doesn't fit is dropped oldest first.
 
-## Useful pieces to give a live agent
+## Useful pieces to give an agent with tasks
 
 - **`manage_tasks`** — it schedules, reviews and cancels its own work
   ("check the backup log every morning").
@@ -86,8 +82,8 @@ tool is not tied to autonomy: an agent in chat can send a message too. When
 
 ## Guard rails
 
-Autonomy is **off by default**, per agent, and the protections are not
-optional:
+An agent does nothing on its own until it has a task, and the protections are
+not optional:
 
 | Limit | Default | What it does |
 |---|---|---|
@@ -102,15 +98,15 @@ is marked `undelivered` (yellow) rather than `acted`: the work was done, so it
 is not retried, but nobody received it. A task's page lists its last runs —
 start, duration, tool calls, outcome — and flags a run cut short by
 `max_tool_calls` or `max_iterations`, since such a run looks finished but may
-have skipped part of the job. A live agent with fewer than 10 tool calls per
-turn gets a warning on its form: the chat default (5) is often too few for a
+have skipped part of the job. An agent with tasks and fewer than 10 tool calls
+per turn gets a warning on its form: the chat default (5) is often too few for a
 scheduled job. If the agent's working folder is unreachable (an unmounted
 disk), the wake fails before the model starts and is retried like any error.
 
 **A failing task is never abandoned.** Each failure waits longer than the last
 (1 minute, then 2, 4, 8, … capped at 30) and it keeps being tried indefinitely.
 The wait belongs to the task: the agent's other tasks run on time meanwhile.
-Disabling the task, or turning autonomy off, is the only thing that stops it,
+Disabling the task, or the agent, is the only thing that stops it,
 because that decision is yours: most failures are transient (the network isn't
 up yet, Ollama isn't started, a remote API returns 429), and even a permanent
 one (an expired API key, an exhausted credit balance) is usually fixed
@@ -130,5 +126,5 @@ state: `retrying` while a failed task waits, with `retry_after` saying when the
 next attempt is due. `POST /api/autonomy/{id}/wake` forces a turn, the main way
 to test an agent's behaviour without waiting for its schedule.
 
-A started agent restarts by itself after a reboot; the stop button (or
-`live: false`) halts it within seconds and is the kill switch.
+Tasks are files, so a reboot changes nothing: what was enabled runs again.
+Disabling a task, or the agent, takes effect within seconds.

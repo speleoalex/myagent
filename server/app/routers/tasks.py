@@ -100,8 +100,9 @@ async def delete_task(task_id: str, request: Request):
 
 @router.post("/{task_id}/run")
 async def run_task(task_id: str, request: Request):
-    """Make a task due now. The agent must be live for anything to happen:
-    say so instead of leaving the user watching a row that never changes.
+    """Make a task due now, enabling it if it was not. A disabled agent runs
+    nothing: say so instead of leaving the user watching a row that never
+    changes.
 
     The run is started HERE and not left to the scheduler, which honours the
     wait after a failure and max_wakes_per_hour: a "run now" that silently
@@ -114,10 +115,11 @@ async def run_task(task_id: str, request: Request):
     if data is None:
         raise HTTPException(404, f"Task not found: {task_id}")
     agent = request.app.state.stores.agents.get(data["agent_id"]) or {}
-    live = bool(agent.get("enabled", True) and agent.get("live"))
-    started = live and await request.app.state.autonomy.wake_now(
+    enabled = bool(agent.get("enabled", True))
+    started = enabled and await request.app.state.autonomy.wake_now(
         data["agent_id"], task_id)
-    return {"ok": True, "next_at": data["next_at"], "live": live, "started": started}
+    return {"ok": True, "next_at": data["next_at"], "agent_enabled": enabled,
+            "started": started}
 
 
 def _refuse_job(store, task_id: str) -> None:

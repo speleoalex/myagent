@@ -14,7 +14,7 @@
  */
 'use strict';   // keeps the functions below local to this block
 {
-// Below this many tool calls per turn a live agent is warned: the chat-sized
+// Below this many tool calls per turn an agent with tasks is warned: the chat-sized
 // default cuts a scheduled job short (one wake of cerca-lavoro used 45).
 const LIVE_MIN_TOOL_CALLS = 10;
 const DELEGATION_TOOLS = ['call_agent', 'recall_delegation'];
@@ -30,7 +30,7 @@ const NEW_AGENT = {
     max_iterations: 10, max_tool_calls: 5, temperature: 0.7, response_temperature: null, reasoning: null, enabled: true,
     // A new agent delegates to nobody until told to.
     callable: true, callable_agents: [], memory_enabled: false, memory_threshold: 4000, memory_share: 15,
-    history_share: 35, live: false, schedule_others: false, background_jobs: false, autonomous: null,
+    history_share: 35, schedule_others: false, background_jobs: false, autonomous: null,
 };
 
 /** A picked file as a square PNG data URI, 256 px a side: one size for every
@@ -71,7 +71,7 @@ function toForm(agent, tools) {
 
 /** The form as the server stores it. */
 function toAgent(form) {
-    const { picked, delegate, callableAll, callableList, folderOn, folderPath, auto, folder_missing, skill_warnings, ...agent } = form;
+    const { picked, delegate, callableAll, callableList, folderOn, folderPath, auto, folder_missing, skill_warnings, live, ...agent } = form;
     const autoDefault = Object.keys(AUTO_DEFAULTS).every(key => auto[key] === AUTO_DEFAULTS[key]);
     const tools = [...new Set([...picked, ...(form.memory_enabled ? ['memory/*'] : []), ...(delegate ? DELEGATION_TOOLS : [])])];
     return {
@@ -196,14 +196,14 @@ const Warn = ({ when, children }) => when ? html`<div class="form-text text-warn
 
 /** A capability: one line with its switch, and its fields once it is on.
  *  `always` is shown whether it is on or not. */
-function Capability({ icon, label, hint, on, onToggle, children, always, advanced, changed }) {
+function Capability({ icon, label, hint, on, onToggle, children, advanced, changed }) {
     return html`<${Section} advanced=${advanced} changed=${changed}>
         <label class="form-check form-switch mb-0">
             <input class="form-check-input" type="checkbox" checked=${on} onChange=${e => onToggle(e.target.checked)} />
             <span class="form-check-label h5"><i class=${'bi ' + icon}></i> ${label}</span>
         </label>
         <div class="form-text mb-2">${hint}</div>
-        ${on && children}${always}
+        ${on && children}
     <//>`;
 }
 
@@ -318,7 +318,6 @@ function WakeNow({ id, initial }) {
 function AgentTasks({ id, tasks }) {
     if (!id) return html`<div class="form-text mb-3">${i18n('agents.tasksSaveFirst')}</div>`;
     return html`<div class="mb-3">
-        <div class="form-label">${i18n('agents.tasksTitle')}</div>
         ${tasks.map(task => html`<div class=${'d-flex flex-wrap gap-2 small' + (task.enabled ? '' : ' opacity-50')} key=${task.id}>
             <a href=${'#/tasks/edit/' + encodeURIComponent(task.id)}>${task.prompt}</a>
             <span class="text-secondary">${describeSchedule(task)}</span>
@@ -381,11 +380,10 @@ function AgentEdit({ args, query }) {
         ]).then(([stored, models, tools, agents, status, mcpStatus, tasks, skills, native, sandbox, reach, contacts]) => {
             let agent = stored || NEW_AGENT;
             if (from) {
-                // A copy starts with no name and not live: live, it would wake
-                // to run the original's tasks, which stay with the original
-                // like its memory, all keyed by the agent id.
+                // A copy starts with no name and no task: the original's tasks
+                // stay with it like its memory, all keyed by the agent id.
                 const source = agents.find(other => other.id === from);
-                if (source) agent = { ...source, id: '', name: '', live: false };
+                if (source) agent = { ...source, id: '', name: '' };
                 else App.toast(i18n('agents.notFound'), 'danger');
             }
             const loaded = toForm(agent, tools);
@@ -496,31 +494,22 @@ function AgentEdit({ args, query }) {
     const otherAgents = agents.filter(other => other.id !== form.id && other.id !== id);
     const notify = byCategory('messaging').some(tool => tool.id === 'notify_user');
     const autonomyTools = byCategory('autonomy');
-    const showAutonomyTools = form.live || autonomyTools.some(tool => has(tool.id));
+    // Live is having an enabled task (TaskStore.is_live), as saved.
+    const live = data.tasks.some(task => task.enabled);
     const shown = form.picked.filter(grant => !tools.some(tool => tool.id === grant && BOXED.includes(tool.category)));
     const nameOf = grant => tools.find(tool => tool.id === grant)?.name || grant;
 
     // notify_to stays free text: a group chat is not in the address book
     // (its id is negative), so names are offered, not imposed.
-    const goLive = live => set(current => ({
-        live,
-        // Switched on, the agent gets what it needs to be useful alone:
-        // notify_user, its only way to reach anyone, and manage_tasks.
-        // autonomy_control (switching itself) stays a deliberate choice.
-        picked: live ? [...new Set([...current.picked, ...['notify_user', 'manage_tasks'].filter(toolId => tools.some(tool => tool.id === toolId))])]
-                     : current.picked,
-    }));
     // Picking someone to call means delegating.
     const pickCallable = (agentId, on) => set(current => ({
         callableList: on ? [...current.callableList, agentId] : current.callableList.filter(other => other !== agentId),
         delegate: current.delegate || on,
     }));
 
-    // Shown with Live off too: "wake now" is how an agent is tried before it
-    // runs alone, and a granted autonomy tool must stay in sight.
     const autonomyExtra = html`
         ${id && html`<${WakeNow} id=${id} initial=${data.status[id]} />`}
-        ${showAutonomyTools && autonomyTools.length > 0 && html`
+        ${autonomyTools.length > 0 && html`
             <div class="form-label">${i18n('agents.autoTools')}</div>
             <div class="form-text mt-0 mb-2">${i18n('agents.autoToolsHint')}</div>
             <${BoxedTools} tools=${autonomyTools} picked=${form.picked} onChange=${setPicked} />
@@ -658,15 +647,15 @@ function AgentEdit({ args, query }) {
                 <//>
                 ${!reach && html`<div class="form-text text-warning-emphasis">${i18n('agents.connectorsUnavailable')}</div>`}
                 <${ReachTable} rows=${reach || []} agentId=${id} />
-                <${Warn} when=${form.live && !form.auto.notify_to.trim() && !contacts.length}>${i18n('agents.liveNoTarget')}<//>`}
+                <${Warn} when=${live && !form.auto.notify_to.trim() && !contacts.length}>${i18n('agents.liveNoTarget')}<//>`}
         <//>`}
 
-        <${Capability} icon="bi-broadcast" label=${i18n('agents.live')} hint=${i18n('agents.liveHelp')}
-                       on=${form.live} onToggle=${goLive} changed=${autoChanged} always=${autonomyExtra}
-                       advanced=${form.live && html`${autoSlider('max_wakes_per_hour')}${autoSlider('max_consecutive_errors')}${autoSlider('wake_timeout_s')}`}>
+        <${Section} id="tasks" icon="bi-alarm" title=${i18n('agents.tasksTitle')} changed=${autoChanged}
+                    advanced=${html`${autoSlider('max_wakes_per_hour')}${autoSlider('max_consecutive_errors')}${autoSlider('wake_timeout_s')}`}>
             <${AgentTasks} id=${id} tasks=${data.tasks} />
-            <${Warn} when=${notify && !has('notify_user')}>${i18n('agents.liveNoNotify')}<//>
-            <${Warn} when=${form.max_tool_calls < LIVE_MIN_TOOL_CALLS}>${i18n('agents.liveSmallBudget', { n: LIVE_MIN_TOOL_CALLS })}<//>
+            <${Warn} when=${live && notify && !has('notify_user')}>${i18n('agents.liveNoNotify')}<//>
+            <${Warn} when=${live && form.max_tool_calls < LIVE_MIN_TOOL_CALLS}>${i18n('agents.liveSmallBudget', { n: LIVE_MIN_TOOL_CALLS })}<//>
+            ${autonomyExtra}
         <//>
 
         <${Section} closed id="advanced" icon="bi-sliders" title=${i18n('common.advanced')}>

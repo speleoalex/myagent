@@ -1,6 +1,6 @@
 {
   "name": "Manage Tasks",
-  "description": "Your own scheduled tasks: what you will do unattended, and when. 'list' answers \"what is my next task?\", 'add' schedules new work, 'update' changes one, 'delete' cancels one. Tasks only run while your autonomous mode is on.",
+  "description": "Your own scheduled tasks: what you will do unattended, and when. 'list' answers \"what is my next task?\", 'add' schedules new work, 'update' changes one, 'delete' cancels one.",
   "internal": true,
   "parameters": {
     "type": "object",

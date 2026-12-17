@@ -52,7 +52,6 @@ _AGENT_DEFAULTS = {
     "callable_agents": ["*"],
     "memory_enabled": False,
     "memory_threshold": 4000,
-    "live": False,
     "schedule_others": False,
     "autonomous": None,
     # Cost switch, not a capability: it delays WHEN the granted tool schemas
@@ -317,7 +316,7 @@ def do_save(args: dict) -> None:
         agent["name"] = name
     elif not agent.get("name"):
         agent["name"] = agent_id
-    for key in ("system_prompt", "description", "model_id", "enabled", "memory_enabled", "live"):
+    for key in ("system_prompt", "description", "model_id", "enabled", "memory_enabled"):
         if key in args and args[key] is not None:
             agent[key] = args[key]
     if "autonomous" in args:

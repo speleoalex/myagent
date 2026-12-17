@@ -64,6 +64,15 @@ class TaskStore:
         return sorted((t for t in self.store.list_all() if t.get("job")),
                       key=lambda t: (t.get("created_at") or "", t.get("id") or ""))
 
+    def is_live(self, agent: dict | None) -> bool:
+        """THE definition of a live agent: enabled, with at least one enabled
+        task. Computed, never stored: a stored switch beside the task list
+        said "6 autonomous agents" on a node where one had anything to do,
+        and "off" on one whose tasks were all enabled and never ran."""
+        if not agent or not agent.get("enabled", True):
+            return False
+        return any(t.get("enabled", True) for t in self.list_all(agent.get("id", "")))
+
     def due(self, agent_id: str, now: str | None = None,
             retrying: bool = False) -> list[dict]:
         """Enabled tasks of one agent whose time has come, soonest first.

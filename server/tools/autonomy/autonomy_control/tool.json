@@ -1,15 +1,19 @@
 {
   "name": "Autonomy Control",
-  "description": "Control YOUR OWN autonomous mode (live background wakes). Use it when the user tells you \"start yourself\", \"stop yourself\" or asks \"are you active/running?\": action 'start' turns your autonomous mode on, 'stop' turns it off and cancels a wake in flight, 'status' reports whether you are active plus last/next wake and how many tasks are scheduled. Acts only on yourself; the setting persists across restarts.",
+  "description": "Whether YOU run tasks on your own. Use it when the user asks \"are you active/running?\": action 'status' reports it, with your last and next wake and how many tasks are scheduled. You are active while you have an enabled task: to start or stop, add, enable or disable one with manage_tasks.",
   "internal": true,
   "parameters": {
     "type": "object",
     "properties": {
       "action": {
         "type": "string",
-        "enum": ["start", "stop", "status"]
+        "enum": [
+          "status"
+        ]
       }
     },
-    "required": ["action"]
+    "required": [
+      "action"
+    ]
   }
 }

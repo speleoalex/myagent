@@ -1,16 +1,15 @@
-"""AutonomyService — runs the due tasks of live agents.
+"""AutonomyService — runs the due tasks of enabled agents.
 
 There is exactly ONE thing that makes an agent run unattended: a due Task (see
 ``app.models.Task`` and ``app.storage.tasks``). No separate heartbeat — a
 routine is just a task with a cron expression — so "when does this agent act,
 and to do what" is answerable by looking at one list.
 
-An agent with ``live: true`` (and ``enabled``) is autonomous: a single
-supervisor loop (5s resolution) scans the agent store fresh on every round —
-so toggling ``live`` from the UI takes effect within one scan, with no restart
-(``live: false`` IS the kill switch) — and spawns one wake task per agent with
-work due. Because ``live`` is persisted in the agent's JSON, a started agent
-restarts by itself after a service or machine reboot.
+An enabled agent with an enabled task is live (TaskStore.is_live, computed,
+never stored): a single supervisor loop (5s resolution) scans the agent and
+task stores fresh on every round, so a task switched on or off takes effect
+within one scan, with no restart, and spawns one wake task per agent with work
+due. Disabling the task stops it; disabling the agent stops all of them.
 
 A wake is one normal executor turn against the dedicated named session
 ``autonomous_<agent_id>``, driven through the LiveRunManager (cancel/timeout/
@@ -32,8 +31,8 @@ Rescheduling belongs to TaskStore.advance and happens only after a successful
 run: a failed task is RETRIED, with a growing delay (see ``RETRY_BACKOFF_BASE``)
 and bounded by ``max_wakes_per_hour``. The wait is the task's own, so one task
 that keeps failing delays no other. There is no terminal failure state:
-disabling the task (or ``live: false``) is the only stop, because that one is
-the user's. One wake at a time per agent is also why a slow local-model turn
+disabling the task (or the agent) is the only stop, because that one is the
+user's. One wake at a time per agent is also why a slow local-model turn
 can never build up a backlog of overlapping runs. The agent's runtime state
 (last wake and its outcome, wake history) is persisted to
 ``<autonomy>/<agent_id>/state.json``, so a restart causes no wake storm.
@@ -289,8 +288,7 @@ def build_wake_prompt(agent: Agent, task: dict | None,
         # _with_scheduling_targets): unannounced, a model that holds the grant
         # does not reach for it during a wake, where there is no user to suggest it.
         if getattr(agent, "schedule_others", False):
-            line += (" Pass its agent_id to schedule work for another agent, and "
-                     "autonomy_control's agent_id to start one.")
+            line += " Pass its agent_id to schedule work for another agent."
         lines.append(line)
     if "call_agent" in granted:
         # Load-bearing, not a courtesy: a router-style agent typically holds no
@@ -315,6 +313,26 @@ def build_wake_prompt(agent: Agent, task: dict | None,
     else:
         lines.append("If there is nothing to do, reply exactly: NOOP")
     return "\n".join(lines)
+
+
+def migrate_live_switch(agents, tasks) -> None:
+    """Retire the stored ``live`` switch: being live is now having an enabled
+    task (TaskStore.is_live). The tasks of an agent that was switched off are
+    disabled, or they would start running on the upgrade (on the Orin the
+    master had been switched off on purpose with two daily tasks enabled).
+    Runs at every start; an agent file without the key is already done."""
+    for data in agents.list_all():
+        if "live" not in data or not data.get("id"):
+            continue
+        if not data["live"]:
+            for t in tasks.list_all(data["id"]):
+                if t.get("enabled", True):
+                    t["enabled"], t["next_at"] = False, ""
+                    tasks.store.save(t["id"], t)
+                    log.info("task %s of '%s' disabled: the agent was not live",
+                             t["id"], data["id"])
+        data.pop("live")
+        agents.save(data["id"], data)
 
 
 class AutonomyService:
@@ -415,7 +433,7 @@ class AutonomyService:
         if self.jobs is not None:
             self.jobs.tick()
         for data in self.stores.agents.list_all():
-            if not (data.get("enabled", True) and data.get("live")):
+            if not data.get("enabled", True):
                 continue
             try:
                 agent = Agent(**data)
@@ -810,7 +828,7 @@ class AutonomyService:
         now = now_iso()
         for data in self.stores.agents.list_all():
             aid = data.get("id")
-            live_flag = bool(data.get("enabled", True) and data.get("live"))
+            live_flag = self.tasks.is_live(data)
             st = self._state(aid)
             if not live_flag and not st:
                 continue  # never-autonomous agent: keep the payload small

@@ -150,10 +150,6 @@ function Agents() {
                 { label: i18n('agents.preview'), icon: 'bi-diagram-3', onClick: () => showAgentPreview(agent, agents) },
                 { label: i18n('agents.clone'), icon: 'bi-copy', onClick: () => { location.hash = `#/agents/edit?from=${encodeURIComponent(agent.id)}`; } },
                 { label: i18n('agents.exportPackage'), icon: 'bi-box-arrow-up', onClick: () => exportAgent(agent.id) },
-                // Start and stop flip the stored flag: the scheduler sees it at
-                // its next scan, and a started agent survives a restart.
-                { label: i18n(agent.live ? 'agents.liveStop' : 'agents.liveStart'), icon: agent.live ? 'bi-stop-fill' : 'bi-play-fill',
-                  onClick: () => put(agent, { live: !agent.live }, agent.live ? 'agents.liveStopped' : 'agents.liveStarted') },
                 { label: i18n(agent.enabled === false ? 'common.enable' : 'common.disable'), icon: agent.enabled === false ? 'bi-check-lg' : 'bi-pause',
                   onClick: () => put(agent, { enabled: agent.enabled === false }, 'agents.saved') },
                 modified && { label: i18n('agents.reset'), icon: 'bi-arrow-counterclockwise', onClick: async () =>

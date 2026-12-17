@@ -122,7 +122,7 @@ agent is idle.
 
 The cards come in this order, by name within each group:
 
-1. autonomous agents (*live* on), marked with a badge;
+1. live agents (at least one enabled task), marked with a badge;
 2. agents that delegate: they have `call_agent` and someone to call (Master);
 3. all the others;
 4. agents no other agent may call (*callable* off): Tool Manager and Agent
@@ -148,8 +148,8 @@ single *memory* switch, and `call_agent` (with `recall_delegation`, which reads
 what an earlier `call_agent` returned and is useless alone) follows *can
 delegate*. That last pair is also joined in the server: an agent whose file
 grants `call_agent` alone gets `recall_delegation` anyway, so it holds whoever
-wrote the file. The autonomy tools stay individually selectable, because
-`autonomy_control` is genuinely useful with `live` off.
+wrote the file. The autonomy tools stay individually selectable: an agent
+without tasks can still be given `manage_tasks` to schedule its own.
 
 Three groups are moved out of the tool list into a box of their own, where each
 member gets a sentence saying what granting it really means: **autonomy**
@@ -282,9 +282,8 @@ real installation:
 Every agent card has a **Clone** button. It opens the form filled in from that
 agent with the id and name blank, so you review the copy before it exists and
 name it yourself. Long-term memory, scheduled tasks and autonomous state are
-keyed by agent id and stay with the original, and the clone is always created
-with *live* off — otherwise it would immediately start waking up to run
-somebody else's schedule.
+keyed by agent id and stay with the original, so the clone starts with no task
+and is not live until you give it one.
 
 ## Local devices & home automation
 

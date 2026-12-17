@@ -34,7 +34,7 @@ from app.config import (
     ensure_memory,
     ensure_autonomy,
 )
-from app.engine.autonomy import AutonomyService
+from app.engine.autonomy import AutonomyService, migrate_live_switch
 from app.engine.jobs import JobRunner
 from app.engine.index_service import IndexService
 from app.engine.executor import Stores
@@ -259,11 +259,12 @@ named_sessions = NamedSessionStore(SESSIONS_DIR, archive=session_store)
 live_runs = LiveRunManager()
 
 # Autonomy: the scheduled-task list + the scheduler that runs the due tasks of
-# live agents. Tasks live in CONFIG_DIR (user intent, backed up with the rest);
+# enabled agents. Tasks live in CONFIG_DIR (user intent, backed up with the rest);
 # AUTONOMY_DIR holds only the scheduler's runtime state. Constructed here,
 # started in the lifespan.
 ensure_autonomy()
 task_store = TaskStore(CONFIG_DIR / "tasks")
+migrate_live_switch(stores.agents, task_store)
 autonomy_service = AutonomyService(
     stores, tool_registry, named_sessions,
     live_runs, task_store, AUTONOMY_DIR,

@@ -184,8 +184,8 @@ function TaskEdit({ args, query }) {
             actions=${[id && { label: i18n('common.delete'), icon: 'bi-trash', danger: true, onClick: remove }]}>
         <${Section} advanced=${advanced} changed=${task.history_runs ? 1 : 0}>
             <${Field} label=${i18n('tasks.fieldAgent')}
-                      hint=${agent && !(agent.live && agent.enabled !== false) && html`<span class="text-warning-emphasis">
-                          <i class="bi bi-exclamation-triangle"></i> ${i18n('tasks.agentNotLive')}</span>`}>
+                      hint=${agent && agent.enabled === false && html`<span class="text-warning-emphasis">
+                          <i class="bi bi-exclamation-triangle"></i> ${i18n('tasks.agentDisabledHint')}</span>`}>
                 <select class="form-select" value=${task.agent_id} required onChange=${e => set({ agent_id: e.target.value })}>
                     <option value="">${i18n('tasks.pickAgent')}</option>
                     ${(agents || []).map(a => html`<option value=${a.id}>${a.name}</option>`)}

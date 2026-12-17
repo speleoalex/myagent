@@ -1,7 +1,7 @@
-"""Runtime control of autonomous (live) agents.
+"""Runtime control of the agents that run tasks on their own.
 
-The on/off switch is NOT here: it is the ``live`` field of the agent (PUT
-/api/agents/{id}). These endpoints expose the scheduler's runtime state and
+There is no on/off switch here: an agent is live when it has an enabled task
+(TaskStore.is_live). These endpoints expose the scheduler's runtime state and
 the manual levers: wake now, stop the in-flight wake, retry now after a failure.
 """
 from fastapi import APIRouter, HTTPException, Request

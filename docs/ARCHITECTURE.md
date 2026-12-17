@@ -171,7 +171,7 @@ serves them.
   chat that launched it, *report* in `reply_to`: the web chat (marked
   `unread` if it is no longer the current one), a connector chat (the reply is
   delivered through the channel, `deliver_reply`), or an autonomous agent's
-  session (that report waits until the agent is live). In that turn only the
+  session (that report waits while the agent is disabled). In that turn only the
   `JOB DONE|FAILED|STOPPED` header stays in the conversation, and the job's
   delegation step opens the trace, so the UI draws it as a sub-agent block
   under a notice row. Then the task and the job session are deleted.
@@ -402,9 +402,8 @@ Internal tools (`"internal": true`) are async Python handlers registered via
 half of delegation: what an agent reported in an earlier turn), the memory tools
 (`memory_search`/`memory_read`/`memory_note`), `notify_user`, `manage_tasks`
 (the agent lists, schedules, edits and cancels its OWN tasks)
-and `autonomy_control` (an agent switches its OWN autonomous mode on/off from
-chat — "start yourself" / "stop yourself" / "are you active?" — by toggling
-the persisted `Agent.live` switch and cancelling any wake in flight).
+and `autonomy_control` (an agent reports whether it runs tasks on its own,
+"are you active?").
 
 **`recall_conversation`** (`server/app/tools/conversation_tools.py`, in the
 `memory` category but not gated on `memory_enabled`) reads back earlier
@@ -650,16 +649,19 @@ memory (it remembers but can't explore or annotate).
 
 ## Autonomous (live) agents
 
-Any agent can be made autonomous with the ``live: true`` flag — THE single
-switch, off by default, persisted with the agent, so a started agent restarts
-by itself after a service or machine reboot. The optional ``autonomous`` block
-only customizes the safety rails (rate limit, error tolerance, wake timeout,
-notify target); ``live`` alone is a working configuration.
+An agent is **live** when it is enabled and has at least one enabled task
+(``TaskStore.is_live``). That is computed, never stored: there is no switch on
+the agent, so what the UI says and what the scheduler does cannot disagree.
+Disabling a task stops it, disabling the agent stops all of them, and a
+restart changes nothing because the tasks are files. The optional
+``autonomous`` block only customizes the safety rails (rate limit, error
+tolerance, wake timeout, notify target).
 
-WHEN an agent acts, and to do what, is not a setting on the agent: it is its
-**task list**. There is no separate heartbeat — a routine is a task with a cron
-expression — so one list answers the whole question, and an agent with no task
-stays idle whether it is live or not.
+WHEN an agent acts, and to do what, is its **task list**. There is no separate
+heartbeat: a routine is a task with a cron expression, so one list answers the
+whole question. An install that still has the old ``live`` key in its agent
+files is migrated at start (``migrate_live_switch``): the tasks of an agent
+that was off are disabled, so nothing starts running on the upgrade.
 
 - **Tasks** (`server/app/models.py` ``Task``, `server/app/storage/tasks.py`) —
   one JSON file per task in ``~/myagent/config/tasks/<id>.json``: an
@@ -677,8 +679,8 @@ stays idle whether it is live or not.
   ORed, and there are no names or ``@daily`` macros. No dependency was added.
 - **Scheduler** (`server/app/engine/autonomy.py`, started in the FastAPI
   lifespan) — one supervisor loop (5s resolution) re-reads the agent store on
-  every scan (toggling ``live`` from the UI takes effect within seconds, no
-  restart; ``live: false`` is the kill switch) and spawns one wake per agent
+  every scan (a task switched on or off takes effect within seconds, no
+  restart) and spawns one wake per agent
   with work due. A wake runs ONE task: tasks due at the same moment run one
   after the other, soonest first, each with its own turn, outcome and reply.
   One wake at a time per agent, so a slow local-model turn can never build a
@@ -722,9 +724,7 @@ stays idle whether it is live or not.
   off) — with the flag, the executor injects an optional ``agent_id`` into
   ``manage_tasks`` and ``autonomy_control``, pinned by an ``enum`` to the agents
   this one may act on (``_with_scheduling_targets`` /
-  ``_agent_can_schedule``: enabled, ``callable``, not itself). Both tools,
-  because a task on an agent whose ``live`` is off never runs, so scheduling
-  without starting is half a capability. The parameter is injected rather than
+  ``_agent_can_schedule``: enabled, ``callable``, not itself). The parameter is injected rather than
   declared in ``tool.json``: without the grant the schema must not even mention
   it — a documented parameter reads as an invitation — and the handlers refuse
   it too, against the same list the enum offered. Omitted (or a placeholder like
@@ -735,7 +735,7 @@ stays idle whether it is live or not.
 - **Safety rails** — per-hour rate limit (a rolling count of wakes, one per
   task run), a growing retry delay after a failure (1 min doubling to a 30 min
   ceiling, kept on the task as ``retry_at``) that never gives up: disabling the
-  task or ``live: false`` is the only stop, because that decision is the
+  task (or the agent) is the only stop, because that decision is the
   user's. ``max_consecutive_errors`` decides when the SERVICE notifies the user
   that a task keeps failing, through that agent's own notify target, and again
   on recovery: an agent whose wakes fail cannot report it, because it never
@@ -771,7 +771,7 @@ an upload replaces it, `DELETE` brings it back, and nothing is copied.
 An agent travels as one file: `GET /api/agents/{id}/export` returns a .tar.gz
 with the agent, its tasks (definitions only), the user-layer tools it uses and
 their settings without secrets; `POST /api/agents/import` (raw body,
-``?overwrite=true`` to replace) installs it with ``live`` off and reports what is
+``?overwrite=true`` to replace) installs it with its tasks disabled and reports what is
 still missing there (model, MCP tools, secrets). Layout and safety rules:
 `server/app/agent_package.py`.
 

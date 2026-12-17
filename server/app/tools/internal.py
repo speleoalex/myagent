@@ -1248,19 +1248,16 @@ def _target_agent(executor, agent_id) -> tuple[str, str]:
 async def autonomy_control_handler(
     action: str = "", agent_id: str = "", executor=None, _autonomy=None, **kwargs,
 ) -> str:
-    """Let the CALLING agent switch its own autonomous mode on/off and report
-    it — the chat-level "start yourself" / "stop yourself" / "are you active?".
+    """Report whether the CALLING agent runs tasks on its own: the chat-level
+    "are you active?". Being live is having an enabled task
+    (TaskStore.is_live), so there is no switch to flip here: starting and
+    stopping is adding, enabling or disabling a task with manage_tasks.
+    ``_autonomy`` is bound at registration time, never by the model.
 
-    Acts on ``Agent.live``, the persisted single switch the scheduler re-reads
-    on every scan, so the effect survives restarts. 'stop' also cancels a wake
-    in flight (the background autonomous session only — chat sessions like the
-    one this call came from are untouched). ``_autonomy`` is bound at
-    registration time, never by the model.
-
-    With ``schedule_others`` the caller may pass ``agent_id`` and act on another
-    agent instead (same gate as manage_tasks — see _target_agent); every line of
-    output then names that agent, because "Autonomous mode is now ON" read back
-    to the user as being about the agent they were talking to."""
+    With ``schedule_others`` the caller may pass ``agent_id`` and ask about
+    another agent instead (same gate as manage_tasks, see _target_agent); every
+    line then names that agent, because "Autonomous mode: ON" read back to the
+    user as being about the agent they were talking to."""
     if _autonomy is None:
         return "ERROR: autonomy service not available"
     agent = getattr(executor, "agent", None)
@@ -1271,64 +1268,30 @@ async def autonomy_control_handler(
         return f"ERROR: {err}"
     act = (action or "").strip().lower()
     if act not in ("start", "stop", "status"):
-        return f"ERROR: invalid action {action!r} (use start, stop or status)"
-    # Prefix, not a rewording per branch: one variable keeps every message
-    # honest about whose switch was flipped.
+        return f"ERROR: invalid action {action!r} (use status)"
     subject = "Autonomous mode" if aid == agent.id else f"Agent '{aid}': autonomous mode"
-
-    store = executor.stores.agents
-    data = store.get(aid)
-    if data is None:
+    if executor.stores.agents.get(aid) is None:
         return f"ERROR: agent '{aid}' not found"
-
-    if act == "status":
-        st = _autonomy.status().get(aid) or {}
-        live_flag = bool(data.get("enabled", True) and data.get("live"))
-        lines = [f"{subject}: {'ON' if live_flag else 'OFF'}"
-                 f" (state: {st.get('state', 'disabled')})"]
-        if st.get("last_wake"):
-            lines.append(f"Last wake: {st['last_wake']} -> {st.get('last_result') or '?'}"
-                         + (f" ({st['last_error']})" if st.get("last_error") else ""))
-        if st.get("next_wake"):
-            lines.append(f"Next scheduled wake: {st['next_wake']}")
-        lines.append(f"Scheduled tasks: {st.get('tasks', 0)} "
-                     f"({st.get('due_tasks', 0)} due now); "
-                     f"wakes in the last hour: {st.get('wakes_last_hour', 0)}")
-        return "\n".join(lines)
-
-    if act == "start":
-        if not data.get("enabled", True):
-            return (f"ERROR: agent '{aid}' is disabled — enable it first "
-                    "(the scheduler only wakes enabled agents)")
-        already = bool(data.get("live"))
-        data["live"] = True
-        store.save(aid, data)
-        # Lifts the wait failed tasks are in and kicks the scheduler, for
-        # immediate pickup.
-        await _autonomy.resume(aid)
-        # WHEN it will run is the task list, not a setting here: an agent with
-        # no task is live and idle forever, which is worth saying out loud
-        # rather than letting the user wait for a wake that cannot come.
-        st = _autonomy.status().get(aid) or {}
-        n = st.get("tasks", 0)
-        how = (f"{n} scheduled task(s), next at {st['next_wake']}"
-               if n and st.get("next_wake") else
-               "no scheduled task yet — nothing will happen until one is added")
-        if already:
-            return f"{subject} was already ON ({how})."
-        return (f"{subject} is now ON ({how}). The scheduler picks it up "
-                "within a few seconds; the setting persists across restarts.")
-
-    # stop
-    was_live = bool(data.get("live"))
-    data["live"] = False
-    store.save(aid, data)
-    cancelled = await _autonomy.stop(aid)
-    msg = (f"{subject} is now OFF." if was_live
-           else f"{subject} was already OFF.")
-    if cancelled:
-        msg += " The wake that was in flight has been cancelled."
-    return msg
+    st = _autonomy.status().get(aid) or {}
+    if act != "status":
+        # Not in the schema any more, but an agent prompt written when this
+        # was a switch still says "turn autonomous mode on": an ERROR there
+        # reads as "the task will not run", which is false.
+        return (f"OK: nothing to switch. {subject} follows the tasks: "
+                f"{st.get('tasks', 0)} scheduled, it is "
+                f"{'ON' if st.get('live') else 'OFF'}. Use manage_tasks to add, "
+                "enable or disable one.")
+    lines = [f"{subject}: {'ON' if st.get('live') else 'OFF'}"
+             f" (state: {st.get('state', 'disabled')})"]
+    if st.get("last_wake"):
+        lines.append(f"Last wake: {st['last_wake']} -> {st.get('last_result') or '?'}"
+                     + (f" ({st['last_error']})" if st.get("last_error") else ""))
+    if st.get("next_wake"):
+        lines.append(f"Next scheduled wake: {st['next_wake']}")
+    lines.append(f"Scheduled tasks: {st.get('tasks', 0)} "
+                 f"({st.get('due_tasks', 0)} due now); "
+                 f"wakes in the last hour: {st.get('wakes_last_hour', 0)}")
+    return "\n".join(lines)
 
 
 _CRON_HINT = ("Examples: '*/20 * * * *' = every 20 minutes, '0 9 * * 1' = "
@@ -1420,17 +1383,13 @@ async def manage_tasks_handler(
     owner = "Your" if mine else f"Agent '{aid}': its"
     doer = "your future self" if mine else f"agent '{aid}'"
     holder = "you have" if mine else f"agent '{aid}' has"
-    # From the STORE, not from executor.agent: that object was loaded when the
-    # turn started, and autonomy_control may have switched live ON earlier in
-    # this same turn — reading the stale copy made one reply say "scheduled for
-    # Monday" and "your autonomous mode is OFF" in consecutive sentences.
-    stored_agent = executor.stores.agents.get(aid) or {}
-    is_live = bool(stored_agent.get("enabled", True) and stored_agent.get("live"))
-    # A task on an agent that is not live never runs, and for someone ELSE that
-    # fact is invisible from the chat — so say how to fix it, not just that it is off.
-    off_note = "your autonomous mode is OFF" if mine else f"agent '{aid}' is not live"
-    off_fix = "" if mine else (f" Start it with autonomy_control (action 'start', "
-                               f"agent_id '{aid}').")
+    # A task of a disabled agent never runs, and nothing in the chat says so.
+    # From the STORE, not from executor.agent, which was loaded when the turn
+    # started.
+    stopped = not (executor.stores.agents.get(aid) or {}).get("enabled", True)
+    off_note = ("you are disabled" if mine else f"agent '{aid}' is disabled") + \
+        ", so none of these tasks will run until the user enables " + \
+        ("you" if mine else "it") + " again."
 
     if act == "list":
         rows = _tasks.list_all(aid)
@@ -1442,9 +1401,8 @@ async def manage_tasks_handler(
                     f"agent_id '{aid}', a prompt and either in_s (one-off) or cron "
                     "(recurring) to create one.")
         head = f"{owner} scheduled tasks ({len(rows)}):"
-        if not is_live:
-            head += (f" NOTE: {off_note}, so none of them will run until it is "
-                     f"started.{off_fix}")
+        if stopped:
+            head += f" NOTE: {off_note}"
         # Only the caller's OWN due tasks: another agent's wake is not this turn.
         due = set(getattr(executor, "due_task_ids", None) or ()) if mine else set()
         return head + "\n" + "\n".join(
@@ -1543,6 +1501,6 @@ async def manage_tasks_handler(
     out += f": {saved['prompt']}\nNext run: {_when_summary(saved)}"
     if saved.get("cron"):
         out += f" (recurring, cron {saved['cron']})"
-    if not is_live:
-        out += f"\nNOTE: {off_note}, so this will not run until it is started.{off_fix}"
+    if stopped:
+        out += f"\nNOTE: {off_note}"
     return out

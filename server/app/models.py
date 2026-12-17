@@ -329,11 +329,10 @@ class Task(BaseModel):
 
 
 class AutonomousConfig(BaseModel):
-    """Optional tuning for a live (autonomous) agent. All fields have sane
-    defaults, so ``live: true`` alone is a working configuration — this block
-    only customizes it. There is deliberately NO ``enabled`` here:
-    ``Agent.live`` is the single switch, and WHEN the agent runs is not here
-    either: that is the task list (see Task)."""
+    """Optional tuning of how an agent runs its tasks. All fields have sane
+    defaults, so an agent with a task needs none of this. There is
+    deliberately NO ``enabled`` here, and WHEN the agent runs is not here
+    either: both are the task list (see Task)."""
 
     max_wakes_per_hour: int = 12
     max_consecutive_errors: int = 5
@@ -473,12 +472,6 @@ class Agent(BaseModel):
     # history = the earlier turns sent as messages (every agent).
     memory_share: int = Field(default=15, ge=0, le=60)
     history_share: int = Field(default=35, ge=5, le=80)
-    # THE autonomy switch (default off). True = the AutonomyService runs this
-    # agent's due tasks (see Task). Persisted with the agent, so a started agent
-    # restarts on its own after a service/machine reboot; live=false (or
-    # enabled=false) is the kill switch, effective within one scheduler scan.
-    # An agent with no task never wakes, live or not.
-    live: bool = False
     # May this agent schedule/steer OTHER agents? Default off, and off means the
     # historical behaviour their descriptions promise: manage_tasks and
     # autonomy_control act on the caller alone. On, the executor injects an
@@ -491,7 +484,7 @@ class Agent(BaseModel):
     # session to report to (app.engine.jobs). Off, the schema does not mention
     # it: a small model is never asked to choose.
     background_jobs: bool = False
-    # Optional autonomy knobs; None = all defaults (live alone is enough).
+    # Optional autonomy knobs; None = all defaults.
     autonomous: AutonomousConfig | None = None
     # Run this agent's tools in a sandbox (app/tools/sandbox.py): MyAgent's
     # state hidden, writes only in the workspace, the agent's folder and the

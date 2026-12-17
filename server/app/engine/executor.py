@@ -45,13 +45,10 @@ _DIRECTORY_TOOLS_PER_AGENT = 12
 # unaskable rather than merely unknown.
 _NOTIFY_TARGETS_MAX = 20
 
-# The tools that act on an agent's own schedule, and therefore the ones that gain
-# an ``agent_id`` parameter when Agent.schedule_others is on. Both, not just
-# manage_tasks: a task on an agent whose live switch is off never runs, so being
-# able to schedule for someone without being able to start them is half a
-# capability. Their tool.json says "your own" — _with_scheduling_targets amends
-# the description in the same pass that adds the parameter, so the schema and the
-# prose can never disagree.
+# The tools about an agent's own schedule, and therefore the ones that gain an
+# ``agent_id`` parameter when Agent.schedule_others is on. Their tool.json says
+# "your own": _with_scheduling_targets amends the description in the same pass
+# that adds the parameter, so the schema and the prose can never disagree.
 _SCHEDULING_TOOLS = ("manage_tasks", "autonomy_control")
 
 # The gate of Agent.lazy_tools: the one schema an agent with the flag on
@@ -878,7 +875,7 @@ class AgentExecutor:
 
     @staticmethod
     def _agent_can_schedule(caller_agent, target: dict) -> bool:
-        """Whether ``caller_agent`` may manage ``target``'s tasks and live switch.
+        """Whether ``caller_agent`` may manage ``target``'s tasks.
 
         Single source of truth for the scheduling gate, the way _agent_can_call is
         for delegation: the caller must hold ``schedule_others``, and the target
@@ -1041,7 +1038,7 @@ class AgentExecutor:
         return self._agent_can_call(self.agent, target)
 
     def scheduling_target_ids(self) -> list[str]:
-        """Ids of the agents whose tasks/live switch this agent may manage —
+        """Ids of the agents whose tasks this agent may manage:
         exactly the enum the schema advertises, so manage_tasks and
         autonomy_control enforce what the model was offered."""
         return sorted(a["id"] for a in self._scheduling_targets())
@@ -1215,8 +1212,8 @@ class AgentExecutor:
                 # sentence, so the condition has to come before the exception.
                 "description": "Which agent this call is about. Required whenever "
                                "the request names another agent ('schedule … for "
-                               "agent X', 'start X'); leave it out only when the "
-                               "request is about yourself.",
+                               "agent X'); leave it out only when the request is "
+                               "about yourself.",
             }
             # The tool.json prose says "your own"; left alone it contradicts the
             # parameter that was just added.

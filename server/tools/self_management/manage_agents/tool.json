@@ -83,10 +83,6 @@
         "type": "integer",
         "description": "Estimated tokens above which old turns are archived (default 4000)."
       },
-      "live": {
-        "type": "boolean",
-        "description": "Run as an autonomous agent (default false): it runs its scheduled tasks on its own; with none it stays idle."
-      },
       "autonomous": {
         "type": "object",
         "description": "Safety rails: {max_wakes_per_hour, max_consecutive_errors, wake_timeout_s, notify_to, history_messages}. notify_to = a contact's NAME or a chat id. WHEN it runs is its task list (manage_tasks)."

@@ -19,8 +19,8 @@ returns at once. The runner here, driven by the AutonomyService loop, then
 
 What the job reuses of the tasks: the file (persistence across restarts), the
 scheduler's loop, the live runs (to follow and to stop a job). What it does not:
-grouping with other due tasks, retries, the hourly rate limit, the ``live``
-switch of the called agent. A job always ends with an outcome; a job cut by a
+retries, the hourly rate limit, and whether the called agent has scheduled
+tasks of its own. A job always ends with an outcome; a job cut by a
 restart is reported as interrupted and never rerun, because its turn may
 already have written or sent something.
 
@@ -274,10 +274,10 @@ class JobRunner:
         if self.named.lock(sid).locked():
             return False
         if job["unattended"]:
-            # An autonomous session: a report is one more wake, and obeys the
-            # caller's live switch like every other.
+            # An autonomous session: a report is one more wake, and waits like
+            # every other while the caller is disabled.
             caller = self.stores.agents.get(job["caller_id"]) or {}
-            return bool(caller.get("enabled", True) and caller.get("live"))
+            return bool(caller.get("enabled", True))
         return True
 
     def _outcome_text(self, t: dict) -> tuple[str, str, dict]:
