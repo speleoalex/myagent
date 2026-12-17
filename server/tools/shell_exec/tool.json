@@ -6,15 +6,11 @@
     "properties": {
       "command": {
         "type": "string"
-      },
-      "timeout": {
-        "type": "integer",
-        "description": "Timeout in seconds",
-        "default": 30
       }
     },
     "required": ["command"]
   },
   "timeout": 60,
+  "background_timeout": 3600,
   "max_output": 10000
 }

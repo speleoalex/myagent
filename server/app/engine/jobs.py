@@ -27,6 +27,12 @@ already have written or sent something.
 Where the report goes is the turn's ``reply_to`` (reply_address): set by the web
 chat, the channel turns and the autonomous wakes, the three kinds of turn that
 have a session someone reads.
+
+A tool call that outruns its ``timeout`` becomes a job too, when its tool.json
+declares ``background_timeout`` (ToolRegistry calls ``adopt``). There is no work
+turn: the work is the process already running, watched here until it ends or
+runs past ``background_timeout`` (then its process group is killed). The report
+is the same turn of the caller, opened by the tool's step.
 """
 from __future__ import annotations
 
@@ -34,6 +40,7 @@ import asyncio
 import json
 import logging
 
+from app import config
 from app.engine import prompts
 from app.engine.channel_turn import run_channel_turn
 from app.engine.executor import AgentExecutor
@@ -41,6 +48,7 @@ from app.engine.memory_compactor import cancel_compaction
 from app.engine.session_turn import make_web_drive, mark_foreign_if_auto
 from app.models import Agent, AutonomousConfig, ChatMessage, ChatRequest, Task, TaskJob
 from app.storage.sessions import now_iso, record_user_turn, tool_message_from_step
+from app.tools import resources as resource_channel
 from app.tools.internal import _produced_files_note, _trace_resources
 
 log = logging.getLogger(__name__)
@@ -91,35 +99,109 @@ class JobRunner:
         # registers itself there after this is built.
         self.state = state
         self._running: dict[str, tuple[str, asyncio.Task]] = {}
+        # The tool calls gone to the background, each watched until it ends.
+        # Apart from _running: a process is not a turn, and must not take one
+        # of the MAX_RUNNING slots.
+        self._processes: dict[str, asyncio.Task] = {}
 
     # ------------------------------------------------------------- launching
-    def launch(self, executor, agent_id: str, message: str) -> str:
-        """Save the job and return call_agent's result. The caller's
-        permission to reach ``agent_id`` was checked by call_agent."""
-        reply = executor.reply_to
+    def refusal(self, executor) -> str:
+        """Why a job launched in this turn cannot be taken, "" when it can."""
+        reply = getattr(executor, "reply_to", None)
+        if not reply or getattr(executor, "depth", 0):
+            return "no chat to report to"
         pending = [t for t in self.tasks.jobs()
                    if t["job"]["reply_to"] == reply["session_id"]]
         if len(pending) >= MAX_PER_CHAT:
-            return prompts.JOB_REFUSED.format(
-                why=f"{MAX_PER_CHAT} jobs of this chat are still running")
-        chain = reply.get("chain", 0)
-        if chain >= MAX_CHAIN:
-            return prompts.JOB_REFUSED.format(
-                why=f"{MAX_CHAIN} jobs were already launched one after another")
-        task = Task(id=self.tasks.new_id(), agent_id=agent_id, prompt=message,
-                    source="agent", job=TaskJob(
-                        caller_id=executor.agent.id,
-                        reply_to=reply["session_id"], reply_kind=reply["kind"],
-                        origin=reply.get("origin") or {},
-                        unattended=executor.unattended,
-                        external=executor.external,
-                        sandboxed=bool(getattr(executor, "sandboxed", False)),
-                        model_override=executor.model_override,
-                        reasoning=executor.reasoning_choice, chain=chain))
-        saved = self.tasks.save(task)
+            return f"{MAX_PER_CHAT} jobs of this chat are still running"
+        if reply.get("chain", 0) >= MAX_CHAIN:
+            return f"{MAX_CHAIN} jobs were already launched one after another"
+        return ""
+
+    def _save(self, executor, agent_id: str, prompt: str, **job) -> dict:
+        reply = executor.reply_to
+        return self.tasks.save(Task(
+            id=self.tasks.new_id(), agent_id=agent_id, prompt=prompt,
+            source="agent", job=TaskJob(
+                caller_id=executor.agent.id,
+                reply_to=reply["session_id"], reply_kind=reply["kind"],
+                origin=reply.get("origin") or {},
+                unattended=executor.unattended,
+                external=executor.external,
+                sandboxed=bool(getattr(executor, "sandboxed", False)),
+                model_override=executor.model_override,
+                reasoning=executor.reasoning_choice,
+                chain=reply.get("chain", 0), **job)))
+
+    def launch(self, executor, agent_id: str, message: str) -> str:
+        """Save the job and return call_agent's result. The caller's
+        permission to reach ``agent_id`` was checked by call_agent."""
+        why = self.refusal(executor)
+        if why:
+            return prompts.JOB_REFUSED.format(why=why)
+        saved = self._save(executor, agent_id, message)
         log.info("job %s: '%s' -> '%s' (reports to %s)", saved["id"],
-                 executor.agent.id, agent_id, reply["session_id"])
+                 executor.agent.id, agent_id, executor.reply_to["session_id"])
         return prompts.JOB_STARTED.format(job_id=saved["id"], agent_id=agent_id)
+
+    def adopt(self, executor, tool_id: str, arguments: dict, pid: int,
+              finish, kill, limit: int, waited: int) -> str:
+        """Take over a tool call still running at its timeout, and return the
+        tool's result for the model. ``finish()`` awaits the process and
+        returns its output, ``kill()`` ends its process group (a no-op once it
+        ended). The caller checked ``refusal`` first."""
+        # What the chat shows of the job: shell_exec's command, else the call.
+        summary = " ".join(str(arguments.get("command") or json.dumps(arguments)).split())
+        saved = self._save(executor, executor.agent.id, summary[:300],
+                           tool=tool_id, arguments=arguments, pid=pid,
+                           started=now_iso())
+        tid = saved["id"]
+        task = asyncio.create_task(self._watch(tid, finish, limit))
+        self._processes[tid] = task
+
+        def done(finished: asyncio.Task) -> None:
+            # Here and not in _watch: a task cancelled before its first step
+            # (a stop right after the handover) never runs its body.
+            kill()
+            self._processes.pop(tid, None)
+            if not finished.cancelled() and finished.exception():
+                log.error("job %s: watch failed", tid, exc_info=finished.exception())
+        task.add_done_callback(done)
+        log.info("job %s: '%s' %s went to the background (pid %d, reports to %s)",
+                 tid, executor.agent.id, tool_id, pid, executor.reply_to["session_id"])
+        return prompts.TOOL_DETACHED.format(timeout=waited, job_id=tid, pid=pid)
+
+    async def _watch(self, tid: str, finish, limit: int) -> None:
+        """Wait for a tool call gone to the background. Cancelled by ``stop``
+        (which records the outcome) or at shutdown (``recover`` reports it as
+        interrupted at the next start). Whatever ends it, ``adopt``'s callback
+        kills the group."""
+        try:
+            result, outcome, detail = await asyncio.wait_for(finish(), limit), "", ""
+        except asyncio.TimeoutError:
+            result, outcome = "", "timeout"
+            detail = f"still running after {limit} s in the background: killed"
+        except Exception as e:          # never left in work, holding a slot
+            log.exception("job %s: reading the process failed", tid)
+            result, outcome, detail = "", "failed", str(e) or type(e).__name__
+        t = self.tasks.get(tid)
+        if t is None:
+            return
+        if not outcome:
+            outcome = "failed" if result.startswith("ERROR") else "done"
+        t["job"]["result"] = result
+        self._finish(t, outcome, detail)
+
+    def stop(self, session_id: str) -> bool:
+        """Stop a tool call gone to the background (``job_<id>``, as the chat
+        names every job). A delegation is a live run, stopped there."""
+        tid = session_id.removeprefix("job_")
+        task, t = self._processes.get(tid), self.tasks.get(tid)
+        if task is None or t is None or t["job"]["phase"] != "work":
+            return False                # gone, or ended an instant ago
+        task.cancel()
+        self._finish(t, "stopped", "stopped by the user")
+        return True
 
     # ----------------------------------------------------------------- loop
     def recover(self) -> None:
@@ -144,6 +226,8 @@ class JobRunner:
             if tid in self._running or (t.get("next_at") or "") > now:
                 continue
             phase = t["job"]["phase"]
+            if phase == "work" and t["job"].get("tool"):
+                continue                # its process runs, _watch follows it
             if phase == "work":
                 if working >= MAX_RUNNING:
                     continue
@@ -170,6 +254,13 @@ class JobRunner:
             task.cancel()
             await self.live.stop(job_session_id(tid))
         self._running.clear()
+        # The processes die too: one left behind would outlive the server
+        # with no one to report it.
+        watching = list(self._processes.values())
+        for task in watching:
+            task.cancel()
+        await asyncio.gather(*watching, return_exceptions=True)
+        self._processes.clear()
 
     def running(self) -> list[dict]:
         """The jobs not yet reported, each with the session it reports to."""
@@ -177,7 +268,7 @@ class JobRunner:
         for t in self.tasks.jobs():
             job = t["job"]
             out.append({"id": t["id"], "agent_id": t["agent_id"], "prompt": t["prompt"],
-                        "reply_to": job["reply_to"],
+                        "tool": job.get("tool", ""), "reply_to": job["reply_to"],
                         "phase": job["phase"], "turns": job["turns"],
                         "outcome": job["outcome"], "created_at": t.get("created_at", ""),
                         "session_id": job_session_id(t["id"]),
@@ -288,6 +379,8 @@ class JobRunner:
         """``(header, result, step)``: the report's first line, what the job
         returned, and the delegation step that carries it."""
         tid, job, worker = t["id"], t["job"], t["agent_id"]
+        if job.get("tool"):
+            return self._tool_outcome_text(t)
         sid = job_session_id(tid)
         session = self.named.get(sid, worker) if self.named.exists(sid) else {}
         messages = session.get("messages") or []
@@ -311,6 +404,23 @@ class JobRunner:
                 "sub_trace": {"agent_id": worker, "reply": reply,
                               "iterations": job["turns"], "steps": steps,
                               "job_id": tid}}
+        return header, result, step
+
+    @staticmethod
+    def _tool_outcome_text(t: dict) -> tuple[str, str, dict]:
+        """``_outcome_text`` of a tool call gone to the background: its output,
+        and the tool's step. The resource markers come out here as they do in a
+        turn (AgentExecutor): the model reads the note, the UI the file."""
+        tid, job = t["id"], t["job"]
+        output, files, _ = resource_channel.extract(
+            job.get("result") or "", config.workspace_dir(),
+            unattended=job["unattended"])
+        result = "\n".join(part for part in (job.get("detail"), output) if part)
+        header = prompts.TOOL_JOB_REPORT.format(
+            outcome=_WORD.get(job["outcome"], "FAILED"), job_id=tid, tool_id=job["tool"])
+        step = {"tool": job["tool"], "arguments": job.get("arguments") or {},
+                "result": result, "result_preview": result[:200], "ts": now_iso(),
+                "resources": files}
         return header, result, step
 
     async def _report(self, t: dict) -> None:

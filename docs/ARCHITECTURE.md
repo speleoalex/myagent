@@ -167,6 +167,17 @@ serves them.
   `GET /chat/jobs` (every job not yet reported, with its `reply_to`) to draw
   its own jobs above the composer and to reload the history when another
   chat's job ends; `POST /sessions/{id}/seen` clears `unread`.
+- **A tool call can become a job too.** When an external tool outruns its
+  `timeout` and its `tool.json` declares `background_timeout` (`shell_exec`
+  does), `ToolRegistry` does not kill it: it hands the running process to
+  `JobRunner.adopt`, and the model gets `RUNNING` with the job id and the pid.
+  No agent setting is needed, since nothing changes in the schema; the turn only
+  needs a chat to report to, as above. The job has no work turn: `JobRunner`
+  waits for the process (it does not take a `MAX_RUNNING` slot) and kills its
+  group past `background_timeout`, on stop or at shutdown. The report is the
+  same turn of the caller, headed `JOB DONE|FAILED|STOPPED <id> (tool '<id>')`
+  and opened by the tool's step. `MAX_PER_CHAT` and `MAX_CHAIN` count these jobs
+  too; over a limit the call is killed at `timeout` as before.
 - **What a sub-agent reported survives the turn** — its reply is the only
   record of what it found, and no `tool` message ever enters `conversation[]`
   (the scaffolding predicate drops them, or the model would mimic the protocol

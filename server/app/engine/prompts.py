@@ -250,10 +250,20 @@ JOB_STARTED = ("OK: job {job_id} started on agent '{agent_id}'. Its result "
                "arrives in this chat in a later turn.")
 JOB_REFUSED = "ERROR: job not started: {why}. Call without background, or answer yourself."
 
+#: A tool call still running at its timeout, handed to the job runner. RUNNING
+#: and not OK: told OK, a small model tells the user the work is done. "This
+#: call" and not a passive "moved": the 4B read that as a message of some other
+#: process and told the user its command had run (2026-12-17).
+TOOL_DETACHED = ("RUNNING: this call has not finished after {timeout} s and goes on "
+                 "in the background (job {job_id}, pid {pid}). Its output arrives in "
+                 "this chat in a later turn.")
+
 #: The first line of a report turn, and the only part of it the session's
 #: history keeps: the body is the delegation step, recalled like any other.
 #: {outcome} is DONE, FAILED or STOPPED.
 JOB_REPORT = "JOB {outcome} {job_id} (agent '{agent_id}')"
+#: The same for a tool call gone to the background (the UI matches both).
+TOOL_JOB_REPORT = "JOB {outcome} {job_id} (tool '{tool_id}')"
 
 #: A job turn cut by its budget while another turn will continue it (B5). It
 #: replaces BUDGET_EXHAUSTED / TURN_CUT, whose "do not promise to do it later"

@@ -230,6 +230,10 @@ class TaskJob(BaseModel):
     ``phase`` is the life of a job: ``work`` (the called agent's turns, in the
     session ``job_<task id>``), then ``report`` (one turn of the caller in
     ``reply_to``), then the task and its session are removed.
+
+    A job can also be a tool call that outran its ``timeout`` (``tool`` set,
+    ToolRegistry hands it over): its work is the process already running, and
+    ``agent_id`` is the caller itself.
     """
 
     caller_id: str
@@ -258,6 +262,12 @@ class TaskJob(BaseModel):
     # The calls of the last turn, to tell a continuation that only repeats
     # itself (B5's stall guard).
     last_calls: list[str] = []
+    # A tool call gone to the background: the tool, its arguments, the process
+    # group it runs in, and its output once it ended. "" = a delegation.
+    tool: str = ""
+    arguments: dict = {}
+    pid: int = 0
+    result: str = ""
 
 
 #: Task.kind of the agent's self-check, the task behind the "Autonomous" switch.

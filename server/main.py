@@ -281,10 +281,12 @@ autonomy_service = AutonomyService(
     live_runs, task_store, AUTONOMY_DIR,
 )
 # Background jobs: call_agent with `background` saves a task the scheduler's
-# loop hands to this runner, which reports to the session that launched it.
+# loop hands to this runner, which reports to the session that launched it. A
+# tool call that outruns its timeout (tool.json background_timeout) too.
 job_runner = JobRunner(stores, tool_registry, session_store, named_sessions,
                        live_runs, task_store, state=app.state)
 autonomy_service.jobs = job_runner
+tool_registry.jobs = job_runner
 tool_registry.register_internal(
     "call_agent", functools.partial(call_agent_handler, _jobs=job_runner))
 # The semantic-index builder. Constructed here, started in the lifespan, and

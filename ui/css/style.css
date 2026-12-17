@@ -2062,6 +2062,13 @@ details.page-section:not([open]) > summary {
 .chat-job-stop {
     padding: 0 0.4rem;
 }
+/* A tool call gone to the background: its command, cut to one line. */
+.chat-job-command {
+    max-width: min(16rem, 50vw);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 @media (pointer: coarse) {
     .chat-job-stop {
         min-width: 44px;

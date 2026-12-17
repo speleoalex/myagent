@@ -495,8 +495,11 @@ async def chat_attach(request: Request, session_id: str = ""):
 @router.post("/stop")
 async def chat_stop(request: Request, session_id: str = ""):
     """Stop the generation in progress for the current chat, or for
-    ``session_id`` (a background job's: ``job_<id>``)."""
-    stopped = await request.app.state.live.stop(_live_session_id(request, session_id))
+    ``session_id`` (a background job's: ``job_<id>``, a delegation's turn or
+    a tool call's process)."""
+    sid = _live_session_id(request, session_id)
+    stopped = (await request.app.state.live.stop(sid)
+               or request.app.state.jobs.stop(sid))
     return {"stopped": stopped}
 
 

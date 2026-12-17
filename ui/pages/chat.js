@@ -848,8 +848,10 @@ function Chat({ args }) {
             </div>`}
             ${!readOnly && chat.jobs?.length > 0 && html`<div class="chat-jobs mb-2">
                 <span class="text-secondary"><i class="bi bi-hourglass-split"></i> ${i18n('chat.jobsRunning')}:</span>
-                ${chat.jobs.map(job => html`<span class="chat-job" key=${job.id} title=${job.prompt}>
-                    <a href=${'#/chat/session/' + encodeURIComponent(job.session_id)}>${name(job.agent_id)}</a>
+                ${chat.jobs.map(job => html`<span class="chat-job" key=${job.id} title=${job.tool ? job.tool + ': ' + job.prompt : job.prompt}>
+                    ${job.tool
+                        ? html`<i class="bi bi-terminal"></i><code class="chat-job-command">${job.prompt}</code>`
+                        : html`<a href=${'#/chat/session/' + encodeURIComponent(job.session_id)}>${name(job.agent_id)}</a>`}
                     ${job.turns > 0 && html` <span class="text-secondary">${i18n('chat.jobTurn', { n: job.turns + 1 })}</span>`}
                     ${job.phase === 'work' && html`<button type="button" class="btn btn-sm btn-outline-danger chat-job-stop"
                             title=${i18n('chat.jobStop')} aria-label=${i18n('chat.jobStop')} onClick=${() => stopJob(job)}><i class="bi bi-stop-fill"></i></button>`}

@@ -388,8 +388,10 @@ def introspection_state(tasks, agent_id: str, check_id: str,
     jobs = [j for j in tasks.jobs() if (j.get("job") or {}).get("caller_id") == agent_id]
     if jobs:
         lines.append("Background jobs you started, still running:")
-        lines += [f"- {j['id']} | agent '{j.get('agent_id', '')}' | "
-                  f"{_short(j.get('prompt') or '', 120)}" for j in jobs]
+        lines += [f"- {j['id']} | "
+                  + (f"tool '{j['job']['tool']}'" if j["job"].get("tool")
+                     else f"agent '{j.get('agent_id', '')}'")
+                  + f" | {_short(j.get('prompt') or '', 120)}" for j in jobs]
     return "\n".join(lines)
 
 

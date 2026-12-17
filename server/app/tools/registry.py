@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import inspect
 import json
 import logging
@@ -16,6 +17,44 @@ from typing import Callable
 from app.tools import resources, sandbox, tool_config
 
 log = logging.getLogger(__name__)
+
+
+def _kill_group(proc, communication: asyncio.Future) -> None:
+    """End a call left early. The whole group dies, not only `run`: a child
+    left alive keeps working after the user stopped, and holds the pipes open.
+    For that reason nothing is awaited after the kill (asyncio reaps the
+    process): a child that left the group would hold the turn."""
+    if proc.returncode is None:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
+    communication.cancel()
+
+
+async def _finish_call(tool_id: str, proc, communication: asyncio.Future,
+                       max_output: int) -> str:
+    """The rest of a call gone to the background (app.engine.jobs): its output
+    when it ends."""
+    stdout, stderr = await communication
+    return _tool_output(tool_id, proc.returncode, stdout, stderr, max_output)
+
+
+def _tool_output(tool_id: str, returncode: int, stdout: bytes, stderr: bytes,
+                 max_output: int) -> str:
+    """What an external tool returns to the model, from what it printed."""
+    result = stdout.decode(errors="replace")
+    if returncode != 0:
+        err = stderr.decode(errors="replace").strip()
+        if err:
+            result = f"ERROR (exit {returncode}): {err}\n{result}".strip()
+        elif not result.strip():
+            result = f"ERROR: Tool '{tool_id}' exited with code {returncode}"
+    # Truncate the prose, never the resource markers: a tool that prints
+    # its report first and the [[resource:...]] line last must still
+    # deliver its file to the chat.
+    if len(result) > max_output:
+        result = resources.truncate_keep_markers(result, max_output)
+    return result.strip()
+
 
 # (tool id, ignored folder) pairs already reported by _walk_layer. Module-level
 # so the staticmethod stays state-free; a NEW collision still gets its line.
@@ -198,6 +237,10 @@ class ToolRegistry:
         # one of its own: it belongs to a PLUGIN, which registers itself into app
         # state later, so this has to be a call and not a value.
         self.notify_targets = None
+        # The background-job runner (app.engine.jobs.JobRunner), assigned in
+        # main.py: it takes a call still running at its timeout when the
+        # tool declares background_timeout. None = such a call is killed.
+        self.jobs = None
         # The always-reachable devices (engine.device_tools.remote_devices):
         # a zero-argument coroutine function, plugin-owned like notify_targets.
         self.remote_devices = None
@@ -887,13 +930,11 @@ class ToolRegistry:
             except Exception:
                 log.exception("tool_env_overrides failed; running with the "
                               "install-wide environment")
-        return await self._execute_external(
-            tool_id, arguments, meta, env_extra,
-            sandboxed=bool(getattr(ex, "sandboxed", False)))
+        return await self._execute_external(tool_id, arguments, meta, env_extra, ex)
 
     async def _execute_external(
         self, tool_id: str, arguments: dict, meta: dict,
-        env_extra: dict[str, str] | None = None, sandboxed: bool = False,
+        env_extra: dict[str, str] | None = None, executor=None,
     ) -> str:
         tool_dir = self._dirs.get(tool_id, self._tools_dir / tool_id)
         run_path = tool_dir / "run"
@@ -943,7 +984,7 @@ class ToolRegistry:
             env["MYAGENT_WORKSPACE"] = str(workdir)
 
         argv = [str(run_path)]
-        if sandboxed:
+        if getattr(executor, "sandboxed", False):
             # Fail closed: an agent that asked for the sandbox never gets a
             # run outside it.
             if meta.get("keeps_running"):
@@ -973,36 +1014,30 @@ class ToolRegistry:
         except OSError as e:
             return f"ERROR: Cannot execute tool '{tool_id}': {e}"
 
+        # Shielded: at the timeout the call may go on in the background
+        # (background_timeout), so reaching the timeout must not cancel it.
+        communication = asyncio.ensure_future(proc.communicate(input=input_json.encode()))
+        adopted = False
         try:
-            stdout, stderr = await asyncio.wait_for(
-                proc.communicate(input=input_json.encode()),
-                timeout=timeout,
-            )
+            stdout, stderr = await asyncio.wait_for(asyncio.shield(communication), timeout)
         except asyncio.TimeoutError:
-            return f"ERROR: Tool '{tool_id}' timed out after {timeout}s"
+            limit = meta.get("background_timeout") or 0
+            if not limit:
+                return f"ERROR: Tool '{tool_id}' timed out after {timeout}s"
+            why = self.jobs.refusal(executor) if self.jobs is not None else "no job runner"
+            if why:
+                return (f"ERROR: Tool '{tool_id}' timed out after {timeout}s, "
+                        f"not moved to the background: {why}")
+            text = self.jobs.adopt(
+                executor, tool_id, arguments, proc.pid,
+                functools.partial(_finish_call, tool_id, proc, communication, max_output),
+                functools.partial(_kill_group, proc, communication), limit, timeout)
+            adopted = True
+            return text
         finally:
-            # Still running here means a timeout or a cancelled turn (Stop).
-            # The whole group dies, not only `run`: a child left alive keeps
-            # working after the user stopped, and holds the pipes open. For
-            # that reason nothing is awaited after the kill (asyncio reaps the
-            # process): a child that left the group would hold the turn.
-            if proc.returncode is None:
-                with contextlib.suppress(ProcessLookupError):
-                    os.killpg(proc.pid, signal.SIGKILL)
+            # Still running here (and not handed to the job runner) means a
+            # timeout or a cancelled turn (Stop).
+            if not adopted:
+                _kill_group(proc, communication)
 
-        result = stdout.decode(errors="replace")
-
-        if proc.returncode != 0:
-            err = stderr.decode(errors="replace").strip()
-            if err:
-                result = f"ERROR (exit {proc.returncode}): {err}\n{result}".strip()
-            elif not result.strip():
-                result = f"ERROR: Tool '{tool_id}' exited with code {proc.returncode}"
-
-        # Truncate the prose, never the resource markers: a tool that prints
-        # its report first and the [[resource:...]] line last must still
-        # deliver its file to the chat.
-        if len(result) > max_output:
-            result = resources.truncate_keep_markers(result, max_output)
-
-        return result.strip()
+        return _tool_output(tool_id, proc.returncode, stdout, stderr, max_output)
