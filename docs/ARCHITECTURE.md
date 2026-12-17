@@ -253,6 +253,18 @@ probe finds the context window. A provider on another wire also implements
 `to_wire()` and `chunks()` (see `anthropic.py`); one that is not an HTTP
 endpoint implements `open_stream()` (see `claude_code.py`).
 
+The UI keeps no list of its own. The model form reads
+`GET /api/models/providers` (each provider's `describe()`: label, default URL,
+local or remote, the option fields it accepts, whether it can list its
+models) and the model lists read `local` from each model. A provider can have
+UI texts in its own words, found by name in the i18n files:
+`models.provider<Name>` for the label, `models.providerHelp<Name>`,
+`models.contextHelp<Name>`, `models.options<Name>Help`,
+`models.model<Name>Placeholder` and `models.model<Name>Hint`, where `<Name>`
+is the provider name in CamelCase (`claude_code` becomes `ClaudeCode`). Each
+one is optional: without it the form shows the provider's own label and the
+general text for a local or a remote server.
+
 ## Context window (probed, not typed)
 
 The context window is a property of what the backend is *serving*, so MyAgent

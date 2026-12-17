@@ -29,6 +29,12 @@ def _discover() -> dict[str, Provider]:
 _PROVIDERS = _discover()
 
 
+def listed() -> list[Provider]:
+    """Every provider, in the order the model form offers them: the servers
+    the user runs first, a command last."""
+    return sorted(_PROVIDERS.values(), key=lambda p: (not p.local, p.command, p.name))
+
+
 def get(name: str | None) -> Provider:
     """The provider called `name`, or the generic OpenAI-compatible one (which
     is not local: an unknown name never passes for a server the user runs)."""

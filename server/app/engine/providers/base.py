@@ -98,6 +98,26 @@ class Provider:
     # A transport other than an HTTP POST to endpoint(): see claude_code.
     open_stream = None
 
+    @property
+    def options(self) -> tuple[str, ...]:
+        """The ModelConfig.options keys the model form offers a field for."""
+        return ("temperature", "max_tokens", "request_timeout") + self.sampling
+
+    def describe(self) -> dict:
+        """What the model form needs, so that it keeps no list of its own."""
+        return {
+            "name": self.name,
+            "label": self.label,
+            "default_url": self.default_url,
+            "local": self.local,
+            "remote": self.remote,
+            "command": self.command,
+            "default_model": self.default_model,
+            "requires_max_tokens": self.requires_max_tokens,
+            "lists_models": self.list_models is not None,
+            "options": list(self.options),
+        }
+
     # -------------------------------------------------------------- the wire
 
     def headers(self, api_key: str) -> dict:

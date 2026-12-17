@@ -37,12 +37,23 @@ def _public(data: dict) -> dict:
         data = ModelConfig(**data).model_dump()
     except Exception:
         pass  # malformed stored config: hand it back as-is rather than 500
-    return {**_masked(data), "cloud": model_in_cloud(data)}
+    backend = providers.get(data.get("provider"))
+    return {**_masked(data), "cloud": model_in_cloud(data),
+            # A server the user runs: the lists ask it what it serves.
+            "local": backend.local,
+            # Tool calls travel as text: what a response temperature acts on.
+            "text_tools": not backend.native_tools or data.get("supports_tools") is False}
 
 
 @router.get("")
 async def list_models(request: Request):
     return [_public(m) for m in _store(request).list_all()]
+
+
+@router.get("/providers")
+async def list_providers():
+    """The chat providers this server knows, for the model form."""
+    return [p.describe() for p in providers.listed()]
 
 
 @router.get("/ollama/available")

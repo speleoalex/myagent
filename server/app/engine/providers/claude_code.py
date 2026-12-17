@@ -208,6 +208,8 @@ class ClaudeCode(Provider):
     native_tools = False
     # The CLI lists nothing: the model is an alias it knows (sonnet, opus...).
     list_models = None
+    # It exposes no sampler: the only setting left is how long to wait.
+    options = ("request_timeout",)
 
     def endpoint(self, base):
         # Not a URL: only the trace reads it for this provider.

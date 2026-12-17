@@ -20,11 +20,11 @@ function Models() {
     // What each local server is serving right now, by model id.
     const [live, setLive] = useState({});
 
-    // Only local providers are asked: their served model and capabilities are
+    // Only local servers are asked: their served model and capabilities are
     // live (llama.cpp ignores the configured name), and asking a paid API on
     // every visit would be traffic for nothing.
     useEffect(() => {
-        (models || []).filter(model => model.provider === 'ollama' || model.provider === 'llamacpp').forEach(model =>
+        (models || []).filter(model => model.local).forEach(model =>
             App.api('GET', `/models/${encodeURIComponent(model.id)}/probe`).then(
                 info => setLive(all => ({ ...all, [model.id]: info })), () => {}));
     }, [models]);
@@ -55,9 +55,9 @@ function Models() {
         // The setting that points at a model of this kind, if any does.
         const role = { chat: 'default_model_id', embedding: 'embedding_model_id', image: 'image_model_id' }[kind];
         const inUse = settings && settings[role] === model.id;
-        // A llama.cpp router that does not list the configured name will refuse
-        // the chat: say so here, not at the first message.
-        const notServed = info?.reachable && model.provider === 'llamacpp' && info.served_model === null;
+        // A server that does not list the configured name (a llama.cpp router)
+        // will refuse the chat: say so here, not at the first message.
+        const notServed = info?.reachable && info.served_model === null;
         return {
             key: model.id, href, group: kind, title: model.name,
             detail: [model.provider, (info?.reachable && info.served_model) || model.model, model.base_url].filter(Boolean).join(' · '),

@@ -8,83 +8,76 @@
 {
 const NEW_MODEL = {
     id: '', name: '', kind: 'chat', provider: 'ollama', model: '', base_url: 'http://localhost:11434',
-    api_key: '', api_format: 'openai', supports_vision: true, supports_audio: false, supports_tools: null,
+    api_key: '', supports_vision: true, supports_audio: false, supports_tools: null,
     supports_reasoning: null, reasoning: null, context_window: null, options: {},
 };
 
-// What a model of each kind may be. Chat and image share the name "openai" for
-// two unrelated endpoints (/v1/chat/completions, /v1/images/generations), which
-// is why the kind is stored and not guessed from the provider. An embedder is
-// local only: indexing sends it the contents of the user's documents, and the
-// server refuses a remote one whatever is stored.
-const providersOf = kind => ({
-    chat: [['ollama', 'Ollama'], ['llamacpp', 'llama.cpp'], ['openai', i18n('models.providerOpenai')],
-           ['anthropic', i18n('models.providerAnthropic')], ['claude_code', i18n('models.providerClaudeCode')]],
-    embedding: [['ollama', 'Ollama'], ['llamacpp', 'llama.cpp']],
-    image: [['openai', i18n('models.providerImageOpenai')], ['a1111', i18n('models.providerA1111')]],
-}[kind]);
+// The chat providers come from the server (GET /models/providers: one module
+// each in server/app/engine/providers), so adding one needs nothing here. The
+// image generators are a separate field of names: chat and image share
+// "openai" for two unrelated endpoints (/v1/chat/completions,
+// /v1/images/generations), which is why the kind is stored and not guessed
+// from the provider.
+const IMAGE_PROVIDERS = [
+    { name: 'openai', label: i18n('models.providerImageOpenai'), default_url: 'http://127.0.0.1:8080' },
+    { name: 'a1111', label: i18n('models.providerA1111'), default_url: 'http://127.0.0.1:7860' },
+];
 
-// The address a provider is usually at. Split by kind because "openai" is two
-// different servers: the chat API, or a local sd-server.
-const DEFAULT_URLS = {
-    image: { openai: 'http://127.0.0.1:8080', a1111: 'http://127.0.0.1:7860' },
-    chat: { ollama: 'http://localhost:11434', llamacpp: 'http://localhost:8080', openai: 'https://api.openai.com/v1',
-            anthropic: 'https://api.anthropic.com', claude_code: 'claude' },
+const camel = key => key.replace(/(^|_)([a-z])/g, (match, separator, letter) => letter.toUpperCase());
+
+// A text the UI may have for one provider, by name: models.provider<Name>,
+// models.contextHelp<Name>... A provider without one falls back to the general
+// text, so a new one needs no translation to work.
+const providerText = (prefix, name, suffix = '') => {
+    const key = `models.${prefix}${camel(name)}${suffix}`;
+    const text = i18n(key);
+    return text === key ? null : text;
 };
-const defaultUrl = (provider, kind) => DEFAULT_URLS[kind === 'image' ? 'image' : 'chat'][provider] || '';
-const isDefaultUrl = url => Object.values(DEFAULT_URLS).some(urls => Object.values(urls).includes(url));
 
-const isRemote = provider => provider === 'openai' || provider === 'anthropic';
-// Whose endpoint can list what it serves. A llama.cpp router picks the model
-// by this name; a plain llama-server serves one and ignores it.
-const listsModels = (provider, kind) => kind !== 'image' && provider !== 'claude_code';
+// What a model of this kind may be. An embedder is local only: indexing sends
+// it the contents of the user's documents, and the server refuses a remote one
+// whatever is stored.
+const providersOf = (kind, chat) => kind === 'image' ? IMAGE_PROVIDERS
+    : kind === 'embedding' ? chat.filter(provider => provider.local) : chat;
 
-// The sampling and runtime options a provider accepts, mirroring the allow-list
-// in llm_provider._build_payload: a remote API answers 400 to a parameter it
-// does not know, so the extended local ones are only offered for local
-// providers. `hint` is the effective default, shown as placeholder so an empty
-// field is honest about what happens.
-function optionSpecs(provider, kind) {
-    if (kind === 'image') {
-        return [
-            { key: 'width', min: 64, int: true, hint: '512' }, { key: 'height', min: 64, int: true, hint: '512' },
-            { key: 'steps', min: 1, int: true, hint: '20' }, { key: 'cfg_scale', min: 0, max: 30, hint: '7' },
-            { key: 'sampler', text: true, hint: 'euler_a' },
-            { key: 'negative_prompt', text: true, hint: i18n('models.optUnset') },
-        ];
-    }
-    // An embedder samples nothing.
-    if (kind === 'embedding') return [];
-    // The CLI exposes no sampler: the only setting left is how long to wait.
-    if (provider === 'claude_code') return [{ key: 'request_timeout', min: 5, int: true, hint: '600' }];
-    const local = provider === 'ollama' || provider === 'llamacpp';
-    const anthropic = provider === 'anthropic';
-    return [
-        { key: 'temperature', min: 0, max: 2, hint: '0.7' },
-        { key: 'top_p', min: 0, max: 1, hint: '0.9' },
-        // Anthropic requires max_tokens: empty falls back to the provider's 8192.
-        { key: 'max_tokens', min: 0, int: true, hint: local ? '2048' : anthropic ? '8192' : i18n('models.optUnset') },
-        { key: 'request_timeout', min: 5, int: true, hint: '600' },
-        // The Messages API has no frequency or presence penalty.
-        ...(anthropic ? [] : [{ key: 'frequency_penalty', min: -2, max: 2, hint: '0' },
-                              { key: 'presence_penalty', min: -2, max: 2, hint: '0' }]),
-        ...(local || anthropic ? [{ key: 'top_k', min: 0, int: true, hint: '40' }] : []),
-        ...(local ? [{ key: 'min_p', min: 0, max: 1, hint: '0.05' }, { key: 'repeat_penalty', min: 0, max: 2, hint: '1.1' },
-                     { key: 'repeat_last_n', min: -1, int: true, hint: '64' }] : []),
-    ];
+// The option fields, in the order the form shows them. `hint` is the effective
+// default, shown as placeholder so an empty field is honest about what
+// happens. No step grid: "step" is a validation rule, and a stored value off
+// the grid would make the form refuse to submit.
+const OPTION_FIELDS = [
+    { key: 'temperature', min: 0, max: 2, hint: '0.7' },
+    { key: 'top_p', min: 0, max: 1, hint: '0.9' },
+    { key: 'max_tokens', min: 0, int: true },
+    { key: 'request_timeout', min: 5, int: true, hint: '600' },
+    { key: 'frequency_penalty', min: -2, max: 2, hint: '0' },
+    { key: 'presence_penalty', min: -2, max: 2, hint: '0' },
+    { key: 'top_k', min: 0, int: true, hint: '40' },
+    { key: 'min_p', min: 0, max: 1, hint: '0.05' },
+    { key: 'repeat_penalty', min: 0, max: 2, hint: '1.1' },
+    { key: 'repeat_last_n', min: -1, int: true, hint: '64' },
+];
+const IMAGE_FIELDS = [
+    { key: 'width', min: 64, int: true, hint: '512' }, { key: 'height', min: 64, int: true, hint: '512' },
+    { key: 'steps', min: 1, int: true, hint: '20' }, { key: 'cfg_scale', min: 0, max: 30, hint: '7' },
+    { key: 'sampler', text: true, hint: 'euler_a' },
+    { key: 'negative_prompt', text: true, hint: i18n('models.optUnset') },
+];
+
+// Only the options the provider accepts: an API answers 400 to a parameter it
+// does not know. An embedder samples nothing.
+function optionSpecs(info, kind) {
+    if (kind === 'image') return IMAGE_FIELDS;
+    if (kind === 'embedding' || !info) return [];
+    // A provider that requires max_tokens falls back to 8192 when it is empty.
+    const maxTokens = info.local ? '2048' : info.requires_max_tokens ? '8192' : i18n('models.optUnset');
+    return OPTION_FIELDS.filter(spec => info.options.includes(spec.key))
+        .map(spec => spec.key === 'max_tokens' ? { ...spec, hint: maxTokens } : spec);
 }
 // Every key that has a field for SOME provider. These never stay in the JSON
 // box: switching to a provider that rejects one must drop it, not carry it
 // along to earn a 400.
-const knownOptions = () => new Set(['ollama', 'openai'].flatMap(provider => optionSpecs(provider, 'chat'))
-    .concat(optionSpecs('', 'image')).map(spec => spec.key));
-const otherOptions = options => Object.fromEntries(Object.entries(options).filter(([key]) => !knownOptions().has(key)));
-
-// temperature -> models.optTemperature, model_max -> models.ctxSourceModelMax
-// The option fields have no step grid: "step" is a validation rule, and a
-// stored value off the grid would make the form refuse to submit.
-
-const camel = key => key.replace(/(^|_)([a-z])/g, (match, separator, letter) => letter.toUpperCase());
+const KNOWN_OPTIONS = new Set([...OPTION_FIELDS, ...IMAGE_FIELDS].map(spec => spec.key));
+const otherOptions = options => Object.fromEntries(Object.entries(options).filter(([key]) => !KNOWN_OPTIONS.has(key)));
 
 // yes / no / let the server decide, for a field that is true, false or null.
 function TriState({ label, hint, value, onChange, options }) {
@@ -103,6 +96,9 @@ function ModelEdit({ args }) {
     const [model, setModel] = useState();
     const [found, setFound] = useState(null);
     const [context, setContext] = useState(null);
+    const [chatProviders] = useApi('/models/providers');
+    // Labels in the UI's language where it has one, else the provider's own.
+    const chat = (chatProviders || []).map(info => ({ ...info, label: providerText('provider', info.name) || info.label }));
     const set = patch => setModel(current => ({ ...current, ...patch }));
 
     const detectContext = async refresh => {
@@ -114,6 +110,8 @@ function ModelEdit({ args }) {
         }
     };
     useEffect(() => {
+        // The form needs the providers to know which window to show at once.
+        if (chatProviders === undefined) return;
         const open = data => {
             const loaded = { ...NEW_MODEL, ...data, kind: data.kind || 'chat', options: data.options || {} };
             loaded.extra = JSON.stringify(otherOptions(loaded.options), null, 2);
@@ -121,31 +119,37 @@ function ModelEdit({ args }) {
             setModel(loaded);
             // A local server is cheap to ask, so its window is shown at once; a
             // paid provider is asked only with the button.
-            if (id && loaded.kind === 'chat' && !isRemote(loaded.provider)) detectContext(false);
+            const remote = (chatProviders || []).find(info => info.name === loaded.provider)?.remote;
+            if (id && loaded.kind === 'chat' && !remote) detectContext(false);
         };
         if (!id) return open({});
         App.api('GET', `/models/${encodeURIComponent(id)}`).then(open, () => {
             App.toast(i18n('models.notFound'), 'danger');
             location.hash = '#/models';
         });
-    }, [id]);
+    }, [id, chatProviders]);
     if (!model) return html`<div class="spinner-border spinner-border-sm"></div>`;
 
     const { kind, provider } = model;
-    const specs = optionSpecs(provider, kind);
+    const choicesOf = nextKind => providersOf(nextKind, chat);
+    // The chat provider's description; an image generator has none.
+    const info = kind === 'image' ? null : chat.find(other => other.name === provider);
+    const specs = optionSpecs(info, kind);
     // The address follows the provider only while it is still one this form
     // filled in: a hand-typed one is the thing the user cannot get back.
-    const urlFor = (nextProvider, nextKind) =>
-        !model.base_url.trim() || isDefaultUrl(model.base_url.trim()) ? defaultUrl(nextProvider, nextKind) : model.base_url;
+    const isDefaultUrl = url => [...IMAGE_PROVIDERS, ...chat].some(other => other.default_url === url);
+    const urlFor = (nextProvider, nextKind) => !model.base_url.trim() || isDefaultUrl(model.base_url.trim())
+        ? choicesOf(nextKind).find(other => other.name === nextProvider)?.default_url || '' : model.base_url;
     const changeKind = next => {
-        const keep = providersOf(next).some(([value]) => value === provider) ? provider : providersOf(next)[0][0];
+        const keep = choicesOf(next).some(other => other.name === provider) ? provider : choicesOf(next)[0]?.name;
         set({ kind: next, provider: keep, base_url: urlFor(keep, next) });
         setFound(null);
     };
     const changeProvider = next => {
-        // A key saved for another provider must not follow the model to the
-        // CLI, which would use it instead of its own login and fail.
-        set({ provider: next, base_url: urlFor(next, kind), ...(next === 'claude_code' && { api_key: '' }) });
+        // A key saved for another provider must not follow the model to a
+        // command (the CLI), which would use it instead of its own login and fail.
+        const command = choicesOf(kind).find(other => other.name === next)?.command;
+        set({ provider: next, base_url: urlFor(next, kind), ...(command && { api_key: '' }) });
         setFound(null);
     };
     const changeName = name => set({ name, ...(!id && { id: App.slugify(name) }) });
@@ -158,10 +162,9 @@ function ModelEdit({ args }) {
     const findModels = async () => {
         setFound('finding');
         try {
-            // An Ollama or llama.cpp server answers the same /v1/models as a
-            // remote API. The key may be the mask: the server then uses the
-            // stored one, and only towards this model's own address.
-            setFound(await App.api('POST', `/models/${provider === 'anthropic' ? 'anthropic' : 'openai'}/available`,
+            // Asked the provider's way. The key may be the mask: the server
+            // then uses the stored one, and only towards this model's own address.
+            setFound(await App.api('POST', `/models/${encodeURIComponent(provider)}/available`,
                 { base_url: model.base_url.trim(), api_key: model.api_key, model_id: id || null }));
         } catch (error) {
             setFound(null);
@@ -186,8 +189,8 @@ function ModelEdit({ args }) {
         const fields = Object.fromEntries(specs.filter(spec => spec.key in model.options).map(spec => [spec.key, model.options[spec.key]]));
         Object.assign(data, {
             id: model.id.trim(), name: model.name.trim(), base_url: model.base_url.trim(),
-            // llama.cpp needs some name on the wire; a plain server ignores it.
-            model: model.model.trim() || (kind !== 'image' && provider === 'llamacpp' ? 'default' : ''),
+            // Some providers need a name on the wire even when it is ignored.
+            model: model.model.trim() || info?.default_model || '',
             options: { ...otherOptions(other), ...fields },
         });
         try {
@@ -213,11 +216,11 @@ function ModelEdit({ args }) {
     };
 
     const isChat = kind === 'chat';
-    const cli = provider === 'claude_code';
-    const nameHint = kind === 'image' ? i18n('models.modelImageHint') : provider === 'llamacpp' ? i18n('models.modelLlamacppHint') : '';
-    const namePlaceholder = i18n(cli ? 'models.modelClaudeCodePlaceholder'
-        : provider === 'llamacpp' && kind !== 'image' ? 'models.modelLlamacppPlaceholder'
-        : { image: 'models.modelImagePlaceholder', embedding: 'models.modelEmbedPlaceholder' }[kind] || 'models.modelPlaceholder');
+    // base_url holds an executable: no address, no key field.
+    const cli = !!info?.command;
+    const nameHint = kind === 'image' ? i18n('models.modelImageHint') : providerText('model', provider, 'Hint') || '';
+    const namePlaceholder = kind === 'image' ? i18n('models.modelImagePlaceholder')
+        : providerText('model', provider, 'Placeholder') || i18n(kind === 'embedding' ? 'models.modelEmbedPlaceholder' : 'models.modelPlaceholder');
     // The probe reads the stored config: after a provider switch its answer is
     // about the old one until the form is saved.
     const unsavedTarget = provider !== stored.provider || kind !== stored.kind;
@@ -229,8 +232,8 @@ function ModelEdit({ args }) {
         : !context.reachable ? i18n('models.serverOffline')
         : [i18n('models.contextEffective', { n: context.context_window, k: formatTokens(context.context_window), src: i18n('models.ctxSource' + camel(context.context_source)) }),
            context.n_ctx_max && i18n('models.contextMax', { k: formatTokens(context.n_ctx_max) })].filter(Boolean).join(' · ');
-    const optionsHelp = kind === 'image' ? (provider === 'a1111' ? 'models.optionsA1111Help' : 'models.optionsImageOpenaiHelp')
-        : cli ? 'models.optionsClaudeCodeHelp' : isRemote(provider) ? 'models.optionsRemoteHelp' : 'models.optionsLocalHelp';
+    const optionsHelp = kind === 'image' ? i18n(provider === 'a1111' ? 'models.optionsA1111Help' : 'models.optionsImageOpenaiHelp')
+        : providerText('options', provider, 'Help') || i18n(info?.remote ? 'models.optionsRemoteHelp' : 'models.optionsLocalHelp');
     const changed = ['supports_vision', 'supports_audio', 'supports_tools', 'supports_reasoning', 'reasoning', 'context_window']
         .filter(key => isChat && model[key] !== NEW_MODEL[key]).length + Object.keys(model.options).length;
 
@@ -257,9 +260,8 @@ function ModelEdit({ args }) {
             <${TriState} label=${i18n('models.reasoningDefault')} hint=${i18n('models.reasoningDefaultHelp')}
                 value=${model.reasoning} onChange=${value => set({ reasoning: value })}
                 options=${[[null, 'models.reasoningDefaultAuto'], [true, 'models.reasoningDefaultOn'], [false, 'models.reasoningDefaultOff']]} />
-            <${Field} label=${i18n('models.contextWindow')} hint=${i18n({
-                    ollama: 'models.contextHelpOllama', llamacpp: 'models.contextHelpLlamacpp', openai: 'models.contextHelpRemote',
-                    anthropic: 'models.contextHelpAnthropic', claude_code: 'models.contextHelpClaudeCode' }[provider])}>
+            <${Field} label=${i18n('models.contextWindow')}
+                    hint=${providerText('contextHelp', provider) || (info?.remote ? i18n('models.contextHelpRemote') : '')}>
                 <div class="input-group">
                     <input type="number" class="form-control" min="0" step="1024" value=${model.context_window || ''}
                            placeholder=${i18n('models.contextAuto')}
@@ -281,7 +283,7 @@ function ModelEdit({ args }) {
                            placeholder=${spec.hint} onChange=${e => setOption(spec, e.target.value)} />
                 </label>`)}
             </div>
-            <div class="form-text mb-3">${i18n(optionsHelp)}</div>
+            <div class="form-text mb-3">${optionsHelp}</div>
             <${Field} label=${i18n('models.optionsAdvanced')} hint=${i18n('models.optionsAdvancedHelp')}>
                 <textarea class="form-control font-monospace" rows="3" value=${model.extra}
                           onInput=${e => set({ extra: e.target.value })}></textarea>
@@ -299,9 +301,9 @@ function ModelEdit({ args }) {
                     <option value="image">${i18n('models.kindImage')}</option>
                 </select>
             <//>
-            <${Field} label=${i18n('models.provider')} hint=${cli && i18n('models.claudeCodeHelp')}>
+            <${Field} label=${i18n('models.provider')} hint=${kind !== 'image' && providerText('providerHelp', provider)}>
                 <select class="form-select" value=${provider} onChange=${e => changeProvider(e.target.value)}>
-                    ${providersOf(kind).map(([value, label]) => html`<option value=${value}>${label}</option>`)}
+                    ${choicesOf(kind).map(other => html`<option value=${other.name}>${other.label}</option>`)}
                 </select>
             <//>
             <${Field} label=${i18n(cli ? 'models.executable' : 'models.baseUrl')}>
@@ -315,8 +317,8 @@ function ModelEdit({ args }) {
             <${Field} label=${i18n('models.modelName')} hint=${nameHint}>
                 <div class="input-group">
                     <input type="text" class="form-control" value=${model.model} placeholder=${namePlaceholder}
-                           required=${kind !== 'image' && provider !== 'llamacpp'} onInput=${e => set({ model: e.target.value })} />
-                    ${listsModels(provider, kind) && html`
+                           required=${kind !== 'image' && !info?.default_model} onInput=${e => set({ model: e.target.value })} />
+                    ${info?.lists_models && html`
                         <button type="button" class="btn btn-outline-secondary" disabled=${found === 'finding'}
                                 aria-expanded=${Array.isArray(found)} onClick=${() => Array.isArray(found) ? setFound(null) : findModels()}>
                             <i class="bi bi-search"></i> ${i18n('models.find')}</button>`}

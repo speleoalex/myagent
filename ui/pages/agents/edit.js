@@ -122,11 +122,11 @@ function agentSpecs() {
             help: i18n(K + 'respTemp.help'), fmt: v => F.num(v),
             fmtOff: c => i18n(K + 'respTemp.badgeOff', { v: F.num(c.temp) }),
             describeOff: c => ({ text: i18n(K + 'respTemp.b.off', { v: F.num(c.temp) }), muted: true }),
-            // llama.cpp calls tools as text, so this drives every reply after
+            // A model that calls tools as text gets this on every reply after
             // the first results; a native tool caller sees it only in the
             // final answer.
             describe: (v, c) => i18n(K + (v <= 0.3 ? 'respTemp.b.low' : v <= 0.7 ? 'respTemp.b.mid' : 'respTemp.b.high'), { v: F.num(v) })
-                + (c.model ? ' ' + i18n(K + (c.model.provider === 'llamacpp' ? 'respTemp.noteText' : 'respTemp.noteNative'), { model: c.model.name }) : ''),
+                + (c.model ? ' ' + i18n(K + (c.model.text_tools ? 'respTemp.noteText' : 'respTemp.noteNative'), { model: c.model.name }) : ''),
         },
         memory_threshold: {
             int: true, dflt: 4000, min: 200, max: 64000, steps: [1000, 2000, 3000, 4000, 6000, 8000, 12000, 16000, 24000, 32000, 48000, 64000],
