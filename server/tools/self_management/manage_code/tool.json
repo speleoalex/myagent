@@ -1,0 +1,25 @@
+{
+  "name": "Manage Code",
+  "description": "Change MyAgent's own code, with a way back. 'open' = copy the installed code to a working copy and give its path: edit files there with the file tools; 'diff' = the changes in the working copy; 'apply' = check them, install them and restart the server: the change is then on trial until the user keeps it; 'keep' = keep the change on trial; 'undo' = put back the code from before it.",
+  "internal": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": ["open", "diff", "apply", "keep", "undo"]
+      },
+      "fresh": {
+        "type": "boolean",
+        "description": "open: discard the working copy and copy the installed code again."
+      },
+      "reason": {
+        "type": "string",
+        "description": "apply: one line saying what the change does. The user sees it."
+      }
+    },
+    "required": ["action"]
+  },
+  "max_output": 20000,
+  "restore_point": true
+}

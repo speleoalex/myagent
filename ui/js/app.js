@@ -44,6 +44,9 @@ const App = {
         this._wireLogout();
         this.route();
         this.updateActiveNav();
+        // A change to the code on trial is announced on every page.
+        const trialBar = document.getElementById('trial-bar');
+        if (trialBar) render(html`<${TrialBar} />`, trialBar);
     },
 
     /** Identity of the server this UI is talking to: {label, name, color,

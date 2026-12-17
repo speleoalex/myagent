@@ -21,6 +21,9 @@ is offered only to agents that hold EVERY one of them (``skills_for``), so an
 agent that cannot write files never hears about publishing. No ``tools`` means
 every agent.
 
+``{docs_dir}`` in the instructions becomes the folder of the app's own manual
+(``config.DOCS_DIR``) when they are read. It is the only placeholder.
+
 Only the catalogue (id, description) reaches the model, as entries of the
 ``activate_tools`` gate beside the tool categories: a turn's cost is quadratic
 in the prompt and a skill can be long. Asked for a skill, the gate returns its
@@ -67,6 +70,10 @@ MAX_PINNED_BYTES = 8 * 1024
 _HEAD_BYTES = 4096
 # Same rule as tool ids: a folder name that is not one is not a skill.
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+# Filled in by body(), not left to the model: the manual is in a different
+# place in every install mode, and a model copies a path, it does not work
+# one out.
+DOCS_DIR_TOKEN = "{docs_dir}"
 
 # Folders already reported as skipped. Module-level because the scan runs on
 # every turn and a broken folder left on disk would otherwise warn each time
@@ -169,13 +176,13 @@ def skills_for(granted: set[str], found: dict[str, Skill] | None = None) -> list
 
 
 def body(skill: Skill) -> str | None:
-    """The instructions of a skill, front matter removed, or None when the
-    file cannot be read."""
+    """The instructions of a skill, front matter removed and ``{docs_dir}``
+    filled in, or None when the file cannot be read."""
     try:
         text = skill.file.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
-    return split_front_matter(text)[1]
+    return split_front_matter(text)[1].replace(DOCS_DIR_TOKEN, str(config.DOCS_DIR))
 
 
 def pinned_body(skill: Skill) -> str | None:

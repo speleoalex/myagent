@@ -11,7 +11,7 @@
       },
       "prompt": {
         "type": "string",
-        "description": "What to do when the task runs, written so your future self understands it without any other context. Required for 'add'."
+        "description": "What to do when the task runs, written so your future self understands it without any other context. Required for 'add', unless check is given."
       },
       "cron": {
         "type": "string",
@@ -28,6 +28,14 @@
       "task_id": {
         "type": "string",
         "description": "Which task to update or delete, as shown by 'list'."
+      },
+      "check": {
+        "type": "object",
+        "description": "Optional. One of your tools, run when the task is due without waking you: empty output or NOOP = nothing to do; ERROR = the task failed; any other output wakes you with it, or is sent to the user as it is when the task has no prompt. Example: {\"tool\": \"thermostat\", \"args\": {\"action\": \"watch\"}}. {} removes it.",
+        "properties": {
+          "tool": {"type": "string"},
+          "args": {"type": "object"}
+        }
       }
     },
     "required": [

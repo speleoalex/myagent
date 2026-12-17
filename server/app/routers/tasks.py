@@ -9,7 +9,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 
 from app import config
-from app.engine import cron as cron_parser, prompts
+from app.engine import cron as cron_parser, prompts, task_check
 from app.models import INTROSPECTION, Task
 from app.routers.crud import get_or_404, require_absent, require_exists
 
@@ -77,7 +77,7 @@ async def create_task(task: Task, request: Request):
         raise HTTPException(400, "A self-check is switched on with "
                                  "PUT /api/autonomy/{agent_id}/introspection")
     require_absent(store.store, task.id, "Task")
-    _require_agent(request, task.agent_id)
+    _require_agent(request, task)
     return store.save(task)
 
 
@@ -88,7 +88,7 @@ async def update_task(task_id: str, task: Task, request: Request):
     _refuse_job(store, task_id)
     if task.job is not None:
         raise HTTPException(400, "A background job is started by call_agent, not here")
-    _require_agent(request, task.agent_id)
+    _require_agent(request, task)
     task.id = task_id                       # the path wins over the body
     # Runtime fields belong to the scheduler, not to the client: keep what is
     # on disk so a stale form cannot erase the last run's outcome. The kind
@@ -141,5 +141,10 @@ def _refuse_job(store, task_id: str) -> None:
                                  "stop it from the chat that launched it")
 
 
-def _require_agent(request: Request, agent_id: str) -> None:
-    get_or_404(request.app.state.stores.agents, agent_id, "Agent")
+def _require_agent(request: Request, task: Task) -> None:
+    """The task's agent exists and may run the task's check."""
+    agent = get_or_404(request.app.state.stores.agents, task.agent_id, "Agent")
+    refused = task_check.problem(task.check, agent.get("tools", []),
+                                 request.app.state.tool_registry)
+    if refused:
+        raise HTTPException(400, f"Invalid check: {refused}")

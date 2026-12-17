@@ -24,6 +24,7 @@ touches your data:
 ├── memory/      # per-agent long-term memory (only for agents that enable it)
 ├── autonomy/    # state and run log of the agents that ran a task
 ├── state/       # what each tool remembers between runs (MYAGENT_STATE_DIR), one folder per tool
+├── restore/     # restore points (0700): code, your tools and skills, config — see below
 ├── cache/       # derived data, safe to delete (pdftext/: PDF text layers; index/: semantic indexes)
 └── logs/        # debug.log (only while the debug trace is on in Settings)
 ```
@@ -179,6 +180,115 @@ it choose that agent" is answerable. Each entry is labelled with who made it.
 - Both files **append** across turns and are bounded by rotation at 20 MB
   each (one previous generation is kept).
 
+## Restore points
+
+A restore point is a copy of what an agent or a mistake can break, kept in
+`~/myagent/restore/`. It has four parts:
+
+| Part | What it holds |
+|---|---|
+| Code | `server/`, `ui/` and `docs/` of the installed copy, without the virtualenv and `node_modules` |
+| Your tools | `~/myagent/tools/` |
+| Your skills | `~/myagent/skills/` |
+| Configuration | `~/myagent/config/`: agents, models, tasks, settings and the keys |
+
+A point is taken:
+
+- before the first tool call of every turn of an agent that can change MyAgent,
+  that is one holding a tool marked `restore_point` (`manage_tools`,
+  `manage_agents`, `manage_code`). It covers what that turn does with the
+  shell too;
+- before every restore, so a restore can be undone;
+- by hand, from *Settings → Restore points*.
+
+Nothing is written when nothing changed since the newest point. The last 20
+are kept. Sessions, memory, the library and the workspace are not in them.
+When a scheduled task changed something, you get a message naming the files
+and the point to go back to ([Autonomy](AUTONOMY.md#guard-rails)).
+
+*Settings → Restore points* puts back the parts you tick. Files added after the
+point are deleted, the others are written over. Restoring the code or the
+configuration restarts the server. The configuration is not ticked by default:
+putting it back also undoes the tasks and settings you changed since.
+
+The code is in a point only when `install.sh` copied it into a folder of its
+own (`~/myagent/bin`, `/opt/myagent`): a git checkout run in place (`--dev`,
+macOS) or a container image is put back with git or by rebuilding. A point
+taken before the last install or update does not offer its code any more: it
+would be a downgrade under a configuration the newer code may have changed.
+
+From a terminal, with the server stopped and the same environment as the
+service (`MYAGENT_HOME` if you set it):
+
+```bash
+cd ~/myagent/bin/server
+.venv/bin/python -m app.restore_points list
+.venv/bin/python -m app.restore_points restore <id> code tools
+```
+
+### Code on trial
+
+After a change to the code the server runs it on trial, with the code from
+before kept in a restore point. The trial lives in `.trial.json`, beside
+`server/` in the installed copy, and a new install ends it.
+
+- **At every start**, before anything else is loaded, the server looks at the
+  trial (`server/boot_guard.py`). If the previous start with the changed code
+  never got ready, it puts the code from before back and goes on with it. A
+  crash at start therefore costs one restart of the service, not a dead
+  server.
+- **A timed trial** (the one a code change by an agent starts) gives you
+  10 minutes from the moment the server is up (`code_trial_minutes` in
+  `settings.json`; 0 = the guard at start only). Every page then shows a bar
+  with the time left, **Keep** and **Restore**. Nothing kept in time is put
+  back, and the server restarts as soon as no answer is being generated: it
+  covers a server that starts but no longer works, and that you perhaps can
+  no longer reach. Keeping is refused until the server runs with the change:
+  before that, only the guard knows whether it starts.
+- **Restoring the code** from *Settings → Restore points* uses the guard only,
+  with no timer: if the restored code does not start, the server goes back to
+  the code it had before the restore.
+
+When the code goes back on its own, *Settings → Restore points* says when and
+why (`~/myagent/restore/last_rollback.json`).
+
+### Changes to the code by an agent
+
+An agent holding `manage_code` changes the code through a copy:
+
+1. `open` copies `server/`, `ui/` and `docs/` of the installed code into
+   `<workspace>/myagent-src/`, where the agent edits with the file tools;
+2. `diff` shows the change, as a patch from the project root;
+3. `apply` checks it, then installs it on trial (above), behind a restore
+   point, and restarts once no answer is being generated.
+
+`apply` refuses, and changes nothing, when the change touches
+`server/main.py`, `server/boot_guard.py` or `server/tools/` (tools change in
+their own layer, with `manage_tools`), is larger than `code_change_max_files`
+(20) or `code_change_max_lines` (1500) in `settings.json`, meets installed
+code that changed since `open`, has a syntax error (`.py`, `.json`, and `.js`
+when `node` is installed), or does not start: the copy is first started as a
+server of its own, with an empty `MYAGENT_HOME` and a free port. A changed UI
+file gets a new `?v=` in `index.html` and `sw.js` a new cache name, so the
+browser loads it.
+
+In a turn nobody watches (a scheduled task, a background job) nobody could
+keep the change, so `apply` stops after the checks and saves it as a
+proposal; the agent's notification target is told. Ask the agent in a chat to
+apply it.
+
+Every change leaves its patch in `<workspace>/myagent-patches/`, headed by the
+commit the installed code came from (`.install.json`, written by
+`install.sh`); a change that went back is renamed `*.undone.patch`. The next
+update replaces the installed code, and the patch is how a change you want to
+keep reaches your git checkout: `git apply <patch>`.
+
+`manage_code` works only on a copy `install.sh` made: a git checkout run in
+place is changed with git.
+
+`POST /api/system/restart` with `{"when_idle": true}` restarts once no answer
+is being generated, instead of refusing or cutting them.
+
 ## Environment variables
 
 ### Network and access
@@ -211,6 +321,7 @@ own, and its own variable wins over the root:
 | `MYAGENT_AVATARS` | `$MYAGENT_HOME/avatars` | one picture per agent, named by its id |
 | `MYAGENT_AUTONOMY` | `$MYAGENT_HOME/autonomy` | state and run log of the agents that ran a task |
 | `MYAGENT_STATE` | `$MYAGENT_HOME/state` | what tools remember between runs; each tool gets its subfolder as `MYAGENT_STATE_DIR` |
+| `MYAGENT_RESTORE` | `$MYAGENT_HOME/restore` | restore points; they hold copies of `config/` with every credential, so keep them where `config/` is |
 | `MYAGENT_LIBRARY` | `$MYAGENT_HOME/library` | offline knowledge folder (library tools) |
 | `MYAGENT_CACHE` | `$MYAGENT_HOME/cache` | derived data — currently the PDF text layers the library search reads; deleting it only costs one re-extraction |
 | `MYAGENT_PLUGINS` | `$MYAGENT_HOME/plugins` | installed plugins |

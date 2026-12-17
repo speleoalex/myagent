@@ -417,7 +417,7 @@ level deep (e.g. the bundled `file_management/` holds `file_read`,
 `make_dir`, `file_move`, `show_file`, `write_pdf`; `library/` holds `local_search` and `local_read`;
 `images/` holds `generate_image`, `edit_image` and `remove_background`;
 `web/` holds `web_search`, `browse_web`, `web_research` and `browser`;
-`self_management/` holds `manage_agents` and `manage_tools`).
+`self_management/` holds `manage_agents`, `manage_tools` and `manage_code`).
 The group name becomes the tools'
 `category`; ids stay global (the leaf folder name), so grouping a tool
 changes nothing for the agents that reference it. An agent's `tools` list can
@@ -530,6 +530,14 @@ The Agents page hides that difference: the catalog is merged into the single
 card grid, where an agent you deleted stays in place as a dimmed card with an
 Import button, and one you edited carries a *modified* badge and a reset
 button — the same two states the Tools page draws.
+
+A native agent's name and description are English in its file, because the
+auto-router and `call_agent` read them. The UI shows them in its own language
+while they are still the shipped text: `I18n.native()` (`ui/js/i18n.js`) looks
+the text up in a dictionary keyed by the English original, at the end of
+`ui/js/i18n/it.js`. An edited text has no entry and is shown as written. When a
+shipped text changes, add an entry for the new one and keep the old: every
+install keeps the copy it was seeded with.
 
 See [TOOLS.md](TOOLS.md) for the full contract and a worked example.
 
@@ -726,11 +734,18 @@ the switch (``TaskStore.set_introspection``, ``PUT
 enabled or disabled after that. Its prompt is usually empty, which means
 ``prompts.INTROSPECTION``, read at every wake and never copied into the task.
 Its wake has its own frame (``build_wake_prompt`` with ``state``): the prompt,
-then ``introspection_state`` (clock, the agent's other enabled tasks with the
-failing and undelivered first, its running background jobs), and none of the
+then ``introspection_state`` (clock, the install's problems from
+``engine/health.py`` when there are any, the agent's other enabled tasks with
+the failing and undelivered first, its running background jobs), and none of the
 "carry the task out now" lines, because NOOP is its normal answer. ``due``
 sorts it after the tasks due with it, it is never the "Next scheduled" line,
 and a non-manual self-check that answers NOOP is not added to the run log.
+The problems are empty on a healthy install, so they cost no tokens there: the
+default model as ``resolve_default`` decides it, the tools failing three times
+in a row (counted in ``ToolRegistry.execute``, which every tool run passes
+through; in memory, cleared by a success), and a rollback of the code newer
+than the task's ``last_run``. ``GET /api/system/problems`` serves the first two
+to *Settings → Diagnostics*.
 
 - **Tasks** (`server/app/models.py` ``Task``, `server/app/storage/tasks.py`) —
   one JSON file per task in ``~/myagent/config/tasks/<id>.json``: an

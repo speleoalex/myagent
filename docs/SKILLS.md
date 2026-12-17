@@ -78,6 +78,10 @@ enabled: false
 
 The folder name is the skill's id: lowercase letters, digits, `-` and `_`.
 
+`{docs_dir}` in the instructions is replaced with the folder that holds this
+manual when the agent reads them. That folder is in a different place in every
+install mode, so a skill cannot write it out. It is the only placeholder.
+
 ## How the agent gets it
 
 Skills are offered through `activate_tools`, the tool an agent with lazy
@@ -144,3 +148,13 @@ the other install lacks is listed when the package is imported.
 | Skill | What it does |
 |---|---|
 | `html-page` | builds a self-contained web page, report or dashboard; shows it in the chat with `show_file`, or writes it into `public_html` when the user wants it online, see [WEB-PUBLISHING.md](WEB-PUBLISHING.md) |
+| `myagent-guide` | answers questions about MyAgent itself from this manual: it searches the `docs/` folder with `local_search` and reads the result with `local_read`. Offered to every agent that holds both tools. The manual is in English, so the skill tells the agent to search with English words; it also says what each file is about |
+| `myagent-agents` | creating or changing an agent with `manage_agents`: partial updates, the whole `tools` list, a description that routes, a short prompt |
+| `myagent-tools` | building a tool with `manage_tools`: the shape of `tool.json`, the contract of the `run` script, save then test |
+| `myagent-automations` | "check X and tell me when Y": the check is a tool that prints nothing or the message, tested both ways, given to the agent that runs it, scheduled as a task with a [check](AUTONOMY.md#checks-wake-the-agent-only-when-there-is-something-to-do) and no prompt, then a test message |
+| `myagent-code` | changing MyAgent's own code with `manage_code`: open, find, edit the working copy, diff, apply ([how it is guarded](CONFIGURATION.md#changes-to-the-code-by-an-agent)) |
+
+The last four are what the bundled MyAgent Manager knows: it holds every tool
+they need, so all four are offered to it, and each is loaded only when a job
+needs it. An agent that holds `manage_tools` for another reason finds the same
+instructions.

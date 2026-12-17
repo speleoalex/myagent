@@ -112,6 +112,7 @@ class JobRunner:
                         reply_to=reply["session_id"], reply_kind=reply["kind"],
                         origin=reply.get("origin") or {},
                         unattended=executor.unattended,
+                        external=executor.external,
                         sandboxed=bool(getattr(executor, "sandboxed", False)),
                         model_override=executor.model_override,
                         reasoning=executor.reasoning_choice, chain=chain))
@@ -203,6 +204,7 @@ class JobRunner:
         except ValueError as e:
             return self._finish(t, "failed", str(e))
         executor.unattended = job["unattended"]
+        executor.external = job.get("external", False)
         executor.continues = not last
         message = (t["prompt"] if turn == 1
                    else prompts.JOB_CONTINUE.format(turn=turn, total=MAX_TURNS))
@@ -211,7 +213,8 @@ class JobRunner:
 
         async def drive(run):
             out["response"] = await run_channel_turn(req, self.named, executor,
-                                                     event_sink=run.emit)
+                                                     event_sink=run.emit,
+                                                     external=executor.external)
 
         job["started"] = now_iso()
         self.tasks.save_job(t)
@@ -321,6 +324,7 @@ class JobRunner:
             executor = None
         if executor is not None:
             executor.unattended = job["unattended"]
+            executor.external = job.get("external", False)
             executor.opening_steps = [step]
             executor.history_message = header
             executor.reply_to = reply_address(job["reply_kind"], job["reply_to"],
@@ -377,7 +381,8 @@ class JobRunner:
             try:
                 response = await run_channel_turn(req, self.named, executor,
                                                   reply_to=executor.reply_to,
-                                                  report_of=t["id"])
+                                                  report_of=t["id"],
+                                                  external=executor.external)
                 reply, resources = response.reply, _trace_resources(response.trace)
             except Exception as e:
                 log.warning("job %s: report turn failed (%s), result recorded "

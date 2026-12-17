@@ -371,6 +371,13 @@ if [ -z "$IN_PLACE" ]; then
            "$INSTALL_DIR/docs_local" "$INSTALL_DIR/.claude" "$INSTALL_DIR/tests" \
            "$INSTALL_DIR/install.sh" "$INSTALL_DIR/uninstall.sh" "$INSTALL_DIR/update.sh" "$INSTALL_DIR/.gitignore" \
            "$INSTALL_DIR/setup.sh" "$INSTALL_DIR/deploy.sh" "$INSTALL_DIR/deploy-macos.sh"
+
+    # Which install this copy is, and from which commit. A restore point of the
+    # code is valid only for the install it was taken in, and a patch of the
+    # code says which commit it applies to (server/app/restore_points.py).
+    COMMIT="$(git -C "$SOURCE_DIR" -c safe.directory="$SOURCE_DIR" rev-parse HEAD 2>/dev/null || true)"
+    printf '{"installed_at": "%s", "commit": "%s"}\n' \
+        "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$COMMIT" > "$INSTALL_DIR/.install.json"
 else
     echo "[1/5] In place: $INSTALL_DIR"
 fi

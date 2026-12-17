@@ -107,6 +107,15 @@ DEFAULT_TOOLS_DIR = APP_DIR / "tools"
 DEFAULT_SKILLS_DIR = APP_DIR / "skills"
 SKILLS_DIR = _runtime_dir("MYAGENT_SKILLS", "skills")
 
+# The app's own manual, shipped beside the code. A SKILL.md names it as
+# {docs_dir} (app/skills.py): every install mode puts it somewhere else.
+DOCS_DIR = PROJECT_ROOT / "docs"
+
+# Restore points (app/restore_points.py): archives of the code, the user's
+# tools and skills, and CONFIG_DIR. They hold every credential CONFIG_DIR
+# holds, hence 0700 and a place in the sandbox's hidden folders.
+RESTORE_DIR = _runtime_dir("MYAGENT_RESTORE", "restore")
+
 def ensure_tools_dir() -> Path:
     """Make sure TOOLS_DIR exists. Nothing is seeded: the bundled catalog
     (DEFAULT_TOOLS_DIR) is served directly as the read-only underlay of the

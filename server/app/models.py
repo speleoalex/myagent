@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 from datetime import datetime
@@ -239,6 +240,7 @@ class TaskJob(BaseModel):
     origin: dict = {}
     # Carried from the turn that launched it, as call_agent carries them.
     unattended: bool = False
+    external: bool = False
     sandboxed: bool = False
     model_override: str | None = None
     reasoning: bool | None = None
@@ -262,6 +264,25 @@ class TaskJob(BaseModel):
 INTROSPECTION = "introspection"
 
 
+class TaskCheck(BaseModel):
+    """A tool the scheduler runs when the task is due, before any model: what
+    it prints decides whether the agent is woken (app.engine.task_check)."""
+
+    tool: str
+    args: dict = {}
+
+    @field_validator("args", mode="before")
+    @classmethod
+    def args_from_text(cls, v):
+        # A small model often writes the object as a JSON string.
+        if isinstance(v, str):
+            try:
+                v = json.loads(v or "{}")
+            except ValueError:
+                raise ValueError("check args must be a JSON object")
+        return v
+
+
 class Task(BaseModel):
     """One scheduled job: an agent, what it must do, and when.
 
@@ -275,7 +296,12 @@ class Task(BaseModel):
 
     id: str
     agent_id: str
-    prompt: str                     # what the agent is asked to do at wake time
+    # What the agent is asked to do at wake time. May be empty with a check:
+    # then what the check prints is sent to the user as it is, no model.
+    prompt: str = ""
+    # Run first, with no model; the agent is woken only when it prints
+    # something (app.engine.task_check).
+    check: TaskCheck | None = None
     # "" = a task. "introspection" = the agent's self-check, at most one per
     # agent, behind the "Autonomous" switch (TaskStore.set_introspection): its
     # wake shows the agent its own state, and an empty prompt means
@@ -311,6 +337,19 @@ class Task(BaseModel):
         # Empty only on creation: POST /tasks then picks one (TaskStore.new_id).
         return v and _check_id(v)
 
+    @field_validator("check", mode="before")
+    @classmethod
+    def check_or_none(cls, v):
+        """No tool means no check: how a form or manage_tasks removes one."""
+        if isinstance(v, str):
+            try:
+                v = json.loads(v) if v.strip() else None
+            except ValueError:
+                raise ValueError("check must be an object: {\"tool\": ..., \"args\": {...}}")
+        if isinstance(v, dict) and not (v.get("tool") or "").strip():
+            return None
+        return v
+
     @model_validator(mode="after")
     def check_schedule(self) -> "Task":
         # Imported here, not at module scope: models.py is imported by config.py
@@ -321,9 +360,12 @@ class Task(BaseModel):
         self.at = (self.at or "").strip()
         if self.kind not in ("", INTROSPECTION):
             raise ValueError(f"unknown task kind: {self.kind!r}")
+        if self.check and self.kind == INTROSPECTION:
+            raise ValueError("a self-check has no check: it looks at the agent's state")
         # A self-check without a prompt asks prompts.INTROSPECTION.
-        if not self.prompt.strip() and self.kind != INTROSPECTION:
-            raise ValueError("prompt is required: a task must say what to do")
+        if not self.prompt.strip() and self.kind != INTROSPECTION and not self.check:
+            raise ValueError("prompt is required: a task must say what to do "
+                             "(or have a check whose output is sent as it is)")
         if self.cron:
             cron_parser.parse(self.cron)   # raises ValueError with a readable message
         elif self.at:
@@ -814,6 +856,15 @@ class Settings(BaseModel):
     # The agents' working directory (absolute path). Empty = the default under
     # MYAGENT_HOME; MYAGENT_WORKSPACE, when set, wins. See config.workspace_dir.
     workspace_dir: str = ""
+    # manage_code apply (app/tools/code_tools.py): a change over these is
+    # refused. Guards against a change gone out of control, not limits on
+    # what a capable model may do: settings.json only.
+    code_change_max_files: int = Field(default=20, ge=1)
+    code_change_max_lines: int = Field(default=1500, ge=1)
+    # Minutes a change to the code stays on trial once the server is up with
+    # it: not kept by then, it goes back (boot_guard.py). 0 = no deadline,
+    # only the guard at boot.
+    code_trial_minutes: int = Field(default=10, ge=0, le=1440)
     # No connectors_base_url / connectors_api_key any more: notify_user reaches
     # the connectors plugin in-process, so there is no URL or bearer key to
     # configure. Pydantic ignores unknown keys, so an existing settings.json

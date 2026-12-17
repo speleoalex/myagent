@@ -53,6 +53,7 @@ Each of these is equivalent to full control of the instance:
 | `file_write`, `file_edit`, `file_append`, `file_move` | Paths are not confined to the workspace: the agent can rewrite `~/myagent/config/agents/*.json` or drop a new tool into `~/myagent/tools`. |
 | `manage_tools` | Writes code that the server then runs. |
 | `manage_agents` | Edits the tool list of any agent. |
+| `manage_code` | Changes the server's own code. Checked, on trial and undoable ([Code on trial](CONFIGURATION.md#code-on-trial)), but code that runs as the server user. |
 | `browser` | Opens `file:` addresses and pages on this machine: it can read the API key and then use the web UI like you do. |
 | `call_agent` | Toward an agent that holds any of the above. The caller writes the message, the called agent's tools do the work. |
 | An MCP server | Whatever its tools can do. |
@@ -73,6 +74,17 @@ only that tool (Home Automation) cannot give itself more. It still reaches
 every other service on the machine and on the LAN, which is its job. A reverse
 proxy in front of MyAgent is a second address for the same API: set an API key
 when you use one.
+
+**From a messaging channel MyAgent cannot be changed.** In a turn that comes
+from Telegram, mail or a satellite (and in the agents it calls and the jobs it
+launches) the tools that change MyAgent itself, `manage_agents`,
+`manage_tools` and `manage_code`, are not offered, and a call to one is
+refused: whoever can write to the bot is not necessarily you, and a channel
+has no *Keep* button. Ask for those changes in the web chat. A scheduled task
+may still use them, behind a restore point, and you are told what it changed
+([Autonomy](AUTONOMY.md#guard-rails)). This holds for those three tools only:
+`shell_exec` and the file tools reach the same files, so an agent you talk to
+from a channel should not hold them either if that matters to you.
 
 None of this is a sandbox: that is a separate switch, described next. And if
 two people need different levels of trust, give each their own instance under

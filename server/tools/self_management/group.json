@@ -1,4 +1,4 @@
 {
   "name": "Self management",
-  "description": "inspect and change MyAgent itself: the agents it runs and the tools they call."
+  "description": "inspect and change MyAgent itself: the agents it runs, the tools they call and its own code."
 }

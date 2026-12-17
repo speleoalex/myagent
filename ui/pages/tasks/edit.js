@@ -121,6 +121,42 @@ function Runs({ id }) {
     })}</div>`;
 }
 
+/** The tool run before the agent is woken (Task.check): one of the agent's
+ *  own tools and not an internal one, as the server requires. One it no
+ *  longer holds stays listed, so the form never drops it unseen. */
+function CheckField({ task, agent, set }) {
+    const [tools] = useApi('/tools');
+    const grants = agent?.tools || [];
+    const usable = (tools || []).filter(tool => !tool.internal
+        && (grants.includes(tool.id) || (tool.category && grants.includes(tool.category + '/*'))));
+    const current = task.checkTool;
+    return html`
+        <${Field} label=${i18n('tasks.fieldCheck')} hint=${i18n('tasks.checkHelp')}>
+            <select class="form-select" value=${current} onChange=${e => set({ checkTool: e.target.value })}>
+                <option value="">${i18n('tasks.checkNone')}</option>
+                ${current && !usable.some(tool => tool.id === current) && html`<option value=${current}>${current}</option>`}
+                ${usable.map(tool => html`<option value=${tool.id}>${tool.name} (${tool.id})</option>`)}
+            </select>
+        <//>
+        ${current && html`<${Field} label=${i18n('tasks.checkArgs')}>
+            <input type="text" class="form-control font-monospace" value=${task.checkArgs} placeholder='{"action": "watch"}'
+                   onInput=${e => set({ checkArgs: e.target.value })} />
+        <//>`}`;
+}
+
+/** The form's check controls as the Task.check the server stores, or { error }. */
+function checkOf(task) {
+    if (!task.checkTool) return { check: null };
+    let args = {};
+    try {
+        args = task.checkArgs.trim() ? JSON.parse(task.checkArgs) : {};
+    } catch {
+        return { error: i18n('tasks.errCheckArgs') };
+    }
+    if (!args || typeof args !== 'object' || Array.isArray(args)) return { error: i18n('tasks.errCheckArgs') };
+    return { check: { tool: task.checkTool, args } };
+}
+
 function TaskEdit({ args, query }) {
     const [id] = args;
     const [agents] = useApi('/agents');
@@ -132,6 +168,8 @@ function TaskEdit({ args, query }) {
         const open = data => {
             const loaded = { agent_id: '', prompt: '', enabled: true, history_runs: 0, source: 'user', ...data };
             loaded.controls = scheduleControls(loaded);
+            loaded.checkTool = loaded.check?.tool || '';
+            loaded.checkArgs = Object.keys(loaded.check?.args || {}).length ? JSON.stringify(loaded.check.args) : '';
             setStored(loaded);
             setTask(loaded);
         };
@@ -146,12 +184,14 @@ function TaskEdit({ args, query }) {
     const agent = (agents || []).find(a => a.id === task.agent_id);
     // The agent's self-check: its prompt may stay empty (the default is then
     // asked), and it stays with its agent, which has at most one.
-    const check = task.kind === 'introspection';
+    const selfCheck = task.kind === 'introspection';
     const save = async () => {
         const schedule = scheduleOf(task.controls);
         if (schedule.error) return App.toast(schedule.error, 'danger');
-        const { controls, ...data } = task;
-        Object.assign(data, schedule, { prompt: task.prompt.trim() });
+        const check = checkOf(task);
+        if (check.error) return App.toast(check.error, 'danger');
+        const { controls, checkTool, checkArgs, ...data } = task;
+        Object.assign(data, schedule, check, { prompt: task.prompt.trim() });
         try {
             if (id) await App.api('PUT', `/tasks/${encodeURIComponent(id)}`, data);
             else await App.api('POST', '/tasks', data);
@@ -180,23 +220,25 @@ function TaskEdit({ args, query }) {
                    onInput=${e => set({ history_runs: Math.max(0, parseInt(e.target.value, 10) || 0) })} />
             <span class="input-group-text">${i18n('tasks.historyUnit')}</span>
         </div>
-    <//>`;
-    return html`<${FormPage} title=${check ? i18n('tasks.selfCheck') : i18n(id ? 'tasks.editTitle' : 'tasks.newTitle')} back="#/tasks"
+    <//>
+    ${!selfCheck && html`<${CheckField} task=${task} agent=${agent} set=${set} />`}`;
+    const promptHelp = selfCheck ? 'tasks.selfCheckPromptHelp' : task.checkTool ? 'tasks.checkPromptHelp' : 'tasks.promptHelp';
+    return html`<${FormPage} title=${selfCheck ? i18n('tasks.selfCheck') : i18n(id ? 'tasks.editTitle' : 'tasks.newTitle')} back="#/tasks"
             dirty=${JSON.stringify(task) !== JSON.stringify(stored)} onSave=${save}
             saveLabel=${i18n(id ? 'common.save' : 'common.create')}
             actions=${[id && { label: i18n('common.delete'), icon: 'bi-trash', danger: true, onClick: remove }]}>
-        <${Section} advanced=${advanced} changed=${task.history_runs ? 1 : 0}>
+        <${Section} advanced=${advanced} changed=${(task.history_runs ? 1 : 0) + (task.checkTool ? 1 : 0)}>
             <${Field} label=${i18n('tasks.fieldAgent')}
                       hint=${agent && agent.enabled === false && html`<span class="text-warning-emphasis">
                           <i class="bi bi-exclamation-triangle"></i> ${i18n('tasks.agentDisabledHint')}</span>`}>
-                <select class="form-select" value=${task.agent_id} required disabled=${check} onChange=${e => set({ agent_id: e.target.value })}>
+                <select class="form-select" value=${task.agent_id} required disabled=${selfCheck} onChange=${e => set({ agent_id: e.target.value })}>
                     <option value="">${i18n('tasks.pickAgent')}</option>
-                    ${(agents || []).map(a => html`<option value=${a.id}>${a.name}</option>`)}
+                    ${(agents || []).map(a => html`<option value=${a.id}>${App.agentName(a)}</option>`)}
                 </select>
             <//>
-            <${Field} label=${i18n('tasks.fieldPrompt')} hint=${i18n(check ? 'tasks.selfCheckPromptHelp' : 'tasks.promptHelp')}>
-                <textarea class="form-control" rows=${check ? 5 : 3} required=${!check} value=${task.prompt}
-                          placeholder=${check ? task.default_prompt : i18n('tasks.promptPlaceholder')}
+            <${Field} label=${i18n('tasks.fieldPrompt')} hint=${i18n(promptHelp)}>
+                <textarea class="form-control" rows=${selfCheck ? 5 : 3} required=${!selfCheck && !task.checkTool} value=${task.prompt}
+                          placeholder=${selfCheck ? task.default_prompt : i18n('tasks.promptPlaceholder')}
                           onInput=${e => set({ prompt: e.target.value })}></textarea>
             <//>
             <${ScheduleField} controls=${task.controls} set=${setControls} />

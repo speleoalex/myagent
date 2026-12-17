@@ -43,6 +43,11 @@ survives the next time you switch it on.
 At every self-check the agent is shown its state, built by the server:
 
 - the date and time;
+- what is wrong with the install, only when something is: the default model
+  falling back to another or not answering, a tool that failed three times in
+  a row (with its last error), the code that went back on its own since the
+  previous self-check (see [Configuration](CONFIGURATION.md#code-on-trial)).
+  *Settings → Diagnostics* shows the first two under *System status*;
 - its other enabled tasks with their last outcome, the ones that **failed** or
   were **not delivered** listed first;
 - the background jobs it started that are still running;
@@ -89,6 +94,36 @@ previous runs, each as the request and the final reply, never the tool calls
 and never another task's runs. They may fill at most a quarter of the model's
 context; what doesn't fit is dropped oldest first.
 
+## Checks: wake the agent only when there is something to do
+
+A task that watches something (the heating, a disk, a web page) finds nothing
+on most rounds, and every round is still a whole turn of the model. A **check**
+moves the looking into a tool. When the task is due, the scheduler runs that
+tool first, with no model, and reads what it printed:
+
+| The check prints | What happens |
+|---|---|
+| nothing, or `NOOP` | nothing to do: the task moves on, no turn, no token |
+| a line starting with `ERROR` | the task failed: it is retried and you are notified, as for a failed wake |
+| anything else | the agent is woken, with the output under the task's order |
+
+A task with a check may leave *What it should do* empty: then the output is
+sent to you as it is, through the agent's notification target, and no model is
+involved at all. An alarm then still arrives with the model down or busy.
+
+Set it on the task form, under *Advanced*: one of the agent's own tools (not an
+internal one such as `call_agent`) and its arguments as JSON. Or ask the agent:
+`manage_tasks` takes the same `check`, as `{"tool": ..., "args": {...}}`. The
+tool runs as in one of the agent's turns, with its permissions, its environment
+and its sandbox. A check does not count toward `max_wakes_per_hour` and the
+rounds that find nothing are not added to the run log; the wake that follows
+a finding counts as usual.
+
+A tool written for this keeps its own rule and state: it remembers in
+`MYAGENT_STATE_DIR` what it has already reported, and prints only what is new.
+The `thermostat` add-on's `watch` action is an example
+([contrib/tuya-thermostat](../contrib/tuya-thermostat/README.md)).
+
 ## Useful pieces to give an agent with tasks
 
 - **`manage_tasks`** — it schedules, reviews and cancels its own work
@@ -126,7 +161,7 @@ not optional:
 
 | Limit | Default | What it does |
 |---|---|---|
-| `max_wakes_per_hour` | 12 | ceiling on wakes in a rolling hour, one per task run; tasks over it wait, nothing is lost |
+| `max_wakes_per_hour` | 12 | ceiling on wakes in a rolling hour, one per turn (a check that finds nothing is not one); tasks over it wait, nothing is lost |
 | `max_consecutive_errors` | 5 | failures in a row of one task after which you are **notified** |
 | `wake_timeout_s` | 600 | a stuck turn is cancelled |
 
@@ -157,6 +192,15 @@ agent's own notify target, naming the agent, the task and the actual error, and
 one more when the task works again. The scheduler sends it, not the agent: an
 agent that cannot complete a turn cannot report that it can't. Set it to `0` to
 never be notified.
+
+**What a wake changed in MyAgent is told too.** When an agent that can change
+MyAgent (one holding `manage_agents`, `manage_tools` or `manage_code`, or
+calling one that does) changes agents, tools, skills, settings or code during
+a wake, the scheduler sends the list of changed files and the
+[restore point](CONFIGURATION.md#restore-points) taken before the change.
+Rescheduled tasks are left out of it. A change to the code is never installed
+by a wake: it becomes a proposal
+([Changes to the code by an agent](CONFIGURATION.md#changes-to-the-code-by-an-agent)).
 
 *Run now* on a task skips its retry delay and the hourly limit;
 `POST /api/autonomy/{id}/resume` skips the delay of every task of the agent.

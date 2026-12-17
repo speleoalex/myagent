@@ -21,6 +21,11 @@ junk turns/day), but the task still counts as run, with no ``last_reply``:
 "seen, chose not to act" is a legitimate outcome. Any tool call means the turn
 is persisted (actions must be auditable).
 
+A task with a check (Task.check, ``app.engine.task_check``) runs one tool
+first, with no model. Nothing found is a NOOP run, an ERROR a failed one; news
+wakes the agent with it under the order, or, when the task has no prompt, goes
+to the user as it is. Only the turn counts toward ``max_wakes_per_hour``.
+
 Single-wake guarantee, three layers: the ``_wakes`` task map, the
 ``live.is_active`` check before ``live.start`` (which silently overwrites!),
 and the drive taking ``named_sessions.lock(sid)``, the same lock
@@ -50,12 +55,12 @@ import shutil
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from app import config
-from app.engine import prompts
+from app import config, restore_points
+from app.engine import health, prompts, task_check
 from app.engine.executor import NOTIFY_USER, AgentExecutor, newest_turns
 from app.engine.jobs import reply_address
 from app.engine.memory_compactor import cancel_compaction, schedule_compaction
-from app.models import INTROSPECTION, Agent, AutonomousConfig, ChatMessage
+from app.models import INTROSPECTION, Agent, AutonomousConfig, ChatMessage, TaskCheck
 from app.storage.sessions import (memory_context, now_iso, read_json,
                                   recent_tools, record_turn, steps_from,
                                   write_json)
@@ -133,6 +138,12 @@ def _iso_in(seconds: float) -> str:
 # "fails sometimes" from "failed once", small enough to rewrite every wake.
 RUN_LOG_MAX = 50
 
+# What an unattended turn changed (_report_changes). The tasks are left out:
+# the scheduler itself rewrites them at every wake, and scheduling is not a
+# change to MyAgent (manage_tasks takes no restore point).
+SCHEDULER_WRITES = "config/tasks/"
+CHANGES_SHOWN = 8
+
 # Naming convention of the dedicated per-agent autonomous session. Owned here;
 # other layers (the sessions router) must use these helpers, never the literal.
 AUTONOMOUS_PREFIX = "autonomous_"
@@ -195,6 +206,15 @@ def task_prompt(task: dict) -> str:
     return text
 
 
+def task_label(task: dict) -> str:
+    """A task named in a notice: what it asks, or the check of one that asks
+    nothing (its output goes to the user as it is)."""
+    text = task_prompt(task)
+    if not text and task.get("check"):
+        text = task_check.describe(TaskCheck(**task["check"]))
+    return _short(text, 80)
+
+
 def task_history(session: dict, task: dict | None, budget_tokens: int,
                  estimate) -> list[ChatMessage]:
     """The previous runs the task asked to see (Task.history_runs), as
@@ -234,10 +254,12 @@ def task_history(session: dict, task: dict | None, budget_tokens: int,
 
 def build_wake_prompt(agent: Agent, task: dict | None,
                       granted_tools: set[str] | None = None,
-                      next_task: dict | None = None, state: str = "") -> str:
+                      next_task: dict | None = None, state: str = "",
+                      found: str = "") -> str:
     """The user message of a wake. A self-check (Task.kind introspection)
     gets its own frame: what it asks, then ``state``, and NOOP as the normal
-    answer, because it is a look around and not an order."""
+    answer, because it is a look around and not an order. ``found`` is what
+    the task's check printed, the reason this wake happens at all."""
     # Group wildcards (<category>/*) in agent.tools hide the concrete ids, so
     # the caller passes the expanded set; fall back to the raw list when not.
     granted = granted_tools if granted_tools is not None else set(agent.tools)
@@ -263,6 +285,10 @@ def build_wake_prompt(agent: Agent, task: dict | None,
         # carried out by half.
         lines.append("\nTask due now, carry it out in THIS wake:\n"
                      f"[{_when(task)}] {(task.get('prompt') or '').strip()}")
+        if found:
+            # Data under the order, the whole of it: it is what the task acts on.
+            lines.append(f"Output of its check ({task_check.describe(TaskCheck(**task['check']))}):\n"
+                         f"{found}")
         # "Last chance" is literally true (a successful turn advances the task
         # to its next occurrence) and it is what stops the model from deferring.
         # The tool is named only when the agent holds it: this text is what
@@ -297,7 +323,7 @@ def build_wake_prompt(agent: Agent, task: dict | None,
         lines.append("\nNo task is due — this is a manual wake.")
     if next_task:
         lines.append(f"\nNext scheduled: {next_task.get('next_at') or '?'} — "
-                     f"{_short(next_task.get('prompt') or '', 120)}")
+                     f"{task_label(next_task)}")
     if "notify_user" in granted:
         lines.append("\nTo contact the user, use the notify_user tool "
                      "(it takes a subject and file attachments as separate "
@@ -336,16 +362,20 @@ def build_wake_prompt(agent: Agent, task: dict | None,
     return "\n".join(lines)
 
 
-def introspection_state(tasks, agent_id: str, check_id: str) -> str:
-    """The state a self-check looks at: the clock, the agent's other enabled
-    tasks, the failing and undelivered first, and the background jobs it
-    started that are still running. Memory is not here: the executor adds it
-    to every turn of an agent that has it."""
+def introspection_state(tasks, agent_id: str, check_id: str,
+                        install_problems: list[str] = ()) -> str:
+    """The state a self-check looks at: the clock, what is wrong with the
+    install (``install_problems``, engine.health.problem_lines), the agent's other
+    enabled tasks, the failing and undelivered first, and the background jobs
+    it started that are still running. Memory is not here: the executor adds
+    it to every turn of an agent that has it."""
     rows = [t for t in tasks.list_all(agent_id)
             if t["id"] != check_id and t.get("enabled", True)]
     problems = [t for t in rows
                 if t.get("errors") or t.get("last_result") == "undelivered"]
     lines = [f"State now ({config.now_local().strftime('%A %d %B %Y %H:%M')}):"]
+    if install_problems:
+        lines += ["Problems:", *install_problems]
     if problems:
         lines += ["Tasks with a problem:"] + [task_line(t) for t in problems]
     others = [t for t in rows if t not in problems]
@@ -525,7 +555,6 @@ class AutonomyService:
         started = now_iso()
         st = self._state(aid)
         st["last_wake"] = started
-        st["wake_history"] = self._wakes_last_hour(st) + [started]
         self._save_state(aid, st)
         result = {"reply": "", "tool_calls": 0, "error": None, "delivery_error": ""}
         timed_out = False
@@ -549,6 +578,15 @@ class AutonomyService:
             # it by itself.
             if agent.folder and await agent.folder.missing():
                 raise FolderMissing(f"the agent's folder is not reachable: {agent.folder.path}")
+            found = ""
+            if task and task.get("check"):
+                found = await self._check(agent, task, result)
+                if not found:
+                    return      # settled with no model; recorded in finally
+            # Only a turn counts toward max_wakes_per_hour: a check is a tool
+            # run, and counting a 5-minute one would use up the hour by itself.
+            st["wake_history"] = self._wakes_last_hour(st) + [started]
+            self._save_state(aid, st)
             executor = await AgentExecutor.create_for_agent(
                 aid, self.tool_registry, self.stores)
             granted = set(self.tool_registry.expand_tool_ids(agent.tools))
@@ -563,10 +601,13 @@ class AutonomyService:
             executor.reply_to = reply_address("named", sid)
             executor.preload_tools = {t for t in WAKE_PROMPT_TOOLS
                                       if t in granted}
-            state = (introspection_state(self.tasks, aid, task["id"])
-                     if task and task.get("kind") == INTROSPECTION else "")
+            state = ""
+            if task and task.get("kind") == INTROSPECTION:
+                state = introspection_state(
+                    self.tasks, aid, task["id"], await health.problem_lines(
+                        self.stores.models, self.tool_registry, task.get("last_run") or ""))
             prompt = build_wake_prompt(agent, task, granted, next_task=upcoming,
-                                       state=state)
+                                       state=state, found=found)
             drive = self._make_autonomous_drive(agent, executor, sid, prompt,
                                                 result, task)
             run = self.live.start(sid, drive, agent_id=aid,
@@ -581,6 +622,7 @@ class AutonomyService:
                 except (asyncio.CancelledError, Exception):
                     pass
             stopped = run.stopped and not timed_out
+            await self._report_changes(agent, executor)
         except FolderMissing as e:
             log.warning("wake of '%s' not started: %s", aid, e)
             result["error"] = str(e)
@@ -592,6 +634,26 @@ class AutonomyService:
             self._finish_wake(agent, cfg, task, result, timed_out,
                               stopped, manual)
 
+    async def _check(self, agent: Agent, task: dict, result: dict) -> str:
+        """Run the task's check. Returns its output when the agent must be
+        woken with it; otherwise settles the run in ``result`` and returns "".
+
+        Nothing or NOOP is a NOOP run, an ERROR a failed one (retried and
+        announced like a failed wake), and news without a prompt is sent to
+        the user as it is: decided here, by the output, never by a model."""
+        found = await task_check.run(TaskCheck(**task["check"]), agent,
+                                     self.tool_registry, self.stores)
+        if not found or _NOOP_RE.match(found):
+            result["reply"] = "NOOP"
+        elif found.startswith("ERROR"):
+            result["error"] = found
+        elif task_prompt(task):
+            return found
+        else:
+            result["reply"] = found
+            result["delivery_error"] = await self._send(agent, found)
+        return ""
+
     def _finish_wake(self, agent: Agent, cfg: AutonomousConfig,
                      task: dict | None, result: dict,
                      timed_out: bool, stopped: bool, manual: bool) -> None:
@@ -601,7 +663,7 @@ class AutonomyService:
         # means "never tell me", and silences the recovery notice too.
         threshold = cfg.max_consecutive_errors
         streak = (task or {}).get("errors", 0)   # as the wake found it
-        label = _short(task_prompt(task) if task else "", 80)
+        label = task_label(task) if task else ""
         if timed_out or result["error"] is not None:
             reason = "wake timed out" if timed_out else result["error"]
             st["last_result"] = "timeout" if timed_out else "error"
@@ -655,10 +717,10 @@ class AutonomyService:
                     self._announce(agent, _RECOVERED_TEXT.format(
                         name=agent.name, task=label, n=streak))
         self._save_state(aid, st)
-        # A self-check that found nothing is most of its rounds: logged, an
-        # hourly NOOP would push the real tasks' runs out of the RUN_LOG_MAX
-        # entries within two days.
-        if not (task and task.get("kind") == INTROSPECTION
+        # A self-check or a check that found nothing is most of their rounds:
+        # logged, an hourly NOOP would push the real tasks' runs out of the
+        # RUN_LOG_MAX entries within two days.
+        if not (task and (task.get("kind") == INTROSPECTION or task.get("check"))
                 and st["last_result"] == "noop" and not manual):
             self._log_run(aid, st, task, result, timed_out, manual)
         log.info("wake of '%s' finished: %s%s", aid, st.get("last_result", ""),
@@ -735,20 +797,45 @@ class AutonomyService:
         Fire-and-forget: this runs inside _finish_wake's bookkeeping, and a
         notice that could not be delivered must not turn into a second failure.
         """
-        sender = self.send_notification
-        if sender is None:
+        if self.send_notification is None:
             return          # no connectors plugin: the log line is all there is
 
         async def deliver() -> None:
-            try:
-                result = await sender(agent, text)
-            except Exception as e:
-                log.warning("could not announce state of '%s': %s", agent.id, e)
-                return
-            if isinstance(result, str) and result.startswith("ERROR"):
-                log.warning("could not announce state of '%s': %s", agent.id, result)
+            failed = await self._send(agent, text)
+            if failed:
+                log.warning("could not announce state of '%s': %s", agent.id, failed)
 
         asyncio.create_task(deliver())
+
+    async def _report_changes(self, agent: Agent, executor) -> None:
+        """What this unattended turn, or an agent it called, changed in
+        MyAgent (agents, tools, skills, settings, code), told to the user
+        with the point to go back to: said by the server, not left to the
+        model. Only a turn that took a restore point can have changed any."""
+        point = executor.restore_point
+        if point is None:
+            return
+        changed = [name for name in await asyncio.to_thread(restore_points.changed_since, point)
+                   if not name.startswith(SCHEDULER_WRITES)]
+        if not changed:
+            return
+        shown = ", ".join(changed[:CHANGES_SHOWN])
+        if len(changed) > CHANGES_SHOWN:
+            shown += f" and {len(changed) - CHANGES_SHOWN} more"
+        self._announce(agent, f"While running unattended, {agent.name} changed MyAgent: "
+                              f"{shown}. To undo it: Settings → Restore points, point "
+                              f"{point['id']}.")
+
+    async def _send(self, agent: Agent, text: str) -> str:
+        """Send ``text`` to the agent's notify target: "" once delivered,
+        otherwise why not, as an ERROR line."""
+        if self.send_notification is None:
+            return "ERROR: no channel is installed to reach the user"
+        try:
+            result = await self.send_notification(agent, text)
+        except Exception as e:
+            return f"ERROR: {e}"
+        return result if isinstance(result, str) and result.startswith("ERROR") else ""
 
     def _make_autonomous_drive(self, agent: Agent, executor, sid: str,
                                prompt: str, result: dict, task: dict | None):

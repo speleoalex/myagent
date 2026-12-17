@@ -15,7 +15,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 
-from app import config, skills
+from app import config, restore_points, skills
 from app.engine import embedding, imagegen, prompts, trace
 from app.models import CHAT_KIND, Agent, ChatMessage, ChatResponse, ModelConfig
 from app.engine.default_model import resolve_default
@@ -452,6 +452,9 @@ class AgentExecutor:
         # The tool calls running now, by call number (see _CALL): one, or
         # the delegations of a round that were started together.
         self._calls: dict[int, asyncio.Task] = {}
+        # The restore point of this turn (_restore_point_first): taken once,
+        # awaited by every call of the turn. None until the first call.
+        self._restore_task: asyncio.Task | None = None
         # Live sub-agent events (agent_event envelopes, see push_sub_event);
         # drained by _follow WHILE the call_agent tool task runs, so the user
         # watches the sub-agent work instead of a frozen spinner.
@@ -532,6 +535,16 @@ class AgentExecutor:
         # of a messaging channel, and is what talked the model out of
         # attaching the file it had just drawn (tools/resources.py:_note).
         self.unattended: bool = False
+        # A turn from outside: a messaging channel (channel_turn), a job it
+        # launched, an agent it called. The tools that change MyAgent itself
+        # ("restore_point": true) are then neither offered nor run: whoever
+        # can write to the bot is not necessarily the owner, and a channel has
+        # no Keep button. Propagated like `unattended`.
+        self.external: bool = False
+        # The restore point this turn, or an agent it called, took before its
+        # first tool (_restore_point_first): the way back from what it
+        # changed, which an unattended turn reports (AutonomyService).
+        self.restore_point: dict | None = None
         # The tasks THIS wake was handed, so manage_tasks can stop reporting a
         # recurring task's previous occurrence as its current state (see
         # task_line): that row is the agent's own memory of the job, and read
@@ -901,8 +914,15 @@ class AgentExecutor:
 
     def _granted_tools(self) -> set[str]:
         """The agent's tool grants with group wildcards (``<category>/*``)
-        expanded — the wildcard-aware form of ``x in self.agent.tools``."""
-        return set(self.tool_registry.expand_tool_ids(self.agent.tools))
+        expanded — the wildcard-aware form of ``x in self.agent.tools``.
+        Without the tools that change MyAgent in a turn from outside."""
+        granted = set(self.tool_registry.expand_tool_ids(self.agent.tools))
+        if self.external:
+            granted = {tid for tid in granted if not self._changes_myagent_tool(tid)}
+        return granted
+
+    def _changes_myagent_tool(self, tool_id: str) -> bool:
+        return bool((self.tool_registry.get_definition(tool_id) or {}).get("restore_point"))
 
     def _device_defs(self, remote: list) -> list[dict]:
         """The device tools this turn offers (Agent.device_tools): those of the
@@ -954,6 +974,8 @@ class AgentExecutor:
         after a forced rescan, covers a tool created this turn inside a granted
         category (the scan is debounced). The gate is held by no one: it is
         callable when the turn offers it."""
+        if self.external and self._changes_myagent_tool(tool_id):
+            return False
         if tool_id == _ACTIVATE_TOOLS and (self._lazy_catalogue or self._turn_skills):
             return True
         if any(d["id"] == tool_id for d in self._full_tool_defs):
@@ -1077,10 +1099,14 @@ class AgentExecutor:
         async def run() -> str:
             _CALL.set(call)
             if not self._may_call(func_name):
-                # Same text as a name the registry does not know: whether the
-                # tool exists elsewhere is none of this agent's business.
                 log.warning("Agent '%s' called '%s', which it does not hold — refused",
                             self.agent.id, func_name)
+                # Held, but not from here: said, so the model can tell the user.
+                if self.external and self._changes_myagent_tool(func_name):
+                    return (f"ERROR: '{func_name}' changes MyAgent: not from a messaging "
+                            "channel. The user can ask for it in the web chat.")
+                # Same text as a name the registry does not know: whether the
+                # tool exists elsewhere is none of this agent's business.
                 return f"ERROR: Unknown tool '{func_name}'"
             # The lazy-tools safety net, on the single funnel every execution
             # passes through. A model that names a tool its agent HOLDS gets it
@@ -1090,10 +1116,41 @@ class AgentExecutor:
             # Loading it here also means the schema is in the next payload, so
             # the model can correct a bad argument.
             self._lazy_autoload(func_name)
+            failed = await self._restore_point_first(func_name)
+            if failed:
+                return failed
             if func_name in self._device_of:
                 return await self._device_of[func_name].call(func_name, func_args)
             return await self.tool_registry.execute(func_name, func_args, executor=self)
         self._calls[call] = asyncio.create_task(run())
+
+    def _changes_myagent(self) -> bool:
+        """Whether this agent holds a tool marked ``"restore_point": true``
+        in its tool.json: one that rewrites agents, tools or code. The whole
+        grant, also from outside: the point covers its shell too."""
+        return any(self._changes_myagent_tool(tid)
+                   for tid in self.tool_registry.expand_tool_ids(self.agent.tools))
+
+    async def _restore_point_first(self, func_name: str) -> str:
+        """Before the first tool of a turn of an agent that can change MyAgent,
+        a restore point (app/restore_points.py). Every call of the turn waits
+        for it, and what the agent then does with shell_exec or the file tools
+        in the same turn is covered too. "" to go on; an ERROR when no point
+        could be taken: nothing runs without the way back."""
+        if func_name == _ACTIVATE_TOOLS:
+            return ""
+        if self._restore_task is None:
+            if not self._changes_myagent():
+                return ""
+            self._restore_task = asyncio.create_task(asyncio.to_thread(
+                restore_points.create, f"turn:{self.agent.id}"))
+        try:
+            point, _ = await asyncio.shield(self._restore_task)
+        except Exception as e:
+            log.exception("Agent '%s': no restore point taken", self.agent.id)
+            return f"ERROR: no restore point could be taken ({e}); nothing was run."
+        self.restore_point = self.restore_point or point
+        return ""
 
     async def _follow(self, call: int):
         """Wait for a launched call, yielding ("event", ev) for every
@@ -2674,6 +2731,8 @@ class AgentExecutor:
         # which run their own _run_stream_inner), and it never raises.
         await self.tool_registry.ensure_mcp(self.agent.tools)
         tool_defs = self.tool_registry.get_definitions_for_agent(self.agent.tools)
+        if self.external:
+            tool_defs = [d for d in tool_defs if not d.get("restore_point")]
         remote = self.tool_registry.remote_devices
         tool_defs += self._device_defs(
             await remote() if remote and self.agent.device_tools else [])
@@ -2810,6 +2869,7 @@ class AgentExecutor:
         # budget looks finished — it answered — while part of the task was
         # never done (observed: a daily report cut at call 21 of 22).
         self.budget_hit = ""
+        self._restore_task = None
 
         # `or extra_round`: the reserved rounds are the ONE thing allowed past
         # max_iterations, because they are the difference between a turn that

@@ -10,9 +10,9 @@ In the list, *live* marks an agent with at least one enabled task, and
 [Autonomous agents](AUTONOMY.md)); the *Badge legend* below the list explains
 every badge.
 
-## The ten bundled agents
+## The bundled agents
 
-First run seeds ten, each running on the model chosen in **Settings**:
+First run seeds eleven, each running on the model chosen in **Settings**:
 
 | Agent | Does | Needs internet? |
 |---|---|---|
@@ -25,12 +25,24 @@ First run seeds ten, each running on the model chosen in **Settings**:
 | **Conversation** | plain chat, no tools | no |
 | **Tool Manager** | writes new tools for the other agents, and tests them | no |
 | **Agent Manager** | creates and updates the agents themselves | no |
+| **MyAgent Manager** | changes MyAgent itself: agents, tools, [checks that alert you](AUTONOMY.md#checks-wake-the-agent-only-when-there-is-something-to-do), its own [code](CONFIGURATION.md#changes-to-the-code-by-an-agent); it loads the instructions of each job as a [skill](SKILLS.md) | no |
 | **Web Researcher** | searches and reads web pages | yes |
 
 Three are deliberately **not delegatable** (`callable: false`), so Master cannot
 route to them: Tool Manager and Agent Manager, which write code and agents — you
 select those on purpose — and Master itself, which is the entry point rather
 than a target.
+
+**MyAgent Manager** takes over from those two: one agent for every change to
+MyAgent, whose instructions (`myagent-agents`, `myagent-tools`,
+`myagent-automations`, `myagent-code`) are skills it loads when a job needs
+them, not text it carries on every turn. It *is* delegatable, so Master can
+hand it a change. What keeps that safe is not who may call it but where the
+request comes from: from a messaging channel its tools that change MyAgent
+neither appear nor run ([Security](SECURITY.md)), every turn of it takes a
+restore point first, a change to the code goes in on trial, and what it
+changed during a scheduled task is reported to you. Agent Manager and Tool
+Manager still ship alongside it for now.
 
 **Master keeps what its agents told it.** A delegated agent's reply is the only
 record of what it found, so the last few are kept in front of Master on every
@@ -63,6 +75,12 @@ embedded, no CDN), so they render offline and can be copied anywhere as one
 file. Ask for a report, a dashboard, a presentation, or to update a page made
 earlier. Until 2026-12 this was the job of a separate HTML Designer agent;
 installs that already have it keep it.
+
+**Questions about MyAgent itself** ("how do I write a tool?", "what does the
+sandbox stop?") are answered from this manual by the `myagent-guide`
+[skill](SKILLS.md). Every agent that holds `local_search` and `local_read` can
+load it; of the bundled ones that is Librarian. The manual is in English, and
+the answer comes in the language of the question.
 
 **Illustrator** draws with `generate_image` and reworks with `edit_image`, two
 of the three tools of the `images/` group, once an image model is chosen in
@@ -167,10 +185,11 @@ Three groups are moved out of the tool list into a box of their own, where each
 member gets a sentence saying what granting it really means: **autonomy**
 (*Autonomy* tab), **messaging** — `notify_user` with its default recipient,
 under the tool list, since an agent in chat sends messages too — and **self
-management** — `manage_agents` and `manage_tools`, under the tool list. The
-last box is the one to read twice: an agent that can
-write agents can give itself any permission, and an agent that can write tools
-can run new code on the machine. Both are granted one tool at a time, never as
+management** — `manage_agents`, `manage_tools` and `manage_code`, under the
+tool list. The last box is the one to read twice: an agent that can
+write agents can give itself any permission, an agent that can write tools
+can run new code on the machine, and one that changes the code changes the
+server itself (checked, on trial and undoable, but code all the same). Both are granted one tool at a time, never as
 a whole category, so a tool added to the group later cannot widen an agent that
 already exists.
 
@@ -332,10 +351,10 @@ Python library, or whatever your hardware speaks. See [TOOLS.md](TOOLS.md).
 
 ## Writing your own agents
 
-Create one from **Agents → New**, or let the AI do it: the **Agent Manager**
-creates and updates agents (through `manage_agents`), and the **Tool Manager**
-writes and tests their tools (through `manage_tools`). Both are deliberately
-not reachable by delegation — you select them on purpose.
+Create one from **Agents → New**, or let the AI do it: the **MyAgent
+Manager** creates and updates agents (through `manage_agents`) and writes and
+tests their tools (through `manage_tools`), as do the older **Agent Manager**
+and **Tool Manager**, which are not reachable by delegation.
 
 A good agent is narrow. Every tool description ends up in the model's prompt,
 so an agent with thirty tools spends its context explaining itself instead of

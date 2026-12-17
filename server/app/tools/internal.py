@@ -19,9 +19,9 @@ from pathlib import Path
 # Module-level on purpose (no import cycle: executor -> registry, and neither
 # imports this module; main.py wires the handlers after both are loaded).
 from app import config as app_config
-from app.engine import cron as cron_parser, prompts
+from app.engine import cron as cron_parser, prompts, task_check
 from app.engine.executor import AgentExecutor
-from app.models import INTROSPECTION, Task
+from app.models import INTROSPECTION, Task, TaskCheck
 from app.storage.channel_sessions import held_by_caller
 from app.storage.sessions import now_iso
 
@@ -169,6 +169,9 @@ async def call_agent_handler(
         # must not be told its files reached anybody either.
         unattended = bool(getattr(executor, "unattended", False))
         sub_executor.unattended = unattended
+        # So does a turn from outside (executor.external): an agent called
+        # from a channel cannot change MyAgent either.
+        sub_executor.external = bool(getattr(executor, "external", False))
         # The user's device follows the delegation; the called agent's own
         # device_tools flag still decides whether it gets the tools.
         sub_executor.device = getattr(executor, "device", None)
@@ -181,6 +184,10 @@ async def call_agent_handler(
             attachments=forwarded or None,
             event_sink=lambda ev: executor.push_sub_event(agent_id, ev),
         )
+        # What the called agent changed is this turn's change too: an
+        # unattended caller reports it (AutonomyService._report_changes).
+        if getattr(executor, "restore_point", None) is None:
+            executor.restore_point = getattr(sub_executor, "restore_point", None)
 
         # Hand the sub-agent's full trace to the parent so the whole flow is
         # persisted recursively (consumed by the parent's call_agent step).
@@ -1333,13 +1340,21 @@ def _when_summary(data: dict) -> str:
     return f"{dt.strftime('%a %d %b %H:%M')} ({rel})"
 
 
-def task_line(t: dict, due_now: bool = False) -> str:
-    """One task as manage_tasks lists it and the self-check wake shows it."""
-    when = f"cron {t['cron']}" if t.get("cron") else "once"
+def _task_what(t: dict) -> str:
+    """What a task does, as manage_tasks names it."""
     what = t.get("prompt", "")
     if t.get("kind") == INTROSPECTION:
         # Named, or the model takes the empty prompt for a broken task.
         what = "self-check" + (f": {what}" if what else "")
+    if t.get("check"):
+        what = f"[check: {task_check.describe(TaskCheck(**t['check']))}] {what}".strip()
+    return what
+
+
+def task_line(t: dict, due_now: bool = False) -> str:
+    """One task as manage_tasks lists it and the self-check wake shows it."""
+    when = f"cron {t['cron']}" if t.get("cron") else "once"
+    what = _task_what(t)
     # The task the current wake was handed. Its stored `last_run` is the
     # PREVIOUS occurrence of a recurring task, and reported here as-is it reads
     # as this run's outcome: shown "last run 07:31: acted — Task completed:
@@ -1362,7 +1377,8 @@ def task_line(t: dict, due_now: bool = False) -> str:
 
 async def manage_tasks_handler(
     action: str = "", prompt: str = "", cron: str = "", in_s=None, at: str = "",
-    task_id: str = "", agent_id: str = "", executor=None, _tasks=None, **kwargs,
+    task_id: str = "", agent_id: str = "", check=None, executor=None, _tasks=None,
+    **kwargs,
 ) -> str:
     """List/add/update/delete scheduled tasks — the caller's own by default.
 
@@ -1370,7 +1386,10 @@ async def manage_tasks_handler(
     ``agent_id`` selects another agent from the set the schema offered (see
     _target_agent); without the grant that parameter does not exist in the schema
     and is refused here too. ``_tasks`` is bound at registration time
-    (functools.partial), never by the model."""
+    (functools.partial), never by the model.
+
+    ``check`` (Task.check) is kept as given on update; an object with no tool
+    removes it."""
     if _tasks is None:
         return "ERROR: task store not available"
     agent = getattr(executor, "agent", None)
@@ -1431,7 +1450,7 @@ async def manage_tasks_handler(
 
     if act == "delete":
         _tasks.delete(current["id"])
-        return f"Task {current['id']} cancelled ({current.get('prompt') or current.get('kind', '')})."
+        return f"Task {current['id']} cancelled ({_task_what(current)})."
 
     # -- add / update share the schedule parsing
     schedule: dict = {}
@@ -1480,7 +1499,7 @@ async def manage_tasks_handler(
                 f"{_CRON_HINT} {_RETRY_NOW}")
 
     if act == "add":
-        if not (prompt or "").strip():
+        if not (prompt or "").strip() and not check:
             # Observed: the model put the task's NAME in task_id and left prompt
             # empty. Name the parameter it actually needs, and show the shape.
             return (f"{_NOT_SCHEDULED} The 'prompt' parameter is missing: it is "
@@ -1488,17 +1507,25 @@ async def manage_tasks_handler(
                     "not a name, it identifies an EXISTING task). Example: "
                     "action='add', prompt='check the disk space', "
                     f"cron='0 9 * * 1'. {_RETRY_NOW}")
-        data = {"id": _tasks.new_id(), "agent_id": aid, "prompt": prompt.strip(),
+        data = {"id": _tasks.new_id(), "agent_id": aid, "prompt": (prompt or "").strip(),
                 "source": "agent", **schedule}
     else:
         data = {**current, **schedule, "enabled": True}
         if (prompt or "").strip():
             data["prompt"] = prompt.strip()
+    if check is not None:
+        data["check"] = check
 
     try:
-        saved = _tasks.save(Task(**data))
+        task = Task(**data)
     except ValueError as e:
         return f"{_NOT_SCHEDULED} {e} {_RETRY_NOW}"
+    refused = task_check.problem(
+        task.check, (executor.stores.agents.get(aid) or {}).get("tools", []),
+        executor.tool_registry)
+    if refused:
+        return f"{_NOT_SCHEDULED} Invalid check: {refused}. {_RETRY_NOW}"
+    saved = _tasks.save(task)
     verb = "created" if act == "add" else "updated"
     out = f"Task {saved['id']} {verb}"
     if not mine:
@@ -1506,7 +1533,7 @@ async def manage_tasks_handler(
         # model repeats to the user, and "task created" for someone else's agent
         # reads as its own.
         out += f" for agent '{aid}'"
-    out += f": {saved['prompt'] or saved['kind']}\nNext run: {_when_summary(saved)}"
+    out += f": {_task_what(saved)}\nNext run: {_when_summary(saved)}"
     if saved.get("cron"):
         out += f" (recurring, cron {saved['cron']})"
     if stopped:

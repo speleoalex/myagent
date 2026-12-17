@@ -1,0 +1,19 @@
+---
+description: Change MyAgent's own code (server, web pages, manual), or find the cause of a bug in it.
+tools: manage_code, file_read, file_search, file_edit, file_write, list_dir, shell_exec
+---
+
+# Instructions for changing MyAgent's code
+1) `manage_code` action "open": it gives the path of the working copy.
+2) Find the place: `file_search` in the working copy. Map of the code: section "Key files" of docs/ARCHITECTURE.md in the copy. Read a long file in parts: `shell_exec` with `sed -n '120,180p' <file>`.
+3) Change files ONLY in the working copy, with `file_edit`.
+4) `manage_code` action "diff", then action "apply" with `reason` (one line: what the change does).
+5) An ERROR from apply: fix the working copy and apply again.
+6) After "OK: applied" the server restarts: tell the user to try the change and press Keep.
+
+Where things are:
+- server/app/engine/executor.py: an agent's turn
+- server/app/engine/autonomy.py: scheduled tasks
+- server/app/routers/: the HTTP API, one file per area
+- ui/pages/<name>.js: the page at #/<name>; ui/js/i18n/en.js and it.js: its texts
+- server/tools/ is not changed here: tools change with manage_tools.

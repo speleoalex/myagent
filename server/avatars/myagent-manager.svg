@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- MyAgent Manager: an agent with a gear, it manages MyAgent itself. -->
+  <defs>
+    <!-- userSpaceOnUse: anything filled with url(#bg) matches the disc behind it exactly. -->
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="256">
+      <stop offset="0" stop-color="#26a69a"/>
+      <stop offset="1" stop-color="#00695c"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="128" fill="url(#bg)"/>
+  <g fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M128 92 V74"/>
+    <circle cx="128" cy="66" r="9" fill="#fff" stroke="none"/>
+    <rect x="72" y="92" width="112" height="84" rx="22"/>
+    <circle cx="106" cy="128" r="11" fill="#fff" stroke="none"/>
+    <circle cx="150" cy="128" r="11" fill="#fff" stroke="none"/>
+    <path d="M110 154 H146" stroke-width="10"/>
+  </g>
+  <circle cx="184" cy="182" r="44" fill="url(#bg)"/>
+  <g fill="#fff">
+    <circle cx="184" cy="182" r="26"/>
+    <rect x="177" y="146" width="14" height="16" rx="3" transform="rotate(0 184 182)"/>
+    <rect x="177" y="146" width="14" height="16" rx="3" transform="rotate(45 184 182)"/>
+    <rect x="177" y="146" width="14" height="16" rx="3" transform="rotate(90 184 182)"/>
+    <rect x="177" y="146" width="14" height="16" rx="3" transform="rotate(135 184 182)"/>
+    <rect x="177" y="146" width="14" height="16" rx="3" transform="rotate(180 184 182)"/>
+    <rect x="177" y="146" width="14" height="16" rx="3" transform="rotate(225 184 182)"/>
+    <rect x="177" y="146" width="14" height="16" rx="3" transform="rotate(270 184 182)"/>
+    <rect x="177" y="146" width="14" height="16" rx="3" transform="rotate(315 184 182)"/>
+  </g>
+  <circle cx="184" cy="182" r="10" fill="url(#bg)"/>
+</svg>

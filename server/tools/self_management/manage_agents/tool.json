@@ -93,5 +93,6 @@
     ]
   },
   "timeout": 15,
-  "max_output": 6000
+  "max_output": 6000,
+  "restore_point": true
 }

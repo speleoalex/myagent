@@ -8,7 +8,14 @@ import re
 import sys
 from contextlib import asynccontextmanager
 
-import uvicorn
+import boot_guard
+
+if __name__ == "__main__":
+    # Before anything of `app` is imported: the code on trial may be what
+    # breaks the import, and the guard is what puts the old code back.
+    boot_guard.guard()
+
+import uvicorn  # noqa: E402
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
@@ -48,6 +55,7 @@ from app.storage.channel_sessions import NamedSessionStore
 from app.storage.memory import MemoryStore
 from app.storage.tasks import TaskStore
 from app.tools.registry import ToolRegistry
+from app.tools.code_tools import manage_code_handler
 from app.tools.conversation_tools import recall_conversation_handler
 from app.tools.internal import (
     activate_tools_handler,
@@ -67,7 +75,7 @@ from app.tools.memory_tools import (
 from app.icon_tint import icon_bytes
 from app.plugins import load_plugins, start_plugins, stop_plugins
 from app.routers import (addons, agents, tools, llm_models, chat, mcp, system, sessions,
-                         autonomy, files, index, memory, plugins, skills, tasks)
+                         autonomy, files, index, memory, plugins, restore, skills, tasks)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -97,7 +105,10 @@ async def lifespan(app: FastAPI):
     # inbound message drives the executor and may schedule a wake), so the
     # engines they feed must be up before them and still up while they drain.
     await start_plugins(app)
+    # Started this far: a change to the code on trial survives the boot guard.
+    trial_watch = restore.watch_trial(app)
     yield
+    trial_watch.cancel()
     await stop_plugins(app)
     try:
         await app.state.autonomy.aclose()
@@ -333,6 +344,13 @@ tool_registry.register_internal(
 # plugin that delivers is loaded further down.
 autonomy_service.send_notification = functools.partial(
     notify_agent_owner, named=named_sessions, state=app.state)
+# manage_code restarts the server (app itself) and tells the user of a
+# proposal it saved unattended (the scheduler's own voice, above).
+tool_registry.register_internal(
+    "manage_code",
+    functools.partial(manage_code_handler, _app=app,
+                      _notify=autonomy_service.send_notification),
+)
 
 # Store in app state
 app.state.stores = stores
@@ -364,6 +382,7 @@ app.include_router(files.router, prefix="/api/files", tags=["files"])
 app.include_router(plugins.router, prefix="/api/plugins", tags=["plugins"])
 app.include_router(addons.router, prefix="/api/addons", tags=["addons"])
 app.include_router(skills.router, prefix="/api/skills", tags=["skills"])
+app.include_router(restore.router, prefix="/api/restore", tags=["restore"])
 
 # Optional plugins installed under ~/myagent/plugins (see docs/PLUGINS.md).
 # Mounted HERE, after the core routers and BEFORE the static catch-all below:

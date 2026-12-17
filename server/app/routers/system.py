@@ -16,6 +16,8 @@ from pydantic import BaseModel
 from app import config
 from app.config import save_settings
 from app.engine import channel_turn, default_model, embedding, imagegen
+# Not the module: the /health route below is a function named health.
+from app.engine.health import report as health_report
 from app.models import Settings
 from app.tools import sandbox
 
@@ -125,6 +127,14 @@ async def ready(request: Request):
     return {"ready": True, "model": cfg.name, "auto": bool(note), "detail": note}
 
 
+@router.get("/problems")
+async def problems(request: Request):
+    """What is wrong with this install now, as an agent's self-check reads it
+    (engine.health): the default model, the tools that keep failing."""
+    return await health_report(request.app.state.stores.models,
+                               request.app.state.tool_registry)
+
+
 @router.get("/activity")
 async def activity(request: Request) -> list[dict]:
     """What each agent is doing right now, one entry per turn in flight:
@@ -132,10 +142,16 @@ async def activity(request: Request) -> list[dict]:
     chat), job (background job), wake or task (autonomous wake, with or without
     a due task) or channel (a messaging channel, named by ``source``). An agent
     called inside another's turn is not listed: that turn is its caller's."""
-    live = {run["session_id"]: run for run in request.app.state.live.active()}
+    return turns_in_flight(request.app)
+
+
+def turns_in_flight(app) -> list[dict]:
+    """Every turn running now, one entry each: what a restart would cut."""
+    live = getattr(app.state, "live", None)
+    runs = {run["session_id"]: run for run in live.active()} if live else {}
     # A job's turn is a channel turn inside a live run, which already says it.
-    return [*live.values(), *(turn for turn in channel_turn.running()
-                              if turn["session_id"] not in live)]
+    return [*runs.values(), *(turn for turn in channel_turn.running()
+                              if turn["session_id"] not in runs)]
 
 
 @router.get("/settings")
@@ -434,37 +450,65 @@ def _require_editable() -> None:
 
 def restart_status(request: Request) -> dict:
     """Whether this process can restart itself, and what a restart would cut."""
-    live = getattr(request.app.state, "live", None)
-    active = sum(1 for run in live.runs.values() if not run.done) if live else 0
     return {
         # Only when started through main.py: under another runner (uvicorn's
         # CLI, a test client) there is no server handle and nothing to re-exec.
         "can_restart": getattr(request.app.state, "server", None) is not None,
-        "active_runs": active,
+        "active_runs": len(turns_in_flight(request.app)),
     }
 
 
 class RestartReq(BaseModel):
     # Restart even while answers are being generated (they are cut).
     force: bool = False
+    # Restart once no answer is being generated, the caller's own included.
+    when_idle: bool = False
 
 
 @router.post("/restart", status_code=202)
 async def restart(request: Request, req: RestartReq | None = None):
     """Stop gracefully and start again in place (see the end of main.py).
     The caller waits for /system/info to report a new boot_id."""
+    req = req or RestartReq()
     status = restart_status(request)
     if not status["can_restart"]:
         raise HTTPException(409, "This server cannot restart itself; restart it "
                                  "from the terminal or the service manager")
-    if status["active_runs"] and not (req and req.force):
+    if req.when_idle:
+        restart_when_idle(request.app)
+        return {"restarting": True, "waiting_for": status["active_runs"]}
+    if status["active_runs"] and not req.force:
         raise HTTPException(409, f"{status['active_runs']} answer(s) are being "
-                                 "generated; retry with force to cut them")
-    server = request.app.state.server
-    request.app.state.restart_requested = True
-    server.config.timeout_graceful_shutdown = RESTART_GRACE_SECONDS
-    server.should_exit = True
-    return {"restarting": True}
+                                 "generated; retry with force or when_idle")
+    request_restart(request.app)
+    return {"restarting": True, "waiting_for": 0}
+
+
+# How often a restart waiting for the turns in flight looks again.
+IDLE_POLL_SECONDS = 2.0
+
+
+def restart_when_idle(app) -> None:
+    """Restart as soon as no turn is running. The turn that asked for it (an
+    agent applying a change to the code) gets to finish its answer, and so
+    does every other. Asked twice, it still restarts once."""
+    if getattr(app.state, "idle_restart", None) is not None:
+        return
+
+    async def wait() -> None:
+        while turns_in_flight(app):
+            await asyncio.sleep(IDLE_POLL_SECONDS)
+        request_restart(app)
+
+    app.state.idle_restart = asyncio.create_task(wait())
+
+
+def request_restart(app) -> None:
+    """Stop gracefully; main.py starts the server again in place. Only when
+    restart_status says ``can_restart``."""
+    app.state.restart_requested = True
+    app.state.server.config.timeout_graceful_shutdown = RESTART_GRACE_SECONDS
+    app.state.server.should_exit = True
 
 
 # --- Updates from Settings -------------------------------------------------- #

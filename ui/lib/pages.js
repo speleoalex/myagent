@@ -51,3 +51,18 @@ function useInterval(fn, ms) {
         return () => clearInterval(timer);
     }, [ms]);
 }
+
+/** After a restart in place, reload the page once the new server answers.
+ *  The pid survives a restart, so the marker of the new server is boot_id.
+ *  `timer` is the caller's ref, cleared when its component goes away. */
+function reloadAfterRestart(boot, timer, onTimeout) {
+    const started = Date.now();
+    const tick = async () => {
+        let info = null;
+        try { info = await App.api('GET', '/system/info'); } catch (failure) { /* restarting */ }
+        if (info && info.boot_id !== boot) return location.reload();
+        if (Date.now() - started > 2 * 60 * 1000) return onTimeout();
+        timer.current = setTimeout(tick, 1500);
+    };
+    timer.current = setTimeout(tick, 1500);
+}

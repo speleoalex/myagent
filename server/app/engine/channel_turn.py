@@ -43,7 +43,7 @@ def _in_flight(req: ChatRequest):
 
 async def run_channel_turn(req: ChatRequest, named, executor, *,
                            event_sink=None, reply_to: dict | None = None,
-                           report_of: str = "") -> ChatResponse:
+                           report_of: str = "", external: bool = True) -> ChatResponse:
     """Run one turn against a channel-scoped named session (external
     connectors). Serialized per session_id so concurrent messages from the same
     external chat can't interleave their conversation writes.
@@ -57,8 +57,13 @@ async def run_channel_turn(req: ChatRequest, named, executor, *,
     job (``report_of``, its id: the user message is recorded as the report's
     first line, AgentExecutor.history_message). ``reply_to`` is where a job
     launched in this turn reports (app.engine.jobs.reply_address); None = this
-    turn may not launch one."""
+    turn may not launch one.
+
+    ``external`` (AgentExecutor.external) is set here, the one way in for a
+    connector plugin, which may be older than the flag: a turn is from
+    outside unless its caller, a job, says otherwise."""
     sid = req.session_id
+    executor.external = external
     if reply_to is not None:
         executor.reply_to = reply_to
     async with named.lock(sid):

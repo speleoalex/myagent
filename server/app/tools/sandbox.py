@@ -67,7 +67,7 @@ def _state_dirs() -> list[Path]:
     said, the credentials. Listed one by one as well as through HOME_DIR
     because each of them can be moved out of it by its own variable."""
     return [config.CONFIG_DIR, config.SESSIONS_DIR, config.MEMORY_DIR,
-            config.AUTONOMY_DIR, config.PLUGINS_DIR,
+            config.AUTONOMY_DIR, config.PLUGINS_DIR, config.RESTORE_DIR,
             config.DEBUG_LOG_FILE.parent]
 
 

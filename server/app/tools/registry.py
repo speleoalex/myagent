@@ -201,6 +201,10 @@ class ToolRegistry:
         # The always-reachable devices (engine.device_tools.remote_devices):
         # a zero-argument coroutine function, plugin-owned like notify_targets.
         self.remote_devices = None
+        # tool_id -> (failures in a row, first line of the last error), read
+        # by engine.health. In memory: a restart starts clean, and a fix
+        # usually comes with one.
+        self._failures: dict[str, tuple[int, str]] = {}
 
     @property
     def tools_dir(self) -> Path:
@@ -804,10 +808,29 @@ class ToolRegistry:
         the whole chat turn instead of coming back as an in-band tool error —
         this outer guard is the one enforcement point of that contract."""
         try:
-            return await self._execute(tool_id, arguments, **extra)
+            result = await self._execute(tool_id, arguments, **extra)
         except Exception as e:
             log.exception("Tool '%s' failed", tool_id)
-            return f"ERROR: Tool '{tool_id}' failed: {e}"
+            result = f"ERROR: Tool '{tool_id}' failed: {e}"
+        self._count(tool_id, result)
+        return result
+
+    def _count(self, tool_id: str, result: str) -> None:
+        """Every tool run passes here, so this is where a tool that keeps
+        failing shows. An id that is no tool is not counted: that is the
+        model's mistake, not a broken tool."""
+        if not result.startswith("ERROR"):
+            self._failures.pop(tool_id, None)
+        elif tool_id in self._cache or (self.mcp_manager is not None
+                                        and self.mcp_manager.get_meta(tool_id)):
+            count = self._failures.get(tool_id, (0, ""))[0] + 1
+            self._failures[tool_id] = (count, result.splitlines()[0][:200])
+
+    def failing(self, at_least: int) -> list[tuple[str, int, str]]:
+        """(tool_id, failures in a row, last error) of the tools that failed
+        at least ``at_least`` times in a row, the worst first."""
+        return sorted(((tid, n, err) for tid, (n, err) in self._failures.items()
+                       if n >= at_least), key=lambda row: -row[1])
 
     async def _execute(self, tool_id: str, arguments: dict, **extra) -> str:
         # MCP first: their ids live outside the filesystem cache, and looking

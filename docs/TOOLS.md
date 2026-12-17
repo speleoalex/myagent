@@ -66,6 +66,7 @@ changes, and setting `enabled: false` hides a tool from the agents.
 | `internal` | `false` | `true` = handled by a Python handler in-process, no `run` script (only `call_agent` today) |
 | `delivery` | `false` | `true` = this tool produces a turn's artifact, so it is the one tool a turn out of budget may still call (see below) |
 | `keeps_running` | `false` | `true` = the tool leaves a process running between calls (`browser` and its Chrome). Such a tool cannot work in a [sandbox](SECURITY.md#sandboxed-agents), which kills everything a tool started when the call ends: a sandboxed agent that calls it gets an error |
+| `restore_point` | `false` | `true` = the tool changes MyAgent itself (`manage_tools`, `manage_agents`, `manage_code`). Every turn of an agent that holds it takes a [restore point](CONFIGURATION.md#restore-points) before its first tool call, so whatever that turn changes, with this tool or with the shell, can be undone. In a turn from a messaging channel the tool is neither offered nor run ([Security](SECURITY.md)) |
 | `config` | none | settings the user fills in on the Tools page (servers, accounts, passwords); see below |
 | `needs` | none | setup without which the tool can only fail: `library` (a non-empty library, or the agent's own folder) or `image_model` (an image model chosen in Settings). While it is missing the tool is left out of the agent directory that Auto and `call_agent` read, and an agent with no other tool is not offered at all. The agent's own turn still gets the tool, whose error says what to set up |
 
@@ -142,6 +143,7 @@ Related tools can share a **group folder**: a subfolder of the tools dir
 │   └── browser/
 ├── self_management/        # MyAgent editing MyAgent — see the warning below
 │   ├── manage_agents/
+│   ├── manage_code/
 │   └── manage_tools/
 └── shell_exec/             # ungrouped tool, same as before
 ```
@@ -162,8 +164,8 @@ each tool can be ticked individually.
 > **`self_management/` is the exception: never grant it as a wildcard.** The
 > wildcard re-expands against the folder's *current* contents at every turn, so
 > a tool added to that group later would widen, on its own, what an agent may
-> do to MyAgent itself — and these two tools write agents and executable tool
-> scripts. The agent form therefore takes them out of the picker and offers
+> do to MyAgent itself — and these tools write agents, executable tool
+> scripts and the server's own code. The agent form therefore takes them out of the picker and offers
 > them one by one, in their own box under the tool list; grant them the same
 > way by hand (`"tools": ["manage_tools"]`), never `"self_management/*"`.
 
@@ -465,6 +467,11 @@ seen.update(i["id"] for i in new)
 state.write_text(json.dumps(sorted(seen)))
 print(json.dumps(new, ensure_ascii=False) if new else "No new items.")
 ```
+
+Such a tool can also be a task's **check**: the scheduler runs it with no
+model when the task is due and wakes the agent only if it printed something
+(see *Checks* in [AUTONOMY.md](AUTONOMY.md)). For that, print nothing, or
+`NOOP`, when there is nothing new: here, drop the `"No new items."` line.
 
 ## Letting the AI write the tool
 

@@ -51,8 +51,10 @@ function describeSchedule(task) {
 
 /** What a task is called in a list: its prompt, or for the agent's self-check
  *  (Task.kind introspection, the "Autonomous" switch) that name first, since
- *  its prompt is usually empty. */
+ *  its prompt is usually empty, or for a task that only sends what its check
+ *  prints, the check. */
 function taskTitle(task) {
-    if (task.kind !== 'introspection') return task.prompt;
-    return i18n('tasks.selfCheck') + (task.prompt ? ': ' + task.prompt : '');
+    if (task.kind === 'introspection') return i18n('tasks.selfCheck') + (task.prompt ? ': ' + task.prompt : '');
+    if (task.prompt || !task.check) return task.prompt;
+    return i18n('tasks.checkTitle', { check: [task.check.tool, JSON.stringify(task.check.args || {})].join(' ') });
 }
