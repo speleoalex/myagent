@@ -21,7 +21,7 @@ from pathlib import Path
 from app import config as app_config
 from app.engine import cron as cron_parser, prompts
 from app.engine.executor import AgentExecutor
-from app.models import Task
+from app.models import INTROSPECTION, Task
 from app.storage.channel_sessions import held_by_caller
 from app.storage.sessions import now_iso
 
@@ -1246,19 +1246,20 @@ def _target_agent(executor, agent_id) -> tuple[str, str]:
 
 
 async def autonomy_control_handler(
-    action: str = "", agent_id: str = "", executor=None, _autonomy=None, **kwargs,
+    action: str = "", agent_id: str = "", executor=None, _autonomy=None,
+    _tasks=None, **kwargs,
 ) -> str:
-    """Report whether the CALLING agent runs tasks on its own: the chat-level
-    "are you active?". Being live is having an enabled task
-    (TaskStore.is_live), so there is no switch to flip here: starting and
-    stopping is adding, enabling or disabling a task with manage_tasks.
-    ``_autonomy`` is bound at registration time, never by the model.
+    """The "Autonomous" switch from the chat: ``start`` and ``stop`` switch
+    the agent's self-check on and off (TaskStore.set_introspection), ``status``
+    says whether it runs tasks on its own. Being live is having an enabled
+    task, the self-check or any other (TaskStore.is_live). ``_autonomy`` and
+    ``_tasks`` are bound at registration time, never by the model.
 
-    With ``schedule_others`` the caller may pass ``agent_id`` and ask about
+    With ``schedule_others`` the caller may pass ``agent_id`` and act on
     another agent instead (same gate as manage_tasks, see _target_agent); every
     line then names that agent, because "Autonomous mode: ON" read back to the
     user as being about the agent they were talking to."""
-    if _autonomy is None:
+    if _autonomy is None or _tasks is None:
         return "ERROR: autonomy service not available"
     agent = getattr(executor, "agent", None)
     if agent is None:
@@ -1268,21 +1269,24 @@ async def autonomy_control_handler(
         return f"ERROR: {err}"
     act = (action or "").strip().lower()
     if act not in ("start", "stop", "status"):
-        return f"ERROR: invalid action {action!r} (use status)"
+        return f"ERROR: invalid action {action!r} (use start, stop or status)"
     subject = "Autonomous mode" if aid == agent.id else f"Agent '{aid}': autonomous mode"
     if executor.stores.agents.get(aid) is None:
         return f"ERROR: agent '{aid}' not found"
-    st = _autonomy.status().get(aid) or {}
     if act != "status":
-        # Not in the schema any more, but an agent prompt written when this
-        # was a switch still says "turn autonomous mode on": an ERROR there
-        # reads as "the task will not run", which is false.
-        return (f"OK: nothing to switch. {subject} follows the tasks: "
-                f"{st.get('tasks', 0)} scheduled, it is "
-                f"{'ON' if st.get('live') else 'OFF'}. Use manage_tasks to add, "
-                "enable or disable one.")
-    lines = [f"{subject}: {'ON' if st.get('live') else 'OFF'}"
-             f" (state: {st.get('state', 'disabled')})"]
+        # Never stops the wake in progress: during a self-check that is the
+        # turn calling this tool.
+        check = _tasks.set_introspection(aid, act == "start")
+        if check is None or not check.get("enabled"):
+            return f"OK: {subject} is OFF."
+        return f"OK: {subject} is ON. Next self-check: {_when_summary(check)}."
+    st = _autonomy.status().get(aid) or {}
+    check = _tasks.introspection(aid) or {}
+    on = check.get("enabled", False)
+    lines = [f"{subject}: {'ON' if on else 'OFF'}"
+             + (f" (self-check cron {check.get('cron')})" if on and check.get("cron") else "")]
+    lines.append(f"Runs tasks on its own: {'YES' if st.get('live') else 'NO'}"
+                 f" (state: {st.get('state', 'disabled')})")
     if st.get("last_wake"):
         lines.append(f"Last wake: {st['last_wake']} -> {st.get('last_result') or '?'}"
                      + (f" ({st['last_error']})" if st.get("last_error") else ""))
@@ -1329,8 +1333,13 @@ def _when_summary(data: dict) -> str:
     return f"{dt.strftime('%a %d %b %H:%M')} ({rel})"
 
 
-def _task_line(t: dict, due_now: bool = False) -> str:
+def task_line(t: dict, due_now: bool = False) -> str:
+    """One task as manage_tasks lists it and the self-check wake shows it."""
     when = f"cron {t['cron']}" if t.get("cron") else "once"
+    what = t.get("prompt", "")
+    if t.get("kind") == INTROSPECTION:
+        # Named, or the model takes the empty prompt for a broken task.
+        what = "self-check" + (f": {what}" if what else "")
     # The task the current wake was handed. Its stored `last_run` is the
     # PREVIOUS occurrence of a recurring task, and reported here as-is it reads
     # as this run's outcome: shown "last run 07:31: acted — Task completed:
@@ -1338,14 +1347,13 @@ def _task_line(t: dict, due_now: bool = False) -> str:
     # nothing. Neither field is true of the run in progress, so neither is shown.
     if due_now:
         return (f"- {t['id']} | RUNNING NOW — this is the wake that must carry "
-                f"it out, nothing has been done for it yet | {when} | "
-                f"{t.get('prompt', '')}")
+                f"it out, nothing has been done for it yet | {when} | {what}")
     # Spelled out, not raw ISO: handed "2026-08-03" the model narrated it to the
     # user as "Saturday 3 August" (it is a Monday). It cannot do calendar
     # arithmetic, so it must not be asked to.
     nxt = (_when_summary(t) if t.get("next_at")
            else ("done" if not t.get("enabled", True) else "not scheduled"))
-    line = f"- {t['id']} | next: {nxt} | {when} | {t.get('prompt', '')}"
+    line = f"- {t['id']} | next: {nxt} | {when} | {what}"
     if t.get("last_run"):
         line += (f"\n    last run {t['last_run']}: {t.get('last_result') or '?'}"
                  + (f" — {t['last_reply']}" if t.get("last_reply") else ""))
@@ -1406,7 +1414,7 @@ async def manage_tasks_handler(
         # Only the caller's OWN due tasks: another agent's wake is not this turn.
         due = set(getattr(executor, "due_task_ids", None) or ()) if mine else set()
         return head + "\n" + "\n".join(
-            _task_line(t, t.get("id") in due) for t in rows)
+            task_line(t, t.get("id") in due) for t in rows)
 
     # -- the task being changed must exist and belong to the target agent
     current = None
@@ -1423,7 +1431,7 @@ async def manage_tasks_handler(
 
     if act == "delete":
         _tasks.delete(current["id"])
-        return f"Task {current['id']} cancelled ({current.get('prompt', '')})."
+        return f"Task {current['id']} cancelled ({current.get('prompt') or current.get('kind', '')})."
 
     # -- add / update share the schedule parsing
     schedule: dict = {}
@@ -1498,7 +1506,7 @@ async def manage_tasks_handler(
         # model repeats to the user, and "task created" for someone else's agent
         # reads as its own.
         out += f" for agent '{aid}'"
-    out += f": {saved['prompt']}\nNext run: {_when_summary(saved)}"
+    out += f": {saved['prompt'] or saved['kind']}\nNext run: {_when_summary(saved)}"
     if saved.get("cron"):
         out += f" (recurring, cron {saved['cron']})"
     if stopped:

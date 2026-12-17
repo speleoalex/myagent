@@ -144,6 +144,9 @@ function TaskEdit({ args, query }) {
     if (!task || agents === undefined) return html`<div class="spinner-border spinner-border-sm"></div>`;
 
     const agent = (agents || []).find(a => a.id === task.agent_id);
+    // The agent's self-check: its prompt may stay empty (the default is then
+    // asked), and it stays with its agent, which has at most one.
+    const check = task.kind === 'introspection';
     const save = async () => {
         const schedule = scheduleOf(task.controls);
         if (schedule.error) return App.toast(schedule.error, 'danger');
@@ -160,7 +163,7 @@ function TaskEdit({ args, query }) {
         }
     };
     const remove = async () => {
-        if (!await confirmDialog({ text: i18n('tasks.confirmDelete', { prompt: stored.prompt }), action: i18n('common.delete'), danger: true })) return;
+        if (!await confirmDialog({ text: i18n('tasks.confirmDelete', { prompt: taskTitle(stored) }), action: i18n('common.delete'), danger: true })) return;
         try {
             await App.api('DELETE', `/tasks/${encodeURIComponent(id)}`);
             App.toast(i18n('tasks.deleted'));
@@ -178,7 +181,7 @@ function TaskEdit({ args, query }) {
             <span class="input-group-text">${i18n('tasks.historyUnit')}</span>
         </div>
     <//>`;
-    return html`<${FormPage} title=${i18n(id ? 'tasks.editTitle' : 'tasks.newTitle')} back="#/tasks"
+    return html`<${FormPage} title=${check ? i18n('tasks.selfCheck') : i18n(id ? 'tasks.editTitle' : 'tasks.newTitle')} back="#/tasks"
             dirty=${JSON.stringify(task) !== JSON.stringify(stored)} onSave=${save}
             saveLabel=${i18n(id ? 'common.save' : 'common.create')}
             actions=${[id && { label: i18n('common.delete'), icon: 'bi-trash', danger: true, onClick: remove }]}>
@@ -186,13 +189,14 @@ function TaskEdit({ args, query }) {
             <${Field} label=${i18n('tasks.fieldAgent')}
                       hint=${agent && agent.enabled === false && html`<span class="text-warning-emphasis">
                           <i class="bi bi-exclamation-triangle"></i> ${i18n('tasks.agentDisabledHint')}</span>`}>
-                <select class="form-select" value=${task.agent_id} required onChange=${e => set({ agent_id: e.target.value })}>
+                <select class="form-select" value=${task.agent_id} required disabled=${check} onChange=${e => set({ agent_id: e.target.value })}>
                     <option value="">${i18n('tasks.pickAgent')}</option>
                     ${(agents || []).map(a => html`<option value=${a.id}>${a.name}</option>`)}
                 </select>
             <//>
-            <${Field} label=${i18n('tasks.fieldPrompt')} hint=${i18n('tasks.promptHelp')}>
-                <textarea class="form-control" rows="3" required value=${task.prompt} placeholder=${i18n('tasks.promptPlaceholder')}
+            <${Field} label=${i18n('tasks.fieldPrompt')} hint=${i18n(check ? 'tasks.selfCheckPromptHelp' : 'tasks.promptHelp')}>
+                <textarea class="form-control" rows=${check ? 5 : 3} required=${!check} value=${task.prompt}
+                          placeholder=${check ? task.default_prompt : i18n('tasks.promptPlaceholder')}
                           onInput=${e => set({ prompt: e.target.value })}></textarea>
             <//>
             <${ScheduleField} controls=${task.controls} set=${setControls} />

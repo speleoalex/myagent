@@ -43,7 +43,7 @@ FORMAT = 1
 MAX_PACKAGE_BYTES = 50 * 1024 * 1024
 # Rebuilt on the other side (install.sh / the tool's own setup), and large.
 _SKIP_DIRS = {"__pycache__", "node_modules", ".venv", "venv", ".git"}
-_TASK_DEFINITION = ("id", "agent_id", "prompt", "cron", "at", "enabled", "source")
+_TASK_DEFINITION = ("id", "agent_id", "prompt", "kind", "cron", "at", "enabled", "source")
 
 
 class PackageError(ValueError):
@@ -266,7 +266,11 @@ def import_agent(blob: bytes, stores, tasks, registry, *, overwrite: bool = Fals
 
     stores.agents.save(agent.id, agent.model_dump())
     for task in task_list:
-        tasks.save(task)
+        # One self-check per agent: over an agent that has its own, the
+        # package's would be a second "Autonomous" switch.
+        mine = tasks.introspection(agent.id) if task.kind else None
+        if mine is None or mine["id"] == task.id:
+            tasks.save(task)
 
     missing_settings = {}
     for name in [n for n in files if n.startswith("tool_settings/")]:

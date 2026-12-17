@@ -34,6 +34,7 @@ function wakeSummary(status) {
  *  colour follows its autonomy state. */
 const AGENT_BADGES = {
     live: ['text-bg-success', 'bi-broadcast', 'agents.liveBadge'],
+    autonomous: ['text-bg-info', 'bi-lightbulb', 'agents.autonomousBadge'],
     disabled: ['text-bg-secondary', '', 'agents.disabled'],
     modified: ['text-bg-warning', '', 'agents.statusModified'],
     sandbox: ['text-bg-light border', 'bi-shield-lock', 'agents.sandboxBadge'],
@@ -139,6 +140,7 @@ function Agents() {
                 ${agent.live && agentBadge('live', { style: STATE_STYLES[state] || 'text-bg-secondary',
                     title: wakeSummary((status || {})[agent.id]).join(' · '),
                     suffix: state !== 'idle' ? ': ' + agentStateLabel(state) : '' })}
+                ${agent.autonomous_on && agentBadge('autonomous')}
                 ${agent.enabled === false && agentBadge('disabled')}
                 ${modified && agentBadge('modified')}
                 ${agent.sandbox && agentBadge('sandbox')}
@@ -150,6 +152,9 @@ function Agents() {
                 { label: i18n('agents.preview'), icon: 'bi-diagram-3', onClick: () => showAgentPreview(agent, agents) },
                 { label: i18n('agents.clone'), icon: 'bi-copy', onClick: () => { location.hash = `#/agents/edit?from=${encodeURIComponent(agent.id)}`; } },
                 { label: i18n('agents.exportPackage'), icon: 'bi-box-arrow-up', onClick: () => exportAgent(agent.id) },
+                { label: i18n(agent.autonomous_on ? 'agents.autonomousStop' : 'agents.autonomousStart'), icon: 'bi-lightbulb',
+                  onClick: () => run(() => App.api('PUT', `/autonomy/${encodeURIComponent(agent.id)}/introspection`, { enabled: !agent.autonomous_on }),
+                                     agent.autonomous_on ? 'agents.autonomousOff' : 'agents.autonomousOn') },
                 { label: i18n(agent.enabled === false ? 'common.enable' : 'common.disable'), icon: agent.enabled === false ? 'bi-check-lg' : 'bi-pause',
                   onClick: () => put(agent, { enabled: agent.enabled === false }, 'agents.saved') },
                 modified && { label: i18n('agents.reset'), icon: 'bi-arrow-counterclockwise', onClick: async () =>

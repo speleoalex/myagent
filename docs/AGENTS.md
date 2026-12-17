@@ -5,6 +5,11 @@ An agent is `model + system prompt + tools`, stored as a JSON file under
 
 ![The bundled agents in the web UI](images/agents.png)
 
+In the list, *live* marks an agent with at least one enabled task, and
+*autonomous* one whose hourly self-check is on (see
+[Autonomous agents](AUTONOMY.md)); the *Badge legend* below the list explains
+every badge.
+
 ## The ten bundled agents
 
 First run seeds ten, each running on the model chosen in **Settings**:

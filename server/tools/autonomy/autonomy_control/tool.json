@@ -1,6 +1,6 @@
 {
   "name": "Autonomy Control",
-  "description": "Whether YOU run tasks on your own. Use it when the user asks \"are you active/running?\": action 'status' reports it, with your last and next wake and how many tasks are scheduled. You are active while you have an enabled task: to start or stop, add, enable or disable one with manage_tasks.",
+  "description": "Your autonomous mode: an hourly self-check where you look at your tasks and their outcomes and act if something needs it. 'start' switches it on, 'stop' off, 'status' reports it with your last and next wake. Use it when the user asks you to be autonomous, to stop, or whether you are active.",
   "internal": true,
   "parameters": {
     "type": "object",
@@ -8,6 +8,8 @@
       "action": {
         "type": "string",
         "enum": [
+          "start",
+          "stop",
           "status"
         ]
       }

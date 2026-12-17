@@ -23,7 +23,7 @@ function Tasks() {
         App.toast(i18n(key), key === 'tasks.runQueued' ? 'success' : 'warning');
     };
     const remove = async task => {
-        if (await confirmDialog({ text: i18n('tasks.confirmDelete', { prompt: task.prompt }), action: i18n('common.delete'), danger: true })) {
+        if (await confirmDialog({ text: i18n('tasks.confirmDelete', { prompt: taskTitle(task) }), action: i18n('common.delete'), danger: true })) {
             await request('DELETE', `/tasks/${encodeURIComponent(task.id)}`);
         }
     };
@@ -35,7 +35,7 @@ function Tasks() {
         const asleep = agent && agent.enabled === false;
         const href = `#/tasks/edit/${encodeURIComponent(task.id)}`;
         return {
-            key: task.id, href, title: task.prompt,
+            key: task.id, href, title: taskTitle(task),
             detail: [agent ? agent.name : task.agent_id, describeSchedule(task),
                      task.enabled ? `${i18n('tasks.colNext')} ${formatWhen(task.next_at)}` : ''].filter(Boolean).join(' · '),
             badges: html`

@@ -320,11 +320,12 @@ tool_registry.remote_devices = lambda: remote_devices(app.state)
 tool_registry.register_internal(
     "manage_tasks", functools.partial(manage_tasks_handler, _tasks=task_store)
 )
-# autonomy_control lets an agent switch ITS OWN live mode on/off from a chat
-# ("start yourself" / "stop yourself" / "are you active?").
+# autonomy_control is the "Autonomous" switch from a chat: the agent's
+# self-check on/off ("start yourself" / "stop yourself" / "are you active?").
 tool_registry.register_internal(
     "autonomy_control",
-    functools.partial(autonomy_control_handler, _autonomy=autonomy_service),
+    functools.partial(autonomy_control_handler, _autonomy=autonomy_service,
+                      _tasks=task_store),
 )
 # The scheduler's own voice. An agent whose wakes keep failing cannot report it
 # (it never runs), so the SERVICE says it, through that agent's configured notify

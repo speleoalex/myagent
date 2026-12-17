@@ -534,7 +534,7 @@ class AgentExecutor:
         self.unattended: bool = False
         # The tasks THIS wake was handed, so manage_tasks can stop reporting a
         # recurring task's previous occurrence as its current state (see
-        # _task_line): that row is the agent's own memory of the job, and read
+        # task_line): that row is the agent's own memory of the job, and read
         # mid-run it says the job is done. Set alongside `unattended`, by the
         # same caller and for the same reason.
         self.due_task_ids: set[str] = set()

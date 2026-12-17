@@ -456,3 +456,14 @@ AUTO_ROUTE_LAST_AGENT = (
     "If this message is a follow-up, a retry or a correction that continues "
     "the same request, pick that same agent.\n"
 )
+
+#: What the self-check wake asks when its task has no prompt of its own
+#: (Task.kind "introspection", the "Autonomous" switch). Read at every wake and
+#: never copied into the task, so improving it here reaches every agent. Kept
+#: short: the state it acts on follows it (autonomy.introspection_state), and
+#: NOOP must read as the normal answer, because most rounds have nothing to do.
+INTROSPECTION = (
+    "Look at your state below. If a task failed or was not delivered, find out "
+    "why and fix it or tell the user. If the user should know something, tell "
+    "them. If work is missing, schedule it. Otherwise reply exactly: NOOP"
+)

@@ -402,8 +402,8 @@ Internal tools (`"internal": true`) are async Python handlers registered via
 half of delegation: what an agent reported in an earlier turn), the memory tools
 (`memory_search`/`memory_read`/`memory_note`), `notify_user`, `manage_tasks`
 (the agent lists, schedules, edits and cancels its OWN tasks)
-and `autonomy_control` (an agent reports whether it runs tasks on its own,
-"are you active?").
+and `autonomy_control` (an agent switches its own self-check on and off and
+reports whether it runs tasks on its own, "are you active?").
 
 **`recall_conversation`** (`server/app/tools/conversation_tools.py`, in the
 `memory` category but not gated on `memory_enabled`) reads back earlier
@@ -662,6 +662,19 @@ heartbeat: a routine is a task with a cron expression, so one list answers the
 whole question. An install that still has the old ``live`` key in its agent
 files is migrated at start (``migrate_live_switch``): the tasks of an agent
 that was off are disabled, so nothing starts running on the upgrade.
+
+**Autonomous** is one task of its own kind, the self-check
+(``Task.kind == "introspection"``, at most one per agent), created hourly by
+the switch (``TaskStore.set_introspection``, ``PUT
+/api/autonomy/{id}/introspection``, ``autonomy_control`` start/stop) and only
+enabled or disabled after that. Its prompt is usually empty, which means
+``prompts.INTROSPECTION``, read at every wake and never copied into the task.
+Its wake has its own frame (``build_wake_prompt`` with ``state``): the prompt,
+then ``introspection_state`` (clock, the agent's other enabled tasks with the
+failing and undelivered first, its running background jobs), and none of the
+"carry the task out now" lines, because NOOP is its normal answer. ``due``
+sorts it after the tasks due with it, it is never the "Next scheduled" line,
+and a non-manual self-check that answers NOOP is not added to the run log.
 
 - **Tasks** (`server/app/models.py` ``Task``, `server/app/storage/tasks.py`) —
   one JSON file per task in ``~/myagent/config/tasks/<id>.json``: an

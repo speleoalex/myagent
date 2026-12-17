@@ -261,6 +261,10 @@ class TaskJob(BaseModel):
     last_calls: list[str] = []
 
 
+#: Task.kind of the agent's self-check, the task behind the "Autonomous" switch.
+INTROSPECTION = "introspection"
+
+
 class Task(BaseModel):
     """One scheduled job: an agent, what it must do, and when.
 
@@ -275,6 +279,11 @@ class Task(BaseModel):
     id: str
     agent_id: str
     prompt: str                     # what the agent is asked to do at wake time
+    # "" = a task. "introspection" = the agent's self-check, at most one per
+    # agent, behind the "Autonomous" switch (TaskStore.set_introspection): its
+    # wake shows the agent its own state, and an empty prompt means
+    # prompts.INTROSPECTION, read at every wake and never copied here.
+    kind: str = ""
     cron: str = ""                  # 5-field expression; "" = one-shot
     at: str = ""                    # ISO local timestamp; used only when cron == ""
     enabled: bool = True
@@ -313,7 +322,10 @@ class Task(BaseModel):
 
         self.cron = (self.cron or "").strip()
         self.at = (self.at or "").strip()
-        if not self.prompt.strip():
+        if self.kind not in ("", INTROSPECTION):
+            raise ValueError(f"unknown task kind: {self.kind!r}")
+        # A self-check without a prompt asks prompts.INTROSPECTION.
+        if not self.prompt.strip() and self.kind != INTROSPECTION:
             raise ValueError("prompt is required: a task must say what to do")
         if self.cron:
             cron_parser.parse(self.cron)   # raises ValueError with a readable message

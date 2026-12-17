@@ -22,11 +22,16 @@ from typing import Callable
 
 from app import config
 from app.engine import cron as cron_parser
-from app.models import Task
+from app.models import INTROSPECTION, Task
 from app.storage.sessions import now_iso
 from app.storage.store import JsonStore
 
 log = logging.getLogger(__name__)
+
+
+#: The self-check's schedule when switched on: often enough to notice a failed
+#: task the same morning, rare enough that a NOOP round is one call an hour.
+INTROSPECTION_CRON = "0 * * * *"
 
 
 def _iso(dt: datetime) -> str:
@@ -73,17 +78,24 @@ class TaskStore:
             return False
         return any(t.get("enabled", True) for t in self.list_all(agent.get("id", "")))
 
+    def introspection(self, agent_id: str) -> dict | None:
+        """The agent's self-check task, None when it never had one."""
+        return next((t for t in self.list_all(agent_id)
+                     if t.get("kind") == INTROSPECTION), None)
+
     def due(self, agent_id: str, now: str | None = None,
             retrying: bool = False) -> list[dict]:
-        """Enabled tasks of one agent whose time has come, soonest first.
-        A task waiting to be retried after a failure is left out, unless
-        ``retrying``. String comparison on the now_iso() format, as everywhere
-        else."""
+        """Enabled tasks of one agent whose time has come, soonest first, the
+        self-check last: it looks at the agent's state, so it reads it best
+        after the tasks due with it have run. A task waiting to be retried
+        after a failure is left out, unless ``retrying``. String comparison on
+        the now_iso() format, as everywhere else."""
         now = now or now_iso()
-        return [t for t in self.list_all(agent_id)
+        rows = [t for t in self.list_all(agent_id)
                 if t.get("enabled", True) and t.get("next_at")
                 and t["next_at"] <= now
                 and (retrying or (t.get("retry_at") or "") <= now)]
+        return sorted(rows, key=lambda t: t.get("kind") == INTROSPECTION)
 
     # ------------------------------------------------------------------ write
     def save(self, task: Task) -> dict:
@@ -98,6 +110,19 @@ class TaskStore:
         self.store.save(task.id, data)
         self._changed(task.agent_id)
         return data
+
+    def set_introspection(self, agent_id: str, enabled: bool) -> dict | None:
+        """The "Autonomous" switch: create the self-check on first use, then
+        only enable or disable it, so a schedule or prompt the user changed
+        survives switching off and on. None when switching off what never
+        existed."""
+        current = self.introspection(agent_id)
+        if current is None:
+            if not enabled:
+                return None
+            return self.save(Task(id=self.new_id(), agent_id=agent_id, prompt="",
+                                  kind=INTROSPECTION, cron=INTROSPECTION_CRON))
+        return self.save(Task(**{**current, "enabled": enabled}))
 
     def save_job(self, task: dict) -> None:
         """Write a background job back as the job runner left it. Raw, unlike

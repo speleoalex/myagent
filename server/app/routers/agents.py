@@ -48,9 +48,13 @@ async def _with_status(data: dict, registry: ToolRegistry, tasks) -> dict:
     - ``skill_warnings``: what is wrong with its pinned skills
       (skills.pin_warnings); a skill deleted or switched off would otherwise
       vanish from the prompt without a word.
-    - ``live``: it runs tasks on its own (TaskStore.is_live)."""
+    - ``live``: it runs tasks on its own (TaskStore.is_live).
+    - ``autonomous_on``: its self-check is switched on (the "Autonomous"
+      switch, TaskStore.set_introspection)."""
     out = _public(data)
     out["live"] = tasks.is_live(data)
+    check = tasks.introspection(data.get("id", "")) if isinstance(data.get("id"), str) else None
+    out["autonomous_on"] = bool(check and check.get("enabled", True))
     agent_id = out.get("id") if isinstance(out.get("id"), str) else ""
     out["avatar"] = _avatar_stamp(agent_id)
     try:

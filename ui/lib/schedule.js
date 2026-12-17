@@ -6,7 +6,13 @@
  */
 const SCHEDULE_PRESETS = {
     minutes: { build: v => `*/${v.n} * * * *`, pattern: /^\*\/(\d+) \* \* \* \*$/, read: m => ({ n: +m[1] }) },
-    hours: { build: v => `${v.m} */${v.n} * * *`, pattern: /^(\d+) \*\/(\d+) \* \* \*$/, read: m => ({ m: +m[1], n: +m[2] }) },
+    // Every hour is written "m * * * *", the way a person (and the
+    // self-check's default schedule) writes it, not "m */1 * * *".
+    hours: {
+        build: v => `${v.m} ${v.n === 1 ? '*' : '*/' + v.n} * * *`,
+        pattern: /^(\d+) (?:\*|\*\/(\d+)) \* \* \*$/,
+        read: m => ({ m: +m[1], n: +(m[2] || 1) }),
+    },
     daily: { build: v => `${v.mm} ${v.hh} * * *`, pattern: /^(\d+) (\d+) \* \* \*$/, read: m => ({ mm: +m[1], hh: +m[2] }) },
     weekly: {
         build: v => `${v.mm} ${v.hh} * * ${v.days.join(',')}`,
@@ -32,7 +38,7 @@ function describeSchedule(task) {
     const { mode, values } = readSchedule(task);
     if (mode === 'once') return i18n('tasks.once');
     if (mode === 'minutes') return i18n('tasks.everyNMin', { n: values.n });
-    if (mode === 'hours') return i18n('tasks.everyNHours', { n: values.n });
+    if (mode === 'hours') return values.n === 1 ? i18n('tasks.everyHour') : i18n('tasks.everyNHours', { n: values.n });
     if (mode === 'daily') return i18n('tasks.daily', { time: clockTime(values.hh, values.mm) });
     if (mode === 'weekly') {
         return i18n('tasks.weekly', {
@@ -41,4 +47,12 @@ function describeSchedule(task) {
         });
     }
     return i18n('tasks.cronSchedule', { cron: task.cron });
+}
+
+/** What a task is called in a list: its prompt, or for the agent's self-check
+ *  (Task.kind introspection, the "Autonomous" switch) that name first, since
+ *  its prompt is usually empty. */
+function taskTitle(task) {
+    if (task.kind !== 'introspection') return task.prompt;
+    return i18n('tasks.selfCheck') + (task.prompt ? ': ' + task.prompt : '');
 }

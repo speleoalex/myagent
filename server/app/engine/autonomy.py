@@ -55,10 +55,11 @@ from app.engine import prompts
 from app.engine.executor import NOTIFY_USER, AgentExecutor, newest_turns
 from app.engine.jobs import reply_address
 from app.engine.memory_compactor import cancel_compaction, schedule_compaction
-from app.models import Agent, AutonomousConfig, ChatMessage
+from app.models import INTROSPECTION, Agent, AutonomousConfig, ChatMessage
 from app.storage.sessions import (memory_context, now_iso, read_json,
                                   recent_tools, record_turn, steps_from,
                                   write_json)
+from app.tools.internal import task_line
 
 log = logging.getLogger(__name__)
 
@@ -185,6 +186,15 @@ WAKE_PROMPT_TOOLS = ("notify_user", "manage_tasks", "call_agent")
 TASK_HISTORY_SHARE = 0.25
 
 
+def task_prompt(task: dict) -> str:
+    """What a task asks: its own text, or for a self-check left empty the
+    default, read now so that improving it reaches every agent."""
+    text = (task.get("prompt") or "").strip()
+    if not text and task.get("kind") == INTROSPECTION:
+        return prompts.INTROSPECTION
+    return text
+
+
 def task_history(session: dict, task: dict | None, budget_tokens: int,
                  estimate) -> list[ChatMessage]:
     """The previous runs the task asked to see (Task.history_runs), as
@@ -206,8 +216,9 @@ def task_history(session: dict, task: dict | None, budget_tokens: int,
             current = None
             if m.get("autonomous"):
                 ids = m.get("task_ids")
+                # By text only with a text to match: "" is in every prompt.
                 if (task["id"] in ids if ids is not None
-                        else task["prompt"] in (m.get("text") or "")):
+                        else task["prompt"] and task["prompt"] in (m.get("text") or "")):
                     current = {"ts": m.get("ts", ""), "reply": ""}
                     runs.append(current)
         elif m.get("role") == "assistant" and current is not None:
@@ -216,21 +227,31 @@ def task_history(session: dict, task: dict | None, budget_tokens: int,
 
     pairs: list[dict] = []
     for r in runs[-wanted:]:
-        pairs += [{"role": "user", "content": f"[Earlier run, {r['ts']}] {task['prompt']}"},
+        pairs += [{"role": "user", "content": f"[Earlier run, {r['ts']}] {task_prompt(task)}"},
                   {"role": "assistant", "content": r["reply"]}]
     return [ChatMessage(**m) for m in newest_turns(pairs, budget_tokens, estimate)]
 
 
 def build_wake_prompt(agent: Agent, task: dict | None,
                       granted_tools: set[str] | None = None,
-                      next_task: dict | None = None) -> str:
+                      next_task: dict | None = None, state: str = "") -> str:
+    """The user message of a wake. A self-check (Task.kind introspection)
+    gets its own frame: what it asks, then ``state``, and NOOP as the normal
+    answer, because it is a look around and not an order."""
     # Group wildcards (<category>/*) in agent.tools hide the concrete ids, so
     # the caller passes the expanded set; fall back to the raw list when not.
     granted = granted_tools if granted_tools is not None else set(agent.tools)
+    check = task_prompt(task) if task and task.get("kind") == INTROSPECTION else ""
+    if check:
+        task = None   # none of a due task's lines below: nothing is due
     lines = [
         f"[AUTONOMOUS WAKE — {now_iso()}]",
         "You are running unattended; no user is reading this reply.",
     ]
+    if check:
+        lines.append("\nSelf-check, no task is due:\n" + check)
+        if state:
+            lines.append("\n" + state)
     # The due task is phrased as an order, not as a bulletin. Measured failure
     # (when a wake listed several, standing instructions first): the model ran
     # the imperative, specific routine, ignored a scheduled reminder holding a
@@ -272,7 +293,7 @@ def build_wake_prompt(agent: Agent, task: dict | None,
                      "wake with your own tools: an earlier run of the same "
                      "recurring task does not count, and its output is gone.")
         lines.append("(After a failure, the task may be presented again.)")
-    else:
+    elif not check:
         lines.append("\nNo task is due — this is a manual wake.")
     if next_task:
         lines.append(f"\nNext scheduled: {next_task.get('next_at') or '?'} — "
@@ -310,8 +331,33 @@ def build_wake_prompt(agent: Agent, task: dict | None,
         lines.append("When the task is handled, close with one short line "
                      "saying what you did (logged, not sent). Reply exactly NOOP "
                      "only if there was genuinely nothing to do.")
-    else:
+    elif check != prompts.INTROSPECTION:   # the default ends with it already
         lines.append("If there is nothing to do, reply exactly: NOOP")
+    return "\n".join(lines)
+
+
+def introspection_state(tasks, agent_id: str, check_id: str) -> str:
+    """The state a self-check looks at: the clock, the agent's other enabled
+    tasks, the failing and undelivered first, and the background jobs it
+    started that are still running. Memory is not here: the executor adds it
+    to every turn of an agent that has it."""
+    rows = [t for t in tasks.list_all(agent_id)
+            if t["id"] != check_id and t.get("enabled", True)]
+    problems = [t for t in rows
+                if t.get("errors") or t.get("last_result") == "undelivered"]
+    lines = [f"State now ({config.now_local().strftime('%A %d %B %Y %H:%M')}):"]
+    if problems:
+        lines += ["Tasks with a problem:"] + [task_line(t) for t in problems]
+    others = [t for t in rows if t not in problems]
+    if others:
+        lines += ["Tasks:" if not problems else "Other tasks:"] + [task_line(t) for t in others]
+    if not rows:
+        lines.append("Tasks: none besides this self-check.")
+    jobs = [j for j in tasks.jobs() if (j.get("job") or {}).get("caller_id") == agent_id]
+    if jobs:
+        lines.append("Background jobs you started, still running:")
+        lines += [f"- {j['id']} | agent '{j.get('agent_id', '')}' | "
+                  f"{_short(j.get('prompt') or '', 120)}" for j in jobs]
     return "\n".join(lines)
 
 
@@ -491,8 +537,10 @@ class AutonomyService:
             # What comes AFTER this wake, so the agent can answer "what's next?"
             # without a tool call. Not a task that is due too: it gets a wake
             # of its own right after this one, and named here it is done twice.
+            # Never the self-check: it is not something the user waits for.
             upcoming = next((t for t in self.tasks.list_all(aid)
                              if t.get("enabled", True)
+                             and t.get("kind") != INTROSPECTION
                              and (t.get("next_at") or "") > started), None)
             # Before the model is involved: with its folder gone the agent
             # would improvise around failing tools and the wake would look
@@ -515,7 +563,10 @@ class AutonomyService:
             executor.reply_to = reply_address("named", sid)
             executor.preload_tools = {t for t in WAKE_PROMPT_TOOLS
                                       if t in granted}
-            prompt = build_wake_prompt(agent, task, granted, next_task=upcoming)
+            state = (introspection_state(self.tasks, aid, task["id"])
+                     if task and task.get("kind") == INTROSPECTION else "")
+            prompt = build_wake_prompt(agent, task, granted, next_task=upcoming,
+                                       state=state)
             drive = self._make_autonomous_drive(agent, executor, sid, prompt,
                                                 result, task)
             run = self.live.start(sid, drive, agent_id=aid,
@@ -550,7 +601,7 @@ class AutonomyService:
         # means "never tell me", and silences the recovery notice too.
         threshold = cfg.max_consecutive_errors
         streak = (task or {}).get("errors", 0)   # as the wake found it
-        label = _short((task or {}).get("prompt") or "", 80)
+        label = _short(task_prompt(task) if task else "", 80)
         if timed_out or result["error"] is not None:
             reason = "wake timed out" if timed_out else result["error"]
             st["last_result"] = "timeout" if timed_out else "error"
@@ -604,7 +655,12 @@ class AutonomyService:
                     self._announce(agent, _RECOVERED_TEXT.format(
                         name=agent.name, task=label, n=streak))
         self._save_state(aid, st)
-        self._log_run(aid, st, task, result, timed_out, manual)
+        # A self-check that found nothing is most of its rounds: logged, an
+        # hourly NOOP would push the real tasks' runs out of the RUN_LOG_MAX
+        # entries within two days.
+        if not (task and task.get("kind") == INTROSPECTION
+                and st["last_result"] == "noop" and not manual):
+            self._log_run(aid, st, task, result, timed_out, manual)
         log.info("wake of '%s' finished: %s%s", aid, st.get("last_result", ""),
                  " (manual)" if manual else "")
 

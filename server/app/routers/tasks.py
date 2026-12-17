@@ -9,8 +9,8 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 
 from app import config
-from app.engine import cron as cron_parser
-from app.models import Task
+from app.engine import cron as cron_parser, prompts
+from app.models import INTROSPECTION, Task
 from app.routers.crud import get_or_404, require_absent, require_exists
 
 router = APIRouter()
@@ -23,10 +23,15 @@ def _tasks(request: Request):
 def _with_state(request: Request, task: dict) -> dict:
     """A task plus ``running_since``: when the wake running it started, "" when
     idle. Read from the scheduler, never stored. ``POST /run`` answers at once,
-    so without this a caller can only poll the task file to see a run happen."""
+    so without this a caller can only poll the task file to see a run happen.
+    A self-check also gets ``default_prompt``, what it asks while its own
+    prompt is empty."""
     since = request.app.state.autonomy.running_since(task.get("agent_id", ""),
                                                      task.get("id", ""))
-    return {**task, "running_since": since}
+    out = {**task, "running_since": since}
+    if task.get("kind") == INTROSPECTION:
+        out["default_prompt"] = prompts.INTROSPECTION
+    return out
 
 
 @router.get("")
@@ -67,6 +72,10 @@ async def create_task(task: Task, request: Request):
     store = _tasks(request)
     if task.job is not None:
         raise HTTPException(400, "A background job is started by call_agent, not here")
+    if task.kind:
+        # One per agent: the switch is what keeps it so.
+        raise HTTPException(400, "A self-check is switched on with "
+                                 "PUT /api/autonomy/{agent_id}/introspection")
     require_absent(store.store, task.id, "Task")
     _require_agent(request, task.agent_id)
     return store.save(task)
@@ -82,10 +91,11 @@ async def update_task(task_id: str, task: Task, request: Request):
     _require_agent(request, task.agent_id)
     task.id = task_id                       # the path wins over the body
     # Runtime fields belong to the scheduler, not to the client: keep what is
-    # on disk so a stale form cannot erase the last run's outcome.
+    # on disk so a stale form cannot erase the last run's outcome. The kind
+    # too: a task does not turn into the self-check, nor the other way round.
     stored = store.get(task_id) or {}
     data = task.model_dump()
-    for key in ("last_run", "last_result", "last_reply", "created_at"):
+    for key in ("kind", "last_run", "last_result", "last_reply", "created_at"):
         data[key] = stored.get(key, Task.model_fields[key].default)
     return store.save(Task(**data))
 

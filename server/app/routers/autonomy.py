@@ -1,10 +1,12 @@
 """Runtime control of the agents that run tasks on their own.
 
-There is no on/off switch here: an agent is live when it has an enabled task
-(TaskStore.is_live). These endpoints expose the scheduler's runtime state and
-the manual levers: wake now, stop the in-flight wake, retry now after a failure.
+An agent is live when it has an enabled task (TaskStore.is_live); the one
+switch here is "Autonomous", its self-check task. The rest is the scheduler's
+runtime state and the manual levers: wake now, stop the in-flight wake, retry
+now after a failure.
 """
 from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
 
 router = APIRouter()
 
@@ -19,6 +21,20 @@ async def autonomy_status(request: Request):
     retrying|error|disabled, last_wake, last_result, next_wake, retry_after,
     ...}}. ``retrying`` = failing but still inside its error backoff."""
     return _autonomy(request).status()
+
+
+class Switch(BaseModel):
+    enabled: bool
+
+
+@router.put("/{agent_id}/introspection")
+async def set_introspection(agent_id: str, body: Switch, request: Request):
+    """The "Autonomous" switch: the agent's self-check task on or off, created
+    hourly on first use (TaskStore.set_introspection). Returns the task, null
+    when switching off one that never existed."""
+    if request.app.state.stores.agents.get(agent_id) is None:
+        raise HTTPException(404, f"Agent not found: {agent_id}")
+    return {"task": request.app.state.tasks.set_introspection(agent_id, body.enabled)}
 
 
 @router.post("/{agent_id}/wake")

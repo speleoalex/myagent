@@ -71,7 +71,7 @@ function toForm(agent, tools) {
 
 /** The form as the server stores it. */
 function toAgent(form) {
-    const { picked, delegate, callableAll, callableList, folderOn, folderPath, auto, folder_missing, skill_warnings, live, ...agent } = form;
+    const { picked, delegate, callableAll, callableList, folderOn, folderPath, auto, folder_missing, skill_warnings, live, autonomous_on, ...agent } = form;
     const autoDefault = Object.keys(AUTO_DEFAULTS).every(key => auto[key] === AUTO_DEFAULTS[key]);
     const tools = [...new Set([...picked, ...(form.memory_enabled ? ['memory/*'] : []), ...(delegate ? DELEGATION_TOOLS : [])])];
     return {
@@ -315,11 +315,25 @@ function WakeNow({ id, initial }) {
     </div>`;
 }
 
-function AgentTasks({ id, tasks }) {
+/** The agent's tasks, and the "Autonomous" switch: its self-check task,
+ *  switched at once (PUT /autonomy/{id}/introspection), not on Save, because
+ *  it is a task and not a field of the agent. */
+function AgentTasks({ id, tasks, onChange }) {
     if (!id) return html`<div class="form-text mb-3">${i18n('agents.tasksSaveFirst')}</div>`;
+    const autonomous = tasks.some(task => task.kind === 'introspection' && task.enabled);
+    const toggle = async enabled => {
+        try {
+            await App.api('PUT', `/autonomy/${encodeURIComponent(id)}/introspection`, { enabled });
+            App.toast(i18n(enabled ? 'agents.autonomousOn' : 'agents.autonomousOff'));
+        } catch (error) {
+            App.toast(error.message, 'danger');
+        }
+        onChange();
+    };
     return html`<div class="mb-3">
+        <${Switch} label=${i18n('agents.autonomous')} hint=${i18n('agents.autonomousHelp')} checked=${autonomous} onChange=${toggle} />
         ${tasks.map(task => html`<div class=${'d-flex flex-wrap gap-2 small' + (task.enabled ? '' : ' opacity-50')} key=${task.id}>
-            <a href=${'#/tasks/edit/' + encodeURIComponent(task.id)}>${task.prompt}</a>
+            <a href=${'#/tasks/edit/' + encodeURIComponent(task.id)}>${taskTitle(task)}</a>
             <span class="text-secondary">${describeSchedule(task)}</span>
             <span class="text-secondary ms-auto">${task.enabled ? formatWhen(task.next_at) : i18n('tasks.disabled')}</span>
         </div>`)}
@@ -652,7 +666,8 @@ function AgentEdit({ args, query }) {
 
         <${Section} id="tasks" icon="bi-alarm" title=${i18n('agents.tasksTitle')} changed=${autoChanged}
                     advanced=${html`${autoSlider('max_wakes_per_hour')}${autoSlider('max_consecutive_errors')}${autoSlider('wake_timeout_s')}`}>
-            <${AgentTasks} id=${id} tasks=${data.tasks} />
+            <${AgentTasks} id=${id} tasks=${data.tasks} onChange=${() => App.api('GET', `/tasks?agent_id=${encodeURIComponent(id)}`)
+                .then(tasks => setData(current => ({ ...current, tasks })), () => {})} />
             <${Warn} when=${live && notify && !has('notify_user')}>${i18n('agents.liveNoNotify')}<//>
             <${Warn} when=${live && form.max_tool_calls < LIVE_MIN_TOOL_CALLS}>${i18n('agents.liveSmallBudget', { n: LIVE_MIN_TOOL_CALLS })}<//>
             ${autonomyExtra}

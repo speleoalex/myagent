@@ -1,9 +1,12 @@
 # Autonomous agents and scheduled tasks
 
 Any agent can run unattended: give it a **task**. An agent with at least one
-enabled task is **live**, and its card says so. There is no switch beside the
-tasks and no separate heartbeat: a routine is just a task with a recurring
-schedule. To stop an agent, disable its tasks, or disable the agent.
+enabled task is **live**, and its card says so. A routine is just a task with a
+recurring schedule. To stop an agent, disable its tasks, or disable the agent.
+
+An agent can also be **autonomous**: it looks at its own situation every hour
+and acts when something needs it, without being told what to do. That is one
+more task, the *self-check*, behind the **Autonomous** switch (see below).
 
 ## Tasks
 
@@ -26,6 +29,40 @@ in your backup.
 A one-shot task that has run stays in the list, disabled, as a visible record
 you can delete. An agent imported from a package arrives with its tasks
 disabled: enable them when you are ready.
+
+## Autonomous: the self-check
+
+The **Autonomous** switch, in the *Scheduled tasks* section of the agent's form
+(or *Make autonomous* in the agent's menu), gives the agent a task of its own
+kind, the **Self-check**, hourly by default. It applies at once, with no Save.
+Switched off, the task stays, disabled, so a schedule or a prompt you changed
+survives the next time you switch it on.
+
+![The Scheduled tasks section of an agent: the Autonomous switch, the Self-check and a daily task](images/agent-tasks.png)
+
+At every self-check the agent is shown its state, built by the server:
+
+- the date and time;
+- its other enabled tasks with their last outcome, the ones that **failed** or
+  were **not delivered** listed first;
+- the background jobs it started that are still running;
+- its long-term memory, if it has memory on (as in every turn).
+
+and is asked to act on it: find out why a task failed and fix it or tell you,
+tell you what you should know, schedule work that is missing. Most rounds have
+nothing to do, and end with `NOOP`; those are not added to the run log, or an
+hourly check would push the real tasks' runs out of it within two days.
+
+The self-check is an ordinary task in every other way: it is listed on the
+Tasks page, it can be run now, given another schedule or deleted. Its prompt is
+empty, and an empty prompt means the default one, written in the code and read
+at every round, so an improved default reaches every agent; the task form shows
+it in grey. Write a prompt of your own to replace it. When a task and the
+self-check are due together, the task runs first, so the check sees its outcome.
+
+In a chat, an agent with `autonomy_control` switches itself: *"be autonomous"*,
+*"stop"*, *"are you active?"*. The switch is also
+`PUT /api/autonomy/{agent_id}/introspection` with `{"enabled": true|false}`.
 
 ## What a wake looks like
 
@@ -56,6 +93,8 @@ context; what doesn't fit is dropped oldest first.
 
 - **`manage_tasks`** — it schedules, reviews and cancels its own work
   ("check the backup log every morning").
+- **`autonomy_control`** — it switches its own self-check on and off from the
+  chat, and says whether it is active.
 - **`notify_user`** — it reaches you through the
   [connectors plugin](../connectors/README.md): a Telegram message, an email,
   or a sentence spoken by a voice satellite. Recipients are contacts addressed
