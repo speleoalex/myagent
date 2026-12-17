@@ -1303,7 +1303,8 @@ async def autonomy_control_handler(
         already = bool(data.get("live"))
         data["live"] = True
         store.save(aid, data)
-        # Clears any error-pause and kicks the scheduler for immediate pickup.
+        # Lifts the wait failed tasks are in and kicks the scheduler, for
+        # immediate pickup.
         await _autonomy.resume(aid)
         # WHEN it will run is the task list, not a setting here: an agent with
         # no task is live and idle forever, which is worth saying out loud

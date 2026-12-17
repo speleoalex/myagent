@@ -7,10 +7,10 @@ adds is the ONE thing the rest of the system must not reimplement: turning a
 ``cron``/``at`` schedule into ``next_at``.
 
 Delivery semantics, inherited from the event queue this replaces:
-**run-once-on-success**. ``next_at`` is only advanced after a wake that did not
+**run-once-on-success**. ``next_at`` is only advanced after a run that did not
 error, so a failed run is retried (at-least-once; the wake prompt warns about
-repeats). Retry pressure is bounded by ``max_wakes_per_hour`` and by the
-auto-pause after ``max_consecutive_errors`` — see AutonomyService.
+repeats), each time after a longer wait (``retry_at``). Retry pressure is also
+bounded by ``max_wakes_per_hour``, see AutonomyService.
 """
 from __future__ import annotations
 
@@ -64,13 +64,17 @@ class TaskStore:
         return sorted((t for t in self.store.list_all() if t.get("job")),
                       key=lambda t: (t.get("created_at") or "", t.get("id") or ""))
 
-    def due(self, agent_id: str, now: str | None = None) -> list[dict]:
+    def due(self, agent_id: str, now: str | None = None,
+            retrying: bool = False) -> list[dict]:
         """Enabled tasks of one agent whose time has come, soonest first.
-        String comparison on the now_iso() format, as everywhere else."""
+        A task waiting to be retried after a failure is left out, unless
+        ``retrying``. String comparison on the now_iso() format, as everywhere
+        else."""
         now = now or now_iso()
         return [t for t in self.list_all(agent_id)
                 if t.get("enabled", True) and t.get("next_at")
-                and t["next_at"] <= now]
+                and t["next_at"] <= now
+                and (retrying or (t.get("retry_at") or "") <= now)]
 
     # ------------------------------------------------------------------ write
     def save(self, task: Task) -> dict:
@@ -80,6 +84,8 @@ class TaskStore:
         data = task.model_dump()
         data["created_at"] = data.get("created_at") or now_iso()
         data["next_at"] = self.compute_next(task) if task.enabled else ""
+        # A saved task starts over: whoever edited it has seen the failures.
+        data["errors"], data["retry_at"] = 0, ""
         self.store.save(task.id, data)
         self._changed(task.agent_id)
         return data
@@ -111,40 +117,47 @@ class TaskStore:
 
     def run_now(self, task_id: str) -> dict | None:
         """Make a task due immediately (the UI's "run now" and an external
-        poke). Enables it too: asking for a run implies wanting it to run."""
+        poke). Enables it too: asking for a run implies wanting it to run, and
+        not after the wait a failure left on it."""
         data = self.store.get(task_id)
         if data is None:
             return None
         data["enabled"] = True
         data["next_at"] = now_iso()
+        data["retry_at"] = ""
         self.store.save(task_id, data)
         self._changed(data.get("agent_id", ""))
         return data
 
+    def retry_now(self, agent_id: str) -> None:
+        """Lift the wait a failure left on the agent's tasks."""
+        for t in self.list_all(agent_id):
+            if t.get("retry_at"):
+                t["retry_at"] = ""
+                self.store.save(t["id"], t)
+        self._changed(agent_id)
+
     def advance(self, task_id: str, result: str, reply: str = "", *,
-                reschedule: bool = True, wake_tasks: int = 1) -> None:
+                retry_at: str = "") -> None:
         """Record the outcome of a run and schedule the next occurrence.
 
         A recurring task moves to its next cron time; a one-shot has none left,
         so it is disabled and stays in the list as a visible, deletable record
         of what happened (the full transcript is in the autonomous session).
 
-        ``reschedule=False`` records the attempt but leaves ``next_at`` alone,
-        so the task stays due and is retried: that is the failure path. It still
-        writes the outcome, because otherwise a task that has been failing for
-        an hour keeps showing the green result of its last success and the
-        Tasks page looks healthy while nothing is getting done.
-
-        ``wake_tasks`` is how many tasks this run served: their outcome and
-        reply are one and the same (see Task.last_wake_tasks)."""
+        ``retry_at`` is the failure path: the task keeps its ``next_at``, so it
+        stays due, and is tried again from that moment. The outcome is written
+        all the same, because otherwise a task that has been failing for an
+        hour keeps showing the green result of its last success."""
         data = self.store.get(task_id)
         if data is None:
             return                       # deleted mid-wake: nothing to update
         data["last_run"] = now_iso()
         data["last_result"] = result
         data["last_reply"] = reply or ""
-        data["last_wake_tasks"] = wake_tasks
-        if not reschedule:
+        data["retry_at"] = retry_at
+        data["errors"] = data.get("errors", 0) + 1 if retry_at else 0
+        if retry_at:
             self.store.save(task_id, data)
             return
         if data.get("cron"):

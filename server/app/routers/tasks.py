@@ -57,8 +57,7 @@ async def get_task(task_id: str, request: Request):
 @router.get("/{task_id}/runs")
 async def task_runs(task_id: str, request: Request):
     """The past runs of this task, newest first: start, duration, outcome,
-    tool calls, the limit that cut it short. A wake serves every task due at
-    once, so a run listed here may have served others too (``task_ids``)."""
+    tool calls, the limit that cut it short."""
     task = get_or_404(_tasks(request).store, task_id, "Task")
     return request.app.state.autonomy.runs(task["agent_id"], task_id)
 
@@ -86,8 +85,7 @@ async def update_task(task_id: str, task: Task, request: Request):
     # on disk so a stale form cannot erase the last run's outcome.
     stored = store.get(task_id) or {}
     data = task.model_dump()
-    for key in ("last_run", "last_result", "last_reply", "last_wake_tasks",
-                "created_at"):
+    for key in ("last_run", "last_result", "last_reply", "created_at"):
         data[key] = stored.get(key, Task.model_fields[key].default)
     return store.save(Task(**data))
 
@@ -102,27 +100,23 @@ async def delete_task(task_id: str, request: Request):
 
 @router.post("/{task_id}/run")
 async def run_task(task_id: str, request: Request):
-    """Make a task due now. The agent must be live for anything to happen —
+    """Make a task due now. The agent must be live for anything to happen:
     say so instead of leaving the user watching a row that never changes.
 
-    It also lifts the agent's error backoff: after a failure streak the next
-    retry can be half an hour away, and a "run now" that silently waits for it
-    is the button lying. Pressing it is the user saying the cause is fixed.
-
-    For the same reason the wake is started HERE and not left to the scheduler,
-    which honours max_wakes_per_hour: on the Orin four wakes killed by service
-    restarts used up the hour, and the button answered "queued" for a task
-    that then sat there (2026-11-25). ``started`` is False when a wake is
-    already running: the task stays due and follows it."""
+    The run is started HERE and not left to the scheduler, which honours the
+    wait after a failure and max_wakes_per_hour: a "run now" that silently
+    waits for either is the button lying (on the Orin four wakes killed by
+    service restarts used up the hour, and the task sat there, 2026-11-25).
+    ``started`` is False when the agent is already running something: the task
+    stays due and follows it."""
     _refuse_job(_tasks(request), task_id)
     data = _tasks(request).run_now(task_id)
     if data is None:
         raise HTTPException(404, f"Task not found: {task_id}")
-    autonomy = request.app.state.autonomy
-    await autonomy.resume(data["agent_id"])
     agent = request.app.state.stores.agents.get(data["agent_id"]) or {}
     live = bool(agent.get("enabled", True) and agent.get("live"))
-    started = live and await autonomy.wake_now(data["agent_id"])
+    started = live and await request.app.state.autonomy.wake_now(
+        data["agent_id"], task_id)
     return {"ok": True, "next_at": data["next_at"], "live": live, "started": started}
 
 

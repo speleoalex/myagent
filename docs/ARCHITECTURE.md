@@ -679,15 +679,16 @@ stays idle whether it is live or not.
   lifespan) — one supervisor loop (5s resolution) re-reads the agent store on
   every scan (toggling ``live`` from the UI takes effect within seconds, no
   restart; ``live: false`` is the kill switch) and spawns one wake per agent
-  with work due. Tasks due at the same moment share ONE wake, so a slow
-  local-model turn can never build a backlog; they share its outcome and reply
-  as well, and ``Task.last_wake_tasks`` records how many did, so the Tasks
-  page can say the reply is common. A wake of an agent whose working folder is
+  with work due. A wake runs ONE task: tasks due at the same moment run one
+  after the other, soonest first, each with its own turn, outcome and reply.
+  One wake at a time per agent, so a slow local-model turn can never build a
+  backlog. A wake of an agent whose working folder is
   unreachable fails before the model starts (``FolderConfig.missing``). Rescheduling happens only after a
   successful wake (``TaskStore.advance``): run-once-on-success, with a failed
-  run left due and retried. Per-agent runtime state (last wake, error streak,
-  ``retry_after``, wake history) persists in
-  ``~/myagent/autonomy/<id>/state.json`` — no wake storm on restart.
+  task left due and retried after a wait of its own (``Task.errors``,
+  ``Task.retry_at``), which holds no other task back. Per-agent runtime state
+  (last wake and its outcome, wake history) persists in
+  ``~/myagent/autonomy/<id>/state.json``: no wake storm on restart.
 - **Wake turn** — a normal executor turn in the dedicated named session
   ``autonomous_<agent_id>`` (source ``autonomous``, visible in the UI session
   list), driven through the LiveRunManager and serialized on the same lock as
@@ -731,18 +732,17 @@ stays idle whether it is live or not.
   flag is off. Every message that names a target says so ("Task t-3 created for
   agent 'sysadmin'"): the reader is a model that relays the line to the user,
   and "task created" is otherwise heard as its own.
-- **Safety rails** — per-hour rate limit (a rolling count, and the floor between
-  two *successful* runs of a task), a growing retry delay after a failure
-  (1 min doubling to a 30 min ceiling, kept in ``retry_after``) that never gives
-  up — ``live: false`` is the only stop, because that decision is the user's —
-  with ``max_consecutive_errors`` deciding when the SERVICE notifies the user
-  through that agent's own notify target, and again on recovery: an agent whose
-  wakes fail cannot report it, because it never gets to run a turn. Plus the
-  ``wake_timeout_s`` wall and the per-turn ``max_iterations`` /
-  ``max_tool_calls``. A failed
-  wake records the outcome on its due tasks WITHOUT advancing ``next_at``: they
-  stay due and are retried, and the Tasks page shows the error instead of the
-  last success.
+- **Safety rails** — per-hour rate limit (a rolling count of wakes, one per
+  task run), a growing retry delay after a failure (1 min doubling to a 30 min
+  ceiling, kept on the task as ``retry_at``) that never gives up: disabling the
+  task or ``live: false`` is the only stop, because that decision is the
+  user's. ``max_consecutive_errors`` decides when the SERVICE notifies the user
+  that a task keeps failing, through that agent's own notify target, and again
+  on recovery: an agent whose wakes fail cannot report it, because it never
+  gets to run a turn. Plus the ``wake_timeout_s`` wall and the per-turn
+  ``max_iterations`` / ``max_tool_calls``. A failed wake records the outcome on
+  its task WITHOUT advancing ``next_at``: it stays due and is retried, and the
+  Tasks page shows the error instead of the last success.
 
 Endpoints: `GET /api/autonomy/status`, `POST /api/autonomy/{id}/wake` (manual
 trigger, also the main testing lever), `POST /api/autonomy/{id}/stop`,

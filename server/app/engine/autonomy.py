@@ -15,31 +15,32 @@ restarts by itself after a service or machine reboot.
 A wake is one normal executor turn against the dedicated named session
 ``autonomous_<agent_id>``, driven through the LiveRunManager (cancel/timeout/
 attach come for free) and recorded with the same helpers as connector chats.
-The wake prompt lists the due tasks; a reply of exactly ``NOOP`` with zero tool
+A wake runs ONE task: tasks due together run one after the other, each with its
+own outcome, reply and retries. A reply of exactly ``NOOP`` with zero tool
 calls skips session persistence entirely (a 20-min routine must not append ~70
-junk turns/day), but the tasks still count as run, with no ``last_reply`` —
+junk turns/day), but the task still counts as run, with no ``last_reply``:
 "seen, chose not to act" is a legitimate outcome. Any tool call means the turn
 is persisted (actions must be auditable).
 
 Single-wake guarantee, three layers: the ``_wakes`` task map, the
 ``live.is_active`` check before ``live.start`` (which silently overwrites!),
-and the drive taking ``named_sessions.lock(sid)`` — the same lock
+and the drive taking ``named_sessions.lock(sid)``, the same lock
 ``_chat_named`` uses, so a user chatting in the autonomous session and a wake
 can never interleave.
 
 Rescheduling belongs to TaskStore.advance and happens only after a successful
-wake: a failed run is RETRIED, with a growing delay (see ``RETRY_BACKOFF_BASE``)
-and bounded by ``max_wakes_per_hour``. There is no terminal failure state —
-``live: false`` is the only stop, because that one is the user's. Several tasks
-due at the same moment share ONE wake (and one rate-limit slot), which is also
-why a slow local-model turn can never build up a backlog of overlapping runs.
-Per-agent runtime state (last wake, error streak, retry_after, wake history) is
-persisted to ``<autonomy>/<agent_id>/state.json``, so a restart causes no wake
-storm.
+run: a failed task is RETRIED, with a growing delay (see ``RETRY_BACKOFF_BASE``)
+and bounded by ``max_wakes_per_hour``. The wait is the task's own, so one task
+that keeps failing delays no other. There is no terminal failure state:
+disabling the task (or ``live: false``) is the only stop, because that one is
+the user's. One wake at a time per agent is also why a slow local-model turn
+can never build up a backlog of overlapping runs. The agent's runtime state
+(last wake and its outcome, wake history) is persisted to
+``<autonomy>/<agent_id>/state.json``, so a restart causes no wake storm.
 
 ``max_consecutive_errors`` says when to TELL THE USER, not when to give up: at
-that many failures in a row the service sends one notice through the agent's own
-notify target, and one more when wakes start working again.
+that many failures in a row of one task the service sends one notice through
+the agent's own notify target, and one more when the task works again.
 """
 from __future__ import annotations
 
@@ -95,13 +96,13 @@ _NOOP_RE = re.compile(r"^\s*noop[.!]?\s*$", re.IGNORECASE)
 # What the service says when it needs the user. Plain sentences, no emoji: this
 # can be spoken by a voice satellite, and Raspberry Pi OS has no emoji font.
 _ALERT_TEXT = (
-    "Scheduler notice for agent '{name}': {n} scheduled runs failed in a row. "
-    "Last error: {reason}. Retrying every {mins} minutes — nothing is lost, the "
-    "tasks stay due. Fix the cause, or switch the agent off if that is what you "
-    "want."
+    "Scheduler notice for agent '{name}': the task \"{task}\" failed {n} times "
+    "in a row. Last error: {reason}. Retrying every {mins} minutes: nothing is "
+    "lost, the task stays due. Fix the cause, or disable the task if that is "
+    "what you want."
 )
 _RECOVERED_TEXT = (
-    "Scheduler notice for agent '{name}': scheduled runs are working again "
+    "Scheduler notice for agent '{name}': the task \"{task}\" is working again "
     "(after {n} failures in a row)."
 )
 
@@ -121,9 +122,9 @@ def _retry_delay(errors: int) -> float:
 def _iso_in(seconds: float) -> str:
     """A timestamp *seconds* from now, in ``now_iso``'s exact shape.
 
-    ``timespec="seconds"`` is not cosmetic here: ``retry_after`` is compared
-    against ``now_iso()`` LEXICOGRAPHICALLY (see _tick), so a different
-    precision would silently order wrong.
+    ``timespec="seconds"`` is not cosmetic here: a task's ``retry_at`` is
+    compared against ``now_iso()`` LEXICOGRAPHICALLY (TaskStore.due), so a
+    different precision would silently order wrong.
     """
     return (config.now_local() + timedelta(seconds=seconds)).isoformat(timespec="seconds")
 
@@ -180,24 +181,24 @@ def _when(task: dict) -> str:
 # there and not here silently goes back to being a guess.
 WAKE_PROMPT_TOOLS = ("notify_user", "manage_tasks", "call_agent")
 
-#: Share of the context window the previous runs may fill, whatever the tasks
-#: ask for: the rest belongs to this run's own tool results.
+#: Share of the context window the previous runs may fill, whatever the task
+#: asks for: the rest belongs to this run's own tool results.
 TASK_HISTORY_SHARE = 0.25
 
 
-def task_history(session: dict, tasks: list[dict], budget_tokens: int,
+def task_history(session: dict, task: dict | None, budget_tokens: int,
                  estimate) -> list[ChatMessage]:
-    """The previous runs the due tasks asked to see (Task.history_runs), as
+    """The previous runs the task asked to see (Task.history_runs), as
     request/reply pairs, oldest first.
 
-    Only each task's OWN runs: every wake marks its user entry with the ids it
+    Only the task's OWN runs: every wake marks its user entry with the id it
     served, so a morning greeting never shows up in a job search. A run from
     before that marking is matched by the task's text, which the wake prompt
     quotes. Interrupted runs don't count: their reply is a fragment. Newest
     first into ``budget_tokens``; the newest is cut rather than dropped, so a
     task that asked for history always gets some.
     """
-    wanted = {t["id"]: t for t in tasks if t.get("history_runs", 0) > 0}
+    wanted = (task or {}).get("history_runs", 0)
     if not wanted:
         return []
     runs, current = [], None
@@ -206,32 +207,22 @@ def task_history(session: dict, tasks: list[dict], budget_tokens: int,
             current = None
             if m.get("autonomous"):
                 ids = m.get("task_ids")
-                text = m.get("text") or ""
-                served = [t for tid, t in wanted.items()
-                          if (tid in ids if ids is not None else t["prompt"] in text)]
-                if served:
-                    current = {"ts": m.get("ts", ""), "tasks": served, "reply": ""}
+                if (task["id"] in ids if ids is not None
+                        else task["prompt"] in (m.get("text") or "")):
+                    current = {"ts": m.get("ts", ""), "reply": ""}
                     runs.append(current)
         elif m.get("role") == "assistant" and current is not None:
             current["reply"] = m.get("text") or ""
     runs = [r for r in runs if r["reply"].strip() and prompts.INTERRUPTED not in r["reply"]]
 
-    # Per task, its last N; a run serving two tasks is taken once.
-    keep = set()
-    for tid, task in wanted.items():
-        own = [i for i, r in enumerate(runs) if any(t["id"] == tid for t in r["tasks"])]
-        keep.update(own[-task["history_runs"]:])
-
     pairs: list[dict] = []
-    for i in sorted(keep):
-        r = runs[i]
-        pairs += [{"role": "user", "content": f"[Earlier run, {r['ts']}] "
-                   + " / ".join(t["prompt"] for t in r["tasks"])},
+    for r in runs[-wanted:]:
+        pairs += [{"role": "user", "content": f"[Earlier run, {r['ts']}] {task['prompt']}"},
                   {"role": "assistant", "content": r["reply"]}]
     return [ChatMessage(**m) for m in newest_turns(pairs, budget_tokens, estimate)]
 
 
-def build_wake_prompt(agent: Agent, tasks: list[dict],
+def build_wake_prompt(agent: Agent, task: dict | None,
                       granted_tools: set[str] | None = None,
                       next_task: dict | None = None) -> str:
     # Group wildcards (<category>/*) in agent.tools hide the concrete ids, so
@@ -241,17 +232,17 @@ def build_wake_prompt(agent: Agent, tasks: list[dict],
         f"[AUTONOMOUS WAKE — {now_iso()}]",
         "You are running unattended; no user is reading this reply.",
     ]
-    # The due tasks are phrased as orders, not as a bulletin. Measured failure
-    # (when standing instructions were a separate concept, listed first): the
-    # model ran the imperative, specific routine, ignored a scheduled reminder
-    # holding a message for the user, and replied NOOP — after which the event
-    # was archived as handled and was gone. Everything is one list now, but the
-    # phrasing is what stopped that, so keep it.
-    if tasks:
-        lines.append(f"\nTasks due now ({len(tasks)}) — handle every one "
-                     "of them in THIS wake:")
-        for i, t in enumerate(tasks, 1):
-            lines.append(f"{i}. [{_when(t)}] {_short(t.get('prompt') or '', 300)}")
+    # The due task is phrased as an order, not as a bulletin. Measured failure
+    # (when a wake listed several, standing instructions first): the model ran
+    # the imperative, specific routine, ignored a scheduled reminder holding a
+    # message for the user, and replied NOOP, after which the event was
+    # archived as handled and was gone. One task per wake removes the choice;
+    # the phrasing is what stopped the deferring, so keep it.
+    if task:
+        # The whole text: it is the order of this turn, and a cut one is
+        # carried out by half.
+        lines.append("\nTask due now, carry it out in THIS wake:\n"
+                     f"[{_when(task)}] {(task.get('prompt') or '').strip()}")
         # "Last chance" is literally true (a successful turn advances the task
         # to its next occurrence) and it is what stops the model from deferring.
         # The tool is named only when the agent holds it: this text is what
@@ -260,28 +251,28 @@ def build_wake_prompt(agent: Agent, tasks: list[dict],
         deliver = ("send it with notify_user now"
                    if "notify_user" in granted else "deal with it now")
         lines.append(
-            "Each one was scheduled earlier, usually by you on the user's behalf. "
-            f"If a task carries or asks for something the user should see, {deliver}: "
+            "It was scheduled earlier, usually by you on the user's behalf. "
+            f"If it carries or asks for something the user should see, {deliver}: "
             "once this wake ends the task moves on and you "
             "will not be shown it again.")
         if "manage_tasks" in granted:
             # Observed: given "handle it now", the model re-queued the very task
-            # it was handed (three wakes for one proverb) — scheduling is an
+            # it was handed (three wakes for one proverb): scheduling is an
             # available action and "later" is the cheapest plan. It is due; the
             # only correct time is now.
-            lines.append("Do NOT schedule a new task for anything listed above: "
+            lines.append("Do NOT schedule a new task for it: "
                          "it is due now, so carry it out in this wake.")
         # Measured, 2026-09-17, Qwen3-VL-4B on the Orin: a RECURRING task whose
         # own history says "Task completed: Sent a heart image" makes the model
-        # report the delivery again without producing anything — it reads its
+        # report the delivery again without producing anything: it reads its
         # predecessor's success as this run's. Reproduced 0/3 without this line
         # and 3/3 with it, and removing the misleading history line instead was
         # NOT enough (0/3): the model has to be told that making the thing is
         # part of the job, not just sending it.
-        lines.append("Whatever a task asks you to produce, produce it in THIS "
+        lines.append("Whatever it asks you to produce, produce it in THIS "
                      "wake with your own tools: an earlier run of the same "
                      "recurring task does not count, and its output is gone.")
-        lines.append("(After a failure, a task may be presented again.)")
+        lines.append("(After a failure, the task may be presented again.)")
     else:
         lines.append("\nNo task is due — this is a manual wake.")
     if next_task:
@@ -305,8 +296,8 @@ def build_wake_prompt(agent: Agent, tasks: list[dict],
         # Load-bearing, not a courtesy: a router-style agent typically holds no
         # tool that can observe anything (master has none), so delegation is its
         # ONLY way to learn a fact. And its system prompt is written for
-        # interactive use — "the user's current request", "ask the user for
-        # clarification" — which describes nothing that exists during a
+        # interactive use ("the user's current request", "ask the user for
+        # clarification"), which describes nothing that exists during a
         # wake. Without this line the model reliably skips call_agent and
         # invents the answer instead, while happily using the two tools named
         # above. Keep it symmetrical with them.
@@ -314,13 +305,13 @@ def build_wake_prompt(agent: Agent, tasks: list[dict],
                      "the agents listed in your system prompt: there is no user "
                      "to ask, so gather the facts yourself before reporting. "
                      "Never state anything you have not verified this way.")
-    if tasks:
+    if task:
         # NOT the bare "reply NOOP" line here: offered as the closing option, it
-        # reads as permission to skip the tasks above. Asking for a summary also
-        # makes the task's recorded `last_reply` say what happened to them.
-        lines.append("When every task above is handled, close with one short line "
+        # reads as permission to skip the task above. Asking for a summary also
+        # makes the task's recorded `last_reply` say what happened to it.
+        lines.append("When the task is handled, close with one short line "
                      "saying what you did (logged, not sent). Reply exactly NOOP "
-                     "only if there was genuinely nothing to do for any of them.")
+                     "only if there was genuinely nothing to do.")
     else:
         lines.append("If there is nothing to do, reply exactly: NOOP")
     return "\n".join(lines)
@@ -341,9 +332,9 @@ class AutonomyService:
         self._wakes: dict[str, asyncio.Task] = {}
         self._kick = asyncio.Event()
         self._states: dict[str, dict] = {}  # agent_id -> persisted state (cached)
-        # agent_id -> {"started", "task_ids"} of the wake running now. Kept apart
+        # agent_id -> {"started", "task_id"} of the wake running now. Kept apart
         # from _wakes (a bare asyncio.Task) because the Tasks page asks per TASK:
-        # "is this one running?" needs the ids the wake was handed.
+        # "is this one running?" needs the id the wake was handed.
         self._running: dict[str, dict] = {}
         # How the SERVICE speaks to the user, set in main.py with a closure over
         # app.state — the connectors plugin that delivers registers itself later,
@@ -393,15 +384,6 @@ class AutonomyService:
         st = self._states.get(agent_id)
         if st is None:
             st = read_json(self._state_path(agent_id)) or {}
-            # Legacy: the terminal auto-pause that RETRY_BACKOFF_* replaced.
-            # Dropped on read, and the error streak with it — nothing clears
-            # that flag any more, so an upgrade would otherwise leave an agent
-            # stopped forever, and the streak would start the backoff at its
-            # ceiling and skip the notification.
-            if st.pop("paused", None) is not None:
-                st.pop("paused_agent_mtime", None)
-                st.pop("retry_after", None)
-                st["consecutive_errors"] = 0
             self._states[agent_id] = st
         return st
 
@@ -444,19 +426,36 @@ class AutonomyService:
             if running is not None and not running.done():
                 continue  # one wake at a time (layer 1)
             cfg = agent.autonomous or AutonomousConfig()
-            st = self._state(aid)
-            retry_after = st.get("retry_after") or ""
-            if retry_after and now < retry_after:
-                continue  # error backoff still running; the tasks stay due
             if not self.tasks.due(aid, now):
-                continue
-            if len(self._wakes_last_hour(st)) >= cfg.max_wakes_per_hour:
+                continue  # nothing due, or only tasks waiting to be retried
+            if self.live.is_active(session_id_for(aid)):
+                continue  # someone is using the session: next scan
+            if len(self._wakes_last_hour(self._state(aid))) >= cfg.max_wakes_per_hour:
                 continue  # rate-limited: tasks wait, nothing is lost
             self._wakes[aid] = asyncio.create_task(self._wake(agent, cfg))
 
     # ------------------------------------------------------------- one wake
     async def _wake(self, agent: Agent, cfg: AutonomousConfig,
-                    manual: bool = False) -> None:
+                    manual: bool = False, task_id: str = "") -> None:
+        """One turn for one task: the soonest due, or ``task_id`` when the
+        user asked for that one. A manual wake also takes a task still waiting
+        to be retried, and with nothing due it is a turn all the same."""
+        aid = agent.id
+        try:
+            # Layer 2: live.start would silently overwrite an active run.
+            if self.live.is_active(session_id_for(aid)):
+                return
+            task = next((t for t in self.tasks.due(aid, retrying=manual)
+                         if not task_id or t["id"] == task_id), None)
+            # None: gone or changed since the scan (or the click) that saw it.
+            if task or (manual and not task_id):
+                await self._run(agent, cfg, task, manual)
+        finally:
+            self._wakes.pop(aid, None)
+            self._kick.set()  # re-evaluate immediately (more due tasks?)
+
+    async def _run(self, agent: Agent, cfg: AutonomousConfig,
+                   task: dict | None, manual: bool) -> None:
         aid = agent.id
         sid = session_id_for(aid)
         started = now_iso()
@@ -467,31 +466,27 @@ class AutonomyService:
         result = {"reply": "", "tool_calls": 0, "error": None, "delivery_error": ""}
         timed_out = False
         stopped = False
-        wake_tasks: list[dict] = []
         try:
-            # Layer 2: live.start would silently overwrite an active run.
-            if self.live.is_active(sid):
-                return
-            wake_tasks = self.tasks.due(aid, started)
-            due_ids = {t["id"] for t in wake_tasks}
-            self._running[aid] = {"started": started, "task_ids": sorted(due_ids)}
+            due_ids = {task["id"]} if task else set()
+            self._running[aid] = {"started": started,
+                                  "task_id": task["id"] if task else ""}
             # What comes AFTER this wake, so the agent can answer "what's next?"
-            # without a tool call. Skipping the ones running right now: they are
-            # in the list above and will have moved on by the time it matters.
+            # without a tool call. Not a task that is due too: it gets a wake
+            # of its own right after this one, and named here it is done twice.
             upcoming = next((t for t in self.tasks.list_all(aid)
-                             if t.get("enabled", True) and t.get("next_at")
-                             and t["id"] not in due_ids), None)
+                             if t.get("enabled", True)
+                             and (t.get("next_at") or "") > started), None)
             # Before the model is involved: with its folder gone the agent
             # would improvise around failing tools and the wake would look
             # fine. A failure instead, so it is retried with backoff and, after
-            # max_consecutive_errors, reported — a mount that comes back fixes
+            # max_consecutive_errors, reported: a mount that comes back fixes
             # it by itself.
             if agent.folder and await agent.folder.missing():
                 raise FolderMissing(f"the agent's folder is not reachable: {agent.folder.path}")
             executor = await AgentExecutor.create_for_agent(
                 aid, self.tool_registry, self.stores)
             granted = set(self.tool_registry.expand_tool_ids(agent.tools))
-            # Nothing renders this turn — the same statement the wake prompt
+            # Nothing renders this turn, the same statement the wake prompt
             # opens with, told where the TOOL results are phrased: a file the
             # agent produces is saved in the workspace and seen by nobody
             # until notify_user carries it. Manual wakes included: they run
@@ -502,12 +497,11 @@ class AutonomyService:
             executor.reply_to = reply_address("named", sid)
             executor.preload_tools = {t for t in WAKE_PROMPT_TOOLS
                                       if t in granted}
-            prompt = build_wake_prompt(
-                agent, wake_tasks, granted, next_task=upcoming)
+            prompt = build_wake_prompt(agent, task, granted, next_task=upcoming)
             drive = self._make_autonomous_drive(agent, executor, sid, prompt,
-                                                result, wake_tasks)
+                                                result, task)
             run = self.live.start(sid, drive, agent_id=aid,
-                                  kind="task" if due_ids else "wake")
+                                  kind="task" if task else "wake")
             try:
                 await asyncio.wait_for(asyncio.shield(run.task), cfg.wake_timeout_s)
             except asyncio.TimeoutError:
@@ -526,93 +520,81 @@ class AutonomyService:
             result["error"] = str(e) or type(e).__name__
         finally:
             self._running.pop(aid, None)
-            self._finish_wake(agent, cfg, wake_tasks, result, timed_out,
+            self._finish_wake(agent, cfg, task, result, timed_out,
                               stopped, manual)
-            self._wakes.pop(aid, None)
-            self._kick.set()  # re-evaluate immediately (more due agents?)
 
     def _finish_wake(self, agent: Agent, cfg: AutonomousConfig,
-                     wake_tasks: list[dict], result: dict,
+                     task: dict | None, result: dict,
                      timed_out: bool, stopped: bool, manual: bool) -> None:
         aid = agent.id
         st = self._state(aid)
         # How many failures in a row before the user is told. 0 is storable and
-        # means "never tell me" — it must silence the recovery notice too, or a
-        # `>= 0` test would fire one after every successful wake.
+        # means "never tell me", and silences the recovery notice too.
         threshold = cfg.max_consecutive_errors
-        failed = timed_out or result["error"] is not None
-        if failed:
-            # The tasks keep their next_at, so they stay due and are retried —
-            # but they DO record the attempt, or the Tasks page would keep
-            # showing the last success while nothing is getting done.
+        streak = (task or {}).get("errors", 0)   # as the wake found it
+        label = _short((task or {}).get("prompt") or "", 80)
+        if timed_out or result["error"] is not None:
             reason = "wake timed out" if timed_out else result["error"]
-            for t in wake_tasks:
-                self.tasks.advance(t["id"], "timeout" if timed_out else "error",
-                                   _short(reason or "", 120), reschedule=False,
-                                   wake_tasks=len(wake_tasks))
-            errors = st.get("consecutive_errors", 0) + 1
-            st["consecutive_errors"] = errors
             st["last_result"] = "timeout" if timed_out else "error"
             st["last_error"] = reason
-            delay = _retry_delay(errors)
-            st["retry_after"] = _iso_in(delay)
-            log.warning("agent '%s' wake failed (%d in a row), retrying in %ds: %s",
-                        aid, errors, int(delay), _short(reason or "", 120))
-            # Exactly AT the threshold, so the notice is sent once and not on
-            # every later retry: a channel that repeats the same alert every
-            # 30 minutes is a channel the user mutes.
-            if threshold > 0 and errors == threshold:
-                self._announce(agent, _ALERT_TEXT.format(
-                    name=agent.name, n=errors, reason=_short(reason or "", 160),
-                    mins=max(1, int(_retry_delay(errors + 1) // 60))))
+            if task:
+                # The task keeps its next_at, so it stays due and is retried,
+                # but it DOES record the attempt, or the Tasks page would keep
+                # showing the last success while nothing is getting done.
+                delay = _retry_delay(streak + 1)
+                self.tasks.advance(task["id"], st["last_result"],
+                                   _short(reason or "", 120), retry_at=_iso_in(delay))
+                log.warning("task %s of '%s' failed (%d in a row), retrying in %ds: %s",
+                            task["id"], aid, streak + 1, int(delay),
+                            _short(reason or "", 120))
+                # Exactly AT the threshold, so the notice is sent once and not
+                # on every later retry: a channel that repeats the same alert
+                # every 30 minutes is a channel the user mutes.
+                if threshold > 0 and streak + 1 == threshold:
+                    self._announce(agent, _ALERT_TEXT.format(
+                        name=agent.name, task=label, n=threshold,
+                        reason=_short(reason or "", 160),
+                        mins=max(1, int(_retry_delay(threshold + 1) // 60))))
         elif stopped:
             st["last_result"] = "stopped"  # user intervention: not an error
         else:
             noop = result["tool_calls"] == 0 and _NOOP_RE.match(result["reply"] or "")
-            # A refused notification is NOT a failed wake: the tasks still move
+            # A refused notification is NOT a failed wake: the task still moves
             # on and no retry is scheduled. Retrying would redo work that did
             # happen (a 3-minute search, a report already written), and the
             # scheduler's own alert would travel the same refused channel. What
             # it needs is a human fixing the target, so it is shown instead:
-            # its own outcome, and the tool's error first in last_reply — that
-            # text names the cause, the model's reply usually does not.
+            # its own outcome, and the tool's error first in last_reply (that
+            # text names the cause, the model's reply usually does not).
             undelivered = "" if noop else result.get("delivery_error", "")
             outcome = "noop" if noop else "undelivered" if undelivered else "acted"
-            reply = ""
-            if not noop:
-                tools = f" [tools: {result['tool_calls']}]" if result["tool_calls"] else ""
-                reply = _short(result["reply"]) + tools
-                if undelivered:
-                    reply = f"{NOTIFY_USER}: {_short(undelivered, 160)} | {reply}"
-            # Only now do the tasks move on: same run-once-on-success contract
-            # the event queue had. All tasks of one wake share one outcome.
-            for t in wake_tasks:
-                self.tasks.advance(t["id"], outcome, reply,
-                                   wake_tasks=len(wake_tasks))
-            recovered = st.get("consecutive_errors", 0)
-            st["consecutive_errors"] = 0
             st["last_result"] = outcome
             st.pop("last_error", None)
-            st.pop("retry_after", None)
-            # Only if the user was told it was broken. Silence after an alert
-            # reads as "still broken", and the whole point of alerting is that
-            # nobody is watching the badge.
-            if threshold > 0 and recovered >= threshold:
-                self._announce(agent, _RECOVERED_TEXT.format(
-                    name=agent.name, n=recovered))
+            if task:
+                reply = ""
+                if not noop:
+                    tools = f" [tools: {result['tool_calls']}]" if result["tool_calls"] else ""
+                    reply = _short(result["reply"]) + tools
+                    if undelivered:
+                        reply = f"{NOTIFY_USER}: {_short(undelivered, 160)} | {reply}"
+                # Only now does the task move on: run-once-on-success.
+                self.tasks.advance(task["id"], outcome, reply)
+                # Only if the user was told it was broken. Silence after an
+                # alert reads as "still broken", and the whole point of
+                # alerting is that nobody is watching the badge.
+                if threshold > 0 and streak >= threshold:
+                    self._announce(agent, _RECOVERED_TEXT.format(
+                        name=agent.name, task=label, n=streak))
         self._save_state(aid, st)
-        # A wake that served no task and was not asked for by hand did nothing
-        # worth a row (the session was busy and it stood down).
-        if wake_tasks or manual:
-            self._log_run(aid, st, wake_tasks, result, timed_out, manual)
-        log.info("wake of '%s' finished: %s%s", aid, st["last_result"],
+        self._log_run(aid, st, task, result, timed_out, manual)
+        log.info("wake of '%s' finished: %s%s", aid, st.get("last_result", ""),
                  " (manual)" if manual else "")
 
     # -------------------------------------------------------------- run log
     def _runs_path(self, agent_id: str) -> Path:
         return self.base / agent_id / "runs.json"
 
-    def _log_run(self, agent_id: str, st: dict, wake_tasks: list[dict],
+    def _log_run(self, agent_id: str, st: dict, task: dict | None,
                  result: dict, timed_out: bool, manual: bool) -> None:
         """Append this wake to the agent's run log, newest first.
 
@@ -632,7 +614,9 @@ class AutonomyService:
             "started": started,
             "duration_s": int(duration),
             "result": st.get("last_result", ""),
-            "task_ids": [t["id"] for t in wake_tasks],
+            # A list: the runs of when a wake served several tasks are still
+            # in the log, and runs() reads both.
+            "task_ids": [task["id"]] if task else [],
             "tool_calls": result.get("tool_calls", 0),
             "budget_hit": result.get("budget_hit", ""),
             "manual": manual,
@@ -655,7 +639,7 @@ class AutonomyService:
     def running_since(self, agent_id: str, task_id: str) -> str:
         """When the wake running *task_id* started, "" when it is not running."""
         run = self._running.get(agent_id)
-        return run["started"] if run and task_id in run["task_ids"] else ""
+        return run["started"] if run and task_id == run["task_id"] else ""
 
     def _announce(self, agent: Agent, text: str) -> None:
         """Tell the user out-of-band about the SCHEDULER's own state.
@@ -684,14 +668,14 @@ class AutonomyService:
         asyncio.create_task(deliver())
 
     def _make_autonomous_drive(self, agent: Agent, executor, sid: str,
-                               prompt: str, result: dict, wake_tasks: list[dict]):
+                               prompt: str, result: dict, task: dict | None):
         """Mirror of routers.chat._make_drive on the named-session store,
         plus the NOOP contract. The session is loaded INSIDE named.lock(sid)
         (layer 3), so a user turn in the same session can't interleave.
         Recording goes through the same storage helpers as channel chats, so
         the autonomous session stays byte-compatible with them."""
         # Marks the run, so task_history can tell whose past it is.
-        task_ids = sorted(t["id"] for t in wake_tasks)
+        task_ids = [task["id"]] if task else []
 
         async def drive(run):
             async with self.named.lock(sid):
@@ -709,7 +693,7 @@ class AutonomyService:
                 provider = executor.provider
                 fit = (await provider.context_state([], None))["fit"]
                 prior = task_history(
-                    session, wake_tasks, int(fit * TASK_HISTORY_SHARE),
+                    session, task, int(fit * TASK_HISTORY_SHARE),
                     lambda text: int(provider._estimate_tokens(text) * provider.token_ratio()))
                 tool_events: list[dict] = []
                 reply_text = ""
@@ -778,12 +762,13 @@ class AutonomyService:
         return drive
 
     # ------------------------------------------------------------ public API
-    async def wake_now(self, agent_id: str) -> bool:
-        """Manual trigger (UI/tests): runs whatever is due right now, bypassing
-        the rate limit and the pause — an explicit user action. With nothing
-        due it is still a real turn (the prompt says so), which is what makes
-        it a usable smoke test. Returns False when the agent is unknown or
-        disabled, or when a wake is already running."""
+    async def wake_now(self, agent_id: str, task_id: str = "") -> bool:
+        """Manual trigger (UI/tests): runs ``task_id``, or the soonest due
+        task, now, bypassing the rate limit and the wait after a failure: an
+        explicit user action. With nothing due it is still a real turn (the
+        prompt says so), which is what makes it a usable smoke test. Returns
+        False when the agent is unknown or disabled, or when a wake is already
+        running."""
         data = self.stores.agents.get(agent_id)
         if data is None or not data.get("enabled", True):
             return False
@@ -797,21 +782,15 @@ class AutonomyService:
             return False
         cfg = agent.autonomous or AutonomousConfig()
         self._wakes[agent_id] = asyncio.create_task(
-            self._wake(agent, cfg, manual=True))
+            self._wake(agent, cfg, manual=True, task_id=task_id))
         return True
 
     async def stop(self, agent_id: str) -> bool:
         return await self.live.stop(session_id_for(agent_id))
 
     async def resume(self, agent_id: str) -> None:
-        """Retry now: clear the error backoff and the streak."""
-        st = self._state(agent_id)
-        st["consecutive_errors"] = 0
-        st.pop("retry_after", None)
-        st.pop("paused", None)              # legacy field, see _state
-        st.pop("paused_agent_mtime", None)
-        self._save_state(agent_id, st)
-        self._kick.set()
+        """Retry now: lift the wait a failure left on the agent's tasks."""
+        self.tasks.retry_now(agent_id)
 
     def drop_agent(self, agent_id: str) -> None:
         """Forget a deleted agent: cached runtime state, its on-disk directory
@@ -841,19 +820,24 @@ class AutonomyService:
                 cfg = AutonomousConfig()
             task = self._wakes.get(aid)
             running = task is not None and not task.done()
+            agent_tasks = self.tasks.list_all(aid)
+            failing = [t for t in agent_tasks
+                       if t.get("enabled", True) and t.get("errors", 0)]
+            # The soonest retry among the failing tasks, "" once it is due.
+            retry_after = min((t["retry_at"] for t in failing
+                               if (t.get("retry_at") or "") > now), default="")
             if not live_flag:
                 state = "disabled"
             elif running:
                 state = "running"
             elif len(self._wakes_last_hour(st)) >= cfg.max_wakes_per_hour:
                 state = "rate_limited"
-            elif st.get("retry_after", "") > now:
-                state = "retrying"   # failing, but still trying — not stopped
-            elif st.get("consecutive_errors", 0) > 0:
+            elif retry_after:
+                state = "retrying"   # failing, but still trying: not stopped
+            elif failing:
                 state = "error"
             else:
                 state = "idle"
-            agent_tasks = self.tasks.list_all(aid)
             out[aid] = {
                 "state": state,
                 "live": live_flag,
@@ -864,11 +848,12 @@ class AutonomyService:
                 # scheduled task, so there is nothing to keep in sync.
                 "next_wake": next((t["next_at"] for t in agent_tasks
                                    if t.get("enabled", True) and t.get("next_at")), ""),
-                "consecutive_errors": st.get("consecutive_errors", 0),
-                # When the error backoff lets the next attempt through. Needed
-                # separately from next_wake: a failed task keeps its next_at, so
-                # next_wake sits in the PAST while this is what actually gates.
-                "retry_after": st.get("retry_after", ""),
+                # The longest failure streak among the agent's tasks.
+                "consecutive_errors": max((t["errors"] for t in failing), default=0),
+                # When the next failed task is tried again. Needed separately
+                # from next_wake: a failed task keeps its next_at, so next_wake
+                # sits in the PAST while this is what actually gates.
+                "retry_after": retry_after,
                 "wakes_last_hour": len(self._wakes_last_hour(st)),
                 "tasks": len(agent_tasks),
                 "due_tasks": sum(1 for t in agent_tasks if t.get("enabled", True)

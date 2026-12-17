@@ -42,7 +42,7 @@ function Tasks() {
                 ${!task.enabled && html` <span class="badge fw-normal text-bg-secondary">${i18n('tasks.disabled')}</span>`}
                 ${asleep && html` <span class="badge fw-normal text-bg-warning" title=${i18n('tasks.agentNotLive')}>${i18n('tasks.agentAsleep')}</span>`}
                 <${RunResult} result=${task.last_result} when=${task.last_run} reply=${task.last_reply}
-                              shared=${task.last_wake_tasks} running=${task.running_since} />`,
+                              running=${task.running_since} />`,
             actions: [
                 { label: i18n('tasks.runNow'), icon: 'bi-play', onClick: () => runNow(task) },
                 { label: i18n(task.enabled ? 'common.disable' : 'common.enable'), icon: task.enabled ? 'bi-pause' : 'bi-check-lg',

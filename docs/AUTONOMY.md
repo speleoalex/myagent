@@ -34,9 +34,13 @@ you can delete.
 ## What a wake looks like
 
 When a task comes due the agent runs a normal turn in its own session, marked
-with a robot icon in the chat history. It reads the task and decides what to do
-— including nothing: a wake that ends with `NOOP` and no tool call leaves no
+with a robot icon in the chat history. It reads the task and decides what to do,
+including nothing: a wake that ends with `NOOP` and no tool call leaves no
 trace.
+
+A wake runs one task. Tasks due at the same moment run one after the other,
+soonest first, each in its own turn: its own outcome, its own reply, its own
+retries. The agent is given the whole text of the task, however long.
 
 By default a wake gets **no chat history**. A recurring task's history is
 dozens of near-identical copies of itself, and a small local model reading its
@@ -87,8 +91,8 @@ optional:
 
 | Limit | Default | What it does |
 |---|---|---|
-| `max_wakes_per_hour` | 12 | ceiling on wakes in a rolling hour; also the floor between two *successful* runs of a task |
-| `max_consecutive_errors` | 5 | failures in a row after which the agent **notifies you** |
+| `max_wakes_per_hour` | 12 | ceiling on wakes in a rolling hour, one per task run; tasks over it wait, nothing is lost |
+| `max_consecutive_errors` | 5 | failures in a row of one task after which you are **notified** |
 | `wake_timeout_s` | 600 | a stuck turn is cancelled |
 
 A failed wake does **not** advance the schedule — the task stays due and is
@@ -103,26 +107,28 @@ turn gets a warning on its form: the chat default (5) is often too few for a
 scheduled job. If the agent's working folder is unreachable (an unmounted
 disk), the wake fails before the model starts and is retried like any error.
 
-**A failing agent is never abandoned.** Each failure waits longer than the last
-(1 minute, then 2, 4, 8, … capped at 30) and it keeps trying indefinitely.
-Turning autonomy off is the only thing that stops it, because that decision is
-yours: most failures are transient (the network isn't up yet, Ollama isn't
-started, a remote API returns 429), and even a permanent one — an expired API
-key, an exhausted credit balance — is usually fixed *outside* MyAgent, so the
-agent has to come back on its own.
+**A failing task is never abandoned.** Each failure waits longer than the last
+(1 minute, then 2, 4, 8, … capped at 30) and it keeps being tried indefinitely.
+The wait belongs to the task: the agent's other tasks run on time meanwhile.
+Disabling the task, or turning autonomy off, is the only thing that stops it,
+because that decision is yours: most failures are transient (the network isn't
+up yet, Ollama isn't started, a remote API returns 429), and even a permanent
+one (an expired API key, an exhausted credit balance) is usually fixed
+*outside* MyAgent, so the task has to come back on its own.
 
 `max_consecutive_errors` is therefore about **being told**, not about giving up:
-at that many failures in a row you get one message through the agent's own
-notify target, naming the agent and the actual error, and one more when its
-wakes start working again. The scheduler sends it, not the agent — an agent that
-cannot complete a turn cannot report that it can't. Set it to `0` to never be
-notified.
+when one task fails that many times in a row you get one message through the
+agent's own notify target, naming the agent, the task and the actual error, and
+one more when the task works again. The scheduler sends it, not the agent: an
+agent that cannot complete a turn cannot report that it can't. Set it to `0` to
+never be notified.
 
-`POST /api/autonomy/{id}/resume` skips the current retry delay.
+*Run now* on a task skips its retry delay and the hourly limit;
+`POST /api/autonomy/{id}/resume` skips the delay of every task of the agent.
 `GET /api/autonomy/status` (or the badge on the agent card) shows the scheduler
-state — `retrying` while the backoff is running, with `retry_after` saying when
-the next attempt is due — and `POST /api/autonomy/{id}/wake` forces a turn, the
-main way to test an agent's behaviour without waiting for its schedule.
+state: `retrying` while a failed task waits, with `retry_after` saying when the
+next attempt is due. `POST /api/autonomy/{id}/wake` forces a turn, the main way
+to test an agent's behaviour without waiting for its schedule.
 
 A started agent restarts by itself after a reboot; the stop button (or
 `live: false`) halts it within seconds and is the kill switch.

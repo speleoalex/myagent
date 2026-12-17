@@ -283,10 +283,10 @@ class Task(BaseModel):
     last_run: str = ""
     last_result: str = ""           # acted | undelivered | noop | error | timeout | stopped
     last_reply: str = ""            # short summary of what the agent did
-    # How many tasks the last run served. Tasks due together share ONE wake and
-    # one reply, so on its own row a reply about the morning greeting reads as
-    # the outcome of the weather task (observed on the Orin). > 1 says so.
-    last_wake_tasks: int = 0
+    # Failed runs in a row, and when the next attempt is let through ("" = no
+    # wait). A failed task keeps its next_at: this is what delays the retry.
+    errors: int = 0
+    retry_at: str = ""
     # How many of THIS task's previous runs the agent sees when it runs again,
     # each as the request and the final reply, never the tool calls. 0 (the
     # default) = none: a recurring task's past is mostly copies of itself, and

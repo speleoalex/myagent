@@ -23,7 +23,8 @@ async def autonomy_status(request: Request):
 
 @router.post("/{agent_id}/wake")
 async def wake_agent(agent_id: str, request: Request):
-    """Trigger a wake immediately (bypasses schedule, rate limit and pause).
+    """Trigger a wake immediately (bypasses schedule, rate limit and the wait
+    after a failure).
     Works for any enabled agent — the main testing lever."""
     if request.app.state.stores.agents.get(agent_id) is None:
         raise HTTPException(404, f"Agent not found: {agent_id}")

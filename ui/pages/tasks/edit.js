@@ -110,7 +110,7 @@ function Runs({ id }) {
         return html`<div class="list-row d-block">
             <div class="d-flex flex-wrap gap-2 align-items-center">
                 <strong>${formatWhen(run.started)}</strong>
-                <${RunResult} result=${run.result} when=${run.started} reply=${text} shared=${(run.task_ids || []).length} />
+                <${RunResult} result=${run.result} when=${run.started} reply=${text} />
                 <span class="text-secondary">${formatDuration(run.duration_s || 0)} · ${i18n('tasks.runsTools', { n: run.tool_calls || 0 })}</span>
                 ${run.manual && html`<span class="text-secondary">${i18n('tasks.runManual')}</span>`}
             </div>
