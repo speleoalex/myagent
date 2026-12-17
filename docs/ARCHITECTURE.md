@@ -135,7 +135,7 @@ serves them.
   The events land between the parent's `tool_start` and `tool_result` for the
   `call_agent` step — exactly where the UI nests them in a collapsible
   sub-agent block — and the forwarded `tool_result` events are the real
-  `_step_summary` projections, so live and persisted views cannot drift.
+  `step_summary` projections, so live and persisted views cannot drift.
 - **Delegations that follow one another run together.** When a model emits
   several `call_agent` calls in a row in one message, the loop starts them at
   once (`_started_together`, four at a time) and waits for each at its own

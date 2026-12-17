@@ -20,4 +20,6 @@ the turn does lives here:
   of the scheduling and notification tools, skills, date, attachments.
 - ``tool_calls``: the shape of a tool call, a call that did not
   parse, repeated calls.
+- ``tool_round``: running the tool calls of a round: launch, sub-agents, trace
+  steps, results handed back, tool environment.
 """
