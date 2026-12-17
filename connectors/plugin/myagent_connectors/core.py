@@ -186,8 +186,8 @@ class CoreClient:
     # The channel twin of the web chat's model selector, driven by /model. It
     # lives on the channel SESSION under the key the web chat uses, so it is
     # temporary in the same way: /reset starts a fresh session and the chat is
-    # back on the default. Like the web pick, it replaces only the DEFAULT: an
-    # agent pinned to a model keeps it (resolve_model_for_agent).
+    # back on the default. Like the web pick, it wins over the agent's own
+    # model too (resolve_model_for_agent: default < agent's model < pick).
 
     def chat_models(self) -> list[ModelConfig]:
         """The models a chat may be switched to, in a stable order (the
@@ -225,8 +225,8 @@ class CoreClient:
 
     async def effective_model(self, agent_id: str,
                               session_id: str) -> tuple[ModelConfig | None, bool]:
-        """Which model answers the next message here, and whether the agent is
-        pinned to it (a pinned agent ignores /model).
+        """Which model answers the next message here, and whether the agent
+        fixes a model of its own (what answers when there is no /model pick).
 
         A binding on "auto" picks the agent per message: the chat's last-used
         agent is the best guess, the plain default model the fallback."""

@@ -159,7 +159,8 @@ async def call_agent_handler(
             executor.stores,
             depth=depth + 1,
             # The chat's model pick follows the delegation: a sub-agent on
-            # "default" runs on the same model the user chose for this chat.
+            # "default" runs on the same model the user chose for this chat
+            # (depth > 0, so a pinned one keeps its own).
             model_override=executor.model_override,
             reasoning=executor.reasoning_choice,
             sandboxed=bool(getattr(executor, "sandboxed", False)),

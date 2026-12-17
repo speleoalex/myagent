@@ -356,6 +356,7 @@ def _refuse_image_model(cfg: ModelConfig, where: str) -> None:
 
 async def resolve_model_for_agent(
     agent: Agent, stores: Stores, model_override: str | None = None,
+    over_pin: bool = True,
 ) -> tuple[ModelConfig, str | None]:
     """Which model answers for this agent, and what to warn the user about.
 
@@ -368,9 +369,14 @@ async def resolve_model_for_agent(
     # "use the default model configured in Settings". Read config.settings
     # live — it's reassigned when settings are updated.
     #
-    # ``model_override`` is a per-chat substitute for the DEFAULT only (the
-    # web UI's chat selector): an agent pinned to a specific model keeps it
-    # — pinning is the stronger, per-agent choice. The override is loaded
+    # Precedence: the system default, then the agent's own model, then
+    # ``model_override`` (the web UI's chat selector), which wins over both
+    # for the agent the user is talking to: a pick in the chat is the most
+    # specific choice there is. ``over_pin=False`` is for an agent reached by
+    # delegation (a sub-agent, a background job's worker): the chat's pick
+    # still replaces its DEFAULT, but a specialist pinned to its own model
+    # (vision, a bigger cloud model) keeps it, since the user picked a model
+    # for the chat, not for every agent behind it. The override is loaded
     # directly, no resolve_default fallback and no notice: it is an explicit
     # pick, and silently swapping an explicit pick is exactly what the
     # notice machinery exists to prevent.
@@ -383,7 +389,7 @@ async def resolve_model_for_agent(
     # does.
     model_id = agent.model_id
     notice: str | None = None
-    if model_id in ("", "default") and model_override:
+    if model_override and (over_pin or model_id in ("", "default")):
         model_data = stores.models.get(model_override)
         if model_data is None:
             known = ", ".join(sorted(
@@ -761,6 +767,7 @@ class AgentExecutor:
         reasoning: bool | None = None,
         spoken: bool = False,
         sandboxed: bool = False,
+        delegated: bool = False,
     ) -> AgentExecutor:
         agent_data = stores.agents.get(agent_id)
         if agent_data is None:
@@ -768,12 +775,13 @@ class AgentExecutor:
         agent = Agent(**agent_data)
 
         model_config, notice = await resolve_model_for_agent(
-            agent, stores, model_override)
+            agent, stores, model_override,
+            over_pin=depth == 0 and not delegated)
         executor = cls(agent, model_config, tool_registry, stores, depth)
         executor.notice = notice
-        # Carried even when THIS agent is pinned (and the override didn't
-        # apply): call_agent passes it down, so a "default" sub-agent behind a
-        # pinned router still follows the chat's model choice.
+        # Carried even when the override did not apply here (a delegated,
+        # pinned agent): call_agent passes it down, so a "default" sub-agent
+        # behind it still follows the chat's model choice.
         executor.model_override = model_override
         executor.reasoning_choice = reasoning
         executor.reasoning = agent.reasoning if reasoning is None else reasoning

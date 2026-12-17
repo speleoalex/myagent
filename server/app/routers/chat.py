@@ -280,9 +280,8 @@ async def chat_capabilities(request: Request, agent_id: str = "",
            # position, camera): the agent's switch. Auto picks the agent per
            # message, so there it is enough that one of them accepts.
            "device_tools": False,
-           # The agent fixes its own model, so the chat's pick cannot change
-           # who answers: the picker must be locked BEFORE a pick, not after
-           # one is silently ignored (and then cannot be taken back).
+           # The agent fixes its own model: the picker's "no pick" option
+           # names it as the agent's, not as the default (a pick still wins).
            "pinned": False}
     # Auto mode picks the agent only once the message is known, so there is no
     # effective model yet; the models it routes between are the user's own, so

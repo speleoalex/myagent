@@ -647,10 +647,8 @@ function Chat({ args }) {
 
     const caps = chat.caps;
     const readOnly = viewing();
-    // An agent that pins its own model wins over the pick: the picker is
-    // locked on the model that answers, before any pick. Locking it only once
-    // a pick was ignored left the ignored pick stuck in a disabled select.
-    // The pick itself is kept: it comes back on an agent left on Default.
+    // A pick wins over the agent's own model too; with no pick, an agent
+    // that fixes its model answers with it, and the empty option says so.
     const pinned = !!(caps?.pinned && caps.model_id);
     // The default is down and another model stands in for it.
     const fallback = !chat.modelOverride && caps?.fallback_note;
@@ -692,13 +690,13 @@ function Chat({ args }) {
                     <option value="auto">${i18n('chat.agentAuto')}</option>
                     ${chat.agents.map(agent => html`<option value=${agent.id}>${agent.name}</option>`)}
                 </select>
-                ${chat.models.length > 0 && html`<select class=${'form-select chat-model-select' + (pinned ? '' : chat.modelOverride ? ' border-primary' : fallback ? ' border-warning' : '')}
-                        aria-label=${i18n('chat.modelTitle')} value=${pinned ? caps.model_id : chat.modelOverride || ''} disabled=${pinned}
-                        title=${pinned ? i18n('chat.modelPinned', { model: caps.model_name }) : fallback || i18n('chat.modelTitle')}
+                ${chat.models.length > 0 && html`<select class=${'form-select chat-model-select' + (chat.modelOverride ? ' border-primary' : fallback ? ' border-warning' : '')}
+                        aria-label=${i18n('chat.modelTitle')} value=${chat.modelOverride || ''}
+                        title=${fallback || i18n('chat.modelTitle')}
                         onChange=${event => { chat.modelOverride = event.target.value || null; redraw(); }}>
                     <option value="">${!chat.modelOverride && caps?.model_name
                         ? localityMark(chat.models.find(model => model.id === caps.model_id))
-                            + i18n(fallback ? 'chat.modelDefaultFallback' : 'chat.modelDefaultNamed', { model: caps.model_name })
+                            + i18n(pinned ? 'chat.modelAgentNamed' : fallback ? 'chat.modelDefaultFallback' : 'chat.modelDefaultNamed', { model: caps.model_name })
                         : i18n('chat.modelDefault')}</option>
                     ${chat.models.map(model => html`<option value=${model.id}>${localityMark(model)}${model.name || model.id}</option>`)}
                 </select>`}

@@ -362,11 +362,10 @@ class BaseConnector:
         override = self.client.model_override(sid)
         name = f"{cfg.name or cfg.id} ({cfg.id})" if cfg else "unavailable"
         lines = [f"🧠 Model: {name}"]
-        if pinned:
-            lines.append("This agent is pinned to its model: /model does not "
-                         "change it.")
-        elif override:
+        if override:
             lines.append("Chosen for this chat, until /reset or /model default.")
+        elif pinned:
+            lines.append("This agent's own model.")
         else:
             lines.append("The default model.")
         if not args and self.binding.access_mode != "open":

@@ -199,7 +199,7 @@ class JobRunner:
             executor = await AgentExecutor.create_for_agent(
                 worker, self.tool_registry, self.stores,
                 model_override=job["model_override"], reasoning=job["reasoning"],
-                sandboxed=job["sandboxed"])
+                sandboxed=job["sandboxed"], delegated=True)
         except ValueError as e:
             return self._finish(t, "failed", str(e))
         executor.unattended = job["unattended"]
