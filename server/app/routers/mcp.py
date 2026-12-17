@@ -1,8 +1,9 @@
 """CRUD + connection testing for MCP servers.
 
-Secrets (``bearer``, and every value of ``env`` / ``headers``) are write-only:
-GET returns a mask, and a PUT that sends the mask back keeps the stored value —
-the same convention the models router uses for API keys.
+Secrets (``bearer``, and every value of ``env`` / ``headers``) come back as
+stored: the form covers them (app.routers.secrets). A PUT that sends the mask
+back keeps the stored value, the same convention as the models router. The
+agent tool manage_mcp (app.tools.integration_tools) never shows them.
 """
 
 import re
@@ -12,6 +13,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.locality import mcp_in_cloud
 from app.mcp import naming
+from app.mcp.manager import same_target
 from app.models import MCP_ID_MAX_LEN, McpServer
 from app.routers.secrets import SECRET_MASK
 
@@ -87,28 +89,11 @@ async def test_server(draft: TestRequest, request: Request):
     # still points at the same target: a probe of another address carries no
     # intent to reuse this server's token. When the target differs, masked
     # values resolve to empty.
-    if existing and _same_target(cfg, existing):
+    if existing and same_target(cfg, existing):
         cfg = _unmask(cfg, existing)
     else:
         cfg = _unmask(cfg, {})
     return await _manager(request).test(cfg)
-
-
-def _same_target(draft: McpServer, stored: dict) -> bool:
-    """Whether a draft still addresses the same endpoint as the stored config.
-
-    A PUT deliberately allows moving a server to a new host while keeping its
-    token (a server that changed address is a normal case). A one-shot probe
-    carries no such intent, so it must not be able to redirect a secret.
-    """
-    if draft.transport != (stored.get("transport") or "stdio"):
-        return False
-    if draft.transport == "http":
-        return draft.url.rstrip("/") == (stored.get("url") or "").rstrip("/")
-    return (
-        draft.command == (stored.get("command") or "")
-        and [str(a) for a in (draft.args or [])] == [str(a) for a in (stored.get("args") or [])]
-    )
 
 
 class ImportRequest(BaseModel):
@@ -173,10 +158,7 @@ async def create_server(server: McpServer, request: Request):
     if manager.exists(server.id):
         raise HTTPException(409, f"MCP server already exists: {server.id}")
     server = _unmask(server, {})
-    manager.save_config(server)
-    # Discover in the background so the agent tool picker isn't empty until the
-    # first chat turn happens to connect this server.
-    manager.schedule_refresh(server.id)
+    await manager.apply_config(server)
     return _public(server.model_dump(), request)
 
 
@@ -198,14 +180,7 @@ async def update_server(server_id: str, server: McpServer, request: Request):
     existing = manager.raw_get(server_id) or {}
     server.id = server_id
     server = _unmask(server, existing)
-    manager.save_config(server)
-    # Drop the live connection so the next turn reconnects with the new settings
-    # (the manager also detects this by itself, this just makes it immediate).
-    await manager.aclose_server(server_id)
-    if not server.enabled:
-        await manager.forget(server_id)
-    else:
-        manager.schedule_refresh(server_id)
+    await manager.apply_config(server)
     return _public(server.model_dump(), request)
 
 

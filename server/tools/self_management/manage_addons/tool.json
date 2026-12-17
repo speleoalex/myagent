@@ -1,0 +1,21 @@
+{
+  "name": "Manage Add-ons",
+  "description": "List and install MyAgent add-ons from the catalog: tools and skills for a device or a service. 'list' = the catalog, with what is installed; 'install' = install or update one by id.",
+  "internal": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": ["list", "install"]
+      },
+      "id": {
+        "type": "string",
+        "description": "install: the add-on id, as list shows it"
+      }
+    },
+    "required": ["action"]
+  },
+  "max_output": 6000,
+  "restore_point": true
+}

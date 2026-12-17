@@ -56,6 +56,7 @@ from app.storage.memory import MemoryStore
 from app.storage.tasks import TaskStore
 from app.tools.registry import ToolRegistry
 from app.tools.code_tools import manage_code_handler
+from app.tools.integration_tools import manage_addons_handler, manage_mcp_handler
 from app.tools.conversation_tools import recall_conversation_handler
 from app.tools.internal import (
     activate_tools_handler,
@@ -353,6 +354,12 @@ tool_registry.register_internal(
     functools.partial(manage_code_handler, _app=app,
                       _notify=autonomy_service.send_notification),
 )
+# The second half of /init: the manager installs an add-on (marks the registry
+# dirty when the install ends) and adds an MCP server (the live pool).
+tool_registry.register_internal(
+    "manage_addons", functools.partial(manage_addons_handler, _registry=tool_registry))
+tool_registry.register_internal(
+    "manage_mcp", functools.partial(manage_mcp_handler, _mcp=mcp_manager))
 
 # Store in app state
 app.state.stores = stores

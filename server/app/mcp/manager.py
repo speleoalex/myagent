@@ -47,6 +47,24 @@ def _err_msg(e: Exception) -> str:
     return "connect timed out" if isinstance(e, asyncio.TimeoutError) else str(e)
 
 
+def same_target(draft: McpServer, stored: dict) -> bool:
+    """Whether a draft still addresses the same endpoint as the stored config.
+
+    A PUT from the form deliberately allows moving a server to a new host
+    while keeping its token (a server that changed address is a normal case).
+    A one-shot probe carries no such intent, and an agent (manage_mcp) may be
+    steered by text it read, so neither may redirect a secret.
+    """
+    if draft.transport != (stored.get("transport") or "stdio"):
+        return False
+    if draft.transport == "http":
+        return draft.url.rstrip("/") == (stored.get("url") or "").rstrip("/")
+    return (
+        draft.command == (stored.get("command") or "")
+        and [str(a) for a in (draft.args or [])] == [str(a) for a in (stored.get("args") or [])]
+    )
+
+
 class McpManager:
     def __init__(self, store: JsonStore, cache_store: JsonStore):
         self._store = store
@@ -203,6 +221,19 @@ class McpManager:
     def save_config(self, cfg: McpServer) -> None:
         self._store.save(cfg.id, cfg.model_dump())
         self.reload()
+
+    async def apply_config(self, cfg: McpServer) -> None:
+        """Save ``cfg`` and bring the live pool in line with it: the old
+        connection closes, so the next turn uses the new settings; a disabled
+        server leaves the catalogue, an enabled one is discovered in the
+        background (the tool picker is not empty until a turn happens to
+        connect it)."""
+        self.save_config(cfg)
+        await self.aclose_server(cfg.id)
+        if cfg.enabled:
+            self.schedule_refresh(cfg.id)
+        else:
+            await self.forget(cfg.id)
 
     async def delete_config(self, server_id: str) -> None:
         await self.forget(server_id)

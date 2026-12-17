@@ -29,7 +29,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator
 
 from app import config, plugin_installer, skills
 from app.ids import check_id, is_valid_id
@@ -164,6 +164,20 @@ def install(source: dict, *, expect_id: str = "", say: Log = log.info) -> dict:
             _remove(kind, folder)
     say(f"Installed '{addon_id}'.")
     return {"id": addon_id}
+
+
+def start_install(source: dict, expect_id: str, target: str,
+                  done: Callable[[], object]) -> None:
+    """Run ``install`` as the one background job (plugin_installer.JOB);
+    ``done`` runs after it, whatever the outcome. Raises InstallError when
+    another install is under way."""
+    def work(say: Log) -> None:
+        try:
+            install(source, expect_id=expect_id, say=say)
+        finally:
+            done()
+
+    plugin_installer.JOB.start(target, work)
 
 
 def uninstall(addon_id: str) -> None:

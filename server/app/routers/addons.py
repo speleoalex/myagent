@@ -41,16 +41,10 @@ async def install_addon(req: InstallReq, request: Request):
     except InstallError as e:
         raise HTTPException(400, str(e))
     registry, loop = request.app.state.tool_registry, asyncio.get_running_loop()
-
-    def work(say):
-        try:
-            addons.install(source, expect_id=expect, say=say)
-        finally:
-            # The registry's caches belong to the event loop.
-            loop.call_soon_threadsafe(registry.mark_dirty)
-
     try:
-        JOB.start(target, work)
+        # The registry's caches belong to the event loop.
+        addons.start_install(source, expect, target,
+                             lambda: loop.call_soon_threadsafe(registry.mark_dirty))
     except InstallError as e:
         raise HTTPException(409, str(e))
     return {"started": True}

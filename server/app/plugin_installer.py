@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -423,6 +424,18 @@ def find_entry(kind: str, package_id: str) -> dict:
         if entry["kind"] == kind and entry["id"] == package_id:
             return entry
     raise InstallError(f"'{package_id}' is not in the catalog")
+
+
+_LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
+def exposed_without_key() -> bool:
+    """Installing is running someone's code with every secret this server
+    holds. That is the feature, but it must not be reachable by whoever can
+    reach the port: off loopback, an API key is required. Asked by the install
+    routes and by the agent tool manage_addons."""
+    host = os.environ.get("MYAGENT_HOST", "127.0.0.1")
+    return host not in _LOOPBACK and not config.get_api_key()
 
 
 # --------------------------------------------------------------------------- #

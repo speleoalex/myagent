@@ -1,0 +1,45 @@
+{
+  "name": "Manage MCP Servers",
+  "description": "List, add, change, test or delete the MCP servers MyAgent connects to. 'save' creates or updates (partial: pass what changes) and tests the server. Passwords and tokens are not set here: the user enters them in Settings → MCP servers.",
+  "internal": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": ["list", "save", "test", "delete"]
+      },
+      "id": {
+        "type": "string",
+        "description": "Server id: lowercase letters, digits, - or _, at most 24 characters. Required except for 'list'."
+      },
+      "name": {
+        "type": "string"
+      },
+      "transport": {
+        "type": "string",
+        "enum": ["http", "stdio"],
+        "description": "http = a server at a URL; stdio = a command started by MyAgent"
+      },
+      "url": {
+        "type": "string",
+        "description": "http: the server's URL"
+      },
+      "command": {
+        "type": "string",
+        "description": "stdio: the program to start, e.g. npx"
+      },
+      "args": {
+        "type": "array",
+        "items": {"type": "string"},
+        "description": "stdio: the program's arguments"
+      },
+      "enabled": {
+        "type": "boolean"
+      }
+    },
+    "required": ["action"]
+  },
+  "max_output": 6000,
+  "restore_point": true
+}

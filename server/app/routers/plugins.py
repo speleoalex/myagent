@@ -17,7 +17,6 @@ a separate, explicit step, because it cuts the answers being generated and the
 moment for that is the user's to choose.
 """
 import asyncio
-import os
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
@@ -28,8 +27,6 @@ from app.plugins import is_enabled_name
 from app.routers.system import restart_status
 
 router = APIRouter()
-
-_LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
 
 class InstallReq(BaseModel):
@@ -43,11 +40,8 @@ class InstallReq(BaseModel):
 
 
 def require_protected() -> None:
-    """Installing a plugin is running someone's code with every secret this
-    server holds. That is the feature — but it must not be reachable by whoever
-    can reach the port: off loopback, an API key is required."""
-    host = os.environ.get("MYAGENT_HOST", "127.0.0.1")
-    if host not in _LOOPBACK and not config.get_api_key():
+    """The install guard (plugin_installer.exposed_without_key) as a 403."""
+    if plugin_installer.exposed_without_key():
         raise HTTPException(
             403, "Set an API key (Settings → API key) before installing: this "
                  "server is reachable from the network without one")
