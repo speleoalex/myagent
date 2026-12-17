@@ -665,7 +665,7 @@ function Chat({ args }) {
     const shownAgentId = readOnly ? chat.storedAgent : chat.agentId;
     const shownAgent = chat.agents.find(agent => agent.id === shownAgentId);
     const shownAgentName = shownAgentId === 'auto' ? i18n('chat.agentAuto') : name(shownAgentId);
-    const shownAgentText = shownAgentId === 'auto' ? i18n('chat.agentAutoHint') : shownAgent?.description;
+    const shownAgentText = shownAgentId === 'auto' ? i18n('chat.agentAutoHint') : I18n.native(shownAgent?.description);
     // A pick wins over the agent's own model too; with no pick, an agent
     // that fixes its model answers with it, and the empty option says so.
     const pinned = !!(caps?.pinned && caps.model_id);
