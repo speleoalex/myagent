@@ -2814,24 +2814,7 @@ class AgentExecutor:
 
         own_history = await self._turn_history(turn, conversation)
 
-        # System prompt (tool descriptions injected if model doesn't support native tools)
-        self._retool(turn, turn.tool_defs)
-        turn.messages.extend(own_history)
-        # Where the injected history ends: everything from here on is THIS
-        # turn (user message included) — the slice the caller gets back.
-        turn.history_end = len(turn.messages)
-
-        # New user message (with attachments folded in / images as content parts)
-        turn.messages.append({"role": "user", "content": self._build_user_content(user_message, turn.attachments)})
-        # The model's own earlier prose is not a source: an address it once
-        # composed would otherwise count as given in every later turn.
-        self.seen_texts = [str(self._flatten_content(m.get("content")) or "")
-                           for m in turn.messages if m.get("role") != "assistant"]
-        self.notified = {}
-        # Boundary between injected history and messages produced THIS turn. The
-        # final-reply search must not reach back into a prior turn's answer, or
-        # an LLM failure would silently echo the previous reply.
-        turn.turn_start = len(turn.messages)
+        self._open_messages(turn, own_history, user_message)
 
         # A report turn starts from the job's delegation step: shown first,
         # numbered first, recorded first.
@@ -2858,59 +2841,9 @@ class AgentExecutor:
             turn.extra_round = False
             turn.iterations += 1
 
-            # Choose temperature: tool-calling vs final response
-            current_temp = self.agent.temperature
-            if turn.use_response_temp and self.agent.response_temperature is not None:
-                current_temp = self.agent.response_temperature
-                self._debug_log(f"  Using response_temperature: {current_temp}")
-
-            # Update system prompt if provider fell back to no-tools mode
-            # (keeping the turn-scoped suffix: memory + attachments manifest)
-            if self.provider.supports_tools is False and turn.tool_defs:
-                new_prompt = self._system_prompt_with_tools(turn.tool_defs) + self._system_suffix
-                if turn.messages[0]["content"] != new_prompt:
-                    turn.messages[0]["content"] = new_prompt
-
-            # Debug log: dump the COMPLETE payload sent to the LLM (system
-            # prompt included — this is where "Available Agents" shows up).
-            # Everything needed to replay the call by hand: who, on what, with
-            # which sampling, which tool schemas, and the exact messages.
-            self._debug_log(
-                f"\n--- iteration {turn.iterations}  agent '{self.agent.id}'"
-                f"  depth {self.depth}"
-                f"  {_now_iso()} ---")
-            self._debug_log(
-                f"Request: model={getattr(self.model_config, 'model', '?')} "
-                f"temperature={current_temp} "
-                f"protocol={'native' if self.provider.supports_tools is not False else 'text'} "
-                f"tools_sent={len(turn.openai_tools or [])} "
-                f"messages={len(turn.messages)}  (full payload in api.log.md)")
-            # The payload itself is NOT dumped here: LLMProvider writes every
-            # call to api.log.md, so repeating it would double the biggest thing
-            # in the trace and let the two copies disagree. This file stays the
-            # narrative — which iteration, which decision, which tool result.
-            self.provider.trace_label = (
-                f"agent '{self.agent.id}' iteration {turn.iterations} depth {self.depth}")
-
-            # Fit the payload BEFORE sending it. Doing this here rather than only
-            # at the wire is the whole point: _build_payload's trim works on a
-            # COPY, so the next iteration rebuilt from the full results and
-            # overflowed again — five wasted 400s in one measured turn.
-            turn.ctx_state = await self._fit_context(
-                turn.messages, turn.openai_tools, turn.turn_start, turn.recallable, turn.pinned)
-            turn.ctx_peak = max(turn.ctx_peak, turn.ctx_state.get("used", 0))
-            self.free_room = max(0, turn.ctx_state.get("window", 0)
-                                 - turn.ctx_state.get("used", 0) - turn.ctx_state.get("reserve", 0))
-            just_demoted = turn.ctx_state.get("demoted", 0)
-            turn.ctx_demoted += just_demoted
-            # Declare it, ONCE per turn and only at depth 0 — same rule as the
-            # default-model fallback notice: a sub-agent would emit its own
-            # identical line, and every cap in this codebase says so out loud.
-            # A compressed context is exactly what explains a thinner answer.
-            if just_demoted and turn.ctx_demoted == just_demoted and self.depth == 0:
-                yield {"type": "notice",
-                       "data": prompts.CONTEXT_COMPACTED_NOTICE.format(
-                           window=turn.ctx_state.get("window", 0))}
+            current_temp, notice = await self._open_round(turn)
+            if notice:
+                yield notice
 
             # Stream LLM response token by token
             pre_tools = self.provider.supports_tools  # to detect a mid-call downgrade
@@ -3000,67 +2933,10 @@ class AgentExecutor:
                 yield event
             self._hand_back_results(turn, tool_calls)
 
-            # Something was switched on this round: rebuild the payload so the
-            # next call carries the schemas that just became visible.
-            # _prepare_turn is called whole (by _retool) rather than reproduced:
-            # it is the single place where the enum rewrites, the system suffix
-            # and to_openai_format compose, and a second copy of that order
-            # would drift. Its other arguments are turn constants, so the
-            # rebuilt prompt differs from the first one only in its tool list.
-            if self._lazy_dirty:
-                self._lazy_dirty = False
-                rebuilt = self._lazy_filter(self._full_tool_defs)
-                if turn.delivery_round:
-                    rebuilt = self._delivery_defs(rebuilt, turn.delivery_tool)
-                self._retool(turn, rebuilt)
-                self._debug_log(
-                    f"  LAZY activated: {', '.join(sorted(self._lazy_active | self._lazy_tools))}"
-                    f" -> {len(turn.tool_defs)} schema(s) now visible")
-                # A round spent only on switching tools on did no work, so it is
-                # not charged. Bounded by construction: the active set only
-                # grows, so this can happen at most once per catalogue entry.
-                if all(self._is_gate_call(tc) for tc in tool_calls):
-                    turn.iterations -= 1
+            self._load_activated_tools(turn, tool_calls)
 
-        # Final response: last assistant content produced THIS turn only (never
-        # reach into injected prior-turn history — see turn_start).
-        final_text = ""
-        for m in reversed(turn.messages[turn.turn_start:]):
-            if m.get("role") == "assistant" and m.get("content"):
-                final_text = m["content"]
-                break
-
-        # If the model looped on tool calls and never wrote an answer, force one
-        # last no-tool synthesis from the tool results, streaming it to the user
-        # (avoids ending the turn with the bare "(used tool: ...)" marker).
-        if self._is_degenerate_reply(final_text) and turn.trace_steps:
-            forced = ModelReply()
-            async for event in self._forced_answer(turn, forced):
-                yield event
-            final_text = forced.content.strip() or final_text
-
-        # No usable reply produced this turn: surface the LLM error (rather than
-        # ending on an empty reply or, worse, echoing a prior turn's answer).
-        if self._is_degenerate_reply(final_text) and turn.stream_error:
-            yield {"type": "error", "data": turn.stream_error}
-            final_text = f"ERROR: LLM call failed: {turn.stream_error}"
-        elif not final_text and turn.iterations >= self.agent.max_iterations:
-            final_text = prompts.NO_FINAL_RESPONSE
-        if turn.iterations >= self.agent.max_iterations and not self.budget_hit:
-            self.budget_hit = "max_iterations"
-
-
-        response = ChatResponse(
-            reply=final_text,
-            reasoning=turn.reasoning.strip(),
-            conversation=self._conversation_out(turn),
-            iterations=turn.iterations,
-            tool_results=[_step_summary(s) for s in turn.trace_steps],
-            trace=self._build_trace(final_text, turn.iterations, turn.trace_steps),
-            context=({**turn.ctx_state, "peak_used": turn.ctx_peak, "demoted": turn.ctx_demoted}
-                     if turn.ctx_state else None),
-        )
-        yield {"type": "done", "data": response.model_dump()}
+        async for event in self._close_turn(turn):
+            yield event
 
     # ------------------------------------------------------------------
     # Phases of a turn, in the order _run_stream_inner calls them
@@ -3178,6 +3054,88 @@ class AgentExecutor:
             turn.messages[0] = system
         else:
             turn.messages.append(system)
+
+    def _open_messages(self, turn: TurnState, own_history: list[dict],
+                       user_message: str) -> None:
+        """The turn's first payload: system prompt, history, the user's message."""
+        # System prompt (tool descriptions injected if model doesn't support native tools)
+        self._retool(turn, turn.tool_defs)
+        turn.messages.extend(own_history)
+        # Where the injected history ends: everything from here on is THIS
+        # turn (user message included) — the slice the caller gets back.
+        turn.history_end = len(turn.messages)
+
+        # New user message (with attachments folded in / images as content parts)
+        turn.messages.append({"role": "user", "content": self._build_user_content(user_message, turn.attachments)})
+        # The model's own earlier prose is not a source: an address it once
+        # composed would otherwise count as given in every later turn.
+        self.seen_texts = [str(self._flatten_content(m.get("content")) or "")
+                           for m in turn.messages if m.get("role") != "assistant"]
+        self.notified = {}
+        # Boundary between injected history and messages produced THIS turn. The
+        # final-reply search must not reach back into a prior turn's answer, or
+        # an LLM failure would silently echo the previous reply.
+        turn.turn_start = len(turn.messages)
+
+    async def _open_round(self, turn: TurnState):
+        """Ready the payload of the next model call: the temperature it gets,
+        the system prompt of the protocol in use, the context fitted to the
+        window. Returns the temperature and a notice to emit, or None."""
+        # Choose temperature: tool-calling vs final response
+        current_temp = self.agent.temperature
+        if turn.use_response_temp and self.agent.response_temperature is not None:
+            current_temp = self.agent.response_temperature
+            self._debug_log(f"  Using response_temperature: {current_temp}")
+
+        # Update system prompt if provider fell back to no-tools mode
+        # (keeping the turn-scoped suffix: memory + attachments manifest)
+        if self.provider.supports_tools is False and turn.tool_defs:
+            new_prompt = self._system_prompt_with_tools(turn.tool_defs) + self._system_suffix
+            if turn.messages[0]["content"] != new_prompt:
+                turn.messages[0]["content"] = new_prompt
+
+        # Debug log: dump the COMPLETE payload sent to the LLM (system
+        # prompt included — this is where "Available Agents" shows up).
+        # Everything needed to replay the call by hand: who, on what, with
+        # which sampling, which tool schemas, and the exact messages.
+        self._debug_log(
+            f"\n--- iteration {turn.iterations}  agent '{self.agent.id}'"
+            f"  depth {self.depth}"
+            f"  {_now_iso()} ---")
+        self._debug_log(
+            f"Request: model={getattr(self.model_config, 'model', '?')} "
+            f"temperature={current_temp} "
+            f"protocol={'native' if self.provider.supports_tools is not False else 'text'} "
+            f"tools_sent={len(turn.openai_tools or [])} "
+            f"messages={len(turn.messages)}  (full payload in api.log.md)")
+        # The payload itself is NOT dumped here: LLMProvider writes every
+        # call to api.log.md, so repeating it would double the biggest thing
+        # in the trace and let the two copies disagree. This file stays the
+        # narrative — which iteration, which decision, which tool result.
+        self.provider.trace_label = (
+            f"agent '{self.agent.id}' iteration {turn.iterations} depth {self.depth}")
+
+        # Fit the payload BEFORE sending it. Doing this here rather than only
+        # at the wire is the whole point: _build_payload's trim works on a
+        # COPY, so the next iteration rebuilt from the full results and
+        # overflowed again — five wasted 400s in one measured turn.
+        turn.ctx_state = await self._fit_context(
+            turn.messages, turn.openai_tools, turn.turn_start, turn.recallable, turn.pinned)
+        turn.ctx_peak = max(turn.ctx_peak, turn.ctx_state.get("used", 0))
+        self.free_room = max(0, turn.ctx_state.get("window", 0)
+                             - turn.ctx_state.get("used", 0) - turn.ctx_state.get("reserve", 0))
+        just_demoted = turn.ctx_state.get("demoted", 0)
+        turn.ctx_demoted += just_demoted
+        # Declare it, ONCE per turn and only at depth 0 — same rule as the
+        # default-model fallback notice: a sub-agent would emit its own
+        # identical line, and every cap in this codebase says so out loud.
+        # A compressed context is exactly what explains a thinner answer.
+        notice = None
+        if just_demoted and turn.ctx_demoted == just_demoted and self.depth == 0:
+            notice = {"type": "notice",
+                      "data": prompts.CONTEXT_COMPACTED_NOTICE.format(
+                          window=turn.ctx_state.get("window", 0))}
+        return current_temp, notice
 
     async def _stream_reply(self, turn: TurnState, reply: ModelReply, messages: list[dict],
                             tools: list[dict] | None, temperature):
@@ -3622,6 +3580,74 @@ class AgentExecutor:
             else:
                 turn.add_control([{"type": "text", "text": prompts.TOOL_IMAGES}] + image_parts)
             turn.shown_images.append(len(turn.messages) - 1)
+
+    def _load_activated_tools(self, turn: TurnState, tool_calls: list[dict]) -> None:
+        """After a round that switched tools on, the payload carries their
+        schemas."""
+        # Something was switched on this round: rebuild the payload so the
+        # next call carries the schemas that just became visible.
+        # _prepare_turn is called whole (by _retool) rather than reproduced:
+        # it is the single place where the enum rewrites, the system suffix
+        # and to_openai_format compose, and a second copy of that order
+        # would drift. Its other arguments are turn constants, so the
+        # rebuilt prompt differs from the first one only in its tool list.
+        if not self._lazy_dirty:
+            return
+        self._lazy_dirty = False
+        rebuilt = self._lazy_filter(self._full_tool_defs)
+        if turn.delivery_round:
+            rebuilt = self._delivery_defs(rebuilt, turn.delivery_tool)
+        self._retool(turn, rebuilt)
+        self._debug_log(
+            f"  LAZY activated: {', '.join(sorted(self._lazy_active | self._lazy_tools))}"
+            f" -> {len(turn.tool_defs)} schema(s) now visible")
+        # A round spent only on switching tools on did no work, so it is
+        # not charged. Bounded by construction: the active set only
+        # grows, so this can happen at most once per catalogue entry.
+        if all(self._is_gate_call(tc) for tc in tool_calls):
+            turn.iterations -= 1
+
+    async def _close_turn(self, turn: TurnState):
+        """The turn's reply: the last answer of this turn, a forced one when
+        there is none, or the error. Ends with the ``done`` event."""
+        # Final response: last assistant content produced THIS turn only (never
+        # reach into injected prior-turn history — see turn_start).
+        final_text = ""
+        for m in reversed(turn.messages[turn.turn_start:]):
+            if m.get("role") == "assistant" and m.get("content"):
+                final_text = m["content"]
+                break
+
+        # If the model looped on tool calls and never wrote an answer, force one
+        # last no-tool synthesis from the tool results, streaming it to the user
+        # (avoids ending the turn with the bare "(used tool: ...)" marker).
+        if self._is_degenerate_reply(final_text) and turn.trace_steps:
+            forced = ModelReply()
+            async for event in self._forced_answer(turn, forced):
+                yield event
+            final_text = forced.content.strip() or final_text
+
+        # No usable reply produced this turn: surface the LLM error (rather than
+        # ending on an empty reply or, worse, echoing a prior turn's answer).
+        if self._is_degenerate_reply(final_text) and turn.stream_error:
+            yield {"type": "error", "data": turn.stream_error}
+            final_text = f"ERROR: LLM call failed: {turn.stream_error}"
+        elif not final_text and turn.iterations >= self.agent.max_iterations:
+            final_text = prompts.NO_FINAL_RESPONSE
+        if turn.iterations >= self.agent.max_iterations and not self.budget_hit:
+            self.budget_hit = "max_iterations"
+
+        response = ChatResponse(
+            reply=final_text,
+            reasoning=turn.reasoning.strip(),
+            conversation=self._conversation_out(turn),
+            iterations=turn.iterations,
+            tool_results=[_step_summary(s) for s in turn.trace_steps],
+            trace=self._build_trace(final_text, turn.iterations, turn.trace_steps),
+            context=({**turn.ctx_state, "peak_used": turn.ctx_peak, "demoted": turn.ctx_demoted}
+                     if turn.ctx_state else None),
+        )
+        yield {"type": "done", "data": response.model_dump()}
 
     async def _forced_answer(self, turn: TurnState, reply: ModelReply):
         """A last answer without tools, from the turn's tool results, streamed
