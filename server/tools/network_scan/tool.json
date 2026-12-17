@@ -1,0 +1,24 @@
+{
+  "name": "Network Scan",
+  "description": "Scan the local network for devices, databases and model servers MyAgent could integrate. Each result says what it needs. No arguments = the networks of this machine.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "subnet": {
+        "type": "string",
+        "description": "Private network in CIDR form, e.g. 192.168.1.0/24 (at most /22)"
+      },
+      "host": {
+        "type": "string",
+        "description": "One address to look at closely: every open port up to 1024"
+      },
+      "new_only": {
+        "type": "boolean",
+        "description": "Print only hosts not seen by earlier scans; nothing if there are none"
+      }
+    },
+    "required": []
+  },
+  "timeout": 60,
+  "max_output": 6000
+}

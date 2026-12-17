@@ -1,0 +1,593 @@
+#!/usr/bin/env python3
+"""Scan the local network for what MyAgent could integrate.
+
+One line per host that matches a signature: label (port), then the proposal.
+The other hosts are only COUNTED: a printer or a phone listed line by line is
+noise for a small model. Every limit hit is declared in the output: a network
+left out is named, never dropped silently.
+
+Signatures come from two places, and the first match on a port wins:
+  1. `detect` in the add-on entries of $MYAGENT_APP_DIR/plugins-index.json.
+     An add-on says how its device is recognised, so a new add-on needs no
+     change here; the proposal is "addon <id>";
+  2. signatures.json beside this file: the generic services.
+A signature matches when every condition it states holds: `port` open,
+`probe` answering 200 with `expect` in the body, `banner` found in the answer
+to GET / (Server header, title, page), `mdns` service type advertised.
+
+Guards against runaway use, not design limits: private IPv4 only, at most
+1024 addresses per call, TCP connect to the listed ports only.
+
+The hosts seen are kept per network in $MYAGENT_STATE_DIR/inventory.json, and
+a host missing from the earlier scans of the same network is NEW. With
+new_only the tool prints the NEW hosts and nothing else, nothing at all when
+there are none: the contract of Task.check, so a task can watch for new
+devices without waking a model.
+"""
+import asyncio
+import ipaddress
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PRIVATE = [ipaddress.ip_network(n) for n in (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
+    "169.254.0.0/16",
+    "100.64.0.0/10")]   # shared address space: ZeroTier, Tailscale
+MAX_ADDRESSES = 1024
+CONCURRENCY = 256
+CONNECT_TIMEOUT = 0.4
+HTTP_TIMEOUT = 2.0
+HTTP_READ = 32768
+MDNS_TIMEOUT = 6
+# Phase 1 asks every address on these; a refusal proves the host as well as
+# an open port does. Hosts that drop everything are found in the ARP table.
+ALIVE_PORTS = (22, 80, 443)
+HOST_PORTS = range(1, 1025)
+# Container and VM bridges: scanned after the real networks, if room is left.
+BRIDGES = ("docker", "br-", "veth", "virbr", "lxcbr", "lxdbr", "cni",
+           "podman", "flannel", "cali")
+LIVE_NEIGH = {"REACHABLE", "STALE", "DELAY", "PROBE", "PERMANENT", "NOARP"}
+
+
+def say(text):
+    """A refusal the model can correct by calling again: in band, exit 0."""
+    print(text)
+    sys.exit(0)
+
+
+def command(argv, timeout=5):
+    """stdout of a system command, '' when it is missing or fails. Every
+    caller treats what it gives as optional."""
+    try:
+        return subprocess.run(argv, capture_output=True, text=True,
+                              timeout=timeout).stdout
+    except subprocess.TimeoutExpired as e:
+        out = e.stdout or ""
+        return out.decode(errors="replace") if isinstance(out, bytes) else out
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def is_private(net):
+    return net.version == 4 and any(net.subnet_of(p) for p in PRIVATE)
+
+
+def parse_subnet(text):
+    try:
+        net = ipaddress.ip_network(text.strip(), strict=False)
+    except ValueError:
+        say(f"ERROR: not a network: {text}. Use CIDR, e.g. 192.168.1.0/24")
+    if not is_private(net):
+        say(f"ERROR: {net} is not a private IPv4 network")
+    if net.num_addresses > MAX_ADDRESSES:
+        say(f"ERROR: {net} has {net.num_addresses} addresses, "
+            f"at most {MAX_ADDRESSES} (/22) per call")
+    return net
+
+
+def parse_host(text):
+    text = text.strip()
+    try:
+        ip = ipaddress.ip_address(text)
+    except ValueError:
+        try:
+            ip = ipaddress.ip_address(socket.gethostbyname(text))
+        except (OSError, UnicodeError):
+            say(f"ERROR: cannot resolve {text}")
+    if not is_private(ipaddress.ip_network(ip)):
+        say(f"ERROR: {ip} is not a private IPv4 address")
+    return str(ip)
+
+
+def netmask_bits(mask):
+    if mask.startswith("0x"):
+        return bin(int(mask, 16)).count("1")
+    return ipaddress.ip_network(f"0.0.0.0/{mask}").prefixlen
+
+
+def interfaces():
+    """(interface, address, prefix) of every IPv4 address of this machine."""
+    out = command(["ip", "-j", "-4", "addr", "show"])
+    if out:
+        try:
+            return [(i["ifname"], a["local"], a["prefixlen"])
+                    for i in json.loads(out) for a in i.get("addr_info", [])
+                    if "local" in a]
+        except (ValueError, KeyError, TypeError):
+            return []
+    found, name = [], ""
+    for line in command(["ifconfig"]).splitlines():   # macOS, old Linux
+        head = re.match(r"^(\S+?):? ", line)
+        if head:
+            name = head.group(1)
+        m = re.search(r"inet (?:addr:)?(\d+\.\d+\.\d+\.\d+)\s+.*?"
+                      r"(?:netmask|Mask:)\s*(\S+)", line)
+        if m:
+            try:
+                found.append((name, m.group(1), netmask_bits(m.group(2))))
+            except ValueError:
+                pass
+    return found
+
+
+def default_interfaces():
+    out = command(["ip", "-j", "route", "show", "default"])
+    if out:
+        try:
+            return {r["dev"] for r in json.loads(out) if "dev" in r}
+        except (ValueError, TypeError):
+            return set()
+    m = re.search(r"interface: (\S+)", command(["route", "-n", "get", "default"]))
+    return {m.group(1)} if m else set()
+
+
+def auto_targets(addrs, defaults):
+    """The networks to scan when none is given, and the ones left out.
+
+    A network wider than /24 is narrowed to the /24 around this machine's
+    address (a /16 is 65536 addresses). The network of the default route goes
+    first, container and VM bridges last. What is left out, past MAX_ADDRESSES
+    or by the narrowing, is returned as text for the output to name."""
+    nets, wide = {}, {}
+    for name, addr, prefix in addrs:
+        net = ipaddress.ip_network(f"{addr}/{max(prefix, 24)}", strict=False)
+        if net.is_loopback or net.prefixlen > 30 or not is_private(net):
+            continue
+        rank = (name not in defaults, name.startswith(BRIDGES), name)
+        if net not in nets or rank < nets[net]:
+            nets[net] = rank
+        if prefix < 24:
+            wide[net] = ipaddress.ip_network(f"{addr}/{prefix}", strict=False)
+    scan, left, total = [], [], 0
+    for net in sorted(nets, key=nets.get):
+        if total + net.num_addresses <= MAX_ADDRESSES:
+            scan.append(net)
+            total += net.num_addresses
+            if net in wide:
+                left.append(f"rest of {wide[net]}")
+        else:
+            left.append(str(wide.get(net, net)))
+    return scan, left
+
+
+def neighbours():
+    """{ip: mac} of the live neighbour-table entries: a host that drops every
+    TCP probe still answered ARP for it."""
+    out = command(["ip", "-j", "neigh", "show"])
+    if out:
+        try:
+            return {n["dst"]: n.get("lladdr", "") for n in json.loads(out)
+                    if "dst" in n and LIVE_NEIGH & set(n.get("state", []))}
+        except (ValueError, TypeError):
+            return {}
+    found = {}
+    for line in command(["arp", "-an"]).splitlines():   # macOS
+        m = re.search(r"\((\d+\.\d+\.\d+\.\d+)\) at ([0-9a-f:]+)", line)
+        if m:
+            found[m.group(1)] = m.group(2)
+    return found
+
+
+def mdns():
+    """{ip: [(service type, port, hostname)]} from avahi-browse; {} without
+    it. An enrichment: the scan works the same when it is missing."""
+    found = {}
+    for line in command(["avahi-browse", "-aprtk"], MDNS_TIMEOUT).splitlines():
+        f = line.split(";")
+        if len(f) < 9 or f[0] != "=" or not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", f[7]):
+            continue
+        entry = (f[4], int(f[8]) if f[8].isdigit() else 0, f[6])
+        if entry not in found.setdefault(f[7], []):
+            found[f[7]].append(entry)
+    return found
+
+
+async def connect(ip, port, sem):
+    """'open', 'refused' (the host is there all the same) or None."""
+    async with sem:
+        try:
+            _, writer = await asyncio.wait_for(
+                asyncio.open_connection(ip, port), CONNECT_TIMEOUT)
+        except ConnectionRefusedError:
+            return "refused"
+        except (OSError, asyncio.TimeoutError):
+            return None
+        writer.close()
+        return "open"
+
+
+async def scan_ports(pairs, sem):
+    """{(ip, port): 'open' | 'refused'} for the pairs that answered."""
+    results = await asyncio.gather(*(connect(ip, port, sem) for ip, port in pairs))
+    return {pair: r for pair, r in zip(pairs, results) if r}
+
+
+def parse_http(data):
+    head, _, body = data.partition(b"\r\n\r\n")
+    lines = head.decode("latin-1").split("\r\n")
+    status = re.match(r"HTTP/\d(?:\.\d)? (\d{3})", lines[0])
+    if not status:
+        return None
+    server = ""
+    for line in lines[1:]:
+        key, _, value = line.partition(":")
+        if key.strip().lower() == "server":
+            server = value.strip()[:60]
+    text = body.decode("utf-8", "replace")
+    title = re.search(r"<title[^>]*>(.*?)</title>", text, re.I | re.S)
+    return {"status": int(status.group(1)), "server": server,
+            "title": " ".join(title.group(1).split())[:80] if title else "",
+            "text": text}
+
+
+async def read_some(reader):
+    data = b""
+    while len(data) < HTTP_READ:
+        chunk = await reader.read(4096)
+        if not chunk:
+            break
+        data += chunk
+    return data
+
+
+async def http_get(ip, port, path, sem):
+    """The answer to a plain HTTP GET, None when the port does not speak it."""
+    async with sem:
+        writer = None
+        try:
+            reader, writer = await asyncio.wait_for(
+                asyncio.open_connection(ip, port), HTTP_TIMEOUT)
+            writer.write(f"GET {path} HTTP/1.0\r\nHost: {ip}\r\n"
+                         "User-Agent: myagent-network-scan\r\n"
+                         "Connection: close\r\n\r\n".encode())
+            data = await asyncio.wait_for(read_some(reader), HTTP_TIMEOUT)
+        except (OSError, asyncio.TimeoutError):
+            return None
+        finally:
+            if writer:
+                writer.close()
+    return parse_http(data)
+
+
+async def fetch_http(evidence, sigs, http_ports, sem):
+    """GET / on the open HTTP ports and the signatures' probes, into each
+    host's evidence."""
+    asks = []
+    for ip, ev in evidence.items():
+        for port in sorted(ev["open"]):
+            # By name too ("http-alt"), but not "https": plain HTTP to a TLS
+            # port answers with an error page, noise in the output.
+            name = service_name(port)
+            if port in http_ports or (name.startswith("http") and not name.startswith("https")):
+                asks.append((ip, port, "/"))
+        asks += [(ip, s["port"], s["probe"]) for s in sigs
+                 if "probe" in s and s.get("port") in ev["open"]]
+    asks = list(dict.fromkeys(asks))
+    answers = await asyncio.gather(*(http_get(*a, sem) for a in asks))
+    for (ip, port, path), answer in zip(asks, answers):
+        if answer:
+            evidence[ip]["http"][(port, path)] = answer
+
+
+def service_name(port):
+    try:
+        return socket.getservbyport(port, "tcp")
+    except OSError:
+        return ""
+
+
+def banner_has(answer, text):
+    return bool(answer) and text.lower() in " ".join(
+        (answer["server"], answer["title"], answer["text"])).lower()
+
+
+def located(sig, ev):
+    """The port a signature is recognised on, None when it does not match."""
+    port = sig.get("port")
+    if port is not None and port not in ev["open"]:
+        return None
+    if "probe" in sig:
+        answer = ev["http"].get((port, sig["probe"]))
+        if not answer or answer["status"] != 200 or sig.get("expect", "") not in answer["text"]:
+            return None
+    if "banner" in sig:
+        ports = [port] if port is not None else sorted(p for p, path in ev["http"] if path == "/")
+        port = next((p for p in ports if banner_has(ev["http"].get((p, "/")), sig["banner"])), None)
+        if port is None:
+            return None
+    if "mdns" in sig:
+        hit = next((p for kind, p, _ in ev["mdns"] if kind == sig["mdns"]), None)
+        if hit is None:
+            return None
+        port = hit if port is None else port
+    return port
+
+
+def match(sigs, ev, host, mine=False):
+    """[(label, port, proposal)] of a host; the first signature on a port
+    claims it, so an add-on's detect wins over the generic table. A
+    `remote_only` signature (a share to mount) means nothing on this
+    machine, whose files are already local."""
+    found, claimed = [], set()
+    for sig in sigs:
+        if mine and sig.get("remote_only"):
+            continue
+        port = located(sig, ev)
+        if port is None or port in claimed:
+            continue
+        claimed.add(port)
+        hint = sig.get("hint", "").replace("{host}", host).replace("{port}", str(port))
+        found.append((sig["label"], port, sig["propose"] + (f": {hint}" if hint else "")))
+    return found
+
+
+def signatures():
+    """Add-on detect entries first, then the generic table; and the ports
+    answered with GET / for banners."""
+    table = json.loads((HERE / "signatures.json").read_text())
+    sigs = []
+    app = os.environ.get("MYAGENT_APP_DIR")
+    if app:
+        try:
+            index = json.loads((Path(app) / "plugins-index.json").read_text())
+        except (OSError, ValueError):
+            index = {}
+        for pkg in index.get("packages", []):
+            if pkg.get("kind") == "addon":
+                sigs += [{"label": pkg["id"], **d, "propose": f"addon {pkg['id']}"}
+                         for d in pkg.get("detect", [])]
+    return sigs + table["signatures"], set(table.get("http_ports", []))
+
+
+async def names(ips):
+    """{ip: name} by reverse DNS, only for the hosts that get printed."""
+    loop = asyncio.get_running_loop()
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        async def one(ip):
+            try:
+                return (await loop.run_in_executor(pool, socket.gethostbyaddr, ip))[0]
+            except OSError:
+                return ""
+        found = await asyncio.gather(*(one(ip) for ip in ips))
+    return {ip: name for ip, name in zip(ips, found) if name and name != ip}
+
+
+def is_new(seen, ip, mac):
+    """seen = {ip: mac} of a network's earlier scans ('' = MAC unknown). A
+    MAC seen before is known wherever it is now; otherwise the address is
+    known, unless both scans have a MAC and they differ: another device took
+    the address."""
+    if mac and mac in seen.values():
+        return False
+    if ip in seen:
+        return bool(mac and seen[ip])
+    return True
+
+
+def load_json(path):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_json(path, data):
+    """A scan whose inventory cannot be written still reports; only the next
+    NEW is lost."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=1, sort_keys=True))
+        os.replace(tmp, path)
+    except OSError as e:
+        print(f"inventory not saved: {e}", file=sys.stderr)
+
+
+def evidence_for(ips):
+    return {ip: {"open": set(), "http": {}, "mdns": []} for ip in ips}
+
+
+def is_mine(ip, own):
+    return ip in own or ipaddress.ip_address(ip).is_loopback
+
+
+def plural(n, word):
+    return f"{n} {word}" + ("" if n == 1 else "s")
+
+
+def advertised_name(entries):
+    return next((name for _, _, name in entries if name), "")
+
+
+def host_line(ip, name, mac, new, matches):
+    head = " ".join(x for x in (ip, name, mac, "NEW" if new else "") if x)
+    if not matches:
+        return head
+    services = ", ".join(f"{label} ({port})" for label, port, _ in matches)
+    proposals = "; ".join(dict.fromkeys(p for _, _, p in matches))
+    return f"{head} — {services} -> {proposals}"
+
+
+async def scan_networks(nets, auto, own, sigs, http_ports, skip_port, inventory, new_only):
+    sem = asyncio.Semaphore(CONCURRENCY)
+    ips = [str(a) for net in nets for a in net.hosts()]
+    if auto:
+        ips = [ip for ip in ips if not is_mine(ip, own)]
+    inside = set(ips)
+    remote = any(not net.is_loopback for net in nets)
+    loop = asyncio.get_running_loop()
+    adverts = loop.run_in_executor(None, mdns) if remote else None
+
+    def allowed(ip, port):
+        return not (port == skip_port and is_mine(ip, own))
+
+    answered = await scan_ports([(ip, p) for ip in ips for p in ALIVE_PORTS
+                                 if allowed(ip, p)], sem)
+    alive = {ip for ip, _ in answered}
+    macs = {}
+    if remote:
+        macs = {ip: mac for ip, mac in neighbours().items() if ip in inside}
+        alive |= set(macs)
+    advertised = {ip: e for ip, e in (await adverts).items() if ip in inside} if remote else {}
+    alive |= set(advertised)
+
+    # "This machine" is its own row when the networks are this machine's: the
+    # services MyAgent can use locally answer on loopback.
+    local = ["127.0.0.1"] if auto else []
+    ports = sorted({s["port"] for s in sigs if "port" in s} | http_ports)
+    found = await scan_ports([(ip, p) for ip in sorted(alive) + local for p in ports
+                              if (ip, p) not in answered and allowed(ip, p)], sem)
+    found.update(answered)
+    evidence = evidence_for(sorted(alive) + local)
+    for (ip, port), state in found.items():
+        if state == "open" and ip in evidence:
+            evidence[ip]["open"].add(port)
+    for ip, entries in advertised.items():
+        evidence[ip]["mdns"] = entries
+    await fetch_http(evidence, sigs, http_ports, sem)
+
+    # Inventory: per network, so a scan of one network never makes the
+    # hosts of another look new.
+    state = load_json(inventory) if inventory else {}
+    known = state.setdefault("networks", {})
+    new = set()
+    for net in nets:
+        members = [ip for ip in alive if ipaddress.ip_address(ip) in net]
+        seen = known.get(str(net))
+        if seen is not None:
+            new |= {ip for ip in members if is_new(seen, ip, macs.get(ip, ""))}
+        seen = dict(seen or {})
+        for ip in members:
+            seen[ip] = macs.get(ip) or seen.get(ip, "")
+        known[str(net)] = seen
+    if inventory:
+        save_json(inventory, state)
+
+    matches = {ip: match(sigs, evidence[ip], ip, is_mine(ip, own)) for ip in evidence}
+    if new_only:
+        rows = sorted(new, key=ipaddress.ip_address)
+        if not rows:
+            return ""
+    else:
+        rows = (sorted((ip for ip in alive if matches[ip]), key=ipaddress.ip_address)
+                + [ip for ip in local if matches[ip]])
+    hostnames = {ip: advertised_name(e) for ip, e in advertised.items() if advertised_name(e)}
+    hostnames.update(await names([ip for ip in rows if ip not in hostnames
+                                  and not is_mine(ip, own)]))
+
+    def line(ip):
+        name = "this machine" if is_mine(ip, own) else hostnames.get(ip, "")
+        mac = macs.get(ip, "") if new_only else ""
+        return host_line(ip, name, mac, ip in new, matches[ip])
+
+    where = ", ".join([str(net) for net in nets] + ["this machine"] * bool(local))
+    if new_only:
+        return "\n".join([f"OK: {plural(len(rows), 'host')} NEW on {where}"] + [line(ip) for ip in rows])
+    others = sorted((ip for ip in alive if not matches[ip]), key=ipaddress.ip_address)
+    fresh = [ip for ip in others if ip in new]
+    tail = f", NEW: {', '.join(fresh)}" if fresh else ""
+    if rows:
+        head = (f"OK: {where}, {plural(len(rows), 'host')} with something to integrate "
+                f"({len(others)} others skipped{tail})")
+    else:
+        head = f"OK: {where}, nothing to integrate ({plural(len(others), 'host')} skipped{tail})"
+    return "\n".join([head] + [line(ip) for ip in rows])
+
+
+async def scan_host(ip, own, sigs, http_ports, skip_port):
+    sem = asyncio.Semaphore(CONCURRENCY)
+    mine = is_mine(ip, own)
+    remote = not ipaddress.ip_address(ip).is_loopback
+    loop = asyncio.get_running_loop()
+    adverts = loop.run_in_executor(None, mdns) if remote else None
+    ports = sorted(set(HOST_PORTS) | {s["port"] for s in sigs if "port" in s} | http_ports)
+    found = await scan_ports([(ip, p) for p in ports
+                              if not (mine and p == skip_port)], sem)
+    evidence = evidence_for([ip])
+    ev = evidence[ip]
+    ev["open"] = {p for (_, p), state in found.items() if state == "open"}
+    ev["mdns"] = (await adverts).get(ip, []) if remote else []
+    await fetch_http(evidence, sigs, http_ports, sem)
+    matches = {port: (label, proposal) for label, port, proposal in match(sigs, ev, ip, mine)}
+
+    mac = neighbours().get(ip, "") if remote else ""
+    if mine:
+        name = "this machine"
+    else:
+        name = advertised_name(ev["mdns"]) or (await names([ip])).get(ip, "")
+    head = " ".join(x for x in (ip, name, mac) if x)
+    if not ev["open"] and not matches:
+        return f"OK: {head}, no open port among 1-1024 and the known services"
+    lines = [f"OK: {head}, {plural(len(ev['open']), 'open port')}"]
+    for port in sorted(ev["open"] | set(matches)):
+        label, proposal = matches.get(port, (service_name(port) or "?", ""))
+        text = f"{port} {label}"
+        answer = ev["http"].get((port, "/"))
+        if answer:
+            about = [answer["server"], f'"{answer["title"]}"' if answer["title"] else ""]
+            if any(about):
+                text += " — " + ", ".join(x for x in about if x)
+        lines.append(text + (f" -> {proposal}" if proposal else ""))
+    return "\n".join(lines)
+
+
+def main():
+    try:
+        params = json.loads(sys.stdin.read() or "{}")
+    except ValueError:
+        params = {}
+    sigs, http_ports = signatures()
+    addrs = interfaces()
+    own = {addr for _, addr, _ in addrs}
+    skip_port = int(os.environ.get("MYAGENT_PORT") or 0)
+    host = str(params.get("host") or "").strip()
+    if host:
+        print(asyncio.run(scan_host(parse_host(host), own, sigs, http_ports, skip_port)))
+        return
+    subnet = str(params.get("subnet") or "").strip()
+    if subnet:
+        nets, left, auto = [parse_subnet(subnet)], [], False
+    else:
+        nets, left = auto_targets(addrs, default_interfaces())
+        auto = True
+    state = os.environ.get("MYAGENT_STATE_DIR")
+    new_only = params.get("new_only") in (True, "true", "True", 1)
+    out = asyncio.run(scan_networks(nets, auto, own, sigs, http_ports, skip_port,
+                                    Path(state) / "inventory.json" if state else None,
+                                    new_only))
+    if left and not new_only:
+        out += (f"\nNOT scanned: {', '.join(left)} "
+                f"(at most {MAX_ADDRESSES} addresses per call; pass subnet to scan one)")
+    if out:
+        print(out)
+
+
+if __name__ == "__main__":
+    main()

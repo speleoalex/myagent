@@ -89,13 +89,28 @@ Add the folder under `contrib/` and an entry to `server/plugins-index.json`:
 {"id": "tuya-thermostat", "kind": "addon",
  "name": {"en": "Tuya thermostat"}, "description": {"en": "…"},
  "version": "1.0.0",
- "repo": "speleoalex/myagent", "ref": "main", "subdir": "contrib/tuya-thermostat"}
+ "repo": "speleoalex/myagent", "ref": "main", "subdir": "contrib/tuya-thermostat",
+ "detect": [{"label": "tuya", "port": 6668}]}
 ```
 
 `id`, `name`, `description` and `version` repeat the manifest: the catalog is
 shown without downloading the packages, and `version` is what the page
 compares with the installed one to offer an update. An add-on kept in another
 repository is published the same way, with its own `repo`.
+
+`detect` is optional: it says how `network_scan` recognises the device the
+add-on is for, so a scan proposes `addon <id>` for it. Each entry is a
+signature with a `label` and one or more conditions, all of which must hold:
+
+| Key | Matches when |
+|---|---|
+| `port` | this TCP port is open |
+| `probe` + `expect` | `GET <probe>` on `port` answers 200 with `expect` in the body |
+| `banner` | the answer to `GET /` (Server header, title, page) contains this text, on `port` or on any HTTP port |
+| `mdns` | the host advertises this service type, e.g. `_hue._tcp` |
+
+A detect entry comes before the generic signatures of the tool, so on the
+same port the add-on wins. See [AGENTS.md](AGENTS.md#finding-what-to-integrate).
 
 ## Trust
 

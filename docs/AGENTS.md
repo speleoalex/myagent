@@ -338,6 +338,43 @@ switch it on:
 - Kitchen temperature: GET http://192.168.1.62/sensor/temp
 ```
 
+### Finding what to integrate
+
+`network_scan` looks at the local network and says what MyAgent could do with
+what it finds: one line per host, the services recognised and a proposal.
+
+```text
+OK: 192.168.1.0/24, 3 hosts with something to integrate (14 others skipped)
+192.168.1.3 — tuya (6668) -> addon tuya-thermostat
+192.168.1.10 homeassistant.local — home-assistant (8123) -> home-automation: needs a token, http://192.168.1.10:8123
+127.0.0.1 this machine — llama.cpp (8080) -> models: http://127.0.0.1:8080
+```
+
+- **What it looks at.** Without arguments, the networks of this machine (the
+  one of the default route first, at most 1024 addresses, a wider network
+  narrowed to the /24 around this machine) and the services of this machine
+  itself. `subnet` scans one network, `host` looks closely at one address
+  (every open port up to 1024, with the HTTP server and page title). It only
+  makes TCP connections to the ports of its table and reads the neighbour
+  table and mDNS (`avahi-browse`, Linux only, if installed).
+- **Guards.** Private IPv4 addresses only (RFC 1918, loopback, link-local,
+  100.64.0.0/10 for ZeroTier and Tailscale), at most a /22 per call. A network
+  it left out is named in a `NOT scanned:` line. MyAgent's own port is skipped.
+- **What it recognises.** The generic table is `signatures.json` next to the
+  tool: model servers (Ollama, llama.cpp), Home Assistant, Shelly, Tasmota,
+  MQTT, Modbus, RTSP cameras, databases (Postgres, MySQL, MongoDB, Redis,
+  InfluxDB), network shares (SMB, NFS, Synology). An add-on adds its own device
+  with `detect` ([ADDONS.md](ADDONS.md#publishing)). Hosts with nothing
+  recognised are only counted.
+- **New devices.** The hosts seen are remembered per network, and one that
+  earlier scans of that network did not see is marked `NEW`. With `new_only`
+  the tool prints only the new hosts, and nothing when there are none, so a
+  task can use it as a [check](AUTONOMY.md) and say "a new device appeared on
+  the network" without waking a model on the days nothing changes.
+
+Master has it in a new installation. Anywhere else, give it to an agent, or
+lend it to a web chat from the **+** of the message box.
+
 Then just say *"turn on the living room light"*.
 
 Why a prompt and not a device registry: your devices are already described

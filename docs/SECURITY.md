@@ -75,6 +75,12 @@ every other service on the machine and on the LAN, which is its job. A reverse
 proxy in front of MyAgent is a second address for the same API: set an API key
 when you use one.
 
+`network_scan` maps what answers on the network: TCP connections to the ports
+of its table, on private addresses only and at most a /22 per call. That is a
+port scan, and a network you do not run (an office, a VPN shared with others)
+may treat it as an attack: there, keep it away from the agents and do not lend
+it.
+
 **From a messaging channel MyAgent cannot be changed.** In a turn that comes
 from Telegram, mail or a satellite (and in the agents it calls and the jobs it
 launches) the tools that change MyAgent itself, `manage_agents`,

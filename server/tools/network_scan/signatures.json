@@ -1,0 +1,25 @@
+{
+  "http_ports": [80, 5000, 8000, 8008, 8080, 8081, 8123, 8888, 9000, 11434],
+  "signatures": [
+    {"label": "home-assistant", "port": 8123, "propose": "home-automation", "hint": "needs a token, http://{host}:{port}"},
+    {"label": "home-assistant", "mdns": "_home-assistant._tcp", "propose": "home-automation", "hint": "needs a token, http://{host}:{port}"},
+    {"label": "shelly", "port": 80, "probe": "/shelly", "expect": "\"mac\"", "propose": "home-automation", "hint": "http://{host}"},
+    {"label": "shelly", "mdns": "_shelly._tcp", "propose": "home-automation", "hint": "http://{host}"},
+    {"label": "tasmota", "port": 80, "banner": "tasmota", "propose": "home-automation", "hint": "http://{host}"},
+    {"label": "mqtt", "port": 1883, "propose": "tool", "hint": "broker {host}:{port}"},
+    {"label": "mqtt", "mdns": "_mqtt._tcp", "propose": "tool", "hint": "broker {host}:{port}"},
+    {"label": "modbus", "port": 502, "propose": "tool", "hint": "Modbus TCP {host}:{port}"},
+    {"label": "rtsp", "port": 554, "propose": "tool", "hint": "camera, rtsp://{host}:{port}, needs credentials"},
+    {"label": "ollama", "port": 11434, "probe": "/api/tags", "expect": "\"models\"", "propose": "models", "hint": "http://{host}:{port}"},
+    {"label": "llama.cpp", "port": 8080, "probe": "/v1/models", "expect": "\"data\"", "propose": "models", "hint": "http://{host}:{port}"},
+    {"label": "postgres", "port": 5432, "propose": "mcp", "hint": "needs credentials"},
+    {"label": "mysql", "port": 3306, "propose": "mcp", "hint": "needs credentials"},
+    {"label": "mongodb", "port": 27017, "propose": "mcp", "hint": "needs credentials"},
+    {"label": "redis", "port": 6379, "propose": "mcp", "hint": "needs credentials"},
+    {"label": "influxdb", "port": 8086, "propose": "mcp", "hint": "needs a token"},
+    {"label": "synology", "remote_only": true, "port": 5000, "banner": "synology", "propose": "folder", "hint": "mount a share"},
+    {"label": "smb", "remote_only": true, "port": 445, "propose": "folder", "hint": "mount smb://{host}"},
+    {"label": "smb", "remote_only": true, "mdns": "_smb._tcp", "propose": "folder", "hint": "mount smb://{host}"},
+    {"label": "nfs", "remote_only": true, "port": 2049, "propose": "folder", "hint": "mount {host}"}
+  ]
+}

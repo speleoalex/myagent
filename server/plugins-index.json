@@ -27,10 +27,13 @@
         "en": "Read and set a Tuya (Smart Life) thermostat over the local network, without the cloud.",
         "it": "Legge e regola un termostato Tuya (Smart Life) dalla rete locale, senza passare dal cloud."
       },
-      "version": "1.0.0",
+      "version": "1.1.0",
       "repo": "speleoalex/myagent",
       "ref": "main",
-      "subdir": "contrib/tuya-thermostat"
+      "subdir": "contrib/tuya-thermostat",
+      "detect": [
+        {"label": "tuya", "port": 6668}
+      ]
     }
   ]
 }

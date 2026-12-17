@@ -9,7 +9,8 @@
     "call_agent",
     "autonomy/*",
     "notify_user",
-    "recall_delegation"
+    "recall_delegation",
+    "network_scan"
   ],
   "max_iterations": 50,
   "max_tool_calls": 10,

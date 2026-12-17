@@ -133,7 +133,10 @@ a finding counts as usual.
 A tool written for this keeps its own rule and state: it remembers in
 `MYAGENT_STATE_DIR` what it has already reported, and prints only what is new.
 The `thermostat` add-on's `watch` action is an example
-([contrib/tuya-thermostat](../contrib/tuya-thermostat/README.md)).
+([contrib/tuya-thermostat](../contrib/tuya-thermostat/README.md)), and so is
+`network_scan` with `{"new_only": true}`: it prints only the hosts no earlier
+scan of that network saw, so a task with no order tells you when a new device
+joins the network ([AGENTS.md](AGENTS.md#finding-what-to-integrate)).
 
 ## Useful pieces to give an agent with tasks
 
