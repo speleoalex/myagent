@@ -25,9 +25,9 @@ from app.engine.turn.earlier_turns import EarlierTurns
 from app.engine.turn.history import (clean_conversation, cut_text, flatten_content,
                                      newest_turns, split_history)
 from app.engine.turn.offered_tools import OfferedTools
-from app.engine.turn.permissions import (FROM_CHANNEL, agent_can_call, agent_can_schedule,
-                                         changes_myagent, granted_tools, invocation_refusal)
-from app.engine.turn.system_prompt import SystemPrompt, directory_entry
+from app.engine.turn.permissions import (FROM_CHANNEL, Permissions, agent_can_call,
+                                         changes_myagent, invocation_refusal)
+from app.engine.turn.system_prompt import SystemPrompt
 from app.engine.turn.tool_calls import (ACTIVATE_TOOLS, MAX_MALFORMED_RETRIES, drop_repeats,
                                         looks_like_tool_call, parsed_args, tool_call_args,
                                         tool_call_key, tool_call_name)
@@ -194,7 +194,7 @@ class Stores:
     memory: MemoryStore | None = None
 
 
-class AgentExecutor(EarlierTurns, ContextFit, SystemPrompt, OfferedTools):
+class AgentExecutor(EarlierTurns, ContextFit, SystemPrompt, OfferedTools, Permissions):
     """Executes an agent: LLM call -> tool calls -> feed results -> repeat.
 
     run_stream() is the single implementation of the loop (an async generator
@@ -591,26 +591,6 @@ class AgentExecutor(EarlierTurns, ContextFit, SystemPrompt, OfferedTools):
         if value is not None:
             self.provider.reasoning = value
 
-    def _delegation_targets(self) -> list[dict]:
-        """Raw agent dicts this agent is allowed to delegate to, and that
-        directory_entry lists: the call_agent enum and the directory must
-        name the same agents."""
-        return [a for a in self.stores.agents.list_all()
-                if agent_can_call(self.agent, a)
-                and directory_entry(a, self.tool_registry) is not None]
-
-    def _scheduling_targets(self) -> list[dict]:
-        """Raw agent dicts whose schedule this agent may manage."""
-        return [a for a in self.stores.agents.list_all()
-                if agent_can_schedule(self.agent, a)]
-
-    def _granted_tools(self) -> set[str]:
-        """The agent's tool grants with group wildcards (``<category>/*``)
-        expanded — the wildcard-aware form of ``x in self.agent.tools``.
-        Without the tools that change MyAgent in a turn from outside, with
-        those the user lent this chat (chat_tools)."""
-        return granted_tools(self.tool_registry, self.agent.tools, self.external) | self._lent
-
     @staticmethod
     def _image_parts(resources: list[dict]) -> list[dict]:
         """The pictures among a tool's resources as content parts, read back
@@ -624,27 +604,6 @@ class AgentExecutor(EarlierTurns, ContextFit, SystemPrompt, OfferedTools):
             url = f"data:{item['mime']};base64,{base64.b64encode(raw).decode()}"
             parts.append({"type": "image_url", "image_url": {"url": url}})
         return parts
-
-    def _may_call(self, tool_id: str) -> bool:
-        """Whether this agent may RUN ``tool_id``: the permission check.
-
-        The definitions sent to the model are not one. A native provider can
-        return a structured call to any name, and ToolRegistry.execute only
-        asks whether the tool exists and is enabled, so without this an agent
-        could run a tool it was never granted (shell_exec named by a prompt
-        injected through a web page). The turn's definitions cover the MCP
-        tools a ``mcp:<server>/*`` grant expands to; the grant, expanded again
-        after a forced rescan, covers a tool created this turn inside a granted
-        category (the scan is debounced). The gate is held by no one: it is
-        callable when the turn offers it."""
-        if self.external and changes_myagent(self.tool_registry, tool_id):
-            return False
-        if tool_id == ACTIVATE_TOOLS and (self._lazy_catalogue or self._turn_skills):
-            return True
-        if any(d["id"] == tool_id for d in self._full_tool_defs):
-            return True
-        self.tool_registry.mark_dirty()
-        return tool_id in self._granted_tools()
 
     def tool_env_overrides(self) -> dict[str, str]:
         """Per-agent environment for tool subprocesses.
@@ -717,16 +676,6 @@ class AgentExecutor(EarlierTurns, ContextFit, SystemPrompt, OfferedTools):
     def delegations(self) -> list[dict]:
         """Past turns' sub-agent replies (what recall_delegation serves)."""
         return self._delegations
-
-    def can_call(self, target: dict) -> bool:
-        """Whether THIS agent may delegate to ``target`` (a raw agent dict)."""
-        return agent_can_call(self.agent, target)
-
-    def scheduling_target_ids(self) -> list[str]:
-        """Ids of the agents whose tasks this agent may manage:
-        exactly the enum the schema advertises, so manage_tasks and
-        autonomy_control enforce what the model was offered."""
-        return sorted(a["id"] for a in self._scheduling_targets())
 
     def record_sub_trace(self, trace: dict) -> None:
         """Keep a called agent's full trace for the step of the call that ran

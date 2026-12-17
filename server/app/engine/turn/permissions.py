@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from app import skills
+from app.engine.turn.system_prompt import directory_entry
 from app.engine.turn.tool_calls import ACTIVATE_TOOLS
 from app.models import Agent
 from app.tools.registry import ToolRegistry
@@ -117,3 +118,67 @@ def invocation_refusal(invoked: skills.Invocation, agent: Agent, granted: set[st
                 f"'{agent.id}' does not have {'it' if len(missing) == 1 else 'them'}."
                 + (f" Agents that do: {', '.join(holders)}." if holders else ""))
     return ""
+
+
+class Permissions:
+    """Mixin of AgentExecutor; the state it reads is set in its __init__."""
+
+    agent: Agent
+    stores: Stores
+    tool_registry: ToolRegistry
+    external: bool
+    _lent: set[str]
+    _full_tool_defs: list[dict]
+    _lazy_catalogue: list[dict]
+    _turn_skills: dict[str, skills.Skill]
+
+    def _granted_tools(self) -> set[str]:
+        """The agent's tool grants with group wildcards (``<category>/*``)
+        expanded — the wildcard-aware form of ``x in self.agent.tools``.
+        Without the tools that change MyAgent in a turn from outside, with
+        those the user lent this chat (chat_tools)."""
+        return granted_tools(self.tool_registry, self.agent.tools, self.external) | self._lent
+
+    def _may_call(self, tool_id: str) -> bool:
+        """Whether this agent may RUN ``tool_id``: the permission check.
+
+        The definitions sent to the model are not one. A native provider can
+        return a structured call to any name, and ToolRegistry.execute only
+        asks whether the tool exists and is enabled, so without this an agent
+        could run a tool it was never granted (shell_exec named by a prompt
+        injected through a web page). The turn's definitions cover the MCP
+        tools a ``mcp:<server>/*`` grant expands to; the grant, expanded again
+        after a forced rescan, covers a tool created this turn inside a granted
+        category (the scan is debounced). The gate is held by no one: it is
+        callable when the turn offers it."""
+        if self.external and changes_myagent(self.tool_registry, tool_id):
+            return False
+        if tool_id == ACTIVATE_TOOLS and (self._lazy_catalogue or self._turn_skills):
+            return True
+        if any(d["id"] == tool_id for d in self._full_tool_defs):
+            return True
+        self.tool_registry.mark_dirty()
+        return tool_id in self._granted_tools()
+
+    def _delegation_targets(self) -> list[dict]:
+        """Raw agent dicts this agent is allowed to delegate to, and that
+        directory_entry lists: the call_agent enum and the directory must
+        name the same agents."""
+        return [a for a in self.stores.agents.list_all()
+                if agent_can_call(self.agent, a)
+                and directory_entry(a, self.tool_registry) is not None]
+
+    def can_call(self, target: dict) -> bool:
+        """Whether THIS agent may delegate to ``target`` (a raw agent dict)."""
+        return agent_can_call(self.agent, target)
+
+    def _scheduling_targets(self) -> list[dict]:
+        """Raw agent dicts whose schedule this agent may manage."""
+        return [a for a in self.stores.agents.list_all()
+                if agent_can_schedule(self.agent, a)]
+
+    def scheduling_target_ids(self) -> list[str]:
+        """Ids of the agents whose tasks this agent may manage:
+        exactly the enum the schema advertises, so manage_tasks and
+        autonomy_control enforce what the model was offered."""
+        return sorted(a["id"] for a in self._scheduling_targets())
