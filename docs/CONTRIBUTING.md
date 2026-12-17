@@ -10,7 +10,8 @@ first contribution does not need the whole codebase:
 - **A model provider**: one module in `server/app/engine/providers/`, found
   without being registered ([guide](ARCHITECTURE.md#model-providers)).
 - **A messaging channel or a plugin**: [the plugin contract](PLUGINS.md).
-- **A UI language**: the strings are in `ui/js/i18n/`.
+- **A UI language**: one file in `ui/js/i18n/` with every key of `en.js`,
+  plus its `<script>` in `ui/index.html`.
 - **A report from a small model.** With debug on in Settings,
   `~/myagent/logs/api.log.md` holds every call to the model word for word:
   the turn where a small model went wrong is the most useful thing to attach

@@ -546,9 +546,9 @@ A native agent's name and description are English in its file, because the
 auto-router and `call_agent` read them. The UI shows them in its own language
 while they are still the shipped text: `I18n.native()` (`ui/js/i18n.js`) looks
 the text up in a dictionary keyed by the English original, at the end of
-`ui/js/i18n/it.js`. An edited text has no entry and is shown as written. When a
-shipped text changes, add an entry for the new one and keep the old: every
-install keeps the copy it was seeded with.
+each language's file in `ui/js/i18n/`. An edited text has no entry and is
+shown as written. When a shipped text changes, add an entry for the new one
+and keep the old: every install keeps the copy it was seeded with.
 
 See [TOOLS.md](TOOLS.md) for the full contract and a worked example.
 
@@ -1136,9 +1136,11 @@ compact LLM conversation, so the bot keeps its context.
 Static SPA in `ui/`, served by FastAPI at `/` (mounted after the `/api/*`
 routers). Hash routing and the `App.api(method, path, body)` helper live in
 `ui/js/app.js`; chat streaming uses `fetch` on `/api/chat/stream`.
-UI strings go through `i18n('key')` with dictionaries in `ui/js/i18n/en.js`
-and `it.js` (both must be kept in sync). No build step; Bootstrap is vendored
-under `ui/vendor/`.
+UI strings go through `i18n('key')` with one dictionary per language in
+`ui/js/i18n/` (`en`, `it`, `fr`, `de`, `es`), each loaded by a `<script>` in
+`ui/index.html`; Settings lists whatever is loaded. English is the reference:
+a key a language lacks is shown in English, but every dictionary is kept
+complete. No build step; Bootstrap is vendored under `ui/vendor/`.
 
 Assistant answers go through a small hand-rolled Markdown renderer in
 `chat.js`. LaTeX math (`$…$`, `$$…$$`, `\(…\)`, `\[…\]`) is rendered by KaTeX,

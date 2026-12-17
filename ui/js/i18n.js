@@ -1,7 +1,8 @@
 /**
  * Internationalization (i18n) Module
- * Supports English (default) and Italian translations.
- * Translation dictionaries are loaded from js/i18n/{locale}.js
+ * One dictionary per language in js/i18n/{locale}.js; English is the
+ * reference and answers any key a language lacks. Settings lists every
+ * dictionary loaded: a language is its file plus a <script> in index.html.
  * Usage: i18n('key') or i18n('key', { var: 'value' })
  *
  * Load order matters: this file must load BEFORE js/i18n/*.js (which
@@ -10,7 +11,7 @@
 const I18n = {
     locale: 'en',
     STORAGE_KEY: 'myagent_locale',
-    translations: { en: {}, it: {} },
+    translations: {},
     // Texts the app ships in English (the native agents' names and
     // descriptions), translated: see native().
     nativeTexts: {},
@@ -77,7 +78,7 @@ const I18n = {
     },
 
     getDateLocale() {
-        return this.locale === 'it' ? 'it-IT' : 'en-US';
+        return this.locale;
     }
 };
 

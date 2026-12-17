@@ -28,4 +28,4 @@ The whole list, one row each, with a link to the page that explains it. The
 | **Live chat** | token streaming, background generation you can leave and re-attach to, stop button, history, regenerate, prompt editing, voice messages from the microphone (transcribed on your server; a model that takes audio also hears the recording), replies read aloud as they stream (Piper on your server, or the browser's voice) |
 | **Thinking models** | chain-of-thought is separated as it streams and shown collapsed: it never reaches the reply, the next prompt, or a speaker |
 | **Telegram, email and voice** | bridge an agent to a Telegram bot or a mailbox ([connectors](../connectors/README.md)) or to a voice satellite, with speech recognised on your own server ([satellite](../satellite/README.md)) |
-| **Installable UI** | installs as an app and is cached, so it opens with the network down; English and Italian out of the box |
+| **Installable UI** | installs as an app and is cached, so it opens with the network down; in English, Italian, French, German and Spanish |

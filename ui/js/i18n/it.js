@@ -1363,6 +1363,8 @@ I18n.nativeTexts.it = {
         'Gestore di MyAgent',
     'Changes MyAgent itself: creates or changes agents and tools, sets up checks that alert the user, changes MyAgent\'s code.':
         'Modifica MyAgent stesso: crea o modifica agenti e strumenti, imposta controlli che avvisano l\'utente, modifica il codice di MyAgent.',
+    'Changes MyAgent itself: creates or changes agents and tools, installs add-ons, adds MCP servers, sets up checks that alert the user, changes MyAgent\'s code.':
+        'Modifica MyAgent stesso: crea o modifica agenti e strumenti, installa add-on, aggiunge server MCP, imposta controlli che avvisano l\'utente, modifica il codice di MyAgent.',
     // sysadmin
     'System Administrator':
         'Amministratore di sistema',

@@ -109,10 +109,9 @@ projects, each stronger than MyAgent at what it is built for:
 
 What MyAgent does not have: a community (it has one maintainer), a skill
 registry, more than two messaging channels, mobile apps (the UI installs as a
-web app), Windows support outside WSL2, a UI in languages other than English
-and Italian, a sandbox that is on by default. How far a 4B model gets when
-changing MyAgent's own code is still being measured: the mechanism (restore
-point, timed trial, undo) is the same for every model.
+web app), Windows support outside WSL2, a sandbox that is on by default. How
+far a 4B model gets when changing MyAgent's own code is still being measured:
+the mechanism (restore point, timed trial, undo) is the same for every model.
 
 What is uncommon to find together: a stated minimum that is tested (a 4B model
 on an 8 GB board), an offline path that includes the library and the pictures,
