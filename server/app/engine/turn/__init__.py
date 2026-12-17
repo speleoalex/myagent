@@ -8,6 +8,8 @@ the turn does lives here:
   sub-agents' replies, tool results).
 - ``history``: the conversation history, what of it fits and what is
   dialogue.
+- ``limits``: the turn's limits: call and iteration budget, delivery round,
+  countdown, forced answer.
 - ``offered_tools``: the tools a turn offers: grant, lent, device, skills, and the
   activate_tools gate.
 - ``permissions``: who may call what (grants, lending, delegation,
