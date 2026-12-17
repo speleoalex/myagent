@@ -21,8 +21,8 @@ from app.models import CHAT_KIND, Agent, ChatMessage, ChatResponse, ModelConfig
 from app.engine.default_model import resolve_default
 from app.engine.llm_provider import LLMProvider
 from app.engine.reasoning import ReasoningSplitter
-from app.engine.turn_state import ModelReply, TurnState
 from app.engine.toolcall_parser import parse_tool_calls_from_text, stray_tool_call
+from app.engine.turn.state import ModelReply, TurnState
 from app.tools import resources as resource_channel
 from app.tools.registry import ToolRegistry
 from app.storage.attachments import store_attachment
