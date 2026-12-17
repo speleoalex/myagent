@@ -271,13 +271,6 @@ const App = {
         document.body.style.removeProperty('overflow');
         document.body.style.removeProperty('padding-right');
 
-        // Mobile: close the collapsed navbar menu after navigating (hash links
-        // don't reload the page, so Bootstrap would leave it open over the content).
-        const navMenu = document.getElementById('navMenu');
-        if (navMenu && navMenu.classList.contains('show')) {
-            bootstrap.Collapse.getOrCreateInstance(navMenu).hide();
-        }
-
         const [path, search] = (location.hash || '#/').slice(2).split('?');
         const parts = path.split('/');
 
@@ -285,14 +278,17 @@ const App = {
         this.updateActiveNav();
     },
 
+    /** Light the navbar entry of the page shown: Chat, or the Configuration
+     *  button together with its menu entry. */
     updateActiveNav() {
         const hash = location.hash || '#/';
-        document.querySelectorAll('.nav-link').forEach(link => {
-            const href = link.getAttribute('href');
-            // Only route links (#/...) participate; skip the language/theme chrome.
-            if (!href || !href.startsWith('#/')) return;
-            link.classList.toggle('active', hash.startsWith(href));
+        let inMenu = false;
+        document.querySelectorAll('nav.navbar a[href^="#/"]:not(.navbar-brand)').forEach(link => {
+            const active = hash.startsWith(link.getAttribute('href'));
+            link.classList.toggle('active', active);
+            if (active && link.classList.contains('dropdown-item')) inMenu = true;
         });
+        document.getElementById('nav-config')?.classList.toggle('active', inMenu);
     },
 
     // Server address handling, same one-shot URL pattern as the API key below:

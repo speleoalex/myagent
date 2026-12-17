@@ -1,6 +1,6 @@
 /* The home page, and what any URL no page answers falls back to: what runs
  * on its own, then the agents to talk to, each showing whether it is working
- * right now. */
+ * right now, and last the card that makes a new one. */
 {
 /** One fact about the system, as a link to where it is managed or watched. */
 const Tile = ({ href, icon, tone, value, label, children }) => html`
@@ -108,6 +108,9 @@ function Home() {
     const sorted = [...(agents || [])].sort((x, y) => rank(x) - rank(y)
         || (x.name || x.id).localeCompare(y.name || y.id));
 
+    // The tasks tile is always drawn: it is the way into the tasks, so it
+    // cannot wait for one to exist, and a tile that shows up late would push
+    // the cards down under the pointer.
     return html`<div class="home-wrap mx-auto mt-3">
         <${Readiness} ready=${ready} />
         <div class="home-status">
@@ -117,16 +120,23 @@ function Home() {
                     <span class="home-stat-avatars">${live.slice(0, 4).map(agent => html`
                         <img class="agent-avatar" key=${agent.id} src=${App.avatarUrl(agent)} alt="" title=${agent.name || agent.id} />`)}</span>
                 <//>`}
-            ${nextTask && html`
-                <${Tile} href="#/tasks" icon="bi bi-calendar-event" tone="primary" value=${formatWhen(nextTask.next_at)}
-                         label=${i18n('home.nextRun') + (nextAgent ? ' · ' + (nextAgent.name || nextAgent.id) : '')} />`}
+            <${Tile} href="#/tasks" tone="primary"
+                     icon=${turns.some(turn => turn.kind === 'task') ? SPINNER : 'bi bi-calendar-event'}
+                     value=${nextTask ? formatWhen(nextTask.next_at) : tasks ? i18n('home.noTasks') : '—'}
+                     label=${nextTask ? i18n('home.nextRun') + (nextAgent ? ' · ' + (nextAgent.name || nextAgent.id) : '')
+                                      : i18n('nav.tasks')} />
         </div>
         <h2 class="h5 mt-4 mb-3">${i18n('home.agents')}</h2>
-        ${sorted.length ? html`<div class="row g-3">${sorted.map(agent => html`
-            <${AgentCard} key=${agent.id} agent=${agent} chatting=${agent.id === chatAgent}
-                          turns=${turns.filter(turn => turn.agent_id === agent.id)} />`)}</div>`
-        : html`<div class="text-secondary">${i18n('chat.noAgents')}
-            ${' '}<a href="#/agents/edit">${i18n('chat.createAgent')}</a></div>`}
+        <div class="row g-3">
+            ${sorted.map(agent => html`
+                <${AgentCard} key=${agent.id} agent=${agent} chatting=${agent.id === chatAgent}
+                              turns=${turns.filter(turn => turn.agent_id === agent.id)} />`)}
+            <div class="col-12 col-sm-6 col-lg-4" key="+">
+                <a href="#/agents/edit" class="card h-100 home-agent home-add text-decoration-none">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i> ${i18n('agents.new')}
+                </a>
+            </div>
+        </div>
     </div>`;
 }
 

@@ -28,68 +28,56 @@
          leading slash would only resolve at the root of a vhost. -->
     <link href="vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
     <link href="vendor/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet">
-    <link href="css/style.css?v=59" rel="stylesheet">
+    <link href="css/style.css?v=62" rel="stylesheet">
     <!-- Theme manager: load early to prevent a flash of the wrong theme -->
     <script src="js/theme.js?v=3"></script>
     <!-- PWA: in <head> because beforeinstallprompt fires once and early -->
     <script src="js/pwa.js?v=2"></script>
 </head>
 <body>
-    <nav class="navbar navbar-expand-lg bg-dark border-bottom" data-bs-theme="dark">
+    <nav class="navbar navbar-expand bg-dark border-bottom" data-bs-theme="dark">
         <div class="container-fluid">
             <!-- The brand IS this server's name (Settings -> Server -> instance
                  name, else its host name): with several installs, which one
                  you are on matters more than the product. Beside it, the
                  account the server runs as (red when root): it decides what
                  every shell tool can touch. App.applyInstance fills both from
-                 /system/info; "MyAgent" until then. -->
+                 /system/info; "MyAgent" until then. It leads to the home. -->
             <a class="navbar-brand fw-bold text-truncate" href="#/">
                 <i class="bi bi-robot"></i> <span id="brand-name">MyAgent</span><small id="brand-user" class="brand-user d-none"></small>
             </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="navMenu">
-                <!-- Two groups: what you use every day on the left, the
-                     configuration screens on the right (below a divider when
-                     the menu is collapsed on a phone). -->
-                <ul class="navbar-nav me-auto">
-                    <li class="nav-item">
-                        <a class="nav-link" href="#/chat"><i class="bi bi-chat-dots"></i> <span data-i18n="nav.chat">Chat</span></a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="#/agents"><i class="bi bi-cpu"></i> <span data-i18n="nav.agents">Agents</span></a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="#/tasks"><i class="bi bi-alarm"></i> <span data-i18n="nav.tasks">Tasks</span></a>
-                    </li>
-                </ul>
-                <ul class="navbar-nav nav-config" aria-label="Configuration" data-i18n-aria="nav.config">
-                    <li class="nav-item">
-                        <a class="nav-link" href="#/tools"><i class="bi bi-tools"></i> <span data-i18n="nav.tools">Tools</span></a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="#/models"><i class="bi bi-box"></i> <span data-i18n="nav.models">Models</span></a>
-                    </li>
-                    <!-- Shown only when the connectors plugin is installed:
-                         App.pluginsReady() drops the d-none after probing
-                         /api/plugins. Hidden by default so a server without the
-                         plugin never flashes an entry that leads nowhere. -->
-                    <li class="nav-item d-none" data-plugin="connectors">
-                        <a class="nav-link" href="#/connectors"><i class="bi bi-send"></i> <span data-i18n="nav.connectors">Channels</span></a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="#/settings"><i class="bi bi-gear"></i> <span data-i18n="nav.settings">Settings</span></a>
-                    </li>
-                    <!-- Log out = forget the API key this browser saved. Shown
-                         only when there is one: on an open server there is
-                         nothing to log out of. Wired in App._wireLogout. -->
-                    <li class="nav-item d-none" id="nav-logout">
-                        <button type="button" class="nav-link" id="btn-logout"><i class="bi bi-box-arrow-right"></i> <span data-i18n="nav.logout">Log out</span></button>
-                    </li>
-                </ul>
-                <!-- Language and theme controls live in the Settings screen. -->
-            </div>
+            <!-- Three items on every width, no hamburger: the home is where
+                 things are used, the Configuration menu where every list is
+                 managed, and each list has that one place. -->
+            <ul class="navbar-nav ms-auto">
+                <li class="nav-item">
+                    <a class="nav-link" href="#/chat" aria-label="Chat" data-i18n-aria="nav.chat"><i class="bi bi-chat-dots" aria-hidden="true"></i> <span class="d-none d-sm-inline" data-i18n="nav.chat">Chat</span></a>
+                </li>
+                <li class="nav-item dropdown">
+                    <button type="button" class="nav-link dropdown-toggle" id="nav-config" data-bs-toggle="dropdown" aria-expanded="false"
+                            aria-label="Configuration" data-i18n-aria="nav.config"><i class="bi bi-gear" aria-hidden="true"></i> <span class="d-none d-sm-inline" data-i18n="nav.config">Configuration</span></button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li><a class="dropdown-item" href="#/agents"><i class="bi bi-cpu"></i> <span data-i18n="nav.agents">Agents</span></a></li>
+                        <li><a class="dropdown-item" href="#/tasks"><i class="bi bi-alarm"></i> <span data-i18n="nav.tasks">Tasks</span></a></li>
+                        <li><a class="dropdown-item" href="#/tools"><i class="bi bi-tools"></i> <span data-i18n="nav.tools">Tools</span></a></li>
+                        <li><a class="dropdown-item" href="#/models"><i class="bi bi-box"></i> <span data-i18n="nav.models">Models</span></a></li>
+                        <!-- Shown only when the connectors plugin is installed:
+                             App.pluginsReady() drops the d-none after probing
+                             /api/plugins. Hidden by default so a server without the
+                             plugin never flashes an entry that leads nowhere. -->
+                        <li class="d-none" data-plugin="connectors"><a class="dropdown-item" href="#/connectors"><i class="bi bi-send"></i> <span data-i18n="nav.connectors">Channels</span></a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" href="#/settings"><i class="bi bi-sliders"></i> <span data-i18n="nav.settings">Settings</span></a></li>
+                        <!-- Log out = forget the API key this browser saved. Shown
+                             only when there is one: on an open server there is
+                             nothing to log out of. Wired in App._wireLogout. -->
+                        <li class="d-none" id="nav-logout">
+                            <button type="button" class="dropdown-item" id="btn-logout"><i class="bi bi-box-arrow-right"></i> <span data-i18n="nav.logout">Log out</span></button>
+                        </li>
+                    </ul>
+                </li>
+            </ul>
+            <!-- Language and theme controls live in the Settings screen. -->
         </div>
     </nav>
 
@@ -101,10 +89,10 @@
     <script src="vendor/katex/katex.min.js"></script>
     <!-- i18n: core before dictionaries, dictionaries before app scripts -->
     <script src="js/i18n.js?v=3"></script>
-    <script src="js/i18n/en.js?v=121"></script>
-    <script src="js/i18n/it.js?v=121"></script>
+    <script src="js/i18n/en.js?v=123"></script>
+    <script src="js/i18n/it.js?v=123"></script>
     <script src="vendor/preact/htm-preact.umd.js?v=1"></script>
-    <script src="js/app.js?v=48"></script>
+    <script src="js/app.js?v=49"></script>
     <!-- Pages written with Preact. A file under pages/ answers the URL with
          its own path (pages/settings.js is #/settings): see lib/pages.js. -->
     <script src="lib/pages.js?v=6"></script>
@@ -128,7 +116,7 @@
     <script src="components/chat-message.js?v=6"></script>
     <script src="components/chat-history.js?v=2"></script>
     <script src="components/code-field.js?v=2"></script>
-    <script src="pages/settings.js?v=4"></script>
+    <script src="pages/settings.js?v=5"></script>
     <script src="pages/models.js?v=2"></script>
     <script src="pages/models/edit.js?v=3"></script>
     <script src="pages/tasks.js?v=1"></script>
@@ -145,7 +133,7 @@
     <script src="pages/connectors/edit.js?v=1"></script>
     <script src="pages/connectors/contacts.js?v=1"></script>
     <script src="pages/connectors/contacts/edit.js?v=1"></script>
-    <script src="pages/chat.js?v=19"></script>
-    <script src="pages/home.js?v=3"></script>
+    <script src="pages/chat.js?v=20"></script>
+    <script src="pages/home.js?v=4"></script>
 </body>
 </html>

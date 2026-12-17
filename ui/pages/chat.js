@@ -738,6 +738,8 @@ function Chat({ args }) {
                             ${shownAgent?.live && html` <span class="badge text-bg-success ms-1">${i18n('agents.liveBadge')}</span>`}</div>
                         ${shownAgentText && html`<div class="small text-secondary">${shownAgentText}</div>`}
                     </div>
+                    ${shownAgent && html`<a class="chat-agent-edit" href=${'#/agents/edit/' + encodeURIComponent(shownAgent.id)}
+                        title=${i18n('chat.agentSettings')} aria-label=${i18n('chat.agentSettings')}><i class="bi bi-gear"></i></a>`}
                 </div>`}
                 ${visible.map((message, index) => {
                     const turn = message.role === 'user' ? userTurn++ : null;

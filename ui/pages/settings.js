@@ -755,7 +755,7 @@ function Settings({ args }) {
     if (s.settings === null) return html`<p class="text-danger">${i18n('settings.loadFailed')}</p>`;
     if (!loaded) return html`<${Spinner} text=${i18n('common.loading')} />`;
     return html`<div class="page-narrow">
-        <h3><i class="bi bi-gear"></i> ${i18n('settings.title')}</h3>
+        <h3><i class="bi bi-sliders"></i> ${i18n('settings.title')}</h3>
         <${Appearance} />
         <${Models} s=${s} models=${models || []} />
         <${Access} />

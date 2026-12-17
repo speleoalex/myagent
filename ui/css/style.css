@@ -16,7 +16,7 @@ body {
 /* The instance name is the brand; the account the server runs as trails it,
    quieter, on every width. Root gets a red pill instead of a quiet word. */
 .navbar-brand {
-    max-width: calc(100% - 4rem);
+    min-width: 0;
 }
 .brand-user {
     margin-left: 0.5rem;
@@ -234,13 +234,19 @@ details.page-section:not([open]) > summary {
 
 /* ---- Home dashboard ------------------------------------------------------ */
 
-/* Configuration entries (tools, models, channels, settings): to the right on
-   a wide navbar, under a divider in the collapsed phone menu. */
-@media (max-width: 991.98px) {
-    .nav-config {
-        border-top: 1px solid rgba(127, 127, 127, 0.35);
-        margin-top: 0.25rem;
-        padding-top: 0.25rem;
+/* Three items in one row on every width, no hamburger: on a phone Chat and
+   Configuration keep only their icon, 44px wide. */
+.navbar-nav .nav-link,
+.navbar .dropdown-item {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+@media (max-width: 575.98px) {
+    .navbar-nav .nav-link {
+        min-width: 44px;
+        justify-content: center;
     }
 }
 
@@ -249,15 +255,11 @@ details.page-section:not([open]) > summary {
 }
 
 /* What runs on its own, one tile per fact; each is a link to where it is
-   managed. The tiles share the row and stack on a phone, and take no room
-   when there are none. */
+   managed. The tiles share the row and stack on a phone. */
 .home-status {
     display: flex;
     flex-wrap: wrap;
     gap: 0.75rem;
-}
-.home-status:empty {
-    display: none;
 }
 .home-stat {
     flex: 1 1 17rem;
@@ -318,6 +320,20 @@ details.page-section:not([open]) > summary {
 .home-stat:hover,
 .home-stat:focus-visible {
     border-color: var(--bs-primary);
+}
+/* The last card makes a new agent: dashed, so it does not read as one. */
+.home-add {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 6rem;
+    border-style: dashed;
+    color: var(--bs-secondary-color);
+}
+.home-add:hover,
+.home-add:focus-visible {
+    color: var(--bs-body-color);
 }
 /* Beside a picture or an icon: without this a long unbroken name pushes the
    box wider than its column. */
@@ -1186,6 +1202,24 @@ details.page-section:not([open]) > summary {
     padding: 0.75rem 1rem;
     border-radius: var(--bs-border-radius-lg);
     background: var(--bs-tertiary-bg);
+}
+/* Opens the agent's form from the top right corner of the card. The negative
+   margins pull the 44px touch target into the card's padding. */
+.chat-agent-edit {
+    flex: 0 0 auto;
+    align-self: flex-start;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: -0.5rem -0.75rem 0 auto;
+    border-radius: 50%;
+    color: var(--bs-secondary-color);
+}
+.chat-agent-edit:hover,
+.chat-agent-edit:focus-visible {
+    color: var(--bs-body-color);
+    background: var(--bs-secondary-bg);
 }
 
 /* Which agent answered, above the answer (labelAgents in lib/chat-turn.js) */
