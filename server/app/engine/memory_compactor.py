@@ -38,10 +38,10 @@ import re
 from collections import Counter
 
 from app.engine import prompts
-from app.engine.executor import AgentExecutor
 from app.engine.llm_provider import LLMProvider
 from app.engine.providers.base import OUTPUT_TRUNCATED
 from app.engine.reasoning import strip_reasoning
+from app.engine.turn.history import flatten_content, is_scaffolding_message
 from app.models import Agent, ModelConfig
 from app.storage.memory import MemoryStore, topic_slug
 from app.storage.sessions import now_iso
@@ -70,7 +70,7 @@ _WORD_RE = re.compile(r"[a-zA-Zà-ÿÀ-ß0-9_]{5,}")
 # ---------------------------------------------------------------- selection
 
 def _is_real_user_turn(m: dict) -> bool:
-    return m.get("role") == "user" and not AgentExecutor.is_scaffolding_message(
+    return m.get("role") == "user" and not is_scaffolding_message(
         "user", m.get("content"), m.get("tool_calls")
     )
 
@@ -80,8 +80,8 @@ def _clean(conversation: list[dict]) -> list[dict]:
     content flattened to strings) — what gets summarized and measured."""
     out = []
     for m in conversation:
-        content = AgentExecutor._flatten_content(m.get("content")) or ""
-        if AgentExecutor.is_scaffolding_message(m.get("role", ""), content, m.get("tool_calls")):
+        content = flatten_content(m.get("content")) or ""
+        if is_scaffolding_message(m.get("role", ""), content, m.get("tool_calls")):
             continue
         out.append({"role": m.get("role", ""), "content": content})
     return out

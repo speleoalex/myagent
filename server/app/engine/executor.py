@@ -22,6 +22,8 @@ from app.engine.default_model import resolve_default
 from app.engine.llm_provider import LLMProvider
 from app.engine.reasoning import ReasoningSplitter
 from app.engine.toolcall_parser import parse_tool_calls_from_text, stray_tool_call
+from app.engine.turn.history import (clean_conversation, cut_text, flatten_content,
+                                     newest_turns, split_history)
 from app.engine.turn.state import ModelReply, TurnState
 from app.tools import resources as resource_channel
 from app.tools.registry import ToolRegistry
@@ -117,11 +119,6 @@ def _budget_warn_at(max_tool_calls: int) -> int:
     return max(_BUDGET_WARN_MIN,
                min(_BUDGET_WARN_MAX, int(max_tool_calls * _BUDGET_WARN_FRACTION)))
 
-# Cap (chars) on the quoted transcript of history turns another agent answered
-# (see _split_history). Generous on purpose: the user's rule is that the agent
-# sees the whole conversation, and this is the channel those turns travel on.
-_FOREIGN_CONTEXT_MAX = 6000
-
 # Every injected string lives in app.engine.prompts — see its docstring for why
 # the scaffolding markers in particular must have exactly one definition.
 _FORCE_ANSWER_PROMPT = prompts.FORCE_ANSWER
@@ -132,40 +129,6 @@ _REPEATED_CALLS_PROMPT = prompts.REPEATED_CALLS
 #: normal reading and ten is the loop this exists for.
 _REPEAT_TOOL_NUDGE_AT = 3
 _MAX_MALFORMED_RETRIES = 2
-
-
-def newest_turns(messages: list[dict], budget: int, estimate) -> list[dict]:
-    """The most recent whole turns of ``messages`` that fit in ``budget``
-    tokens, oldest first. A turn starts at a user message. The newest turn
-    always enters, every message of it cut by the same factor when it alone is
-    over budget, with the cut declared: a chat whose last exchange vanished
-    would answer a follow-up blind. ``estimate(text)`` returns tokens.
-
-    The single rule for "how much history fits": the prompt build and
-    autonomy.task_history both use it."""
-    turns: list[list[dict]] = []
-    for m in messages:
-        if m.get("role") == "user" or not turns:
-            turns.append([])
-        turns[-1].append(m)
-    kept: list[dict] = []
-    used = 0
-    for turn in reversed(turns):
-        cost = sum(estimate(m.get("content") or "") for m in turn)
-        if used + cost <= budget:
-            kept[:0] = turn
-            used += cost
-            continue
-        if not kept:
-            scale = max(budget, 1) / cost
-            kept = [{**m, "content": _cut(m.get("content") or "", scale)} for m in turn]
-        break
-    return kept
-
-
-def _cut(text: str, scale: float) -> str:
-    keep = int(len(text) * scale)
-    return text if keep >= len(text) else text[:keep].rstrip() + " … [cut]"
 
 
 async def _to_wav(raw: bytes) -> bytes | None:
@@ -1104,7 +1067,7 @@ class AgentExecutor:
         attachments are this turn's materialized ones once the run got that
         far, so a file keeps the workspace path the answer may have cited."""
         asked = self._build_user_content(message, self._turn_attachments or attachments)
-        return [{"role": "user", "content": self._flatten_content(asked) or ""},
+        return [{"role": "user", "content": flatten_content(asked) or ""},
                 {"role": "assistant", "content": partial}]
 
     @property
@@ -1784,23 +1747,6 @@ class AgentExecutor:
         variants = {needle, needle.replace("&", "&amp;")}
         return any(v in t for t in self.seen_texts for v in variants)
 
-    @staticmethod
-    def _flatten_content(content):
-        """Collapse a multimodal content list to a plain string. Text parts are
-        kept; images become a '[image]' marker so base64 blobs are never carried
-        into conversation history (avoids resending them every turn)."""
-        if not isinstance(content, list):
-            return content
-        parts = []
-        for p in content:
-            if not isinstance(p, dict):
-                continue
-            if p.get("type") == "text":
-                parts.append(p.get("text", ""))
-            elif p.get("type") == "image_url":
-                parts.append("[image]")
-        return "\n".join(x for x in parts if x)
-
     # --------------------------------------------------------- attachment files
     @staticmethod
     def _decode_attachment_data(data: str) -> bytes | None:
@@ -1965,58 +1911,6 @@ class AgentExecutor:
         fmt = {"oga": "ogg", "x-wav": "wav", "vnd.wave": "wav", "mpeg": "mp3"}.get(fmt, fmt or "wav")
         return (b64 or None), fmt
 
-    @classmethod
-    def is_scaffolding_message(cls, role: str, content, tool_calls=None) -> bool:
-        """True when a conversation entry is tool-call plumbing rather than a
-        turn of the dialogue: the tool results we hand back as a user turn, the
-        '(used tool: ...)' assistant marker, native tool_calls/tool messages.
-
-        Two callers must agree on this: history injection (below, which drops
-        them so the model doesn't mimic the format in later turns) and the
-        session rewind endpoint (which counts real user turns to cut the stored
-        history at the right place).
-
-        Every literal comes from app.engine.prompts, the same module the writer
-        side uses — a marker reworded here but not there (or vice versa) fails
-        silently: the plumbing leaks into the next turn's history and rewind cuts
-        in the wrong place, with nothing raised anywhere."""
-        text = cls._flatten_content(content) or ""
-        if role == "user":
-            return (
-                text.startswith((prompts.TOOL_RESULTS_PREFIX, prompts.MALFORMED_PREFIX))
-                or any(s in text for s in prompts.LEGACY_USER_SUBSTRINGS)
-            )
-        if role == "assistant":
-            return (bool(tool_calls)
-                    or text.startswith(prompts.ASSISTANT_MARKER_PREFIXES
-                                       + prompts.LEGACY_ASSISTANT_PREFIXES))
-        return role == "tool"
-
-    @staticmethod
-    def _split_history(history: list[dict]) -> tuple[list[dict], str | None]:
-        """Divide the cleaned history into (messages to send, foreign transcript).
-
-        Entries flagged ``foreign`` (ChatMessage.foreign, set by the chat
-        router in Auto mode on turns another agent answered) leave the
-        message list and come back as a ``role: content`` transcript for
-        prompts.SECTION_FOREIGN_HISTORY. The flag is POPPED from every entry
-        here — it must reach neither the LLM payload nor the stored
-        conversation. Transcript capped at _FOREIGN_CONTEXT_MAX chars, tail
-        kept (a follow-up refers to the latest thing said), cut declared."""
-        own: list[dict] = []
-        quoted: list[str] = []
-        for m in history:
-            if m.pop("foreign", None):
-                quoted.append(f"{m.get('role')}: {m.get('content') or ''}")
-            else:
-                own.append(m)
-        if not quoted:
-            return own, None
-        transcript = "\n".join(quoted)
-        if len(transcript) > _FOREIGN_CONTEXT_MAX:
-            transcript = "[oldest turns omitted]\n" + transcript[-_FOREIGN_CONTEXT_MAX:]
-        return own, transcript
-
     def memory_room(self) -> int:
         """Tokens the memory block may take this turn (0 = not measured)."""
         return self._turn_fit * self.agent.memory_share // 100
@@ -2036,25 +1930,6 @@ class AgentExecutor:
     def _estimate_text_tokens(self, text: str) -> int:
         """Ratio-corrected token estimate of one text."""
         return self.provider.estimate_payload_tokens([{"content": text}])
-
-    @classmethod
-    def _clean_conversation(cls, conversation: list[ChatMessage], max_messages: int = 10) -> list[dict]:
-        """Remove internal tool-call artifacts from conversation history.
-        Keeps only clean user/assistant exchanges so the LLM doesn't
-        mimic the '[Called tool ...]' format in follow-up turns.
-        Also limits to last max_messages to avoid context overflow."""
-        cleaned = []
-        for msg in conversation:
-            content = cls._flatten_content(msg.content) or ""
-            if cls.is_scaffolding_message(msg.role, content, msg.tool_calls):
-                continue
-            data = msg.model_dump(exclude_none=True)
-            data["content"] = content  # store flattened (string) content
-            cleaned.append(data)
-        # Sliding window: keep only the last N messages
-        if len(cleaned) > max_messages:
-            cleaned = cleaned[-max_messages:]
-        return cleaned
 
     def _system_prompt_with_tools(self, tool_defs: list[dict]) -> str:
         """Return the system prompt, appending the text-protocol tool
@@ -2223,7 +2098,7 @@ class AgentExecutor:
         if md and budget is not None:
             cost = self._estimate_text_tokens(md)
             if cost > budget:
-                md = _cut(md, budget / cost) if budget > 0 else ""
+                md = cut_text(md, budget / cost) if budget > 0 else ""
             budget -= self._estimate_text_tokens(md)
         if md:
             parts.append(md)
@@ -2905,7 +2780,7 @@ class AgentExecutor:
             # The model has answered with last round's pictures in front of it:
             # they leave the payload, or every later round would carry them.
             for index in turn.shown_images:
-                turn.messages[index]["content"] = self._flatten_content(turn.messages[index]["content"])
+                turn.messages[index]["content"] = flatten_content(turn.messages[index]["content"])
             turn.shown_images.clear()
 
             assistant_msg = {"role": "assistant", "content": full_content or None}
@@ -3015,15 +2890,15 @@ class AgentExecutor:
         # compactor (and _truncate_messages remains the last defense).
         # `history` is the whole window and is what goes back to the caller;
         # only the turns this agent may see as messages are sent (see
-        # _split_history for the foreign ones, quoted in the system prompt).
+        # split_history for the foreign ones, quoted in the system prompt).
         if conversation:
-            turn.history = self._clean_conversation(
+            turn.history = clean_conversation(
                 conversation,
                 # A wake's history is already bounded by autonomy.task_history
                 # (runs the task asked for, within a share of the context).
                 max_messages=200 if self.agent.memory_enabled or self.unattended else 10,
             )
-        own_history, turn.foreign_context = self._split_history(turn.history)
+        own_history, turn.foreign_context = split_history(turn.history)
         # The shares are cut from what the MESSAGES may cost, i.e. after the
         # tool schemas and the answer's reserve (see context_state).
         self._turn_fit = (await self.provider.context_state(
@@ -3058,7 +2933,7 @@ class AgentExecutor:
         turn.messages.append({"role": "user", "content": self._build_user_content(user_message, turn.attachments)})
         # The model's own earlier prose is not a source: an address it once
         # composed would otherwise count as given in every later turn.
-        self.seen_texts = [str(self._flatten_content(m.get("content")) or "")
+        self.seen_texts = [str(flatten_content(m.get("content")) or "")
                            for m in turn.messages if m.get("role") != "assistant"]
         self.notified = {}
         # Boundary between injected history and messages produced THIS turn. The
@@ -3663,7 +3538,7 @@ class AgentExecutor:
         if self.history_message is not None and tail and tail[0].get("role") == "user":
             tail[0] = {**tail[0], "content": self.history_message}
         return [ChatMessage(role=m.get("role", "assistant"),
-                            content=self._flatten_content(m.get("content")),
+                            content=flatten_content(m.get("content")),
                             tool_calls=m.get("tool_calls"),
                             tool_call_id=m.get("tool_call_id"),
                             name=m.get("name"))

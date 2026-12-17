@@ -28,9 +28,10 @@ import re
 from app import config, skills
 from app.engine import prompts
 from app.engine.default_model import resolve_default
-from app.engine.executor import AgentExecutor, Stores, directory_entry, lendable
+from app.engine.executor import Stores, directory_entry, lendable
 from app.engine.llm_provider import LLMProvider
 from app.engine.reasoning import strip_reasoning
+from app.engine.turn.history import is_scaffolding_message
 from app.models import ChatMessage, ModelConfig
 from app.tools.registry import ToolRegistry
 
@@ -371,7 +372,7 @@ def mark_foreign(prior: list[ChatMessage], session: dict, agent_id: str) -> None
     j = 0
     turn_foreign = False
     for m in prior:
-        if m.role == "user" and not AgentExecutor.is_scaffolding_message(
+        if m.role == "user" and not is_scaffolding_message(
                 "user", m.content):
             # (text-protocol "TOOL RESULTS:" turns are user-role too, and
             # have no counterpart in messages[])

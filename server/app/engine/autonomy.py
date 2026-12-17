@@ -57,9 +57,10 @@ from pathlib import Path
 
 from app import config, restore_points, skills
 from app.engine import health, prompts, task_check
-from app.engine.executor import NOTIFY_USER, AgentExecutor, newest_turns
+from app.engine.executor import NOTIFY_USER, AgentExecutor
 from app.engine.jobs import reply_address
 from app.engine.memory_compactor import cancel_compaction, schedule_compaction
+from app.engine.turn.history import newest_turns
 from app.models import INTROSPECTION, Agent, AutonomousConfig, ChatMessage, TaskCheck
 from app.storage.sessions import (memory_context, now_iso, read_json,
                                   recent_tools, record_turn, steps_from,

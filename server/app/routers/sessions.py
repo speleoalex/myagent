@@ -3,7 +3,7 @@ import asyncio
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from app.engine.executor import AgentExecutor
+from app.engine.turn.history import is_scaffolding_message
 
 router = APIRouter()
 
@@ -31,7 +31,7 @@ def _truncate_conversation(conversation: list[dict], keep_turns: int) -> list[di
     for i, m in enumerate(conversation):
         if m.get("role") != "user":
             continue
-        if AgentExecutor.is_scaffolding_message("user", m.get("content"), m.get("tool_calls")):
+        if is_scaffolding_message("user", m.get("content"), m.get("tool_calls")):
             continue
         if seen == keep_turns:
             return conversation[:i]
