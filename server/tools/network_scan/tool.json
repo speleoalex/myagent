@@ -1,6 +1,6 @@
 {
   "name": "Network Scan",
-  "description": "Scan the local network for devices, databases and model servers MyAgent could integrate. Each result says what it needs. No arguments = the networks of this machine.",
+  "description": "Scan the local network for devices, databases and model servers MyAgent could integrate. Each result says what it needs. No arguments = the networks and the devices of this machine.",
   "parameters": {
     "type": "object",
     "properties": {

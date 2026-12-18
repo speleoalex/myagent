@@ -23,6 +23,9 @@ a host missing from the earlier scans of the same network is NEW. With
 new_only the tool prints the NEW hosts and nothing else, nothing at all when
 there are none: the contract of Task.check, so a task can watch for new
 devices without waking a model.
+
+Without a subnet the devices of this machine follow the hosts, one line each:
+this_machine.py beside this file.
 """
 import asyncio
 import ipaddress
@@ -34,6 +37,8 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+import this_machine
 
 HERE = Path(__file__).resolve().parent
 PRIVATE = [ipaddress.ip_network(n) for n in (
@@ -510,15 +515,19 @@ async def scan_networks(nets, auto, own, sigs, http_ports, skip_port, inventory,
     where = ", ".join([str(net) for net in nets] + ["this machine"] * bool(local))
     if new_only:
         return "\n".join([f"OK: {plural(len(rows), 'host')} NEW on {where}"] + [line(ip) for ip in rows])
+    devices = this_machine.devices() if local else []
     others = sorted((ip for ip in alive if not matches[ip]), key=ipaddress.ip_address)
     fresh = [ip for ip in others if ip in new]
     tail = f", NEW: {', '.join(fresh)}" if fresh else ""
-    if rows:
-        head = (f"OK: {where}, {plural(len(rows), 'host')} with something to integrate "
+    found = " and ".join(plural(n, word) for n, word in
+                         ((len(rows), "host"), (len(devices), "device")) if n)
+    if found:
+        head = (f"OK: {where}, {found} with something to integrate "
                 f"({len(others)} others skipped{tail})")
     else:
         head = f"OK: {where}, nothing to integrate ({plural(len(others), 'host')} skipped{tail})"
-    return "\n".join([head] + [line(ip) for ip in rows])
+    return "\n".join([head] + [line(ip) for ip in rows]
+                     + [f"this machine — {what} -> {proposal}" for what, proposal in devices])
 
 
 async def scan_host(ip, own, sigs, http_ports, skip_port):
