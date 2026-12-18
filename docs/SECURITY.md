@@ -285,7 +285,9 @@ conversations among them. Never run that PHP as the account MyAgent runs as.
 MyAgent has no account, no analytics and no update check until you press the
 button in Settings. Traffic to the outside comes only from:
 
-- a remote model, if you configure one: the prompts go to that provider;
+- a remote model, if you configure one: the prompts go to that provider.
+  With [masking](PRIVACY.md) on, personal data and secrets go as
+  placeholders;
 - the web tools of the **Web Researcher** agent (search and page reading).
   Disable or delete that agent on a box that must stay offline;
 - the Telegram and email channels, and remote MCP servers, if you add them;

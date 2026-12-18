@@ -23,6 +23,7 @@ The id of a result names its file. What each file is about:
 - MCP.md: MCP servers
 - PLUGINS.md: writing and installing a plugin
 - SECURITY.md: what an agent can do, sandbox, API key, network access, secrets
+- PRIVACY.md: masking personal data for a model, temporary chats
 - WEB-PUBLISHING.md: publishing web pages
 - COMPLIANCE.md: EU AI Act
 - DESIGN.md: why MyAgent is built this way

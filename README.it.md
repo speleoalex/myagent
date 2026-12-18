@@ -106,6 +106,10 @@ rende MyAgent usabile dove la connessione manca o non è permessa: una barca,
 un rifugio in montagna, un laboratorio isolato dalla rete, uno studio i cui
 documenti non devono uscire dall'edificio.
 
+Quando usi un modello nel cloud, può ricevere nomi, indirizzi e segreti come
+segnaposto e rispondere con i valori veri rimessi al loro posto; e una chat
+temporanea non lascia niente quando si chiude ([dettagli](docs/PRIVACY.md)).
+
 ## Sicurezza
 
 > **MyAgent include tool che eseguono comandi shell come utente del server, e
@@ -166,7 +170,7 @@ installare. Il confronto, progetto per progetto, con ciò che a MyAgent manca:
 
 **Usarlo:** [funzioni](docs/FEATURES.md) · [la biblioteca](library/README.md) ·
 [agenti e dispositivi](docs/AGENTS.md) · [agenti autonomi](docs/AUTONOMY.md) ·
-[server MCP](docs/MCP.md) · [pubblicare web app](docs/WEB-PUBLISHING.md) ·
+[privacy](docs/PRIVACY.md) · [server MCP](docs/MCP.md) · [pubblicare web app](docs/WEB-PUBLISHING.md) ·
 [Telegram ed email](connectors/README.md) ·
 [satellite vocale](satellite/README.md)
 

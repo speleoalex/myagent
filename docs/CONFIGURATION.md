@@ -13,7 +13,7 @@ touches your data:
 ```text
 ~/myagent/
 ├── bin/         # the CODE of a per-user or service-account install — replaced by every install.sh run, nothing of yours in here
-├── config/      # agents, models (API keys, 0600), MCP servers, settings, tools/ (tool settings, 0600) — small & precious: back this up
+├── config/      # agents, models (API keys, 0600), MCP servers, settings, privacy.json (masking dictionary, 0600), tools/ (tool settings, 0600) — small & precious: back this up
 ├── connectors/  # channel bindings (bot tokens and device keys, 0600), grants, address book
 ├── plugins/     # installed plugins — code, replaceable (see PLUGINS.md)
 ├── tools/       # your tools: the ones you (or the AI) create, your edits to the built-in ones, the ones of an add-on (see ADDONS.md)
@@ -176,7 +176,11 @@ it choose that agent" is answerable. Each entry is labelled with who made it.
   there is no environment variable for it.
 - **They contain the full text of your conversations.** Turn it on to
   investigate something, then turn it off and press Delete. Settings shows each
-  file's path and size, and can show its tail.
+  file's path and size, and can show its tail. A
+  [temporary chat](PRIVACY.md#temporary-chat) is never written: its turns
+  leave one line, `temporary chat: not traced`.
+- A call to a model that [masks](PRIVACY.md) is recorded as it left, with
+  the placeholders.
 - Both files **append** across turns and are bounded by rotation at 20 MB
   each (one previous generation is kept).
 

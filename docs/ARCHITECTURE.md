@@ -284,6 +284,47 @@ is the provider name in CamelCase (`claude_code` becomes `ClaudeCode`). Each
 one is optional: without it the form shows the provider's own label and the
 general text for a local or a remote server.
 
+## Privacy: masking and temporary chats
+
+What the user sees, and what each feature does not cover, is in
+[PRIVACY.md](PRIVACY.md). How it is built:
+
+- **One place masks.** `LLMProvider.chat_completion_stream` is the call every
+  model request goes through, the auto-router and the memory compactor
+  included. It asks `app/engine/privacy.py` once, before the split between
+  HTTP and the CLI provider: with masking off the call is the very same
+  object, untouched. Otherwise `app/engine/masking.py` (pure functions, no
+  I/O) returns masked copies of the messages and the tool enums, and an
+  `Unmasker` that restores the streamed chunks. It holds back the tail of
+  each stream (answer, reasoning, the arguments of each tool call) that could
+  still become a placeholder, and writes values into tool-call arguments as
+  JSON string content. The trace sits after this point, so it records what
+  left.
+- **The turn's choice** is a `ContextVar` (`privacy.TurnChoice`: the chat's
+  shield and the id of a temporary chat), like the operator in
+  `storage/channel_sessions.py` and for the same reason: tool calls,
+  sub-agents, the auto-router and the tasks a turn spawns inherit it, and a
+  turn running beside it does not see it. `privacy.from_session` sets it where
+  a web-chat turn starts (the chat endpoints, uploads and transcription, a
+  job's report); `privacy.from_job` where a background job's own turn starts,
+  from the copy saved in the job record. Outside them it is empty, and each
+  call follows its model's flag. The rule is `privacy.masks()`: `always`, then
+  the shield if touched, then the model.
+- **The sources are read at call time** by `privacy.recognizer()`, which
+  recompiles only when one changed: the stored secrets, the dictionary
+  (`config/privacy.json`) and, from the connectors plugin, its optional
+  `privacy_sources()` (address-book names, bot tokens and passwords).
+- **A temporary chat** is a flag on the session. `SessionStore` holds a
+  re-entrant lock around "is it still current?" and the write that follows,
+  so a turn ending after the chat was closed cannot write it back; `persist`
+  drops such a write, `archive_current` deletes instead of archiving, and a
+  new chat never takes the id of the one it replaces.
+  `routers/sessions.py:_replace_current` stops the chat's run and jobs before
+  replacing it and deletes its `tmp-<id>/` folders after.
+  `storage/attachments.py` puts files under those folders while the turn's
+  choice names a temporary chat; `trace.enabled()`, `memory_note` and the
+  compactor read the same choice.
+
 ## Context window (probed, not typed)
 
 The context window is a property of what the backend is *serving*, so MyAgent
@@ -1109,10 +1150,11 @@ never re-derives them from `$HOME`:
 | `~/myagent/config/settings.json` | `MYAGENT_CONFIG` | default model, provider base URLs |
 | `~/myagent/config/api_key` | `MYAGENT_CONFIG` | the API key when managed at runtime (Settings → API key), 0600; absent = no auth. `MYAGENT_API_KEY` overrides it and makes it read-only |
 | `~/myagent/config/mcp/` | `MYAGENT_CONFIG` | one JSON per MCP server (0600: `env`/`headers` may hold secrets) + `cache/` with the discovered tool catalogue |
+| `~/myagent/config/privacy.json` | `MYAGENT_CONFIG` | the masking dictionary and the address-book switch, 0600 ([PRIVACY.md](PRIVACY.md)) |
 | `~/myagent/config/tasks/` | `MYAGENT_CONFIG` | one JSON per scheduled task (agent + prompt + cron/`at`) — user intent, hence config and not runtime state |
 | `~/myagent/tools/` | `MYAGENT_TOOLS` | tool folders |
 | `~/myagent/library/` | `MYAGENT_LIBRARY` | offline knowledge for the `library/*` tools (ZIM archives, notes) — user-placed, never written by the app; `library/fetch.py` in the repo fills it on demand |
-| `~/myagent/workspace/` | `MYAGENT_WORKSPACE` | working dir for agents' file operations; relative paths in file/shell tools resolve here. `_attachments/` = 24h scratch for uploads/MCP text blobs; `_resources/` = files delivered to the chat (never auto-pruned, served by `GET /api/files/`) |
+| `~/myagent/workspace/` | `MYAGENT_WORKSPACE` | working dir for agents' file operations; relative paths in file/shell tools resolve here. `_attachments/` = 24h scratch for uploads/MCP text blobs; `_resources/` = files delivered to the chat (never auto-pruned, served by `GET /api/files/`); a temporary chat's files go in a `tmp-<id>/` folder of each, deleted with the chat |
 | `~/myagent/sessions/` | `MYAGENT_SESSIONS` | `current.json`, `history/`, `channels/` (connector chats) |
 | `~/myagent/memory/` | `MYAGENT_MEMORY` | per-agent long-term memory: `<agent_id>/memory.md` + `chunks/*.md` |
 | `~/myagent/autonomy/` | `MYAGENT_AUTONOMY` | live agents' runtime state: `<agent_id>/state.json` (the schedule itself lives in `config/tasks/`) |
@@ -1335,6 +1377,7 @@ one the navbar shows) rendered white on a blue gradient.
 | Chain-of-thought splitting (streaming) | `server/app/engine/reasoning.py` |
 | LLM communication (what all providers share) | `server/app/engine/llm_provider.py` |
 | Model providers, one module each | `server/app/engine/providers/` |
+| Masking (finding and swapping private data, restoring the stream) and the turn's privacy choice | `server/app/engine/masking.py`, `server/app/engine/privacy.py` |
 | Context window / capability probe | `server/app/engine/model_probe.py` |
 | Default-model fallback (never persisted) | `server/app/engine/default_model.py` |
 | Automatic agent selection (classifier, foreign-history flag) | `server/app/engine/agent_router.py` |

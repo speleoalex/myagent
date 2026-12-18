@@ -1,0 +1,166 @@
+# Privacy
+
+MyAgent keeps conversations, documents and settings on your machine, and
+nothing leaves it unless a feature needs the network
+([the list](SECURITY.md#what-leaves-the-machine)). Two features help when that
+is not enough:
+
+- **masking**: a model receives personal data and secrets as placeholders,
+  and its answer comes back with the real values;
+- **temporary chat**: a chat that leaves nothing behind when it ends.
+
+They are independent, and they combine: a temporary chat with a cloud model
+that masks.
+
+## Masking personal data for a model
+
+Before a call leaves for a model that masks, personal data and secrets in it
+are replaced by placeholders such as `[NAME_1]` or `[EMAIL_2]`. The answer is
+streamed back with the real values put in again, so in the chat nothing looks
+different. Only the call changes: the chat, its history, the memory and the
+tools keep the real values. The model gets one extra line at the end of its
+system prompt: `Text like [NAME_1] stands for private data. Copy it unchanged.`
+
+### Turning it on
+
+**On the model.** *Models → (a model) → Privacy masking*:
+
+| Choice | Meaning |
+|---|---|
+| Off | the default, also for models saved before the setting existed. A chat can turn it on |
+| On | a chat can turn it off |
+| Always on | no chat can turn it off: the server ignores the chat's choice |
+
+It applies to every call to that model, with or without someone in front of
+it: chats, messaging channels, scheduled tasks, autonomous agents, background
+jobs, the classifier that picks the agent in Auto mode, memory compaction. The
+local/cloud badge beside the setting is only information: a server of your own
+reached by a public name is masked like any other model if you set it so.
+
+**In the chat.** The shield in the box where you write switches masking for
+that chat, and the chat remembers it. Green means masked, a lock means the
+model always masks. On Auto, with no model picked, the model is known only
+after your message is routed, so an untouched shield says *follows the model*.
+The choice also reaches the agents the turn delegates to and the background
+jobs it starts.
+
+### What is masked
+
+Three sources, in this order of precedence. When two of them claim the same
+text the first one wins, and between equals the longer match: an address like
+`mario.rossi@example.com` is one `EMAIL`, even with `Rossi` in the dictionary.
+
+1. **Secrets the server holds**, matched exactly (8 characters or more): this
+   server's API key, the models' API keys, MCP tokens and the MCP environment
+   variables and headers whose name says they hold a credential (`key`,
+   `token`, `secret`, `pass`, `auth`, `credential`, `cookie`, `bearer`), tool
+   settings marked secret, the messaging channels' tokens and passwords. Also
+   `user:password` inside a URL.
+2. **Formats** with a check digit or a strict shape: mail address, phone
+   number (international, Italian mobile, landline with a separator after the
+   area code), IBAN, Italian tax code, Italian VAT number (with the `IT`
+   prefix or a VAT word just before it), payment card, a pair of GPS
+   coordinates with at least five decimals. Dates, versions, order numbers and
+   rows of decimal numbers are left alone.
+3. **Your dictionary**, in *Settings → Privacy*: names, addresses,
+   organizations, places, identifiers, each with its kind. Matched as whole
+   words, ignoring case and accents. A name of several words also masks each
+   of its words of three letters or more when written with a capital, so the
+   surname alone is masked too. `-` and `_` count as part of a word: an
+   identifier like `assistente-alessandro` stays as it is. The switch *Also
+   mask the names in the channels' address book* adds the contacts known to
+   the Telegram and email channels (on by default).
+
+Each form as written gets its own placeholder (`Nicolò` and `nicolo` are two),
+so every value comes back exactly as it was written. Placeholder numbers that
+already appear in the conversation are never handed out again.
+
+Of the tool schemas only the lists of allowed values are masked: that is
+where the address book reaches the model, in the recipients of `notify_user`.
+Tool names and descriptions are your configuration and stay as they are.
+
+### Checking it
+
+- *Settings → Privacy → Try*: paste a text and see it as a model that masks
+  would receive it. It uses the saved dictionary.
+- Under an answer: *N private values masked for the model*.
+- With the [debug trace](CONFIGURATION.md#debug-trace) on, `api.log.md`
+  records each call as it left and the reply as it arrived, placeholders
+  included.
+
+### What masking does not protect
+
+- **Pictures and audio** cannot be masked: they reach the model as they are.
+  The chat warns you when you attach one.
+- **What tools do.** A tool receives the real values, because it has to work:
+  the query of a web search, an HTTP request, a cloud MCP server all see the
+  real data. Masking protects what the *model* reads.
+- **The context.** Job, town, habits and writing style can identify a person
+  without a name. Names that are neither in the dictionary nor in the address
+  book pass as they are.
+- **Quality.** A model cannot reason about a value it does not see: sorting
+  contacts by surname, the domain of a mail, the distance between two
+  addresses.
+- **Remote image generation** receives its prompt with the real values: a
+  masked prompt would draw the wrong picture.
+
+## Temporary chat
+
+*Chat → the arrow beside New chat → New temporary chat* opens an empty chat
+with a band above the conversation: *Temporary chat: it is not saved and does
+not go into memory*.
+
+While it is open:
+
+- it is not in the history;
+- the agent reads its memory but writes nothing into it: `memory_note` is not
+  offered and is refused, and memory compaction leaves the chat alone;
+- the debug trace writes one line, `temporary chat: not traced`, instead of
+  the turn;
+- `recall_conversation` from another chat does not find it;
+- the files you attach and the files shown in it go into their own folders,
+  `workspace/_attachments/tmp-<id>/` and `workspace/_resources/tmp-<id>/`,
+  and the browser is told not to cache them;
+- background jobs started from it belong to it.
+
+It ends with *New chat*, *Close and delete*, or by opening another chat from
+the history. Then its answer and its jobs are stopped, and the chat and its
+folders are deleted. A folder left behind (the server stopped in between) is
+removed at the next start.
+
+*Keep this chat* turns it into an ordinary chat, files included. It is not
+possible while an answer is being written.
+
+### What a temporary chat does not cover
+
+- **What the agent was asked to produce**: files written into the workspace
+  (an image generated and shown in the chat too), mails and notifications
+  sent, tasks created, pages published. They stay: deleting them would undo
+  the work.
+- **Files a tool writes to show them**, even when nobody asked for them. Five
+  tools write into `workspace/_resources/` by themselves: `web_screenshot`,
+  `browser`, `make_chart`, `show_file` and `local_read` (the pictures of a
+  library article). Those files stay, and there they do not expire.
+- **A temporary chat left open** stays on disk until another chat replaces
+  it. There is no expiry.
+- **Messaging channels**: only the web chat can be temporary.
+- **The model's provider**: a cloud model still receives the conversation.
+  The temporary chat is about what stays on *this* machine; for the rest,
+  combine it with masking.
+- **Secure erasure**: files are deleted, not overwritten.
+- **Programs that are not MyAgent**: the logs of a local model server
+  (llama.cpp, Ollama) and the system journal. MyAgent's own service log does
+  not carry the text of the chat.
+
+## For developers
+
+| What | Where |
+|---|---|
+| The model's setting | `ModelConfig.masking`: `off`, `on`, `always` |
+| The chat's shield | `mask: true \| false \| null` in `POST /api/chat` and `POST /api/chat/stream`, kept with the chat |
+| Dictionary and address-book switch | `GET` / `PUT /api/system/privacy` (`{dictionary: [{text, kind}], contacts}`), stored in `~/myagent/config/privacy.json` (0600). An entry with quotes or a backslash is refused: a value is put back inside JSON |
+| The Try box | `POST /api/system/privacy/preview` `{text}` → `{text, count}` |
+| New temporary chat | `POST /api/sessions/new` `{agent_id, temporary: true}` |
+| Keep this chat | `POST /api/sessions/current/keep` (409 while an answer is being written) |
+
+How it works inside: [ARCHITECTURE.md](ARCHITECTURE.md#privacy-masking-and-temporary-chats).

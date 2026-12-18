@@ -102,6 +102,10 @@ what makes MyAgent usable where a connection is missing or not allowed: a
 boat, a mountain hut, a lab cut off from the network, a practice whose
 documents must not leave the building.
 
+When you do use a cloud model, it can receive names, addresses and secrets as
+placeholders and answer with the real values put back; and a temporary chat
+leaves nothing behind when it ends ([details](docs/PRIVACY.md)).
+
 ## Security
 
 > **MyAgent includes tools that execute shell commands as the server user, and
@@ -158,7 +162,7 @@ by project, with what MyAgent lacks:
 
 **Using it:** [features](docs/FEATURES.md) · [the library](library/README.md) ·
 [agents and devices](docs/AGENTS.md) · [autonomous agents](docs/AUTONOMY.md) ·
-[MCP servers](docs/MCP.md) · [publishing web apps](docs/WEB-PUBLISHING.md) ·
+[privacy](docs/PRIVACY.md) · [MCP servers](docs/MCP.md) · [publishing web apps](docs/WEB-PUBLISHING.md) ·
 [Telegram and email](connectors/README.md) ·
 [voice satellite](satellite/README.md)
 
