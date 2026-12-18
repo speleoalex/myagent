@@ -102,8 +102,8 @@ async def get_tool(tool_id: str, request: Request):
 
 
 def _filesystem_meta(request: Request, tool_id: str) -> dict:
-    """A folder tool's definition, or 404. Settings belong to folder tools
-    only: an MCP tool is configured on its server, an internal one in code."""
+    """The definition of a tool that may declare settings, or 404: a folder
+    tool or an internal one. An MCP tool is configured on its server."""
     _check_tool_id(tool_id)
     meta = _registry(request).get_definition(tool_id)
     if meta is None or meta.get("mcp") or meta.get("source") == "mcp":

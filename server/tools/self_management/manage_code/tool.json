@@ -21,5 +21,13 @@
     "required": ["action"]
   },
   "max_output": 20000,
-  "restore_point": true
+  "restore_point": true,
+  "config": [
+    {"key": "github_token", "label": "GitHub token", "secret": true,
+     "description": "Optional. With it, a change proposed while nobody is there is also opened as a pull request. It needs write access to the repository the branch is pushed to."},
+    {"key": "github_repo", "label": "Repository", "default": "speleoalex/myagent",
+     "description": "Where the pull request is opened: owner/name on GitHub."},
+    {"key": "github_fork", "label": "Fork",
+     "description": "Your fork, owner/name: where the branch is pushed. Empty = the repository itself."}
+  ]
 }

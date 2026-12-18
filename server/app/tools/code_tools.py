@@ -19,7 +19,9 @@ Refused before anything is written:
   MYAGENT_HOME and a free port: nothing of the real state.
 
 Unattended (a wake, a job) nobody can keep the change, so ``apply`` stops
-after the checks and saves it as a proposal, and the user is told.
+after the checks and saves it as a proposal, and the user is told. Where the
+settings of this tool hold a GitHub token the proposal is also opened as a
+pull request (code_publish).
 
 Each apply and each proposal leaves a patch in ``<workspace>/myagent-patches``:
 the next update replaces the installed copy, and the patch, a unified diff
@@ -54,7 +56,9 @@ from app import config, restore_points
 from app.routers.restore import undo
 from app.routers.system import restart_when_idle
 from app.storage.sessions import now_iso, write_json
+from app.tools import code_publish, tool_config
 
+TOOL_ID = "manage_code"
 COPY_NAME = "myagent-src"
 PATCHES_NAME = "myagent-patches"
 BASE_FILE = ".base.json"
@@ -354,6 +358,22 @@ def _save_patch(patch: str, base: dict, reason: str, agent_id: str, proposal: bo
     return path
 
 
+async def _publish(path: Path, base: dict, reason: str, executor) -> str:
+    """The proposal as a pull request: the sentence that says how it went, ""
+    where the user gave no token."""
+    registry = getattr(executor, "tool_registry", None)
+    meta = registry.get_definition(TOOL_ID) if registry else None
+    settings = tool_config.values(TOOL_ID, meta) if meta else {}
+    if not settings.get("github_token"):
+        return ""
+    try:
+        url = await asyncio.to_thread(code_publish.publish, path, base.get("commit") or "",
+                                      reason, settings)
+    except code_publish.NotPublished as why:
+        return f"Pull request NOT opened: {why}. "
+    return f"Pull request: {url}. "
+
+
 def _install(changes: dict) -> None:
     """Write the changed files of the copy over the installed code."""
     for rel, digest in changes.items():
@@ -385,13 +405,14 @@ async def _apply(reason: str, executor, app, notify) -> str:
     size = f"{len(changes)} files, +{added} -{removed} lines"
     if getattr(executor, "unattended", False):
         path = _save_patch(patch, base, reason, agent_id, proposal=True)
+        published = await _publish(path, base, reason, executor)
         told = "ERROR: no one to tell"
         if agent is not None and notify is not None:
             told = await notify(agent, f"{agent.name} proposes a change to the code of "
-                                       f"MyAgent ({size}): {reason}. Patch: {path}. Ask "
-                                       f"{agent.name} in a chat to apply it.")
+                                       f"MyAgent ({size}): {reason}. Patch: {path}. {published}"
+                                       f"Ask {agent.name} in a chat to apply it.")
         return (f"OK: checks passed ({size}). NOT applied: nobody is here to keep it. "
-                f"Saved as a proposal: {path}. "
+                f"Saved as a proposal: {path}. {published}"
                 + (f"The user could NOT be told: {told}" if told.startswith("ERROR")
                    else "The user was told."))
     if getattr(app.state, "server", None) is None:

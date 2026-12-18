@@ -277,6 +277,22 @@ keep the change, so `apply` stops after the checks and saves it as a
 proposal; the agent's notification target is told. Ask the agent in a chat to
 apply it.
 
+**A proposal can also become a pull request.** Open *Tools → Manage Code* and
+fill in its settings: a GitHub token, the repository the pull request goes to
+(`speleoalex/myagent` unless you change it) and, when you cannot push there,
+your fork of it. From then on every proposal is also pushed as a new branch
+(`myagent-<date>-proposal`) and opened as a pull request, and the message
+that tells you about the proposal carries its link. The server does this in
+a temporary folder, with `git`: it fetches the commit the installed code came
+from, applies the patch, pushes the branch. It never touches your checkout,
+never pushes to the default branch and never merges. The token needs write
+access to the contents of the repository it pushes to and to its pull
+requests. Nothing is published when the patch does not apply to that commit
+(the installed code was changed since the install, for example by a change
+you kept), when it holds a binary file or when `git` is missing: the message
+says why, and the proposal stays the local patch. Without a token nothing
+leaves the machine.
+
 Every change leaves its patch in `<workspace>/myagent-patches/`, headed by the
 commit the installed code came from (`.install.json`, written by
 `install.sh`); a change that went back is renamed `*.undone.patch`. The next

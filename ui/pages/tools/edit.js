@@ -34,8 +34,9 @@ function ToolEdit({ args }) {
         }
         const path = `/tools/${encodeURIComponent(id)}`;
         Promise.all([App.api('GET', path), App.api('GET', `${path}/source`).catch(() => ({ script: '' }))]).then(([data, source]) => {
-            // System tools are code inside the server: nothing to edit here.
-            if (data.internal) throw new Error();
+            // System tools are code inside the server: only the settings
+            // one declares are shown.
+            if (data.internal && !(data.config || []).length) throw new Error();
             const loaded = { ...NEW_TOOL, ...data, category: data.category || '', script: source.script,
                              parameters: JSON.stringify(data.parameters || {}, null, 2) };
             setStored(loaded);
@@ -133,9 +134,11 @@ function ToolEdit({ args }) {
                 id && stored.origin !== 'native' && { label: i18n('common.delete'), icon: 'bi-trash', danger: true,
                     onClick: () => act(i18n('tools.confirmDelete', { name: stored.name }), i18n('common.delete'), 'DELETE', '', 'tools.deleted', leave) },
             ]}>
-            ${stored.origin === 'native' && html`<div class="alert alert-secondary mt-3 mb-0 small">
-                <i class="bi bi-box-seam"></i> ${i18n(stored.modified ? 'tools.nativeModifiedNotice' : 'tools.nativeNotice')}</div>`}
-            <${Section} advanced=${advanced} changed=${changed} open=${!id}>
+            ${(stored.internal || stored.origin === 'native') && html`<div class="alert alert-secondary mt-3 mb-0 small">
+                <i class="bi bi-box-seam"></i> ${i18n(stored.internal ? 'tools.systemNotice'
+                    : stored.modified ? 'tools.nativeModifiedNotice' : 'tools.nativeNotice')}</div>`}
+            ${stored.internal ? html`<p class="mt-3">${stored.description}</p>`
+            : html`<${Section} advanced=${advanced} changed=${changed} open=${!id}>
                 <${Field} label=${i18n('common.name')}>
                     <input type="text" class="form-control" value=${tool.name} required
                            onInput=${e => set({ name: e.target.value, ...(!id && { id: App.slugify(e.target.value).replace(/-/g, '_') }) })} />
@@ -144,7 +147,7 @@ function ToolEdit({ args }) {
                     <textarea class="form-control" rows="3" value=${tool.description}
                               onInput=${e => set({ description: e.target.value })}></textarea>
                 <//>
-            <//>
+            <//>`}
             ${settings && html`<${Section} icon="bi-gear" title=${i18n('tools.settingsTitle')}>
                 <p class="form-text mt-0">${i18n('tools.settingsHint')}</p>
                 ${settings.fields.map(field => html`<${Field} key=${field.key} label=${field.label} hint=${field.description}>

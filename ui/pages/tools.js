@@ -1,6 +1,7 @@
 /* #/tools — what the agents can do. Split by what YOU can do with each tool:
  * yours (change, delete), built in (change: your copy shadows the shipped
- * one, Reset drops it), system (run inside the server, read only). MCP tools
+ * one, Reset drops it), system (run inside the server: only the settings
+ * one declares can be changed). MCP tools
  * have their own tab: they come from a server, not from a folder.
  */
 'use strict';   // keeps the functions below local to this block
@@ -24,7 +25,8 @@ function Tools() {
     const row = tool => {
         const group = groupOf(tool);
         const path = `/tools/${encodeURIComponent(tool.id)}`;
-        const href = group !== 'system' && `#/tools/edit/${encodeURIComponent(tool.id)}`;
+        const href = (group !== 'system' || (tool.config || []).length > 0)
+            && `#/tools/edit/${encodeURIComponent(tool.id)}`;
         const params = Object.keys(tool.parameters?.properties || {}).length;
         // A category is a folder, and `category/*` is how an agent is given
         // the whole folder: shown as such, so the form can be filled from here.

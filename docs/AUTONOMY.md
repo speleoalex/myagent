@@ -214,7 +214,7 @@ calling one that does) changes agents, tools, skills, settings or code during
 a wake, the scheduler sends the list of changed files and the
 [restore point](CONFIGURATION.md#restore-points) taken before the change.
 Rescheduled tasks are left out of it. A change to the code is never installed
-by a wake: it becomes a proposal
+by a wake: it becomes a proposal, and a pull request where you gave a token
 ([Changes to the code by an agent](CONFIGURATION.md#changes-to-the-code-by-an-agent)).
 
 *Run now* on a task skips its retry delay and the hourly limit;
