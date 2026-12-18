@@ -324,6 +324,7 @@ function Sources({ sources, text }) {
  *  @property {number} [rev] msg.rev, so a streamed change redraws
  *  @property {(id: string) => string} name an agent's name
  *  @property {(id: string) => string} avatar an agent's picture: a URL, the default icon included
+ *  @property {InjectSkill[]} skills the skills a message may open with, from GET /chat/inject
  *  @property {boolean} [actions] false while a turn runs
  *  @property {boolean} [canEdit]
  *  @property {boolean} [followed] other messages come after this one: editing it drops them
@@ -350,10 +351,22 @@ function JobReport({ msg, name }) {
         ${i18n(key, { agent: name(id) || id, tool: id })}<${Time} ts=${msg.ts} /></div>`;
 }
 
+/** A user's message as text, the skill it opens with as a label (and the
+ *  microphone of a transcribed one): the queue shows it the same way.
+ *  @param {{ text: string, skills: InjectSkill[], transcribed?: boolean }} props */
+function UserText({ text, skills, transcribed }) {
+    const invoked = skillOf(text, skills);
+    return html`<div class="msg-text">${transcribed && html`<i class="bi bi-mic-fill msg-voice me-1" title=${i18n('chat.voiceTranscribed')}
+        aria-label=${i18n('chat.voiceTranscribed')}></i>`}${invoked && html`<${SkillChip} skill=${invoked.skill} inverse />`}${invoked ? invoked.rest : text}</div>`;
+}
+
 /** @param {ChatMessageProps & { msg: UserMessageData }} props */
-function UserMessage({ msg, canEdit, followed, onEdit }) {
+function UserMessage({ msg, skills, canEdit, followed, onEdit }) {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState('');
+    // The skill the message opens with is a label while it is edited, as
+    // in the box: the text area holds what follows it.
+    const [skill, setSkill] = useState(/** @type {InjectSkill | null} */ (null));
     const area = useRef();
     useEffect(() => {
         if (!editing || !area.current) return;
@@ -361,13 +374,15 @@ function UserMessage({ msg, canEdit, followed, onEdit }) {
         area.current.setSelectionRange(draft.length, draft.length);
     }, [editing]);
     const start = () => {
-        setDraft(msg.text);
+        const invoked = skillOf(msg.text, skills);
+        setSkill(invoked && invoked.skill);
+        setDraft(invoked ? invoked.rest : msg.text);
         setEditing(true);
     };
     const submit = () => {
-        if (!draft.trim() && !msg.attachments.length) return;
+        if (!draft.trim() && !skill && !msg.attachments.length) return;
         setEditing(false);
-        onEdit(draft.trim());
+        onEdit(withSkill(skill, draft.trim()));
     };
     const keys = event => {
         if (event.key === 'Enter' && !event.shiftKey && !isTouch()) {
@@ -383,6 +398,7 @@ function UserMessage({ msg, canEdit, followed, onEdit }) {
     const resent = msg.transcribed ? msg.attachments.filter(attachment => attachment.kind !== 'audio') : msg.attachments;
     if (editing) {
         return html`<div class="msg msg-user editing">
+            ${skill && html`<div class="mb-1"><${SkillChip} skill=${skill} inverse onRemove=${() => setSkill(null)} /></div>`}
             <textarea ref=${area} class="form-control form-control-sm msg-edit" value=${draft}
                       rows=${Math.min(12, Math.max(2, draft.split('\n').length))}
                       onInput=${event => setDraft(event.target.value)} onKeyDown=${keys}></textarea>
@@ -402,8 +418,7 @@ function UserMessage({ msg, canEdit, followed, onEdit }) {
                 ? html`<audio key=${index} class="msg-audio" controls preload="none" src=${attachment.data} aria-label=${attachment.name}></audio>`
                 : html`<span key=${index} class="badge text-bg-secondary"><i class="bi bi-file-earmark-text"></i> ${attachment.name}</span>`)}
         </div>`}
-        ${msg.text && html`<div class="msg-text">${msg.transcribed && html`<i class="bi bi-mic-fill msg-voice me-1" title=${i18n('chat.voiceTranscribed')}
-            aria-label=${i18n('chat.voiceTranscribed')}></i>`}${msg.text}</div>`}
+        ${msg.text && html`<${UserText} text=${msg.text} skills=${skills} transcribed=${msg.transcribed} />`}
         <${Time} ts=${msg.ts} />
         ${canEdit && html`<div class="msg-actions"><${Act} icon="pencil" title=${i18n('chat.editPrompt')} onClick=${start} /></div>`}
     </div>`;
@@ -459,6 +474,6 @@ function MessageView(props) {
 const ChatMessage = memo(MessageView, (before, after) =>
     before.msg === after.msg && before.rev === after.rev && before.actions === after.actions
     && before.canEdit === after.canEdit && before.canRegenerate === after.canRegenerate
-    && before.followed === after.followed && before.name === after.name
+    && before.followed === after.followed && before.name === after.name && before.skills === after.skills
     && before.avatar === after.avatar && before.canListen === after.canListen
     && before.reading === after.reading);

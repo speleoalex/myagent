@@ -36,6 +36,39 @@ function matchSkills(skills, query, described = false) {
         || (described && skill.description.toLowerCase().includes(q)));
 }
 
+/** The skill `text` opens with, read as the server reads it (`invocation` in
+ *  server/app/skills.py): `/id`, then a space or the end, with `_` read as
+ *  `-`. `rest` is the text after it. Null when it names none of `skills`:
+ *  the message is ordinary text.
+ *  @param {string} text
+ *  @param {InjectSkill[]} skills
+ *  @returns {{ skill: InjectSkill, rest: string } | null} */
+function skillOf(text, skills) {
+    const match = /^\s*\/([A-Za-z0-9][A-Za-z0-9_-]*)(?:\s+|$)/.exec(text || '');
+    if (!match) return null;
+    const id = match[1].toLowerCase();
+    const skill = skills.find(each => each.id === id) || skills.find(each => each.id === id.replace(/_/g, '-'));
+    return skill ? { skill, rest: text.slice(match[0].length).trim() } : null;
+}
+
+/** `text` with `skill` in front, as written by hand: the server reads it.
+ *  @param {InjectSkill | null} skill
+ *  @param {string} text */
+const withSkill = (skill, text) => skill ? `/${skill.id}${text ? ' ' + text : ''}` : text;
+
+/** A skill as a label: above the box (`agent` = the agent it moves the chat
+ *  to, `onRemove` drops it) and in a sent message (`inverse`, on the
+ *  coloured bubble).
+ *  @param {{ skill: InjectSkill, agent?: string, inverse?: boolean, onRemove?: () => void }} props */
+function SkillChip({ skill, agent, inverse, onRemove }) {
+    return html`<span class=${'badge d-inline-flex align-items-center p-1 attach-chip ' + (inverse ? 'text-bg-light' : 'text-bg-primary')}
+            title=${skill.description}>
+        <i class="bi bi-lightning-charge me-1"></i><span class="small">/${skill.id}${agent ? ' → ' + agent : ''}</span>
+        ${onRemove && html`<button type="button" class=${'btn-close ms-1' + (inverse ? '' : ' btn-close-white')}
+                aria-label=${i18n('common.delete')} onClick=${onRemove}></button>`}
+    </span>`;
+}
+
 /** One button per skill: `/id [hint]`, what it does, and what picking it
  *  brings. `active` is the row the keyboard is on. A skill no agent can run
  *  is shown, disabled, with the tools it lacks.

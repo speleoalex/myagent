@@ -25,6 +25,9 @@ const MAX_VOICE_SECONDS = 120;
 // What MediaRecorder can produce, in order of preference: Chrome and Firefox
 // record webm/opus, Safari mp4/aac. The name's extension follows the container.
 const VOICE_TYPES = [['audio/webm;codecs=opus', 'webm'], ['audio/ogg;codecs=opus', 'ogg'], ['audio/mp4', 'm4a']];
+// The skills before GET /chat/inject answers: one list, so the messages
+// (memoized on their props) are not redrawn for a new empty one.
+const NO_SKILLS = [];
 // The browser lets a page open the microphone only on https or localhost.
 const canRecord = () => window.isSecureContext && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
 
@@ -498,7 +501,7 @@ function Chat({ args }) {
     };
     /** The message with the picked skill in front, as written by hand: the
      *  server reads it. Typed or spoken, the skill is used up by sending. */
-    const skillText = text => chat.skill ? `/${chat.skill.id}${text ? ' ' + text : ''}` : text;
+    const skillText = text => withSkill(chat.skill, text);
     const uploading = () => chat.attachments.some(attachment => attachment.uploading);
     /** What the box holds, taken out of it; null when it is empty or a file
      *  is still on its way (the message would go without it). */
@@ -779,9 +782,7 @@ function Chat({ args }) {
     const deviceOn = deviceTools.filter(tool => DeviceTools.isOn(tool.name));
     const slash = slashMatches();
     const toolRow = id => (chat.inject?.tools || []).find(tool => tool.id === id);
-    // An empty chat offers the skills meant to be started by hand.
-    const starters = !readOnly && !visible.length && !chat.skill
-        ? (chat.inject?.skills || []).filter(skill => skill.user_only && !skill.missing.length).slice(0, 4) : [];
+    const skills = chat.inject?.skills || NO_SKILLS;
     const cloudModel = !!chat.models.find(model => model.id === caps?.model_id)?.cloud;
     const elapsed = voice ? Math.floor((Date.now() - voice.started) / 1000) : 0;
     let userTurn = 0;
@@ -842,7 +843,7 @@ function Chat({ args }) {
                 </div>`}
                 ${visible.map((message, index) => {
                     const turn = message.role === 'user' ? userTurn++ : null;
-                    return html`<${ChatMessage} key=${message.key} msg=${message} rev=${message.rev} name=${name} avatar=${avatar}
+                    return html`<${ChatMessage} key=${message.key} msg=${message} rev=${message.rev} name=${name} avatar=${avatar} skills=${skills}
                         actions=${!chat.sending} canEdit=${!readOnly && !chat.sending} followed=${index < visible.length - 1}
                         onEdit=${text => rewind(turn, text)}
                         canRegenerate=${!readOnly && message === lastAnswer && !lastAsked?.job} onRegenerate=${() => rewind(-1)}
@@ -853,7 +854,7 @@ function Chat({ args }) {
                 ${queue.map(item => html`<div class="msg msg-user msg-queued" key=${'queued-' + item.key}>
                     ${item.attachments.length > 0 && html`<div class="small mb-1">${item.attachments.map(attachment =>
                         html`<span class="me-2"><i class=${'bi ' + (attachment.kind === 'audio' ? 'bi-mic' : 'bi-paperclip')}></i> ${attachment.name}</span>`)}</div>`}
-                    ${item.text && html`<div class="msg-text">${item.text}</div>`}
+                    ${item.text && html`<${UserText} text=${item.text} skills=${skills} />`}
                     <div class="msg-actions msg-queued-bar">
                         <span class="me-auto"><i class="bi bi-hourglass-split"></i> ${i18n('chat.queued')}</span>
                         <button type="button" class="btn msg-act" title=${i18n('chat.stopAndSend')} aria-label=${i18n('chat.stopAndSend')}
@@ -875,11 +876,8 @@ function Chat({ args }) {
                 </span>`)}
             </div>`}
             ${!readOnly && (chat.attachments.length > 0 || chat.skill || chat.tools.length > 0 || deviceOn.length > 0) && html`<div class="d-flex flex-wrap gap-2 mb-2">
-                ${chat.skill && html`<span class="badge text-bg-primary d-inline-flex align-items-center p-1 attach-chip" title=${chat.skill.description}>
-                    <i class="bi bi-lightning-charge me-1"></i><span class="small">/${chat.skill.id}${chat.skill.runs_on ? ' → ' + name(chat.skill.runs_on) : ''}</span>
-                    <button type="button" class="btn-close btn-close-white ms-1" aria-label=${i18n('common.delete')}
-                            onClick=${() => { chat.skill = null; redraw(); }}></button>
-                </span>`}
+                ${chat.skill && html`<${SkillChip} skill=${chat.skill} agent=${chat.skill.runs_on && name(chat.skill.runs_on)}
+                    onRemove=${() => { chat.skill = null; redraw(); }} />`}
                 ${chat.tools.map(id => {
                     const lent = toolRow(id)?.state === 'lend';
                     return html`<span class=${'badge border d-inline-flex align-items-center p-1 attach-chip ' + (lent ? 'text-bg-warning' : 'text-bg-light')} key=${'tool-' + id}
@@ -941,10 +939,6 @@ function Chat({ args }) {
                            <button type="button" class="btn btn-danger" title=${i18n('chat.stopAndSend')} aria-label=${i18n('chat.stopAndSend')}
                                    onClick=${() => interrupt(takeDraft())}><i class="bi bi-skip-forward-fill"></i></button>`}
             </div>
-            ${starters.length > 0 && html`<div class="d-flex flex-wrap gap-2 mt-2">
-                ${starters.map(skill => html`<button type="button" class="btn btn-sm btn-outline-secondary" key=${skill.id}
-                        title=${skill.description} onClick=${() => pickSkill(skill)}><i class="bi bi-lightning-charge"></i> /${skill.id}</button>`)}
-            </div>`}
             <input type="file" ref=${fileInput} multiple hidden
                    onChange=${event => { addFiles([...event.target.files]); event.target.value = ''; }} />
         </div>

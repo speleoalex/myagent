@@ -169,8 +169,9 @@ In the web chat you do not have to remember the id:
   agent has. A skill with missing tools cannot be picked.
 - A picked skill becomes a label above the box. What you type, or dictate,
   is its arguments, and the message is sent as `/id arguments`, as if typed.
-- An empty chat offers, under the box, up to four skills with
-  `disable-model-invocation: true`: the ones only you can start.
+- A sent message that opens with a skill shows it as the same label.
+  Editing the message keeps the label, and the box holds only the
+  arguments; removing the label sends the text alone.
 
 A Telegram bot lists in its `/` menu, after its own commands, the skills its
 agent can run from a channel: not one of another agent, nor one that needs

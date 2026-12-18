@@ -1358,6 +1358,11 @@ details.page-section[open] > summary::before {
 .msg-voice {
     opacity: 0.75;
 }
+/* The skill a message opens with, as a label in front of its text. */
+.msg-text .attach-chip {
+    margin-right: 0.35rem;
+    vertical-align: text-bottom;
+}
 /* Recording: the button pulses, so an open microphone is never missed. */
 .voice-recording {
     animation: reasoning-pulse 1.4s ease-in-out infinite;
