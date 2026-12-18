@@ -33,6 +33,7 @@ add the tool to the agents that may print.
 | --- | --- |
 | `print` | prints `file` (PDF, PostScript, image, text), optionally `first_page`/`last_page`, `copies`, `monochrome` |
 | `preview` | PNGs of the first pages (at most 4) in the agent's workspace; nothing is sent |
+| `cancel` | stops the job being printed (at the end of its sheet) and empties the queue |
 | `status` | printer state, paper, queued jobs |
 | `counters` | page counters and toner levels, from the printer's web service |
 | `test` | one test page |
@@ -40,6 +41,7 @@ add the tool to the agents that may print.
 
 Before a job is sent the tool checks the printer: if it needs paper, a door is
 open or it does not accept jobs, nothing is printed unless `force` is set.
+`cancel` skips that check: a jammed printer is when it is needed.
 
 ## How it prints
 

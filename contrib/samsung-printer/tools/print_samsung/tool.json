@@ -1,13 +1,14 @@
 {
   "name": "Print on the Samsung printer",
-  "description": "Print a document on the Samsung printer on the network (C43x, AirPrint/IPP), or read its state. PDF, PostScript, images and text files (txt/md/csv/json/code) become Apple Raster (image/urf: sRGB 24 bit or gray 8 bit, A4, 300 dpi) and go straight over IPP, no driver. The stream is verified before it is sent, so no 'URF ERROR' sheet comes out. Before sending it checks the printer: if paper is missing (media-needed), a door is open, paper is jammed or jobs are not accepted, it prints nothing and says why. Before printing a document, run action=preview and show the preview. Actions: print (default, needs file), preview, status, counters, test (test page), list (printers on the network).",
+  "description": "Print a document on the Samsung printer on the network (C43x, AirPrint/IPP), or read its state. PDF, PostScript, images and text files (txt/md/csv/json/code) become Apple Raster (image/urf: sRGB 24 bit or gray 8 bit, A4, 300 dpi) and go straight over IPP, no driver. The stream is verified before it is sent, so no 'URF ERROR' sheet comes out. Before sending it checks the printer: if paper is missing (media-needed), a door is open, paper is jammed or jobs are not accepted, it prints nothing and says why. Before printing a document, run action=preview and show the preview. Actions: print (default, needs file), preview, cancel (stops the print and empties the queue), status, counters, test (test page), list (printers on the network).",
   "parameters": {
     "properties": {
       "action": {
-        "description": "print (default) prints the document in file; preview writes PNGs of the first pages (max 4) to the workspace and sends nothing; status printer state; counters page counters and toner levels; test test page; list printers found on the network",
+        "description": "print (default) prints the document in file; preview writes PNGs of the first pages (max 4) to the workspace and sends nothing; cancel stops the job being printed and removes every queued job; status printer state; counters page counters and toner levels; test test page; list printers found on the network",
         "enum": [
           "print",
           "preview",
+          "cancel",
           "status",
           "counters",
           "test",

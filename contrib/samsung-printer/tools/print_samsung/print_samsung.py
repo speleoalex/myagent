@@ -122,10 +122,43 @@ def base_attrs(printer, user=None):
          _attr(0x48, "attributes-natural-language", "it"),
          _attr(0x45, "printer-uri", printer_uri(printer))]
     if user:
-        # The printer answers 0x400 when Get-Printer-Attributes carries
-        # 'requesting-user-name', so it is added only where it is needed.
-        a.append(_attr(0x44, "requesting-user-name", user))
+        # A name (0x42): sent as a keyword (0x44) the printer answers 0x400.
+        a.append(_attr(0x42, "requesting-user-name", user))
     return a
+
+def list_jobs(printer, which):
+    """(job-id, job-state) pairs; which = not-completed, completed or all.
+    Get-Jobs, because this printer answers 0x400 to every Get-Job-Attributes.
+    parse_ipp merges the job groups: the two lists stay aligned because every
+    job carries both single-valued attributes."""
+    st, res = parse_ipp(ipp_request(printer, 0x000A, base_attrs(printer, "myagent") + [
+        _attr(0x44, "which-jobs", which),
+        _attr(0x44, "requested-attributes", "job-id"), _attr(0x44, "", "job-state")], timeout=10))
+    if st > 0x00ff:
+        raise RuntimeError("Get-Jobs: %s" % IPP_ERR.get(st, hex(st)))
+    return list(zip(res.get("job-id", []), res.get("job-state", [])))
+
+def cancel_all(printer):
+    """Cancel-Job on every job not completed: the one printing and the queue.
+    The printer has no Cancel-Jobs or Purge-Jobs."""
+    active = [job for job, _ in list_jobs(printer, "not-completed")]
+    if not active:
+        return "OK: nessun job in coda, niente da annullare."
+    refused = []
+    for job in active:
+        st, _ = parse_ipp(ipp_request(printer, 0x0008, base_attrs(printer, "myagent")
+                                      + [_attr(0x21, "job-id", job)], timeout=10))
+        if st > 0x00ff:
+            refused.append("%s (%s)" % (job, IPP_ERR.get(st, hex(st))))
+    # a job being printed stops at the end of its sheet, not at once
+    left, deadline = active, time.time() + 15
+    while left and time.time() < deadline:
+        time.sleep(1.0)
+        left = [job for job, _ in list_jobs(printer, "not-completed")]
+    if left:
+        raise RuntimeError("in coda restano i job %s%s" % (
+            ", ".join(map(str, left)), "; rifiutati: " + ", ".join(refused) if refused else ""))
+    return "OK: annullati %d job (%s), coda vuota." % (len(active), ", ".join(map(str, active)))
 
 def read_printer(printer):
     st, res = parse_ipp(ipp_request(printer, 0x000B, base_attrs(printer), timeout=20))
@@ -340,6 +373,11 @@ def main():
     queued = one(res, "queued-job-count", 0)
     label = "%s (%s) su %s" % (printer.get("name", "?"), printer.get("model", "?"), printer["ip"])
 
+    # before the preflight: a jammed printer is when stopping matters most
+    if action == "cancel":
+        print(cancel_all(printer))
+        return
+
     if action == "status":
         out = ["Stampante %s: %s" % (label, STATE_NAME.get(state, "stato %s" % state)),
                "reasons: %s | job in coda: %s" % (", ".join(reasons) or "nessuno", queued)]
@@ -436,19 +474,13 @@ def main():
 
         # short wait only: the job stays queued on the printer anyway
         wait_s = max(0, min(int(args.get("wait_seconds", 10)), 25))
-        final, js, jreasons = None, None, []
-        deadline = time.time() + wait_s
+        final, deadline = None, time.time() + wait_s
         while job_id and time.time() < deadline:
             time.sleep(1.0)
             try:
-                st3, a3 = parse_ipp(ipp_request(
-                    printer, 0x0009,
-                    base_attrs(printer, "myagent") + [_attr(0x21, "job-id", job_id)], timeout=8))
-                if st3 <= 0x00ff:
-                    js = one(a3, "job-state")
-                    jreasons = [r for r in (a3.get("job-state-reasons") or []) if r and r != "none"]
+                js = dict(list_jobs(printer, "all")).get(job_id)
             except Exception:
-                pass
+                js = None
             if js in (5, 6, 7, 8, 9):
                 final = js
                 break
@@ -457,10 +489,7 @@ def main():
             out.append("Stato: ancora in coda/in stampa (job %s, non atteso oltre %ds)."
                        % (job_id, wait_s))
         else:
-            line = "Stato finale: %s" % JOB_STATE.get(final, str(final))
-            if jreasons:
-                line += " [%s]" % ", ".join(jreasons)
-            out.append(line)
+            out.append("Stato finale: %s" % JOB_STATE.get(final, str(final)))
 
         # did the printer go into an error state during the job?
         try:
