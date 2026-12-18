@@ -1034,6 +1034,12 @@ serialized by a lock and a second attempt is told "already listening" rather tha
 queued behind a recording whose speaker has already finished. The page is public
 (it is markup) while every action carries the shared key: baking the key into the
 page would hand out the credential that also opens myagent's inbound route.
+The reply is shown formatted (`reply_html` in the `/ask` and `/listen` answer):
+the device escapes it, then turns into tags the markup its voice strips, found
+by the same patterns as `speakable()`, so screen and voice cannot disagree.
+Emphasis, inline code, http(s) links and bullet lists are rendered; headings,
+quotes, code blocks and tables stay as typed. On the kiosk screen links stay
+plain text, since a followed one would leave the panel with no way back.
 
 The page is laid out for the screen it runs on — a small touch panel, typically
 800x480 — so it is **two screens**: one action (Talk) plus the conversation, and

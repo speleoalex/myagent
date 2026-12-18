@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import base64
 import hmac
+import html
 import io
 import http.client
 import json
@@ -501,8 +502,8 @@ def run_tool(cfg: dict, name: str, arguments: dict) -> dict:
 # markdown — but a satellite reads it out loud, and piper pronounces the markup:
 # "**ricetta**" comes out as "asterisco asterisco ricetta". So the mouth strips
 # it. Only here, never on the way back to the caller: /ask and /listen return the
-# reply verbatim and the device's page renders it, so what is SHOWN keeps its
-# formatting and only what is SPOKEN is flattened.
+# reply verbatim, and formatted for the device's page (reply_html below), so what
+# is SHOWN keeps its formatting and only what is SPOKEN is flattened.
 #
 # The web chat reads replies aloud too and keeps a JavaScript port of these
 # rules in ui/lib/speech.js (this client cannot share code with the server's
@@ -534,7 +535,7 @@ _MD_BULLET = re.compile(r"^[ \t]*(?:[-*+•]|\d{1,3}[.)])[ \t]+", re.M)
 # [testo](url) and ![alt](url) → the words. A URL read aloud is unusable noise;
 # a BARE url is left as-is (not markup — and mangling it could lose an address
 # someone actually wants to write down).
-_MD_LINK = re.compile(r"!?\[([^\]\n]*)\]\([^)\n]*\)")
+_MD_LINK = re.compile(r"!?\[([^\]\n]*)\]\(([^)\n]*)\)")
 _MD_CODE = re.compile(r"`+([^`\n]+)`+")
 # Emphasis, the one rule that can do damage — hence two patterns instead of one
 # `[*_]{1,3}`, because asterisks and underscores are not equally safe.
@@ -568,6 +569,55 @@ def speakable(text: str) -> str:
         out = _MD_STARS.sub(r"\2", out)
         out = _MD_UNDERSCORE.sub(r"\1", out)
     return _BLANK_RUN.sub("\n\n", out).strip()
+
+
+# The page shows the same reply formatted, and finds the markup with the SAME
+# patterns: what the voice flattens the screen formats, and what the voice reads
+# as written (`__init__`, 3 * 4) the screen shows as written. Inline markup and
+# bullet lists only; headings, quotes, fences and tables stay as typed.
+#
+# The text is escaped FIRST, so every tag in the result is one added here and
+# the page can set it as innerHTML. Escaping rewrites & < > " ', and the only one
+# a pattern above looks for is the quote's `>`, which is not rendered.
+_STAR_TAGS = {"*": ("<em>", "</em>"), "**": ("<strong>", "</strong>"),
+              "***": ("<strong><em>", "</em></strong>")}
+# Only web addresses become links: `javascript:` and the like stay words.
+_WEB_ADDRESS = re.compile(r"https?://", re.I)
+# A run of items and the line breaks around it: a list is already a block, so a
+# <br> next to it would show as an empty line.
+_LIST_RUN = re.compile(r"(?:<br>)*((?:<li>.*?</li>(?:<br>)*)+)")
+
+
+def _inline_html(line: str) -> str:
+    """Links, `code` and emphasis of one escaped line, as tags."""
+    # The addresses are set aside while emphasis runs: a `_` or `*` in one is not
+    # markup. The brackets stay in place, so a bold link is still bold.
+    urls = []
+    line = _MD_LINK.sub(lambda m: urls.append(m[2].strip()) or f"[{m[1]}]()", line)
+    line = _MD_CODE.sub(r"<code>\1</code>", line)
+    for _ in range(2):
+        line = _MD_STARS.sub(lambda m: m[2].join(_STAR_TAGS[m[1]]), line)
+        line = _MD_UNDERSCORE.sub(r"<em>\1</em>", line)
+    urls = iter(urls)
+
+    def anchor(m: re.Match) -> str:
+        url = next(urls, "")
+        return (f'<a href="{url}" target="_blank" rel="noopener">{m[1]}</a>'
+                if _WEB_ADDRESS.match(url) else m[1])
+    return _MD_LINK.sub(anchor, line)
+
+
+def reply_html(text: str) -> str:
+    """The reply as the device's page shows it: escaped, then formatted."""
+    lines = []
+    for line in html.escape(text or "").strip().split("\n"):
+        bullet = _MD_BULLET.match(line)
+        # Numbered lines stay as written: on a screen the number is content.
+        if bullet and not bullet[0].strip()[0].isdigit():
+            line = f"<li>{line[bullet.end():]}</li>"
+        lines.append(_inline_html(line))
+    return _LIST_RUN.sub(lambda m: "<ul>" + m[1].replace("<br>", "") + "</ul>",
+                         "<br>".join(lines))
 
 
 class Speaker:
@@ -1130,9 +1180,11 @@ def make_server(cfg: dict, speaker: Speaker, mic: "Microphone",
                     # myagent unreachable or refusing: the page shows this, so
                     # it must stay the readable message ask_myagent built.
                     return self._json(502, {"detail": str(e)})
+                reply = res.get("reply") or ""
                 return self._json(200, {"ok": True, "heard": True,
                                         "text": res.get("text") or "",
-                                        "reply": res.get("reply") or ""})
+                                        "reply": reply,
+                                        "reply_html": reply_html(reply)})
             if route == "/tool":
                 # A tool's own failure is an answer for the model, so it travels
                 # as 200 with "error": the HTTP codes stay for auth and protocol.
