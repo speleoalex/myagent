@@ -131,7 +131,7 @@ class AgentExecutor(EarlierTurns, ContextFit, SystemPrompt, OfferedTools, Permis
         self.seen_texts: list[str] = []
         # (chat id, text) -> names of the files that went with it, for every
         # notification THIS turn delivered. Read and written by notify_user
-        # (internal._deliver_once), which drops a second send of the same text
+        # (notify_tools._deliver_once), which drops a second send of the same text
         # to the same person; reset with seen_texts at the start of a turn.
         self.notified: dict[tuple[str, str], set[str]] = {}
         # Turn-scoped system-prompt suffix (memory digest + findings +
@@ -318,7 +318,7 @@ class AgentExecutor(EarlierTurns, ContextFit, SystemPrompt, OfferedTools, Permis
             self.provider.reasoning = value
 
     # ------------------------------------------------------------------
-    # Public surface for internal tool handlers (app.tools.internal).
+    # Public surface for internal tool handlers (app.tools.*_tools).
     # Handlers receive executor=self on dispatch; the public methods, here and
     # in the turn mixins, are their contract — they must never reach into
     # _private state directly.

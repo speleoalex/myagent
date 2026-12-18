@@ -81,7 +81,7 @@ def derived_title(session: dict) -> str:
     """A title for a session that has none: its first message holding text.
 
     A channel session can be born from an outbound push — ``notify_user`` logs
-    what it sent (``tools/internal.py:_log_to_channel``) so the next inbound
+    what it sent (``tools/notify_tools.py:_log_to_channel``) so the next inbound
     turn knows the agent already said it — and no user turn ever set a title.
     Those reached the history as "(untitled)" rows in droves (seen on the
     Orin's mail and Telegram bots, 2026-12-13). Derived at read time, so the

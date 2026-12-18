@@ -1,4 +1,7 @@
-"""Internal tool handlers that require Python executor context."""
+"""notify_user: a message, with a subject and files, to people through the
+bots of the connectors plugin. One send per chat, never the same text twice in
+a turn, each appended to the chat's own conversation. notify_agent_owner sends
+through it too."""
 
 from __future__ import annotations
 
