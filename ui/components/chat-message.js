@@ -451,6 +451,8 @@ function AssistantMessage({ msg, name, avatar, actions, canRegenerate, onRegener
         ${msg.sources.length > 0 && html`<${Sources} sources=${msg.sources} text=${answerText(msg)} />`}
         ${msg.context?.demoted > 0 && html`<div class="msg-compacted" title=${i18n('chat.contextCompactedTitle')}>
             <i class="bi bi-scissors"></i> ${i18n('chat.contextCompacted', { n: msg.context.demoted })}</div>`}
+        ${msg.context?.masked > 0 && html`<div class="msg-compacted" title=${i18n('chat.maskedTitle')}>
+            <i class="bi bi-incognito"></i> ${i18n('chat.masked', { n: msg.context.masked })}</div>`}
         ${finished && html`<${Time} ts=${msg.ts} />`}
         ${actions && finished && html`<div class="msg-actions">
             <${Act} icon=${copied ? 'check-lg' : 'clipboard'} title=${i18n(copied ? 'chat.copied' : 'chat.copyMarkdown')} onClick=${copy} />

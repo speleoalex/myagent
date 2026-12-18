@@ -12,6 +12,7 @@ import asyncio
 from contextlib import contextmanager
 
 from app import skills
+from app.engine import privacy
 from app.models import Agent, ChatRequest, ChatResponse, ChatMessage
 from app.engine.agent_router import (AUTO, invocation_agent, mark_foreign,
                                      mark_guest_notifications)
@@ -107,6 +108,10 @@ async def run_channel_turn(req: ChatRequest, named, executor, *,
         cancel_compaction(sid)
         # Provenance: upgrade sessions created before these fields existed.
         session.setdefault("channel", sid)
+        # A job's session of a temporary chat is temporary too: no compaction
+        # into the worker's memory, no archive on rotation, no recall.
+        if privacy.temporary():
+            session["temporary"] = True
         if req.source:
             session["source"] = req.source
         if not session.get("title"):

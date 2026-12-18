@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 from app import config
 from app.engine.turn.history import cut_text
-from app.storage.attachments import store_attachment
+from app.storage.attachments import TEMPORARY_PREFIX, store_attachment
 
 if TYPE_CHECKING:
     from app.models import ModelConfig
@@ -145,17 +145,25 @@ class Attachments:
     @staticmethod
     def _prune_attachment_files(workdir, max_age: int = 86400) -> None:
         """Best-effort cleanup: drop materialized files older than max_age (24h)
-        so the workspace doesn't grow without bound."""
+        so the workspace doesn't grow without bound. Inside the folders of
+        temporary chats too: one kept with "Keep this chat" keeps its files
+        there, and they expire like any other."""
+        now = time.time()
+        folders = [workdir]
         try:
-            now = time.time()
-            for f in workdir.iterdir():
-                try:
-                    if f.is_file() and now - f.stat().st_mtime > max_age:
-                        f.unlink()
-                except OSError:
-                    pass
+            folders += [d for d in workdir.glob(TEMPORARY_PREFIX + "*") if d.is_dir()]
         except OSError:
             pass
+        for folder in folders:
+            try:
+                for f in folder.iterdir():
+                    try:
+                        if f.is_file() and now - f.stat().st_mtime > max_age:
+                            f.unlink()
+                    except OSError:
+                        pass
+            except OSError:
+                pass
 
     def _build_user_content(self, message: str, attachments: list[dict] | None):
         """Build the OpenAI 'content' for a user turn from message + attachments.

@@ -108,6 +108,16 @@ class Connectors:
     def contact_names(self) -> list[str]:
         return sorted(c.name or c.id for c in self._contacts())
 
+    def privacy_sources(self) -> dict:
+        """What the core masks on its way to a model (app.engine.privacy):
+        the address book's names, and the bots' credentials. Read by the core
+        through app.state, so the dependency stays plugin -> core."""
+        secrets = []
+        for b in self._bindings():
+            secrets += [b.token, b.password]
+        return {"names": [c.name for c in self._contacts() if c.name],
+                "secrets": [s for s in secrets if s]}
+
     @staticmethod
     def _messaging_types() -> list[dict]:
         """The channels a person can be written to on: those whose manifest

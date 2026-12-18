@@ -13,6 +13,10 @@ inbound voice note before handing it to the transcription tool.
 is 24h scratch (swept by the executor's prune), ``_resources`` holds files the
 chat UI renders and sessions reference indefinitely — never auto-pruned,
 cleaned manually. Content-addressed names make re-emission a no-op, not a copy.
+
+A temporary chat (app.engine.privacy) writes into a folder of its own in both,
+``tmp-<chat id>/``: deleting the two folders when the chat ends takes every file
+made for it, uploads never sent included, and never a file another chat shares.
 """
 from __future__ import annotations
 
@@ -20,8 +24,10 @@ import hashlib
 import logging
 import os
 import re
+import shutil
 
 from app import config
+from app.engine import privacy
 
 log = logging.getLogger(__name__)
 
@@ -64,6 +70,9 @@ def _store_under(subdir: str, raw: bytes, name: str, kind: str) -> str | None:
     """Both the stem and the extension are sanitized: an unsanitized extension
     carrying a NUL byte made write_bytes raise ValueError, which is not an
     OSError and so aborted the whole turn."""
+    chat = privacy.temporary()
+    if chat:
+        subdir = f"{subdir}/{TEMPORARY_PREFIX}{chat}"
     workdir = config.workspace_dir() / subdir
     try:
         workdir.mkdir(parents=True, exist_ok=True)
@@ -82,3 +91,30 @@ def _store_under(subdir: str, raw: bytes, name: str, kind: str) -> str | None:
             log.warning("cannot write attachment '%s': %s", name, e)
             return None
     return f"{subdir}/{fname}"
+
+
+#: The folder of a temporary chat's files, under each of the two dirs.
+TEMPORARY_PREFIX = "tmp-"
+
+
+def _temporary_dirs():
+    for subdir in (SUBDIR, RESOURCES_SUBDIR):
+        base = config.workspace_dir() / subdir
+        if base.is_dir():
+            yield from (d for d in base.glob(TEMPORARY_PREFIX + "*") if d.is_dir())
+
+
+def remove_chat_files(session_id: str) -> None:
+    """Delete what was written for a temporary chat that ended."""
+    for subdir in (SUBDIR, RESOURCES_SUBDIR):
+        shutil.rmtree(config.workspace_dir() / subdir / f"{TEMPORARY_PREFIX}{session_id}",
+                      ignore_errors=True)
+
+
+def remove_orphan_chat_files(exists) -> None:
+    """At start: the folders of chats that are gone (a server stopped while a
+    temporary chat ended). A chat kept with "Keep this chat" still exists, in
+    the history, and keeps its files."""
+    for folder in _temporary_dirs():
+        if not exists(folder.name[len(TEMPORARY_PREFIX):]):
+            shutil.rmtree(folder, ignore_errors=True)

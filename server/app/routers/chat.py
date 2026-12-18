@@ -16,7 +16,7 @@ from app.engine.jobs import reply_address
 from app.engine.executor import AgentExecutor, Stores
 from app.engine.turn.permissions import lendable
 from app.engine.llm_provider import LLMProvider
-from app.engine import model_probe
+from app.engine import model_probe, privacy
 from app.engine.default_model import resolve_default, resolve_model_for_agent
 from app.engine.memory_compactor import cancel_compaction, schedule_compaction
 from app.ids import is_valid_id
@@ -74,6 +74,12 @@ def _remember_chat_choices(session: dict, req: ChatRequest) -> None:
         session["tools_on"] = req.tools
     else:
         session.pop("tools_on", None)
+    # The privacy shield: same scope, and the turn's choice reads it from
+    # here (privacy.from_session). Stored even when False, like reasoning.
+    if req.mask is None:
+        session.pop("mask", None)
+    else:
+        session["mask"] = req.mask
 
 
 def _remember_agent_auto(session: dict, on: bool) -> None:
@@ -135,6 +141,9 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
         session = session_store.get_current()
         if live.is_active(session["id"]):
             raise HTTPException(409, "A generation is already running for this chat")
+        # Before routing: the auto-router's call is a call of this turn too.
+        _remember_chat_choices(session, req)
+        privacy.from_session(session)
         invoked = skills.invocation(req.message)
         routed_note = await _route_auto(req, request, session, invoked=invoked)
         if live.is_active(session["id"]):  # the classification took time
@@ -170,13 +179,14 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
     # A compaction still running for this chat would compete with THIS turn for
     # the model, and phase C would discard its result anyway.
     cancel_compaction(session["id"])
-    _remember_chat_choices(session, req)
     prior = [ChatMessage(**m) for m in session.get("conversation", [])]
     mark_foreign_if_auto(prior, session, req.agent_id)
     attachments = [a.model_dump() for a in req.attachments] or None
 
     _record_user(session, req)
-    await asyncio.to_thread(session_store.save_current, session)
+    # persist, not save_current: routing took seconds, and the chat may have
+    # ended meanwhile (a temporary one must not come back).
+    await asyncio.to_thread(session_store.persist, session)
 
     mark_operator_turn()
     response = await executor.run(invoked.text if invoked else req.message, prior, attachments,
@@ -215,6 +225,10 @@ async def chat_stream(req: ChatRequest, request: Request):
     if live.is_active(sid):
         return _sse(live.get(sid).subscribe())
 
+    # Before routing: the auto-router's call is a call of this turn too. The
+    # run started below inherits the choice (live.start copies the context).
+    _remember_chat_choices(session, req)
+    privacy.from_session(session)
     invoked = skills.invocation(req.message)
     requested = req.agent_id
     routed_note = await _route_auto(req, request, session, invoked=invoked)
@@ -246,14 +260,13 @@ async def chat_stream(req: ChatRequest, request: Request):
     cancel_compaction(sid)  # same reason as in chat() above
     executor.reply_to = reply_address("web", sid)
     executor.chat_tools = req.tools
-    _remember_chat_choices(session, req)
 
     prior = [ChatMessage(**m) for m in session.get("conversation", [])]
     mark_foreign_if_auto(prior, session, req.agent_id)
     attachments = [a.model_dump() for a in req.attachments] or None
 
     _record_user(session, req)
-    await asyncio.to_thread(session_store.save_current, session)
+    await asyncio.to_thread(session_store.persist, session)  # see chat()
 
     drive = make_web_drive(executor, invoked.text if invoked else req.message, prior,
                         attachments, session, session_store, live,
@@ -306,7 +319,10 @@ async def chat_capabilities(request: Request, agent_id: str = "",
            "device_tools": False,
            # The agent fixes its own model: the picker's "no pick" option
            # names it as the agent's, not as the default (a pick still wins).
-           "pinned": False}
+           "pinned": False,
+           # The model's privacy flag (off | on | always): what the shield
+           # shows when the chat has not touched it, and whether it may.
+           "masking": "off"}
     # Auto mode picks the agent only once the message is known, so there is no
     # effective model yet; the models it routes between are the user's own, so
     # fall back to the chat's own default rather than promising nothing.
@@ -335,6 +351,7 @@ async def chat_capabilities(request: Request, agent_id: str = "",
         # this model, so the UI must keep showing which one it is.
         out["model_id"] = cfg.id
         out["model_name"] = cfg.name or cfg.id
+        out["masking"] = cfg.masking
         info = await model_probe.probe(cfg)
         out["reasoning"] = model_probe.reasoning_support(cfg, info)["supported"]
         # The agent's own setting first, as create_for_agent applies it: the
@@ -435,6 +452,8 @@ async def chat_attachment(request: Request, name: str = "file") -> dict:
     raw = await request.body()
     if len(raw) > MAX_BYTES:
         raise HTTPException(413, "File too large")
+    # For the current chat: a temporary one keeps it in its own folder.
+    privacy.from_session(request.app.state.sessions.get_current())
     path = store_attachment(raw, name)
     if not path:
         raise HTTPException(500, "The file could not be saved")
@@ -461,6 +480,7 @@ async def chat_transcribe(req: TranscribeRequest, request: Request) -> dict:
         raise HTTPException(413, "Recording too large")
     container = re.match(r"data:audio/([\w.+-]+)", head)
     ext = _VOICE_EXT.get(container.group(1).lower() if container else "", ".webm")
+    privacy.from_session(request.app.state.sessions.get_current())  # see chat_attachment
     try:
         text = await speech.transcribe(registry, content, "voice" + ext,
                                       req.language.strip()[:8] or None)

@@ -37,6 +37,11 @@ EMBED_KIND = "embedding"
 IMAGE_KIND = "image"
 MODEL_KINDS = (CHAT_KIND, EMBED_KIND, IMAGE_KIND)
 
+#: ModelConfig.masking (app.engine.privacy): off (the chat's shield may switch
+#: it on), on (the shield may switch it off), always (the server ignores the
+#: shield).
+MASKING_MODES = ("off", "on", "always")
+
 # There is deliberately no list of "providers that may carry an api_key": EVERY
 # provider may. This used to exclude ollama and llamacpp as "local, therefore
 # keyless", and the server force-cleared the field on save for them. That is
@@ -109,6 +114,10 @@ class ModelConfig(BaseModel):
     # Ollama, is also what we ask the server to allocate.
     context_window: int | None = None
     options: dict = {}
+    # Personal data masked on the way to this model, one of MASKING_MODES. A
+    # config saved before the field reads "off": whoever touches nothing keeps
+    # today's behaviour.
+    masking: str = "off"
 
     @field_validator("id")
     @classmethod
@@ -123,6 +132,14 @@ class ModelConfig(BaseModel):
         # and it has always described a chat model.
         v = (v or "").strip().lower()
         return v if v in MODEL_KINDS else CHAT_KIND
+
+    @field_validator("masking")
+    @classmethod
+    def validate_masking(cls, v: str) -> str:
+        # Anything unknown is "off", never an error: a hand-edited file must
+        # not take the model down.
+        v = (v or "").strip().lower()
+        return v if v in MASKING_MODES else "off"
 
     @field_validator("context_window")
     @classmethod
@@ -248,6 +265,11 @@ class TaskJob(BaseModel):
     sandboxed: bool = False
     model_override: str | None = None
     reasoning: bool | None = None
+    # The launching turn's privacy choice (app.engine.privacy): the chat's
+    # shield, and the id of the temporary chat it came from ("" = none). The
+    # job runs later, outside that turn, so the choice travels here.
+    mask: bool | None = None
+    temporary: str = ""
     # Jobs launched one after another (a report turn launching the next one):
     # the guard against a model that feeds itself between turns.
     chain: int = 0
@@ -629,7 +651,10 @@ class Attachment(BaseModel):
     mime: str | None = None
     # A file POST /api/chat/attachments stored. Only that shape: a path the
     # client chose freely would point the model at any file in the workspace.
-    path: str | None = Field(default=None, pattern=r"^_attachments/[A-Za-z0-9_.-]+$")
+    # A temporary chat's files sit in a folder of their own (tmp-<chat id>/),
+    # deleted with the chat.
+    path: str | None = Field(
+        default=None, pattern=r"^_attachments/(tmp-[A-Za-z0-9_-]+/)?[A-Za-z0-9_.-]+$")
 
 
 class DeviceTool(BaseModel):
@@ -727,6 +752,12 @@ class ChatRequest(BaseModel):
     # ends up running, so a pinned agent obeys it too. Rides into call_agent
     # for the same reason the model pick does.
     reasoning: bool | None = None
+    # The chat's privacy shield: mask personal data on the way to the model
+    # (True), or don't (False), whatever the model's own flag. None = follow
+    # the model. A model set to "always" ignores False (app.engine.privacy).
+    # Kept on the current session like the reasoning switch, and inherited by
+    # every call of the turn: sub-agents, the auto-router, the compactor.
+    mask: bool | None = None
     # The device this message comes from, with the tools the user switched on
     # there. Only the streaming web chat reads it (the device is called back
     # on the turn's event stream), and only for an agent with `device_tools`.

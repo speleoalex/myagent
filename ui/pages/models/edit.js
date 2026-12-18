@@ -9,7 +9,7 @@
 const NEW_MODEL = {
     id: '', name: '', kind: 'chat', provider: 'ollama', model: '', base_url: 'http://localhost:11434',
     api_key: '', supports_vision: true, supports_audio: false, supports_tools: null,
-    supports_reasoning: null, reasoning: null, context_window: null, options: {},
+    supports_reasoning: null, reasoning: null, context_window: null, options: {}, masking: 'off',
 };
 
 // The chat providers come from the server (GET /models/providers: one module
@@ -332,6 +332,12 @@ function ModelEdit({ args }) {
             <${Field} label=${i18n('common.name')}>
                 <input type="text" class="form-control" value=${model.name} required onInput=${e => changeName(e.target.value)} />
             <//>
+            ${isChat && html`<${Field} label=${html`${i18n('models.masking')}${id && html`<${Locality} cloud=${stored.cloud} />`}`}
+                    hint=${html`${i18n('models.maskingHint')} <a href="#/settings/privacy">${i18n('models.maskingSettings')}</a>`}>
+                <select class="form-select" value=${model.masking} onChange=${e => set({ masking: e.target.value })}>
+                    ${['off', 'on', 'always'].map(state => html`<option value=${state}>${i18n('models.masking_' + state)}</option>`)}
+                </select>
+            <//>`}
         <//>
     <//>`;
 }

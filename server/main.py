@@ -71,7 +71,10 @@ from app.tools.memory_tools import (
 from app.icon_tint import icon_bytes
 from app.plugins import load_plugins, start_plugins, stop_plugins
 from app.routers import (addons, agents, tools, llm_models, chat, mcp, system, sessions,
-                         autonomy, files, index, memory, plugins, restore, skills, tasks)
+                         autonomy, files, index, memory, plugins, privacy as privacy_router,
+                         restore, skills, tasks)
+from app.engine import privacy
+from app.storage.attachments import remove_orphan_chat_files
 
 logging.basicConfig(
     level=logging.INFO,
@@ -254,6 +257,8 @@ if mcp_manager.server_ids():
 ensure_sessions()
 log.info("Chat sessions directory: %s", SESSIONS_DIR)
 session_store = SessionStore(SESSIONS_DIR)
+# The files of a temporary chat whose end the server did not live to finish.
+remove_orphan_chat_files(session_store.exists)
 
 # Channel-scoped sessions: independent, persistent conversations addressed by
 # an external key (one per messaging chat), used by external connectors.
@@ -369,6 +374,9 @@ app.state.tasks = task_store
 app.state.autonomy = autonomy_service
 app.state.jobs = job_runner
 app.state.index = index_service
+# Masking reads its sources (stored keys, the connectors' address book) from
+# here, at call time: the plugin registers itself later.
+privacy.bind(app.state)
 
 # Include API routers
 app.include_router(agents.router, prefix="/api/agents", tags=["agents"])
@@ -378,6 +386,7 @@ app.include_router(llm_models.router, prefix="/api/models", tags=["models"])
 app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
 app.include_router(mcp.router, prefix="/api/mcp", tags=["mcp"])
 app.include_router(sessions.router, prefix="/api/sessions", tags=["sessions"])
+app.include_router(privacy_router.router, prefix="/api/system/privacy", tags=["privacy"])
 app.include_router(system.router, prefix="/api/system", tags=["system"])
 app.include_router(autonomy.router, prefix="/api/autonomy", tags=["autonomy"])
 app.include_router(index.router, prefix="/api/index", tags=["index"])

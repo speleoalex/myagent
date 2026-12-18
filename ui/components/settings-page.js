@@ -7,6 +7,7 @@ const SETTINGS_TABS = [
     ['#/settings', 'settings.general', 'bi-sliders'],
     ['#/settings/models', 'nav.models', 'bi-box'],
     ['#/settings/access', 'settings.apiKey', 'bi-key'],
+    ['#/settings/privacy', 'privacy.tab', 'bi-incognito'],
     ['#/settings/updates', 'settings.updatesAndPlugins', 'bi-arrow-repeat'],
     ['#/settings/restore', 'settings.restorePoints', 'bi-clock-history'],
     ['#/settings/diagnostics', 'settings.diagnostics', 'bi-activity'],
@@ -58,17 +59,18 @@ function useSettings() {
     };
 }
 
-/** One tab of #/settings: the pills, then its content. A tab that edits the
- *  settings gives `s` (useSettings) and `onSave`, and is a form like every
- *  other: nothing is written before Save. One made of actions (the API key,
- *  updates, restore points) gives neither, and has no Save. `ready` false =
- *  still loading.
- *  @param {{ s?: ReturnType<typeof useSettings>, ready?: boolean, dirty?: boolean, onSave?: () => unknown,
- *            onDiscard?: () => void, children?: Child }} props */
-function SettingsPage({ s, ready = true, dirty = s?.dirty, onSave, onDiscard = s?.discard, children }) {
-    const body = s?.stored === null ? html`<p class="text-danger">${i18n('settings.loadFailed')}</p>`
+/** One tab of #/settings: the pills, then its content. A tab that edits
+ *  something gives `onSave`, and is a form like every other: nothing is
+ *  written before Save. Editing the settings, it gives `s` (useSettings);
+ *  one with a store of its own (privacy) gives `dirty`, `onDiscard` and
+ *  `failed` itself. One made of actions (the API key, updates, restore
+ *  points) gives none, and has no Save. `ready` false = still loading.
+ *  @param {{ s?: ReturnType<typeof useSettings>, ready?: boolean, failed?: boolean, dirty?: boolean,
+ *            onSave?: () => unknown, onDiscard?: () => void, children?: Child }} props */
+function SettingsPage({ s, ready = true, failed = s?.stored === null, dirty = s?.dirty, onSave, onDiscard = s?.discard, children }) {
+    const body = failed ? html`<p class="text-danger">${i18n('settings.loadFailed')}</p>`
         : !ready ? html`<${Spinner} text=${i18n('common.loading')} />`
         : children;
-    return s ? html`<${FormPage} tabs=${SETTINGS_TABS} dirty=${!!dirty} onSave=${onSave} onDiscard=${onDiscard}>${body}<//>`
+    return onSave ? html`<${FormPage} tabs=${SETTINGS_TABS} dirty=${!!dirty} onSave=${onSave} onDiscard=${onDiscard}>${body}<//>`
         : html`<div><${Tabs} items=${SETTINGS_TABS} />${body}</div>`;
 }

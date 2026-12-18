@@ -4,12 +4,42 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app.engine.turn.history import is_scaffolding_message
+from app.storage.attachments import remove_chat_files
 
 router = APIRouter()
+
+#: How long the end of a temporary chat waits for its stopped generation to
+#: finish writing, before deleting its files. Not what keeps the chat out of
+#: the history (the store's lock does that): a file written later recreates
+#: its folder, and the clean-up at start removes it.
+END_WAIT_S = 10
 
 
 class NewChatReq(BaseModel):
     agent_id: str = ""
+    # A temporary chat: when it ends it leaves nothing (no history, no memory,
+    # no trace, no files made for it). Only a new, empty chat can be one.
+    temporary: bool = False
+
+
+async def _replace_current(request: Request, replace):
+    """Run ``replace`` (which ends the current chat and makes another one
+    current) and return what it returns. When the chat ending is temporary,
+    its generation and its jobs are stopped first, and its files deleted
+    after."""
+    state = request.app.state
+    current = await asyncio.to_thread(state.sessions.get_current)
+    if not current.get("temporary"):
+        return await asyncio.to_thread(replace)
+    sid = current["id"]
+    run = state.live.get(sid)
+    await state.live.stop(sid)
+    await state.jobs.stop_chat(sid)
+    out = await asyncio.to_thread(replace)
+    if run is not None and run.task is not None:
+        await asyncio.wait({run.task}, timeout=END_WAIT_S)
+    await asyncio.to_thread(remove_chat_files, sid)
+    return out
 
 
 class RewindReq(BaseModel):
@@ -116,14 +146,32 @@ async def rewind_current(req: RewindReq, request: Request):
 
 @router.post("/new")
 async def new_chat(req: NewChatReq, request: Request):
-    """Archive the current chat and start a fresh one."""
-    return request.app.state.sessions.new_chat(req.agent_id)
+    """Archive the current chat and start a fresh one. A temporary chat is
+    deleted instead of archived: this is also its "Close and delete"."""
+    store = request.app.state.sessions
+    return await _replace_current(
+        request, lambda: store.new_chat(req.agent_id, temporary=req.temporary))
+
+
+@router.post("/current/keep")
+async def keep_current(request: Request):
+    """A temporary chat becomes an ordinary one ("Keep this chat"). Refused
+    while it generates: the running turn holds the session with the flag
+    still on, and its next write would put it back."""
+    store = request.app.state.sessions
+    if request.app.state.live.is_active(store.get_current()["id"]):
+        raise HTTPException(409, "A generation is already running for this chat")
+    return await asyncio.to_thread(store.keep_current)
 
 
 @router.post("/{session_id}/resume")
 async def resume_session(session_id: str, request: Request):
     """Reopen an archived chat as the current one (keeps its original agent)."""
-    s = request.app.state.sessions.resume(session_id)
+    store = request.app.state.sessions
+    if store.exists(session_id) and not store.is_current(session_id):
+        s = await _replace_current(request, lambda: store.resume(session_id))
+    else:
+        s = store.resume(session_id)    # already current, or 404
     if s is None:
         raise HTTPException(404, "Session not found")
     return s

@@ -39,6 +39,7 @@ from collections import Counter
 
 from app.engine import prompts
 from app.engine.llm_provider import LLMProvider
+from app.engine.masking import has_placeholder
 from app.engine.providers.base import OUTPUT_TRUNCATED
 from app.engine.reasoning import strip_reasoning
 from app.engine.turn.history import flatten_content, is_scaffolding_message
@@ -532,7 +533,9 @@ async def _compact_one(agent: Agent, model_config: ModelConfig,
                        ratio: float, max_chars: int, *, session_store, named,
                        live) -> None:
     session = _load_session(session_id, session_store, named)
-    if not session:
+    # A temporary chat reads memory and never writes it: read here, from the
+    # session, so every way a turn starts is covered.
+    if not session or session.get("temporary"):
         return
     conversation = session.get("conversation", [])
     if not should_compact(agent, conversation, threshold, ratio):
@@ -558,7 +561,17 @@ async def _compact_one(agent: Agent, model_config: ModelConfig,
         summary, degraded = await summarize(model_config, head_clean, max_chars)
         if not summary:
             return  # model down, garbage or cut output: abort, retry next turn
+        # A placeholder the dialogue did not hold came from a masked call that
+        # failed to come back (app.engine.privacy). In a chat it passes; a
+        # chunk of memory would keep it forever: retry next turn.
+        source_has_placeholder = has_placeholder(_transcript(head_clean))
+        if has_placeholder(summary) and not source_has_placeholder:
+            log.warning("memory: summary of '%s' kept a placeholder, retried later",
+                        session_id)
+            return
         topic = await name_topic(model_config, summary, memory.topics(agent.id))
+        if topic and has_placeholder(topic) and not source_has_placeholder:
+            topic = None
 
     # Phase B — file writes under the lock (milliseconds). Re-check the hash:
     # a concurrent compaction may have won the race while we were summarizing;

@@ -244,6 +244,10 @@ STATE_DIR = _runtime_dir("MYAGENT_STATE", "state")
 # because they are configuration, backed up with the rest of it.
 TOOL_CONFIG_DIR = CONFIG_DIR / "tools"
 
+# The privacy dictionary (values masked on their way to a model) and its
+# switches: app.engine.privacy. 0600, like every file that names a person.
+PRIVACY_FILE = CONFIG_DIR / "privacy.json"
+
 
 # The port the API listens on. Defined here and not in main.py because the
 # tools receive it too (tool_env below).

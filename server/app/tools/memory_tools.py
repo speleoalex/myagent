@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 
+from app.engine import privacy
 from app.tools.conversation_tools import count_mentions
 
 log = logging.getLogger(__name__)
@@ -129,6 +130,8 @@ async def memory_note_handler(content: str = "", keywords=None, topic: str = "",
     memory, agent_id, err = _gate(executor)
     if err:
         return err
+    if privacy.temporary():
+        return "ERROR: temporary chat. Nothing is saved."
     if not (content or "").strip():
         return "ERROR: 'content' is required"
     if isinstance(keywords, str):

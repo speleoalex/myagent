@@ -468,7 +468,11 @@ class Loop:
             iterations=turn.iterations,
             tool_results=[step_summary(s) for s in turn.trace_steps],
             trace=self._build_trace(final_text, turn.iterations, turn.trace_steps),
-            context=({**turn.ctx_state, "peak_used": turn.ctx_peak, "demoted": turn.ctx_demoted}
+            # "masked": values the last call sent as placeholders
+            # (app.engine.privacy), shown under the reply.
+            context=({**turn.ctx_state, "peak_used": turn.ctx_peak, "demoted": turn.ctx_demoted,
+                      **({"masked": self.provider.last_masked}
+                         if self.provider.last_masked else {})}
                      if turn.ctx_state else None),
         )
         yield {"type": "done", "data": response.model_dump()}

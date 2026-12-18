@@ -50,12 +50,11 @@ function TrialBar() {
         }
     };
     const clock = `${Math.floor((left || 0) / 60)}:${String((left || 0) % 60).padStart(2, '0')}`;
-    return html`<div class="alert alert-warning rounded-0 border-0 border-bottom mb-0 py-2 d-flex flex-wrap align-items-center gap-2" role="status">
-        <i class="bi bi-hourglass-split"></i>
-        ${phase ? html`<span class="me-auto">${i18n('trial.' + phase)}</span>` : html`
-            <span class="me-auto">${i18n('trial.text', { time: clock })}
-                ${trial.reason && html` <small class="text-secondary">(${trial.reason})</small>`}</span>
+    const text = phase ? i18n('trial.' + phase) : html`${i18n('trial.text', { time: clock })}
+        ${trial.reason && html` <small class="text-secondary">(${trial.reason})</small>`}`;
+    return html`<${NoticeBar} icon="bi-hourglass-split" text=${text} edge>
+        ${!phase && html`
             <button type="button" class="btn btn-sm btn-success" onClick=${keep}>${i18n('trial.keep')}</button>
             <button type="button" class="btn btn-sm btn-outline-danger" onClick=${undo}>${i18n('trial.undo')}</button>`}
-    </div>`;
+    <//>`;
 }

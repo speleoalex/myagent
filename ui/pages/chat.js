@@ -102,7 +102,7 @@ function Chat({ args }) {
     if (!store.current) {
         store.current = {
             agents: undefined, models: [], sessions: undefined, current: null,
-            agentId: 'auto', urlAgentApplied: null, modelOverride: null, reasoning: null, caps: null,
+            agentId: 'auto', urlAgentApplied: null, modelOverride: null, reasoning: null, mask: null, caps: null,
             messages: [], sessionId: null, storedAgent: '', live: false, sending: false,
             attachments: [], pasted: 0, text: '', historyOpen: false, dragging: false, voice: null,
             turn: null, watch: null, stick: true, view: null, loaded: false,
@@ -139,7 +139,8 @@ function Chat({ args }) {
         redraw();
     };
     const setCurrentMeta = session => {
-        chat.current = { id: session.id, title: session.title, agent_id: session.agent_id, count: (session.messages || []).length };
+        chat.current = { id: session.id, title: session.title, agent_id: session.agent_id, count: (session.messages || []).length,
+                         temporary: !!session.temporary };
     };
 
     /* ---- streams ------------------------------------------------------- */
@@ -236,7 +237,7 @@ function Chat({ args }) {
             headers: { 'Content-Type': 'application/json', ...App.authHeaders() },
             body: JSON.stringify({
                 agent_id: chat.agentId, message, attachments: attachments.map(forSend), transcribed,
-                model_override: chat.modelOverride, reasoning: chat.reasoning, spoken: speak,
+                model_override: chat.modelOverride, reasoning: chat.reasoning, mask: chat.mask, spoken: speak,
                 device: chat.caps?.device_tools ? DeviceTools.declaration() : null, tools: chat.tools,
             }),
         }), controller, speak);
@@ -338,9 +339,10 @@ function Chat({ args }) {
         return chat.view = {};
     };
     /** Archive the current chat and start an empty one with `agentId`. What
-     *  was written for the old chat does not follow. */
-    const startChat = async agentId => {
-        const session = await App.api('POST', '/sessions/new', { agent_id: agentId }).catch(() => null);
+     *  was written for the old chat does not follow. A temporary chat is
+     *  deleted instead of archived, by the server. */
+    const startChat = async (agentId, temporary = false) => {
+        const session = await App.api('POST', '/sessions/new', { agent_id: agentId, temporary }).catch(() => null);
         chat.attachments = [];
         chat.skill = null;
         queue.length = 0;
@@ -371,6 +373,7 @@ function Chat({ args }) {
         chat.modelOverride = chat.models.some(model => model.id === session.model_override) ? session.model_override : null;
         // `false` is a real choice here: test presence, not truth.
         chat.reasoning = session.reasoning !== undefined ? session.reasoning : null;
+        chat.mask = session.mask !== undefined ? session.mask : null;
         chat.tools = session.tools_on || [];
         chat.messages = messagesFromSession(session);
         chat.loaded = true;
@@ -480,10 +483,19 @@ function Chat({ args }) {
 
     /* ---- actions ------------------------------------------------------- */
 
-    const newChat = async () => {
-        await startChat(chat.agentId);
+    const newChat = async (temporary = false) => {
+        await startChat(chat.agentId, temporary);
         if (location.hash.startsWith('#/chat/session/')) location.hash = '#/chat';
         else setReloads(n => n + 1);
+    };
+    /** "Keep this chat": the temporary chat becomes an ordinary one. Refused
+     *  while an answer is being written (the server says so). */
+    const keepChat = async () => {
+        const session = await App.api('POST', '/sessions/current/keep').catch(error => { App.toast(error.message, 'danger'); });
+        if (!session) return;
+        setCurrentMeta(session);
+        App.toast(i18n('chat.temporaryKept'), 'success');
+        redraw();
     };
     const remove = async session => {
         const title = session.title || i18n('chat.untitled');
@@ -766,6 +778,16 @@ function Chat({ args }) {
     // The default is down and another model stands in for it.
     const fallback = !chat.modelOverride && caps?.fallback_note;
     const reasoningOn = chat.reasoning ?? caps?.reasoning_default ?? true;
+    // The shield (server/app/engine/privacy.py): the chat's own choice, else
+    // the model's flag, and a model set to "always" is not talked out of it.
+    // On Auto with no model picked, the model is known only once the message
+    // is routed: an untouched shield then follows it (null).
+    const modelKnown = chat.agentId !== 'auto' || !!chat.modelOverride;
+    const maskAlways = modelKnown && caps?.masking === 'always';
+    const maskOn = maskAlways || (chat.mask ?? (modelKnown ? caps?.masking === 'on' : null));
+    const maskState = maskAlways ? 'Always' : maskOn ? 'On' : maskOn === null ? 'Follows' : 'Off';
+    // Pictures and recordings cannot be masked: they go as they are.
+    const mediaUnmasked = maskOn !== false && chat.attachments.some(attachment => ['image', 'audio'].includes(attachment.kind));
     const lastContext = [...chat.messages].reverse().find(message => message.role === 'assistant' && message.context)?.context;
     const visible = chat.messages.filter(message => !message.hidden);
     const lastAnswer = [...visible].reverse().find(message => message.role === 'assistant');
@@ -819,9 +841,21 @@ function Chat({ args }) {
                     ${chat.models.map(model => html`<option value=${model.id}>${localityMark(model)}${model.name || model.id}</option>`)}
                 </select>`}
                 <${ContextGauge} context=${lastContext} />
-                <button type="button" class="btn btn-outline-primary text-nowrap ms-auto" title=${i18n('chat.newChatTitle')} onClick=${newChat}>
-                    <i class="bi bi-plus-lg"></i><span class="d-none d-md-inline"> ${i18n('chat.newChat')}</span></button>
+                <div class="btn-group flex-shrink-0 ms-auto">
+                    <button type="button" class="btn btn-outline-primary text-nowrap" title=${i18n('chat.newChatTitle')} onClick=${() => newChat()}>
+                        <i class="bi bi-plus-lg"></i><span class="d-none d-md-inline"> ${i18n('chat.newChat')}</span></button>
+                    <button type="button" class="btn btn-outline-primary dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown"
+                            aria-expanded="false" aria-label=${i18n('chat.newChatMore')}></button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li><button type="button" class="dropdown-item" onClick=${() => newChat(true)}>
+                            <i class="bi bi-incognito"></i> ${i18n('chat.newTemporaryChat')}</button></li>
+                    </ul>
+                </div>
             </div>
+            ${!readOnly && chat.current?.temporary && html`<${NoticeBar} icon="bi-incognito" text=${i18n('chat.temporaryBanner')}>
+                <button type="button" class="btn btn-sm btn-success" onClick=${keepChat}>${i18n('chat.temporaryKeep')}</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" onClick=${() => newChat()}>${i18n('chat.temporaryEnd')}</button>
+            <//>`}
             ${readOnly && html`<div class="alert alert-warning py-1 px-2 mb-2 chat-banner">
                 <i class="bi bi-archive"></i> ${i18n(chat.live ? 'chat.liveBanner' : 'chat.archivedBanner')}
                 ${!chat.live && html` <button type="button" class="btn btn-link btn-sm p-0 align-baseline" onClick=${resume}>${i18n('chat.resume')}</button> ·`}
@@ -898,6 +932,8 @@ function Chat({ args }) {
                             onClick=${() => { chat.attachments = chat.attachments.filter((_, n) => n !== index); redraw(); }}></button>
                 </span>`)}
             </div>`}
+            ${!readOnly && mediaUnmasked && html`<div class="form-text text-warning-emphasis mt-0 mb-2">
+                <i class="bi bi-exclamation-triangle"></i> ${i18n('chat.maskMedia')}</div>`}
             <div class="input-group chat-composer">
                 <${InjectMenu} open=${slash.length ? 'slash' : chat.menu} data=${chat.inject} query=${chat.text.slice(1)}
                     active=${Math.min(chat.slashActive, slash.length - 1)} chatTools=${chat.tools} disabled=${readOnly} name=${name}
@@ -921,6 +957,13 @@ function Chat({ args }) {
                 <textarea ref=${input} class="form-control" rows="1" value=${chat.text} disabled=${readOnly}
                           placeholder=${i18n(readOnly ? 'chat.archivedPlaceholder' : 'chat.inputPlaceholder')} aria-label=${i18n('chat.inputPlaceholder')}
                           onInput=${event => { chat.text = event.target.value; chat.slashActive = 0; redraw(); }} onKeyDown=${keys} onPaste=${paste}></textarea>
+                ${caps && !readOnly && html`<button type="button" class=${'btn ' + (maskOn ? 'btn-outline-success active' : 'btn-outline-secondary')}
+                        aria-pressed=${!!maskOn} title=${i18n('chat.mask' + maskState)} aria-label=${i18n('chat.mask')}
+                        onClick=${() => {
+                            // Not disabled: a disabled button shows no title, and on a phone the toast is the only way to say why.
+                            if (maskAlways) return App.toast(i18n('chat.maskAlways'));
+                            chat.mask = !maskOn; redraw();
+                        }}><i class=${'bi ' + { Always: 'bi-shield-lock-fill', On: 'bi-shield-fill-check', Follows: 'bi-shield', Off: 'bi-shield-slash' }[maskState]}></i></button>`}
                 ${caps?.reasoning && !readOnly && html`<button type="button" class=${'btn ' + (reasoningOn ? 'btn-outline-warning active' : 'btn-outline-secondary')}
                         aria-pressed=${reasoningOn} title=${i18n('chat.reasoningTitle')} aria-label=${i18n('chat.reasoning')}
                         onClick=${() => { chat.reasoning = !reasoningOn; redraw(); }}><i class=${'bi ' + (reasoningOn ? 'bi-lightbulb-fill' : 'bi-lightbulb')}></i></button>`}

@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import re
 
+from app.engine import privacy
 from app.storage.channel_sessions import held_sessions, is_operator_turn
 
 #: Share (%) of the turn's free room one result may take, and the room assumed
@@ -75,7 +76,10 @@ def _load(sessions, named, scope: set[str] | None) -> list[dict]:
         if scope is None or summary.get("channel") in scope:
             out.append(sessions.get(summary["id"]))
     # An agent's own scheduled turns are a log, not a conversation with anyone.
-    out = [s for s in out if s and s.get("source") != "autonomous" and _turns(s)]
+    # A temporary chat is read only by its own turns: it leaves no trace.
+    answering = privacy.temporary()
+    out = [s for s in out if s and s.get("source") != "autonomous" and _turns(s)
+           and (not s.get("temporary") or s.get("id") == answering)]
     out.sort(key=lambda s: s.get("updated_at") or "", reverse=True)
     return out
 

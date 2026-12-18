@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from pathlib import Path
 
 # Ids arriving from URL path segments become filenames here: same guard as
@@ -357,28 +358,37 @@ class SessionStore:
         # and grow large, so re-parsing every file on each listing gets slow.
         # Keyed by path, invalidated by mtime (same pattern as ToolRegistry).
         self._summaries: dict[str, tuple[float, dict]] = {}
+        # Holds "is it still the current chat?" and the write that follows
+        # together against the end of a chat (archive_current, new_chat,
+        # resume). Without it a turn saving in a thread could check, lose the
+        # race to "new chat", and write a temporary chat back after its end.
+        # Re-entrant: new_chat and resume archive inside it.
+        self._lock = threading.RLock()
 
     # ------------------------------------------------------------------ utils
-    def _gen_id(self) -> str:
+    def _gen_id(self, taken: str = "") -> str:
         """A timestamped, sortable session id used as the on-disk file name
         (``history/<id>.json``). Second-granularity, so two chats created within
-        the same second get a ``-2``, ``-3`` … suffix to avoid clobbering."""
+        the same second get a ``-2``, ``-3`` … suffix to avoid clobbering.
+        ``taken``: the id of a chat just dropped, which is in no file but may
+        still be held by a turn about to persist it."""
         base = config.now_local().strftime("%Y-%m-%d_%H-%M-%S")
         candidate, n = base, 2
-        while (self.history_dir / f"{candidate}.json").exists():
+        while candidate == taken or (self.history_dir / f"{candidate}.json").exists():
             candidate = f"{base}-{n}"
             n += 1
         return candidate
 
     # ---------------------------------------------------------------- current
     def get_current(self) -> dict:
-        if self.current_file.exists():
-            s = read_json(self.current_file)
-            if s is not None:
-                return s
-        s = new_session(self._gen_id())
-        write_json(self.current_file, s)
-        return s
+        with self._lock:
+            if self.current_file.exists():
+                s = read_json(self.current_file)
+                if s is not None:
+                    return s
+            s = new_session(self._gen_id())
+            write_json(self.current_file, s)
+            return s
 
     def save_current(self, session: dict) -> dict:
         session["updated_at"] = now_iso()
@@ -394,30 +404,49 @@ class SessionStore:
         it is still the active chat, otherwise history/<id>.json. Used by
         background generation, which may finish after the user has already
         started/opened a different chat (so current.json must not be clobbered).
-        ``touch=False`` keeps ``updated_at``: housekeeping is not a turn, and
-        the history sorts on it."""
+        A temporary chat that is no longer current is gone: nothing is
+        written. ``touch=False`` keeps ``updated_at``: housekeeping is not a
+        turn, and the history sorts on it."""
         if touch:
             session["updated_at"] = now_iso()
         sid = session.get("id")
-        if self.is_current(sid):
-            write_json(self.current_file, session)
-        else:
-            write_json(self.history_dir / f"{sid}.json", session)
+        with self._lock:
+            if self.is_current(sid):
+                write_json(self.current_file, session)
+            elif not session.get("temporary"):
+                write_json(self.history_dir / f"{sid}.json", session)
         return session
 
     def archive_current(self) -> str | None:
-        """Move the current chat into history (only if it has content)."""
-        if not self.current_file.exists():
-            return None
-        s = read_json(self.current_file)
-        if s is None or not s.get("messages"):
-            self.current_file.unlink(missing_ok=True)  # drop empty/corrupt
-            return None
-        sid = s.get("id") or self._gen_id()
-        s["id"] = sid
-        write_json(self.history_dir / f"{sid}.json", s)
-        self.current_file.unlink(missing_ok=True)
-        return sid
+        """Move the current chat into history (only if it has content). A
+        temporary chat is deleted instead."""
+        with self._lock:
+            if not self.current_file.exists():
+                return None
+            s = read_json(self.current_file)
+            if s is None or not s.get("messages") or s.get("temporary"):
+                self.current_file.unlink(missing_ok=True)  # drop empty/corrupt/temporary
+                return None
+            sid = s.get("id") or self._gen_id()
+            s["id"] = sid
+            write_json(self.history_dir / f"{sid}.json", s)
+            self.current_file.unlink(missing_ok=True)
+            return sid
+
+    def keep_current(self) -> dict:
+        """A temporary chat becomes an ordinary one ("Keep this chat"). Its
+        files stay where they are (tmp-<id>/): the session points at them."""
+        with self._lock:
+            s = self.get_current()
+            if s.pop("temporary", None):
+                write_json(self.current_file, s)
+            return s
+
+    def exists(self, session_id: str) -> bool:
+        """Whether a web chat with this id is current or in the history."""
+        return is_valid_id(session_id) and (
+            self.is_current(session_id)
+            or (self.history_dir / f"{session_id}.json").exists())
 
     def archive_session(self, session: dict) -> str | None:
         """Archive an arbitrary session dict (e.g. an external channel session)
@@ -439,12 +468,17 @@ class SessionStore:
         write_json(self.history_dir / f"{sid}.json", s)
         return sid
 
-    def new_chat(self, agent_id: str = "") -> dict:
-        """Archive the current chat and start a fresh empty one."""
-        self.archive_current()
-        s = new_session(self._gen_id(), agent_id)
-        write_json(self.current_file, s)
-        return s
+    def new_chat(self, agent_id: str = "", temporary: bool = False) -> dict:
+        """Archive the current chat and start a fresh empty one. Only an
+        empty chat can be temporary: one already started may have left turns
+        in memory, and the promise would be false."""
+        with self._lock:
+            old = read_json(self.current_file) if self.current_file.exists() else None
+            self.archive_current()
+            s = new_session(self._gen_id((old or {}).get("id", "")), agent_id,
+                            **({"temporary": True} if temporary else {}))
+            write_json(self.current_file, s)
+            return s
 
     def resume(self, session_id: str) -> dict | None:
         """Reopen an archived chat as the active one (archiving the current
@@ -459,10 +493,11 @@ class SessionStore:
         s = read_json(src)
         if s is None:
             return None
-        self.archive_current()          # park whatever is active now
-        s.pop("unread", None)           # opened: whatever was reported is seen
-        write_json(self.current_file, s)
-        src.unlink(missing_ok=True)     # it is now the current chat, not history
+        with self._lock:
+            self.archive_current()          # park whatever is active now
+            s.pop("unread", None)           # opened: whatever was reported is seen
+            write_json(self.current_file, s)
+            src.unlink(missing_ok=True)     # it is now the current chat, not history
         return s
 
     # ---------------------------------------------------------------- history
@@ -526,4 +561,5 @@ class SessionStore:
     def discard_current(self) -> None:
         """Drop the active chat without archiving it; the next read starts an
         empty one."""
-        self.current_file.unlink(missing_ok=True)
+        with self._lock:
+            self.current_file.unlink(missing_ok=True)

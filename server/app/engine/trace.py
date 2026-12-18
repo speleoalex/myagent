@@ -13,7 +13,8 @@ bookkeeping, dedup decisions, tool results).
 
 Whether tracing is on is asked on EVERY write (``config.debug_enabled``), never
 cached: the switch lives in Settings and must take effect on the next call, not
-after a restart.
+after a restart. A turn of a temporary chat is never traced (it must leave
+nothing on disk): its block is one line saying so.
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ import json
 import re
 
 from app import config
+from app.engine import privacy
 
 # base64 data URIs (attached images/audio) are the one thing that must NOT go
 # verbatim into the trace: a single photo is megabytes of noise.
@@ -28,13 +30,14 @@ _DATA_URI = re.compile(r"data:([\w/+.-]+);base64,([A-Za-z0-9+/=]{64,})")
 
 
 def enabled() -> bool:
-    return config.debug_enabled()
+    """Whether this write goes to disk: debug on, and not a temporary chat's."""
+    return config.debug_enabled() and not privacy.temporary()
 
 
 def _write(path, msg: str) -> None:
     """Append one line. Never raises: a trace that can break a chat turn is
     worse than no trace."""
-    if not config.debug_enabled():
+    if not enabled():
         return
     try:
         with open(path, "a") as f:
@@ -77,6 +80,8 @@ def begin_turn(header: str, first_line: str = "") -> None:
         return
     config.ensure_debug_dir()
     config.rotate_debug_log()
+    if privacy.temporary():
+        header, first_line = "temporary chat: not traced", ""
     try:
         with open(config.DEBUG_LOG_FILE, "a") as f:
             f.write(f"\n\n{'=' * 78}\n=== {stamp()}  {header}\n{'=' * 78}\n")
@@ -186,7 +191,7 @@ def call(label: str, endpoint: str, payload: dict, context: dict | None = None) 
     """One outgoing model call, in full: who asked, where it went, and the
     exact payload. Written BEFORE the request, so a call that hangs or crashes
     still leaves its question in the trace."""
-    if not config.debug_enabled():
+    if not enabled():
         return
     config.ensure_debug_dir()
     config.rotate_debug_log(config.API_LOG_FILE)
@@ -219,7 +224,7 @@ def call(label: str, endpoint: str, payload: dict, context: dict | None = None) 
 def reply(label: str, text: str, tool_calls=None, reasoning: str = "",
           error: str = "", stats: dict | None = None, window: int = 0) -> None:
     """What that call came back with."""
-    if not config.debug_enabled():
+    if not enabled():
         return
     if error:
         api(f"\n## <<< {stamp()} · ERROR · {label}\n\n{_fence(error)}")

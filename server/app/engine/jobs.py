@@ -41,7 +41,7 @@ import json
 import logging
 
 from app import config
-from app.engine import prompts
+from app.engine import privacy, prompts
 from app.engine.channel_turn import run_channel_turn
 from app.engine.executor import AgentExecutor
 from app.engine.memory_compactor import cancel_compaction
@@ -131,6 +131,7 @@ class JobRunner:
                 sandboxed=bool(getattr(executor, "sandboxed", False)),
                 model_override=executor.model_override,
                 reasoning=executor.reasoning_choice,
+                mask=privacy.shield(), temporary=privacy.temporary() or "",
                 chain=reply.get("chain", 0), **job)))
 
     def launch(self, executor, agent_id: str, message: str) -> str:
@@ -191,6 +192,21 @@ class JobRunner:
             outcome = "failed" if result.startswith("ERROR") else "done"
         t["job"]["result"] = result
         self._finish(t, outcome, detail)
+
+    async def stop_chat(self, session_id: str) -> None:
+        """End the jobs still working for a chat that is ending (a temporary
+        one): each is reported as stopped, finds its chat gone and removes its
+        record and session (_report_web)."""
+        for t in self.tasks.jobs():
+            job = t["job"]
+            if job["reply_to"] != session_id or job["phase"] != "work":
+                continue
+            sid = job_session_id(t["id"])
+            if job.get("tool"):
+                self.stop(sid)
+            elif not await self.live.stop(sid):
+                # Not running now (waiting for a slot, or between turns).
+                self._finish(t, "stopped", "its chat was closed")
 
     def stop(self, session_id: str) -> bool:
         """Stop a tool call gone to the background (``job_<id>``, as the chat
@@ -310,6 +326,8 @@ class JobRunner:
 
         job["started"] = now_iso()
         self.tasks.save_job(t)
+        # The launching turn's privacy choice, inherited by the run below.
+        privacy.from_job(job)
         run = self.live.start(sid, drive, agent_id=worker, kind="job")
         timeout = (agent.autonomous or AutonomousConfig()).wake_timeout_s
         timed_out = False
@@ -476,6 +494,9 @@ class JobRunner:
         record_user_turn(session, header, [], job["caller_id"], job=t["id"])
         drive = make_web_drive(executor, message, prior, None, session,
                                self.sessions, self.live)
+        # A turn of that chat, like one the user starts: its privacy choice
+        # (a temporary chat still open leaves no trace through a report either).
+        privacy.from_session(session)
         run = self.live.start(sid, drive, agent_id=job["caller_id"], kind="chat")
         try:
             await run.task

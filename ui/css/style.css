@@ -872,6 +872,16 @@ details.page-section[open] > summary::before {
     color: var(--bs-warning-text-emphasis);
     background: var(--bs-warning-bg-subtle);
 }
+/* NoticeBar: a long text wraps beside its icon, the buttons go to the right
+   while they fit and below it when they do not. */
+.notice-text {
+    flex: 1 1 16rem;
+}
+/* The privacy shield, on. */
+.chat-composer > .btn-outline-success.active {
+    color: var(--bs-success-text-emphasis);
+    background: var(--bs-success-bg-subtle);
+}
 /* On a phone five buttons in the row leave the text a third of the width:
    the text takes its own row and the buttons go below it. */
 @media (max-width: 575.98px) {

@@ -35,6 +35,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
 from app import config
+from app.storage.attachments import TEMPORARY_PREFIX
 
 router = APIRouter()
 
@@ -64,9 +65,12 @@ async def get_file(path: str, download: int = 0):
     # _resources/ names are content-addressed (…-<md5>.<ext>), so a long-lived
     # cache can never serve stale bytes; anything else in the workspace is a
     # mutable file an agent may rewrite between two requests.
+    # A temporary chat's files (tmp-<id>/) are never cached: they must not
+    # outlive the chat in the browser either.
     headers["Cache-Control"] = (
         "private, max-age=86400, immutable"
-        if path.startswith("_resources/") else "no-store"
+        if path.startswith("_resources/")
+        and not path.startswith(f"_resources/{TEMPORARY_PREFIX}") else "no-store"
     )
     mime = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
     if download:

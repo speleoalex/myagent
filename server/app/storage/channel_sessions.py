@@ -146,16 +146,22 @@ class NamedSessionStore:
         compact LLM conversation, so the bot keeps its context while the file —
         which, unlike a web chat, is never closed by "new chat" — stays
         bounded. Every writer that APPENDS to a channel session must use this
-        (blocking I/O: call via ``asyncio.to_thread`` from async code)."""
+        (blocking I/O: call via ``asyncio.to_thread`` from async code).
+
+        A temporary session (a job of a temporary chat) restarts the same way
+        but its log is dropped, not archived: it must leave nothing behind."""
         self.save(session_id, session)
         if self._archive is None:
             return session
         if self._path(session_id).stat().st_size <= config.CHANNEL_ROTATE_BYTES:
             return session
-        self._archive.archive_session(session)
+        temporary = bool(session.get("temporary"))
+        if not temporary:
+            self._archive.archive_session(session)
         fresh = new_session(session_id, session.get("agent_id", ""),
                             channel=session.get("channel") or session_id,
-                            source=session.get("source", ""))
+                            source=session.get("source", ""),
+                            **({"temporary": True} if temporary else {}))
         fresh["conversation"] = session.get("conversation", [])
         # The medium-short memory travels with the conversation: losing it on
         # rotation would drop the archived-turn summaries and the rewind offset.

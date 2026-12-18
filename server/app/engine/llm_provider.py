@@ -9,7 +9,7 @@ from typing import AsyncIterator
 
 import httpx
 
-from app.engine import model_probe, prompts, providers
+from app.engine import model_probe, privacy, prompts, providers
 from app.engine import trace
 from app.models import ModelConfig
 
@@ -272,6 +272,9 @@ class LLMProvider:
     # compactor "memory". Default is honest rather than empty: an unlabelled
     # call in the log is a call nobody can attribute.
     trace_label: str = "llm"
+    # Values masked in the last call (app.engine.privacy), 0 when it went out
+    # as it was: the "N private values masked" under a reply.
+    last_masked: int = 0
 
     @staticmethod
     def _sanitize_messages(messages: list[dict]) -> list[dict]:
@@ -781,6 +784,31 @@ class LLMProvider:
         trace.reply(self.trace_label, seen_text, None, seen_reasoning)
 
     async def chat_completion_stream(
+        self,
+        messages: list[dict],
+        tools: list[dict] | None = None,
+        temperature: float | None = None,
+    ) -> AsyncIterator[dict]:
+        """Every model call, whoever makes it. Masking (app.engine.privacy)
+        happens HERE, once, before the split between HTTP and the CLI: so the
+        trace records what actually left, and nothing upstream changes."""
+        masked = privacy.mask_call(self.config, messages, tools)
+        self.last_masked = 0
+        if masked is None:
+            async with aclosing(self._stream(messages, tools, temperature)) as chunks:
+                async for chunk in chunks:
+                    yield chunk
+            return
+        messages, tools, unmasker = masked
+        self.last_masked = unmasker.count
+        async with aclosing(self._stream(messages, tools, temperature)) as chunks:
+            async for chunk in chunks:
+                yield unmasker.feed(chunk)
+        tail = unmasker.flush()
+        if tail is not None:
+            yield tail
+
+    async def _stream(
         self,
         messages: list[dict],
         tools: list[dict] | None = None,
