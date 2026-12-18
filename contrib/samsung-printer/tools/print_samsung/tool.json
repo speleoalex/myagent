@@ -1,0 +1,71 @@
+{
+  "name": "Print on the Samsung printer",
+  "description": "Print a document on the Samsung printer on the network (C43x, AirPrint/IPP), or read its state. PDF, PostScript, images and text files (txt/md/csv/json/code) become Apple Raster (image/urf: sRGB 24 bit or gray 8 bit, A4, 300 dpi) and go straight over IPP, no driver. The stream is verified before it is sent, so no 'URF ERROR' sheet comes out. Before sending it checks the printer: if paper is missing (media-needed), a door is open, paper is jammed or jobs are not accepted, it prints nothing and says why. Before printing a document, run action=preview and show the preview. Actions: print (default, needs file), preview, status, counters, test (test page), list (printers on the network).",
+  "parameters": {
+    "properties": {
+      "action": {
+        "description": "print (default) prints the document in file; preview writes PNGs of the first pages (max 4) to the workspace and sends nothing; status printer state; counters page counters and toner levels; test test page; list printers found on the network",
+        "enum": [
+          "print",
+          "preview",
+          "status",
+          "counters",
+          "test",
+          "list"
+        ],
+        "type": "string"
+      },
+      "copies": {
+        "description": "Number of copies, 1 to 99, default 1",
+        "type": "integer"
+      },
+      "file": {
+        "description": "Path of the document to print: PDF, PS, image or text (txt, md, csv, json, code). Required by print and preview.",
+        "type": "string"
+      },
+      "force": {
+        "description": "true = send even if the printer reports a problem; default false",
+        "type": "boolean"
+      },
+      "monochrome": {
+        "description": "true = black and white, false (default) = colour",
+        "type": "boolean"
+      },
+      "path": {
+        "description": "Alias of file",
+        "type": "string"
+      },
+      "printer_ip": {
+        "description": "Printer IP; if omitted, the address in the tool settings, else found on the network via mDNS",
+        "type": "string"
+      },
+      "wait_seconds": {
+        "description": "Seconds to wait for the final state, max 25, default 10; printing does not depend on it",
+        "type": "integer"
+      },
+      "first_page": {
+        "type": "integer",
+        "description": "First page to print (optional)"
+      },
+      "last_page": {
+        "type": "integer",
+        "description": "Last page to print (optional)"
+      },
+      "max_pages": {
+        "type": "integer",
+        "description": "preview only: pages to show, 1 to 4, default 4"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "config": [
+    {
+      "key": "printer_ip",
+      "label": "Printer address",
+      "description": "IP address of the printer. Leave empty to find it on the network (mDNS), preferring Samsung printers."
+    }
+  ],
+  "timeout": 180,
+  "max_output": 10000
+}
