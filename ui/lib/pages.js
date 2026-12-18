@@ -8,6 +8,10 @@
  */
 const { html, render, useState, useEffect, useLayoutEffect, useRef } = htmPreact;
 
+/** A phone or a tablet: Enter is a new line there, and a focus raises the
+ *  keyboard. */
+const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
+
 const Pages = {
     routes: {},
     // True while a form holds unsaved changes (components/form-page.js).

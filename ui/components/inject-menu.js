@@ -7,7 +7,14 @@
  * The rows come from GET /chat/inject, which applies the rules of the turn:
  * a row says what picking it will do (the agent it moves the chat to, the
  * tools it lends), the page only does it.
+ *
+ * The first page is short enough for a phone: the file, this device's
+ * tools, and one row each for the skills and the tools, which open their own
+ * page. The search looks through all of them at once.
  */
+
+// Up to this many tools are one list; more are reached by category.
+const FLAT_TOOLS = 8;
 
 /** The skills matching `query` ("" = all): by id, `_` read as `-` as the
  *  server does, and with `described` by description too. */
@@ -35,42 +42,72 @@ function SkillList({ skills, active = -1, name, onPick }) {
     </button>`);
 }
 
-/** A tool of the menu. `on` = switched on for this chat. One the turn always
- *  has, or that only the agent's page can grant, is shown and not picked. */
+/** A tool the turn always has, or that only the agent's page can grant: it
+ *  is shown and not picked. */
+const isFixed = tool => tool.state === 'on' || tool.state === 'locked';
+
+/** A tool of the menu. `on` = switched on for this chat. The text has the
+ *  whole width but the switch: on a phone a column more wraps every name. */
 function ToolItem({ tool, on, onToggle }) {
-    const fixed = tool.state === 'on' || tool.state === 'locked';
-    return html`<button type="button" class="dropdown-item inject-item d-flex align-items-start gap-2"
+    const fixed = isFixed(tool);
+    return html`<button type="button" class="dropdown-item inject-item d-flex align-items-start gap-2" title=${tool.id}
             role="menuitemcheckbox" aria-checked=${on || tool.state === 'on'} disabled=${fixed} onClick=${onToggle}>
         <div class="me-auto">
-            <span>${tool.name}</span>${tool.name !== tool.id && html` <small class="text-secondary">${tool.id}</small>`}
+            <span>${tool.name}</span>
             ${tool.state === 'lend' && html` <span class="badge text-bg-warning">${i18n('chat.toolLent')}</span>`}
-            ${tool.state === 'on' && html` <small class="text-secondary">· ${i18n('chat.toolAlways')}</small>`}
-            ${tool.state === 'locked' && html` <small class="text-secondary">· ${i18n('chat.toolLocked')}</small>`}
+            <small class="text-secondary"> ${i18n('chat.toolTokens', { n: tool.tokens })}${
+                tool.state === 'on' ? ' · ' + i18n('chat.toolAlways') : tool.state === 'locked' ? ' · ' + i18n('chat.toolLocked') : ''}</small>
             <div class="small text-secondary inject-desc">${tool.description}</div>
         </div>
-        <small class="text-secondary text-nowrap">${i18n('chat.toolTokens', { n: tool.tokens })}</small>
         ${!fixed && html`<i class=${'bi ' + (on ? 'bi-toggle-on text-primary' : 'bi-toggle-off text-secondary')}></i>`}
+    </button>`;
+}
+
+/** A tool of this device, as {name, icon, label, on}. */
+function DeviceItem({ tool, onToggle }) {
+    return html`<button type="button" class="dropdown-item inject-item d-flex align-items-center gap-2"
+            role="menuitemcheckbox" aria-checked=${tool.on} onClick=${onToggle}>
+        <i class=${'bi ' + tool.icon}></i><span class="me-auto">${i18n(tool.label)}</span>
+        <i class=${'bi ' + (tool.on ? 'bi-toggle-on text-primary' : 'bi-toggle-off text-secondary')}></i>
+    </button>`;
+}
+
+/** A row that opens a page of the menu, or (`back`) the one it came from.
+ *  `count` is how many rows the page holds, `on` how many are switched on. */
+function NavItem({ icon, label, count, on = 0, back, onClick }) {
+    return html`<button type="button" class="dropdown-item inject-item d-flex align-items-center gap-2" onClick=${onClick}>
+        <i class=${'bi ' + (back ? 'bi-chevron-left' : icon)}></i><span class="me-auto">${label}</span>
+        ${on > 0 && html`<span class="badge text-bg-primary">${on}</span>`}
+        ${count != null && html`<small class="text-secondary">${count}</small>`}
+        ${!back && html`<i class="bi bi-chevron-right text-secondary"></i>`}
     </button>`;
 }
 
 /** The "+" button and its panel, drawn inside the composer.
  *
- *  `open` is null, 'menu' (the button: every section and a search field) or
- *  'slash' (`/` typed at the start of the message: the skills matching
- *  `query`, `active` the highlighted one, driven by the page's keys).
+ *  `open` is null, 'menu' (the button) or 'slash' (`/` typed at the start of
+ *  the message: the skills matching `query`, `active` the highlighted one,
+ *  driven by the page's keys).
  *  `data` is GET /chat/inject, `chatTools` the ids switched on for the chat,
  *  `device` this browser's tools as {name, icon, label, on}, `cloud` warns
  *  that the answering model is remote. `on` holds the page's actions:
  *  toggle, close, attach, pickSkill(row), toggleTool(id), toggleDevice(tool). */
 function InjectMenu({ open, data, query = '', active = 0, chatTools, device, cloud, disabled, name, on }) {
     const [search, setSearch] = useState('');
+    // What the menu shows without a search: null (the first page), 'skills'
+    // or 'tools', and of the tools the category `group` (null = all of them).
+    const [page, setPage] = useState(null);
+    const [group, setGroup] = useState(null);
     const panel = useRef();
     const button = useRef();
     const field = useRef();
     useEffect(() => {
         if (open !== 'menu') return;
         setSearch('');
-        field.current?.focus();
+        setPage(null);
+        setGroup(null);
+        // On a phone the focus raises the keyboard over the panel.
+        if (!isTouch()) field.current?.focus();
         const outside = event => {
             if (!panel.current?.contains(event.target) && !button.current?.contains(event.target)) on.close();
         };
@@ -89,45 +126,77 @@ function InjectMenu({ open, data, query = '', active = 0, chatTools, device, clo
             window.removeEventListener('keydown', keys, true);
         };
     }, [open]);
+    const moved = useRef(false);
+    const go = (nextPage, nextGroup = null) => {
+        moved.current = true;
+        setPage(nextPage);
+        setGroup(nextGroup);
+    };
+    useEffect(() => {
+        if (!panel.current) return;
+        // A page starts from its top, wherever the one before was scrolled to.
+        panel.current.scrollTop = 0;
+        // The row that was pressed is gone, and the keyboard's focus with it.
+        if (moved.current && !isTouch()) panel.current.querySelector('.inject-item')?.focus();
+        moved.current = false;
+    }, [page, group]);
 
     const q = search.trim().toLowerCase();
+    const has = (...texts) => !q || texts.some(text => text.toLowerCase().includes(q));
     const skills = open === 'slash' ? matchSkills(data?.skills || [], query) : matchSkills(data?.skills || [], q, true);
-    const tools = (data?.tools || []).filter(tool => !q || tool.id.includes(q)
-        || tool.name.toLowerCase().includes(q) || tool.description.toLowerCase().includes(q));
+    const tools = (data?.tools || []).filter(tool => has(tool.id, tool.name, tool.description));
+    const devices = device.filter(tool => has(tool.name, i18n(tool.label), i18n('chat.injectDevice')));
     const groups = {};
     tools.forEach(tool => (groups[tool.group || ''] ||= []).push(tool));
-    const keys = Object.keys(groups).sort((a, b) => (a === '') - (b === '') || a.localeCompare(b));
+    const groupNames = Object.keys(groups).sort((a, b) => (a === '') - (b === '') || a.localeCompare(b));
+    const groupLabel = key => key || i18n('chat.injectOther');
+    const switchedOn = list => list.filter(tool => chatTools.includes(tool.id)).length;
+
+    const header = key => html`<div class="dropdown-header">${i18n(key)}</div>`;
+    const none = html`<div class="dropdown-item-text small text-secondary">${i18n('chat.injectNone')}</div>`;
+    const skillList = html`<${SkillList} skills=${skills} active=${open === 'slash' ? active : -1} name=${name} onPick=${on.pickSkill} />`;
+    // Those that can be picked first (the others only say why they cannot),
+    // then by name: the order of the registry changes with a restart.
+    const toolList = list => [...list].sort((a, b) => isFixed(a) - isFixed(b) || a.name.localeCompare(b.name)).map(tool => html`<${ToolItem} key=${tool.id}
+        tool=${tool} on=${chatTools.includes(tool.id)} onToggle=${() => on.toggleTool(tool.id)} />`);
+    const deviceList = devices.map(tool => html`<${DeviceItem} key=${tool.name} tool=${tool} onToggle=${() => on.toggleDevice(tool)} />`);
+
+    let body;
+    if (open === 'slash') {
+        body = html`${header('chat.injectSkills')}${skillList}`;
+    } else if (q) {
+        body = !(devices.length + skills.length + tools.length) ? none : html`
+            ${devices.length > 0 && html`${header('chat.injectDevice')}${deviceList}`}
+            ${skills.length > 0 && html`${header('chat.injectSkills')}${skillList}`}
+            ${tools.length > 0 && html`${header('chat.injectTools')}${toolList(tools)}`}`;
+    } else if (page === 'skills') {
+        body = html`<${NavItem} back label=${i18n('chat.injectSkills')} onClick=${() => go(null)} />${skillList}`;
+    } else if (page === 'tools' && group !== null) {
+        body = html`<${NavItem} back label=${groupLabel(group)} onClick=${() => go('tools')} />${toolList(groups[group] || [])}`;
+    } else if (page === 'tools') {
+        body = html`<${NavItem} back label=${i18n('chat.injectTools')} onClick=${() => go(null)} />
+            ${!tools.length ? none : tools.length <= FLAT_TOOLS ? toolList(tools) : groupNames.map(key => html`<${NavItem} key=${key}
+                icon="bi-folder2" label=${groupLabel(key)} count=${groups[key].length} on=${switchedOn(groups[key])}
+                onClick=${() => go('tools', key)} />`)}`;
+    } else {
+        body = html`
+            <button type="button" class="dropdown-item inject-item d-flex align-items-center gap-2" onClick=${on.attach}>
+                <i class="bi bi-paperclip"></i>${i18n('chat.attachTitle')}</button>
+            <${NavItem} icon="bi-lightning-charge" label=${i18n('chat.injectSkills')} count=${skills.length} onClick=${() => go('skills')} />
+            <${NavItem} icon="bi-tools" label=${i18n('chat.injectTools')} count=${tools.length} on=${switchedOn(tools)}
+                onClick=${() => go('tools')} />
+            ${devices.length > 0 && html`${header('chat.injectDevice')}${deviceList}
+                ${cloud && html`<div class="dropdown-item-text small text-warning-emphasis">
+                    <i class="bi bi-cloud"></i> ${i18n('chat.deviceCloud')}</div>`}`}`;
+    }
     return html`
         <button type="button" ref=${button} class=${'btn ' + (open === 'menu' ? 'btn-outline-primary active' : 'btn-outline-secondary')}
                 title=${i18n('chat.injectTitle')} aria-label=${i18n('chat.injectTitle')} aria-expanded=${open === 'menu'}
                 disabled=${disabled} onClick=${on.toggle}><i class="bi bi-plus-lg"></i></button>
         ${open && html`<div class="dropdown-menu show inject-menu" ref=${panel}>
-            ${open === 'menu' && html`
-                <div class="px-2 pb-2"><input type="search" ref=${field} class="form-control form-control-sm" value=${search}
-                    placeholder=${i18n('chat.injectSearch')} aria-label=${i18n('chat.injectSearch')}
-                    onInput=${event => setSearch(event.target.value)} /></div>
-                ${!q && html`<div class="dropdown-header">${i18n('chat.injectFiles')}</div>
-                    <button type="button" class="dropdown-item inject-item" onClick=${on.attach}>
-                        <i class="bi bi-paperclip me-2"></i>${i18n('chat.attachTitle')}</button>`}`}
-            <div class="dropdown-header">${i18n('chat.injectSkills')}</div>
-            <${SkillList} skills=${skills} active=${open === 'slash' ? active : -1} name=${name} onPick=${on.pickSkill} />
-            ${open === 'menu' && html`
-                <div class="dropdown-header">${i18n('chat.injectTools')}</div>
-                ${!tools.length && html`<div class="dropdown-item-text small text-secondary">${i18n('chat.injectNone')}</div>`}
-                ${keys.map(key => html`<div key=${key}>
-                    <div class="dropdown-header small inject-group">${key || i18n('chat.injectOther')}</div>
-                    ${groups[key].map(tool => html`<${ToolItem} key=${tool.id} tool=${tool}
-                        on=${chatTools.includes(tool.id)} onToggle=${() => on.toggleTool(tool.id)} />`)}
-                </div>`)}
-                ${!q && device.length > 0 && html`
-                    <div class="dropdown-header">${i18n('chat.injectDevice')}</div>
-                    <div class="dropdown-item-text small text-secondary">${i18n('chat.deviceHint')}</div>
-                    ${device.map(tool => html`<button type="button" class="dropdown-item inject-item d-flex align-items-center" key=${tool.name}
-                            role="menuitemcheckbox" aria-checked=${tool.on} onClick=${() => on.toggleDevice(tool)}>
-                        <i class=${'bi ' + tool.icon + ' me-2'}></i><span class="me-auto">${i18n(tool.label)}</span>
-                        <i class=${'bi ms-3 ' + (tool.on ? 'bi-toggle-on text-primary' : 'bi-toggle-off text-secondary')}></i>
-                    </button>`)}
-                    ${cloud && html`<div class="dropdown-item-text small text-warning-emphasis">
-                        <i class="bi bi-cloud"></i> ${i18n('chat.deviceCloud')}</div>`}`}`}
+            ${open === 'menu' && html`<div class="px-2 pb-2"><input type="search" ref=${field} class="form-control form-control-sm" value=${search}
+                placeholder=${i18n('chat.injectSearch')} aria-label=${i18n('chat.injectSearch')}
+                onInput=${event => setSearch(event.target.value)} /></div>`}
+            ${body}
         </div>`}`;
 }

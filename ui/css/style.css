@@ -486,7 +486,7 @@ details.page-section:not([open]) > summary {
     left: 0;
     margin-bottom: 0.25rem !important;
     width: min(28rem, calc(100vw - 1.5rem));
-    max-height: min(60vh, 34rem);
+    max-height: min(70vh, 34rem);
     overflow-y: auto;
     border-radius: var(--bs-border-radius) !important;
 }
@@ -503,10 +503,6 @@ details.page-section:not([open]) > summary {
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-}
-.inject-menu .inject-group {
-    padding-top: 0.25rem;
-    padding-bottom: 0;
 }
 .drop-target .chat-messages {
     outline: 2px dashed var(--bs-primary);

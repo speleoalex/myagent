@@ -43,6 +43,11 @@ for it. A tool the agent does not hold is *lent*: the agent may call it in
 this chat as if it held it. The tool's label stays above the box, and the
 choice is kept with the chat until you remove it.
 
+The menu opens on a short page: the file to attach, *Skills*, *Tools* and
+the tools of the device. *Tools* opens the list, by category when there are
+more than a few. The search field looks through skills, tools and device
+tools together.
+
 Nothing else lends: not a messaging channel, a scheduled task, a background
 job or an agent called from the chat. The tools that change MyAgent (marked
 `restore_point`, below) are never lent: grant those on the agent's page.
@@ -544,10 +549,10 @@ The chat page has three:
 To use them:
 
 1. In the agent form, switch on *Can use the tools of the user's device*.
-2. In the chat, open the **+** left of the message box and, under *Device*,
-   switch on what the agent may use. The browser asks for its permission at
-   that moment: that click is the consent. Nothing is asked again during the
-   turn. What is on shows as a label above the box.
+2. In the chat, open the **+** left of the message box and, under *This
+   device*, switch on what the agent may use. The browser asks for its
+   permission at that moment: that click is the consent. Nothing is asked
+   again during the turn. What is on shows as a label above the box.
 
 The model sees only the tools that are on. Each call shows in the chat like
 any other tool, with the picture it returned.

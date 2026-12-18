@@ -45,8 +45,6 @@ async function copyText(text) {
     return copied;
 }
 
-const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
-
 const Time = ({ ts }) => html`<div class="msg-time" title=${ts ? String(ts).replace('T', ' ') : ''}>${formatClock(ts)}</div>`;
 
 /** The model's chain of thought: plain text, folded, above the answer. */

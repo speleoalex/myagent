@@ -734,7 +734,7 @@ function Chat({ args }) {
             }
         }
         // A touch keyboard has no Shift+Enter: there Enter is a new line.
-        if (event.key === 'Enter' && !event.shiftKey && !window.matchMedia('(pointer: coarse)').matches) {
+        if (event.key === 'Enter' && !event.shiftKey && !isTouch()) {
             event.preventDefault();
             submit();
         }
