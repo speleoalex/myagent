@@ -13,6 +13,9 @@ Two properties of the CLI shape this module:
   that turn (``single_turn``).
 * With ``--include-partial-messages`` it wraps the Anthropic SSE events
   verbatim, so the Anthropic translation applies unchanged.
+* It has no stop sequences. A model that writes a call in Claude's own markup
+  instead of JSON would go on writing the calls that follow, results made up:
+  the stream is cut where that first block of calls ends.
 
 ``ModelConfig.base_url`` holds the command or the path of the executable: a
 CLI's address is where it is installed. There is nothing to ask over HTTP, so
@@ -32,6 +35,7 @@ from typing import AsyncIterator
 from app import config
 from app.engine.providers import anthropic
 from app.engine.providers.base import Provider
+from app.engine.toolcall_parser import xml_calls_end
 
 DEFAULT_COMMAND = "claude"
 
@@ -191,12 +195,25 @@ async def stream_events(
 async def _chunks(cfg, system: str, blocks: list[dict],
                   reasoning: bool | None) -> AsyncIterator[dict]:
     tool_idx: dict[int, int] = {}
+    text = ""
     async with aclosing(stream_events(
             cfg.base_url, cfg.model, system, blocks, api_key=cfg.api_key,
             thinking=reasoning,
             idle_timeout=float(cfg.options.get("request_timeout", 600)))) as events:
         async for event in events:
             for chunk in anthropic.chunks(event, tool_idx):
+                delta = chunk["choices"][0]["delta"]
+                piece = delta.get("content")
+                if piece:
+                    start = len(text)
+                    text += piece
+                    # Only a closing tag can complete a block of calls.
+                    end = xml_calls_end(text) if ">" in piece else None
+                    if end is not None:
+                        # The stop sequence: closing the stream kills the CLI.
+                        delta["content"] = text[start:end]
+                        yield chunk
+                        return
                 yield chunk
 
 

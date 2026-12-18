@@ -1,8 +1,9 @@
 """Text-based tool-call parsing.
 
 Local models often lack native (structured) tool calling: they emit the call as
-JSON or a Python-style function call inside their text output. This module
-extracts those calls and normalizes them to the OpenAI tool_calls format.
+JSON or a Python-style function call inside their text output, and a Claude
+model may write its own call markup instead. This module extracts those calls
+and normalizes them to the OpenAI tool_calls format.
 Pure functions — no executor/registry state.
 """
 from __future__ import annotations
@@ -17,6 +18,55 @@ from typing import Callable
 # writes the call as `{"name": "<agent_id>", ...}` instead of a call_agent call.
 # Ordered by how explicit they are.
 _MESSAGE_KEYS = ("message", "text", "query", "prompt", "input", "question", "task", "content")
+
+# Claude's own call markup, which a Claude model may write on the text protocol
+# instead of the JSON it is asked for (Opus through the Claude Code CLI):
+#   <function_calls>                                  (the wrapper may be missing)
+#   <invoke name="tool"><parameter name="key">value</parameter></invoke>
+#   </function_calls>
+# The tags may carry a namespace prefix.
+_XML_INVOKE = re.compile(r'<(?:[\w-]+:)?invoke\s+name="([^"]+)"\s*>([\s\S]*?)</(?:[\w-]+:)?invoke>')
+_XML_PARAMETER = re.compile(
+    r'<(?:[\w-]+:)?parameter\s+name="([^"]+)"\s*>([\s\S]*?)</(?:[\w-]+:)?parameter>')
+_XML_BLOCK = re.compile(r'<(?:[\w-]+:)?function_calls>[\s\S]*?</(?:[\w-]+:)?function_calls>')
+_XML_BLOCK_OPEN = re.compile(r'<(?:[\w-]+:)?function_calls>')
+
+
+def xml_calls_end(text: str) -> int | None:
+    """Where the first block of calls in Claude's markup ends: its closing
+    ``</function_calls>``, or the first ``</invoke>`` when there is no wrapper.
+    None while it is not complete. A Claude model that gets no results back
+    keeps writing the calls that would follow them, with the results made up:
+    only this first block is a call to run now."""
+    opened = _XML_BLOCK_OPEN.search(text)
+    first = _XML_INVOKE.search(text)
+    if opened and (first is None or opened.start() < first.start()):
+        block = _XML_BLOCK.search(text, opened.start())
+        return block.end() if block else None
+    return first.end() if first else None
+
+
+def _parse_xml_calls(text: str, definitions: dict[str, dict]) -> list[tuple[str, dict]]:
+    """The calls of the first block in Claude's markup (see xml_calls_end), as
+    raw ``(name, arguments)`` pairs. A value is text; one the tool declares as
+    an array or object is JSON in this markup."""
+    end = xml_calls_end(text)
+    if end is None:
+        return []
+    calls = []
+    for name, body in _XML_INVOKE.findall(text[:end]):
+        props = (definitions.get(name) or {}).get("parameters", {}).get("properties", {})
+        arguments = {}
+        for key, value in _XML_PARAMETER.findall(body):
+            value = value.strip()
+            if (props.get(key) or {}).get("type") in ("array", "object"):
+                try:
+                    value = json.loads(value)
+                except json.JSONDecodeError:
+                    pass
+            arguments[key] = value
+        calls.append((name, arguments))
+    return calls
 
 
 def _extract_message(arguments) -> str:
@@ -147,6 +197,15 @@ def parse_tool_calls_from_text(
         arguments = coerce_arg_keys(arguments, definitions.get(name))
         arguments = _cast_arg_types(arguments, definitions.get(name))
         return _make_call(name, arguments)
+
+    # Claude's markup first: its values are free text, which may hold a JSON
+    # object or a name(...) that the shapes below would take for a call. A
+    # name no tool has still goes out as a call, so the dispatch answers
+    # "ERROR: Unknown tool" instead of the markup reaching the user.
+    xml_calls = _parse_xml_calls(text, definitions)
+    if xml_calls:
+        finalized = [c for c in (finalize(n, a) for n, a in xml_calls) if c]
+        return finalized or [_make_call(*xml_calls[0])]
 
     # Python-style call names: the agent ids join the pattern so that
     # `master(message="…")` is recognized here exactly like its JSON twin
