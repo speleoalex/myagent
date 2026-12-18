@@ -60,14 +60,13 @@ from app.tools.integration_tools import manage_addons_handler, manage_mcp_handle
 from app.tools.conversation_tools import recall_conversation_handler
 from app.tools.internal import (
     activate_tools_handler,
-    autonomy_control_handler,
     call_agent_handler,
-    manage_tasks_handler,
     notify_agent_owner,
     notify_targets,
     notify_user_handler,
     recall_delegation_handler,
 )
+from app.tools.task_tools import autonomy_control_handler, manage_tasks_handler
 from app.tools.memory_tools import (
     memory_search_handler,
     memory_read_handler,

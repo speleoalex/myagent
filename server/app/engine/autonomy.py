@@ -66,7 +66,7 @@ from app.models import INTROSPECTION, Agent, AutonomousConfig, ChatMessage, Task
 from app.storage.sessions import (memory_context, now_iso, read_json,
                                   recent_tools, record_turn, steps_from,
                                   write_json)
-from app.tools.internal import task_line
+from app.tools.task_tools import task_line
 
 log = logging.getLogger(__name__)
 
