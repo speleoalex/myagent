@@ -130,7 +130,7 @@ is something to search. A tool declares that setup in `tool.json`
 
 ## The home page
 
-![The home page: what runs on its own, one card per agent, and the card that makes a new one](images/home.png)
+![The home page: what runs on its own, one card per agent, and the link that makes a new one](images/home.png)
 
 The home page is where MyAgent is used; everything that is managed (agents,
 tasks, tools, models, channels, settings) sits in the *Configuration* menu at
@@ -146,7 +146,7 @@ its corner opens that agent's form.
 Above the cards, the tasks tile is always there: when the next scheduled task
 runs and for whom, or *Nothing scheduled*, and one click opens the task list.
 Beside it, when there are autonomous agents, a tile says how many are on. The
-last card, *New Agent*, opens the form for a new agent.
+*New Agent* link, at the bottom, opens the form for a new agent.
 
 An agent at work right now, in a chat, on a messaging channel, in a background
 job or in a scheduled run, has a spinner on its picture; hover it to read what
