@@ -1284,8 +1284,9 @@ moved.
 
 Install and worker both require a **secure context**: `localhost` qualifies,
 a plain-http LAN address does not, and browsers offer neither without saying
-why — Settings → *Install app* reports that case explicitly, alongside the
-install button and a "clear cache and reload" escape hatch. For the LAN/VPN
+why — Settings → *Install app* reports that case explicitly, in place of the
+install button; Settings → *Diagnostics* has a "clear cache and reload" escape
+hatch. For the LAN/VPN
 case, `MYAGENT_SSL_CERTFILE` / `MYAGENT_SSL_KEYFILE` (`_tls_files()` in
 `server/main.py`) hand a certificate to uvicorn, so HTTPS needs no reverse
 proxy. The key is optional — `ssl.load_cert_chain` reads it out of a combined

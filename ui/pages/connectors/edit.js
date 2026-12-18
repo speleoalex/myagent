@@ -162,6 +162,7 @@ function BindingEdit({ args }) {
     const [data, setData] = useState();
     const [form, setForm] = useState();
     const [tests, setTests] = useState({});
+    const [version, stay] = useStay();
     const set = patch => setForm(current => ({ ...current, ...patch }));
 
     useEffect(() => {
@@ -184,7 +185,7 @@ function BindingEdit({ args }) {
             App.toast(error.message, 'danger');
             location.hash = '#/connectors';
         });
-    }, [id]);
+    }, [id, version]);
     if (!form) return html`<${ConnectorsGate}><div class="spinner-border spinner-border-sm"></div><//>`;
 
     const { stored, types, agents, contacts } = data;
@@ -237,7 +238,7 @@ function BindingEdit({ args }) {
             if (id) await App.api('PUT', `/connectors/bindings/${encodeURIComponent(id)}`, payload);
             else await App.api('POST', '/connectors/bindings', payload);
             App.toast(i18n('connectors.saved'));
-            leave();
+            stay('#/connectors/edit/' + encodeURIComponent(payload.id));
         } catch (error) {
             App.toast(error.message, 'danger');
         }

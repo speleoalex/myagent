@@ -162,6 +162,7 @@ function TaskEdit({ args, query }) {
     const [agents] = useApi('/agents');
     const [stored, setStored] = useState();
     const [task, setTask] = useState();
+    const [version, stay] = useStay();
     // The skills the prompt may start with /, as the chat's "+" lists them
     // but with nothing lent: a task runs with its agent's own tools.
     const [inject] = useApi(task?.agent_id ? `/chat/inject?lend=false&agent_id=${encodeURIComponent(task.agent_id)}` : null);
@@ -182,7 +183,7 @@ function TaskEdit({ args, query }) {
             App.toast(error.message, 'danger');
             location.hash = '#/tasks';
         });
-    }, [id]);
+    }, [id, version]);
     if (!task || agents === undefined) return html`<div class="spinner-border spinner-border-sm"></div>`;
 
     const agent = (agents || []).find(a => a.id === task.agent_id);
@@ -197,11 +198,10 @@ function TaskEdit({ args, query }) {
         const { controls, checkTool, checkArgs, ...data } = task;
         Object.assign(data, schedule, check, { prompt: task.prompt.trim() });
         try {
-            if (id) await App.api('PUT', `/tasks/${encodeURIComponent(id)}`, data);
-            else await App.api('POST', '/tasks', data);
+            // A new task gets its id from the server.
+            const saved = id ? await App.api('PUT', `/tasks/${encodeURIComponent(id)}`, data) : await App.api('POST', '/tasks', data);
             App.toast(i18n('tasks.saved'));
-            Pages.unsaved = false;
-            location.hash = '#/tasks';
+            stay('#/tasks/edit/' + encodeURIComponent(saved.id));
         } catch (error) {
             App.toast(error.message, 'danger');
         }

@@ -24,7 +24,7 @@ function Readiness({ ready }) {
             <div class="small mt-1">${ready.detail}</div>
             <div class="mt-2">
                 <a href="#/models" class="btn btn-sm btn-warning">${i18n('home.notReadyModels')}</a>
-                ${' '}<a href="#/settings" class="btn btn-sm btn-outline-secondary">${i18n('nav.settings')}</a>
+                ${' '}<a href="#/settings/models" class="btn btn-sm btn-outline-secondary">${i18n('nav.settings')}</a>
             </div>
         </div>`;
     return ready?.auto && html`

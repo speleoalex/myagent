@@ -287,7 +287,7 @@ What differs from a native install:
   `TZ` (`TZ=Europe/Rome docker compose up -d`, or a `.env` file next to the
   compose file).
 - **Updating** is rebuilding: `git pull && docker compose up -d --build`.
-  `update.sh` and *Settings → Server → Updates* do not apply.
+  `update.sh` and *Settings → Updates and plugins* do not apply.
 - **Plugins** installed from Settings keep their code in the volume, but their
   Python requirements go into the image's virtualenv and are gone after a
   rebuild: install the plugin again.
@@ -312,7 +312,7 @@ for a service-account install whose checkout belongs to `myagent` — git then
 runs as the owner (so `.git` never gets root-owned files) and only the
 reinstall runs as root.
 
-The same is available from the UI, under *Settings → Server → Updates*:
+The same is available from the UI, under *Settings → Updates and plugins*:
 *Check for updates* runs `update.sh --check`, and *Install the update* runs
 `update.sh` and reloads the page once the service is back. The installed copy
 knows its checkout because `install.sh` records it in the unit
@@ -342,7 +342,8 @@ myagent`). Reinstalling later with `./install.sh` picks everything up as it was.
 
 ## Install it as an app
 
-Open *Settings → Install app* and MyAgent installs like a native application:
+Open *Settings*: *Install app* is the first thing on the page, and MyAgent
+installs like a native application:
 its own window, an icon in the launcher or on the home screen, no address bar.
 The interface is cached, so it opens even with the network down — the agents
 themselves keep needing the server, which is the point of running it on your
@@ -352,7 +353,7 @@ On iPhone and iPad, Safari has no install button: use *Share → Add to Home
 Screen*.
 
 The installed app carries the server's name: *orin*, *Workshop*, whatever is
-set as instance name under Settings → *This server*, or the host name when nothing
+set as instance name under Settings → *General* → *This server*, or the host name when nothing
 is. Two MyAgent servers installed on the same phone thus
 get two icons with two names (and the instance color as title bar), instead of
 two identical *MyAgent* icons. The name is read when the app is installed;
@@ -403,7 +404,7 @@ API lives.
 
 Two pieces make the split work:
 
-1. **Point the UI at the server** — in *Settings → Advanced → MyAgent server*, or by
+1. **Point the UI at the server** — in *Settings → General → Appearance → Advanced → MyAgent server*, or by
    opening the UI once as
    `http://apache-host/myagent/?server=http://myagent-host:8888`
    (stored in the browser and stripped from the URL, like `?api_key=`; an empty
@@ -438,5 +439,5 @@ Remember that the server must also be reachable from the browser's machine
   dependencies; a service `PATH` is minimal. See
   [TOOLS.md](TOOLS.md).
 - **Everything is stale after an upgrade** — the UI shell is cached by the
-  service worker. *Settings → Install app* has a "clear the cache and reload"
+  service worker. *Settings → Diagnostics* has a "clear the cache and reload"
   button.

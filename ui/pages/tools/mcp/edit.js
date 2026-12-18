@@ -74,6 +74,7 @@ function McpEdit({ args }) {
     const [stored, setStored] = useState();
     const [form, setForm] = useState();
     const [test, setTest] = useState(null);
+    const [version, stay] = useStay();
     const set = patch => setForm(current => ({ ...current, ...patch }));
 
     useEffect(() => {
@@ -86,7 +87,7 @@ function McpEdit({ args }) {
             App.toast(i18n('mcp.notFound'), 'danger');
             location.hash = '#/tools/mcp';
         });
-    }, [id]);
+    }, [id, version]);
     if (!form) return html`<${Tabs} items=${TOOLS_TABS} /><div class="spinner-border spinner-border-sm"></div>`;
 
     const leave = () => {
@@ -98,7 +99,7 @@ function McpEdit({ args }) {
             if (id) await App.api('PUT', `/mcp/${encodeURIComponent(id)}`, fromForm(form));
             else await App.api('POST', '/mcp', fromForm(form));
             App.toast(i18n('mcp.saved'));
-            leave();
+            stay('#/tools/mcp/edit/' + encodeURIComponent(id || form.id.trim()));
         } catch (error) {
             App.toast(error.message, 'danger');
         }

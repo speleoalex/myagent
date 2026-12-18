@@ -1,7 +1,7 @@
 /** One block of a page, titled unless it is the only one. What a new user needs is in `children`; the rest
  *  goes in `advanced`, closed until asked for. `changed` counts the advanced
  *  values that differ from their default, so a closed block still says it holds
- *  something. `closed` folds the whole section (diagnostics). */
+ *  something. `closed` folds the whole section (an import box). */
 function Section({ id, icon, title, children, advanced, changed = 0, closed, open }) {
     const [seen, setSeen] = useState(!closed || open);
     const heading = html`<i class=${'bi ' + icon}></i> ${title}`;

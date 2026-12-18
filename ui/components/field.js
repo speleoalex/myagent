@@ -1,34 +1,21 @@
-/** How the last save of a field went: 'saving', 'saved' or { error }. */
-function SaveState({ state }) {
-    if (state === 'saving') return html`<span class="spinner-border spinner-border-sm ms-1"></span>`;
-    if (state === 'saved') return html`<small class="text-success ms-1"><i class="bi bi-check-lg"></i> ${i18n('common.saved')}</small>`;
-    return null;
-}
-
-function SaveError({ state }) {
-    return state?.error ? html`<div class="form-text text-danger">${state.error}</div>` : null;
-}
-
-/** A labelled control with its hint and the outcome of its last save. */
-function Field({ label, hint, state, class: cls = 'mb-3', children }) {
+/** A labelled control with its hint. */
+function Field({ label, hint, class: cls = 'mb-3', children }) {
     return html`<div class=${cls}>
         <label class="d-block">
-            <span class="form-label d-inline-block">${label}</span><${SaveState} state=${state} />
+            <span class="form-label d-inline-block">${label}</span>
             ${children}
         </label>
-        <${SaveError} state=${state} />
         ${hint && html`<div class="form-text">${hint}</div>`}
     </div>`;
 }
 
-function Switch({ label, hint, state, checked, onChange, children }) {
+function Switch({ label, hint, checked, onChange, children }) {
     return html`<div class="mb-3">
         <label class="form-check form-switch">
             <input class="form-check-input" type="checkbox" checked=${checked}
                    onChange=${e => onChange(e.target.checked)} />
-            <span class="form-check-label">${label}</span><${SaveState} state=${state} />
+            <span class="form-check-label">${label}</span>
         </label>
-        <${SaveError} state=${state} />
         ${hint && html`<div class="form-text">${hint}</div>`}
         ${children}
     </div>`;

@@ -315,7 +315,7 @@ own, and its own variable wins over the root:
 | `MYAGENT_CONFIG` | `$MYAGENT_HOME/config` | agents, models, MCP servers, settings |
 | `MYAGENT_TOOLS` | `$MYAGENT_HOME/tools` | tool folders |
 | `MYAGENT_SKILLS` | `$MYAGENT_HOME/skills` | skill folders ([SKILLS.md](SKILLS.md)) |
-| `MYAGENT_WORKSPACE` | `$MYAGENT_HOME/workspace` | agents' file-operation root; when set it pins it, otherwise Settings → *This server* → *Working folder* can move it |
+| `MYAGENT_WORKSPACE` | `$MYAGENT_HOME/workspace` | agents' file-operation root; when set it pins it, otherwise Settings → *General* → *This server* → *Working folder* can move it |
 | `MYAGENT_SESSIONS` | `$MYAGENT_HOME/sessions` | chat sessions |
 | `MYAGENT_MEMORY` | `$MYAGENT_HOME/memory` | per-agent long-term memory |
 | `MYAGENT_AVATARS` | `$MYAGENT_HOME/avatars` | one picture per agent, named by its id |
@@ -375,19 +375,19 @@ under **Settings**:
   reachability.
 - **API key** — generated, rotated or removed without a restart. Overridden by
   `MYAGENT_API_KEY` when that is set.
-- **Working folder** (Settings → *This server*) — where relative paths of the file
+- **Working folder** (Settings → *General* → *This server*) — where relative paths of the file
   and shell tools land. *Browse* picks a folder on the server's disk; empty =
   `$MYAGENT_HOME/workspace`. Applies from the next turn, no restart. Files
   already delivered to a chat stay in the old folder, so their links stop
   working. Read-only when `MYAGENT_WORKSPACE` is set.
-- **AI-generated marking** (Settings → *This server* → *Advanced*, off by default) —
+- **AI-generated marking** (Settings → *General* → *This server* → *Advanced*, off by default) —
   `file_write` adds `<meta name="generator" content="MyAgent — AI-generated
   content">` to every `.html` file it writes, right after `<head>`. It covers
   pages written with `file_write`, not those produced by `shell_exec` or
   `file_edit`. See [COMPLIANCE.md](COMPLIANCE.md).
-- **MyAgent server** (Settings → *Appearance* → *Advanced*) — a browser-side preference, for when the UI is served
+- **MyAgent server** (Settings → *General* → *Appearance* → *Advanced*) — a browser-side preference, for when the UI is served
   from somewhere other than the API.
-- **Instance name and color** (Settings → *This server*, the color under its
+- **Instance name and color** (Settings → *General* → *This server*, the color under its
   *Advanced*) — how this install
   introduces itself: the name takes the place of the *MyAgent* brand in the
   navbar (followed by the account the server runs as, in red when it is root)
@@ -402,15 +402,31 @@ under **Settings**:
   from the home screen. The name is read at install time; rename the server
   and reinstall the app to see the new one.
 
-The Settings page is a single page in six sections: *Appearance*, *Models*,
-*API key*, *This server*, *Updates and plugins* and *Diagnostics*. Each one
-shows what a new install needs; the rest is under its *Advanced*, which says
-how many of its settings differ from the default. A setting is saved as soon
-as it changes, with the outcome shown beside it: there is no Save button. Every
-section has its own URL (`#/settings/models`), so a link can point at one.
+Settings are split in six tabs, each with its own URL:
 
-![The Models section of the Settings page](images/settings-models.png)
+| Tab | URL | What is there |
+|---|---|---|
+| *General* | `#/settings` | *Install app* (until it is installed), *Appearance* (language, theme), *This server* (name, working folder, time zone) |
+| *Models* | `#/settings/models` | the default model; under *Advanced* the embedder, the image model, the local backends' URLs and the context compaction |
+| *API key* | `#/settings/access` | the key, and the link that carries it to another device |
+| *Updates and plugins* | `#/settings/updates` | a newer version of MyAgent, the installed plugins and their catalog |
+| *Restore points* | `#/settings/restore` | take one, put one back |
+| *Diagnostics* | `#/settings/diagnostics` | what answers and what does not, the account and folders of the server, the debug trace, the reset of the cached interface |
+
+A tab shows what a new install needs; the rest is under *Advanced*, which says
+how many of its settings differ from the default.
+
+*General*, *Models* and *Diagnostics* hold settings and work like every other
+form of the configuration (agents, models, tasks, tools, channels): nothing is
+written until you press **Save** in the bar at the bottom, which is active only
+while something changed, and after saving you stay on the page. *Cancel* puts
+back what was stored; leaving the tab with unsaved changes asks first. Language
+and theme are saved the same way, although they belong to the browser and not
+to the server. The other tabs are made of actions, each with its own button
+that acts when pressed: the API key, updates, plugins, restore points.
+
+![The Models tab of the Settings](images/settings-models.png)
 
 *Settings → Models with Advanced open: each select lists only models of its
-own kind (chat, embedding, image), and the instance name and color chosen under
-This server become the navbar brand and color.*
+own kind (chat, embedding, image). The instance name and color chosen in
+General → This server become the navbar brand and color.*

@@ -22,6 +22,7 @@ function ToolEdit({ args }) {
     // tool into a local copy, as saving the tool itself does.
     const [settings, setSettings] = useState(null);
     const [values, setValues] = useState({});
+    const [version, stay] = useStay();
     // Existing groups, suggested when creating; the group is fixed afterwards.
     const [all] = useApi(id ? '' : '/tools');
     const set = patch => setTool(current => ({ ...current, ...patch }));
@@ -51,11 +52,12 @@ function ToolEdit({ args }) {
             App.toast(i18n('tools.notFound'), 'danger');
             location.hash = '#/tools';
         });
-    }, [id]);
+    }, [id, version]);
     if (!tool) return html`<${Tabs} items=${TOOLS_TABS} /><div class="spinner-border spinner-border-sm"></div>`;
 
     const toolChanged = JSON.stringify(tool) !== JSON.stringify(stored);
     const settingsChanged = !!settings && JSON.stringify(values) !== JSON.stringify(settings.values);
+    const url = '#/tools/edit/' + encodeURIComponent(id || tool.id.trim());
     const leave = () => {
         Pages.unsaved = false;
         location.hash = '#/tools';
@@ -77,17 +79,17 @@ function ToolEdit({ args }) {
             if (id && toolChanged) await App.api('PUT', path, data);
             if (settingsChanged) await App.api('PUT', `${path}/config`, values);
             App.toast(i18n(toolChanged || !id ? 'tools.saved' : 'tools.settingsSaved'));
-            leave();
+            stay(url);
         } catch (error) {
             App.toast(error.message, 'danger');
         }
     };
-    const act = async (text, action, method, path, done) => {
+    const act = async (text, action, method, path, done, after) => {
         if (!await confirmDialog({ text, action, danger: method === 'DELETE' })) return;
         try {
             await App.api(method, `/tools/${encodeURIComponent(id)}${path}`);
             App.toast(i18n(done));
-            leave();
+            after();
         } catch (error) {
             App.toast(error.message, 'danger');
         }
@@ -128,9 +130,9 @@ function ToolEdit({ args }) {
             dirty=${toolChanged || settingsChanged} onSave=${save} saveLabel=${i18n(id ? 'common.save' : 'common.create')}
             actions=${[
                 stored.has_override && { label: i18n('tools.reset'), icon: 'bi-arrow-counterclockwise',
-                    onClick: () => act(i18n('tools.confirmReset'), i18n('tools.reset'), 'POST', '/reset', 'tools.resetDone') },
+                    onClick: () => act(i18n('tools.confirmReset'), i18n('tools.reset'), 'POST', '/reset', 'tools.resetDone', () => stay(url)) },
                 id && stored.origin !== 'native' && { label: i18n('common.delete'), icon: 'bi-trash', danger: true,
-                    onClick: () => act(i18n('tools.confirmDelete', { name: stored.name }), i18n('common.delete'), 'DELETE', '', 'tools.deleted') },
+                    onClick: () => act(i18n('tools.confirmDelete', { name: stored.name }), i18n('common.delete'), 'DELETE', '', 'tools.deleted', leave) },
             ]}>
             ${stored.origin === 'native' && html`<div class="alert alert-secondary mt-3 mb-0 small">
                 <i class="bi bi-box-seam"></i> ${i18n(stored.modified ? 'tools.nativeModifiedNotice' : 'tools.nativeNotice')}</div>`}

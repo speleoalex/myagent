@@ -332,23 +332,13 @@ function WakeNow({ id, initial }) {
     </div>`;
 }
 
-/** The agent's tasks, and the "Autonomous" switch: its self-check task,
- *  switched at once (PUT /autonomy/{id}/introspection), not on Save, because
- *  it is a task and not a field of the agent. */
-function AgentTasks({ id, tasks, onChange }) {
+/** The agent's tasks, and the "Autonomous" switch: its self-check task. It is
+ *  a task and not a field of the agent, so the form writes it after the agent
+ *  (PUT /autonomy/{id}/introspection), on Save like everything else. */
+function AgentTasks({ id, tasks, autonomous, onToggle }) {
     if (!id) return html`<div class="form-text mb-3">${i18n('agents.tasksSaveFirst')}</div>`;
-    const autonomous = tasks.some(task => task.kind === 'introspection' && task.enabled);
-    const toggle = async enabled => {
-        try {
-            await App.api('PUT', `/autonomy/${encodeURIComponent(id)}/introspection`, { enabled });
-            App.toast(i18n(enabled ? 'agents.autonomousOn' : 'agents.autonomousOff'));
-        } catch (error) {
-            App.toast(error.message, 'danger');
-        }
-        onChange();
-    };
     return html`<div class="mb-3">
-        <${Switch} label=${i18n('agents.autonomous')} hint=${i18n('agents.autonomousHelp')} checked=${autonomous} onChange=${toggle} />
+        <${Switch} label=${i18n('agents.autonomous')} hint=${i18n('agents.autonomousHelp')} checked=${autonomous} onChange=${onToggle} />
         ${tasks.map(task => html`<div class=${'d-flex flex-wrap gap-2 small' + (task.enabled ? '' : ' opacity-50')} key=${task.id}>
             <a href=${'#/tasks/edit/' + encodeURIComponent(task.id)}>${taskTitle(task)}</a>
             <span class="text-secondary">${describeSchedule(task)}</span>
@@ -393,9 +383,12 @@ function AgentEdit({ args, query }) {
     const [data, setData] = useState();
     const [form, setForm] = useState();
     const [room, setRoom] = useState(null);
-    // A picture picked before the agent exists: there is no id to upload it
-    // to yet, so it waits here and goes up right after the create.
-    const [pending, setPending] = useState('');
+    // What Save does besides the agent itself, null = nothing. The picture:
+    // a data: URI to upload, '' to remove the stored one. The self-check task
+    // on or off.
+    const [pending, setPending] = useState(null);
+    const [autonomous, setAutonomous] = useState(null);
+    const [version, stay] = useStay();
     const set = patch => setForm(current => ({ ...current, ...(typeof patch === 'function' ? patch(current) : patch) }));
     const setAuto = patch => set(current => ({ auto: { ...current.auto, ...patch } }));
 
@@ -431,7 +424,7 @@ function AgentEdit({ args, query }) {
             App.toast(i18n('agents.notFound'), 'danger');
             location.hash = '#/agents';
         });
-    }, [id, from]);
+    }, [id, from, version]);
 
     // What the model leaves to the messages with these tools: the shares are
     // percentages of it. Asked again only when the model or the tools change.
@@ -451,59 +444,53 @@ function AgentEdit({ args, query }) {
         Pages.unsaved = false;
         location.hash = '#/agents';
     };
+    const url = '#/agents/edit/' + encodeURIComponent(id || payload.id);
+    const autonomousStored = data.tasks.some(task => task.kind === 'introspection' && task.enabled);
+    const autonomousNow = autonomous ?? autonomousStored;
     const save = async () => {
+        const path = `/agents/${encodeURIComponent(payload.id)}`;
         try {
-            if (id) await App.api('PUT', `/agents/${encodeURIComponent(id)}`, payload);
-            else {
-                await App.api('POST', '/agents', payload);
-                // The agent exists now: the picture picked while it did not
-                // goes up here. Its failure must not block leaving — the agent
-                // was created, and a second Save would create another.
-                if (pending) await App.api('PUT', `/agents/${encodeURIComponent(payload.id)}/avatar`, { data: pending })
-                    .catch(error => App.toast(i18n('agents.avatarNotSaved', { error: error.message }), 'danger'));
-            }
-            App.toast(i18n('agents.saved'));
-            leave();
+            if (id) await App.api('PUT', path, payload);
+            else await App.api('POST', '/agents', payload);
         } catch (error) {
-            App.toast(error.message, 'danger');
+            return App.toast(error.message, 'danger');
         }
+        // The agent is stored. What follows says its own failure and does not
+        // keep the form on a new agent, where a second Save would create
+        // another.
+        const also = (call, text) => call.catch(error => App.toast(text(error.message), 'danger'));
+        if (pending !== null) {
+            await also(pending ? App.api('PUT', path + '/avatar', { data: pending }) : App.api('DELETE', path + '/avatar'),
+                       error => i18n('agents.avatarNotSaved', { error }));
+        }
+        if (autonomousNow !== autonomousStored) {
+            await also(App.api('PUT', `/autonomy/${encodeURIComponent(payload.id)}/introspection`, { enabled: autonomousNow }), error => error);
+        }
+        setPending(null);
+        setAutonomous(null);
+        App.toast(i18n('agents.saved'));
+        stay(url);
     };
     const pickAvatar = async event => {
         const file = event.target.files?.[0];
         event.target.value = '';  // the same file picked twice must fire again
         if (!file) return;
-        let dataUri;
         try {
-            dataUri = await squarePng(file);
+            setPending(await squarePng(file));
         } catch {
-            return App.toast(i18n('agents.avatarBadType'), 'danger');
-        }
-        if (!id) return setPending(dataUri);
-        try {
-            const saved = await App.api('PUT', `/agents/${encodeURIComponent(id)}/avatar`, { data: dataUri });
-            setData(current => ({ ...current, avatar: saved.avatar }));
-            App.toast(i18n('agents.avatarSaved'));
-        } catch (error) {
-            App.toast(error.message, 'danger');
+            App.toast(i18n('agents.avatarBadType'), 'danger');
         }
     };
-    const clearAvatar = async () => {
-        setPending('');
-        if (!id) return;
-        try {
-            const saved = await App.api('DELETE', `/agents/${encodeURIComponent(id)}/avatar`);
-            setData(current => ({ ...current, avatar: saved.avatar }));
-        } catch (error) {
-            App.toast(error.message, 'danger');
-        }
-    };
+    // The picture the form shows: the one picked, or the stored one unless
+    // it was removed.
+    const avatar = pending === null ? data.avatar : '';
     const confirmed = (text, action, danger) => confirmDialog({ text, action, danger });
     const remove = async () => await confirmed(i18n('agents.confirmDelete', { name: stored.name }), i18n('common.delete'), true)
         && App.api('DELETE', `/agents/${encodeURIComponent(id)}`).then(() => { App.toast(i18n('agents.deleted')); leave(); },
                                                                        error => App.toast(error.message, 'danger'));
     const reset = async () => await confirmed(i18n('agents.confirmReset'), i18n('agents.reset'))
         && App.api('POST', `/agents/native/${encodeURIComponent(id)}/import`, { overwrite: true })
-            .then(() => { App.toast(i18n('agents.reimported')); leave(); }, error => App.toast(error.message, 'danger'));
+            .then(() => { App.toast(i18n('agents.reimported')); stay(url); }, error => App.toast(error.message, 'danger'));
 
     const specs = agentSpecs();
     const byCategory = category => tools.filter(tool => tool.category === category);
@@ -529,7 +516,7 @@ function AgentEdit({ args, query }) {
     const notify = byCategory('messaging').some(tool => tool.id === 'notify_user');
     const autonomyTools = byCategory('autonomy');
     // Live is having an enabled task (TaskStore.is_live), as saved.
-    const live = data.tasks.some(task => task.enabled);
+    const live = autonomousNow || data.tasks.some(task => task.enabled && task.kind !== 'introspection');
     const shown = form.picked.filter(grant => !tools.some(tool => tool.id === grant && BOXED.includes(tool.category)));
     const nameOf = grant => tools.find(tool => tool.id === grant)?.name || grant;
 
@@ -553,7 +540,8 @@ function AgentEdit({ args, query }) {
 
     const title = id ? stored.name || id : i18n(from ? 'agents.cloneTitle' : 'agents.newTitle');
     const autoChanged = Object.keys(AUTO_DEFAULTS).filter(key => key !== 'notify_to' && form.auto[key] !== AUTO_DEFAULTS[key]).length;
-    return html`<${FormPage} title=${title} back="#/agents" dirty=${JSON.stringify(payload) !== data.baseline} onSave=${save}
+    return html`<${FormPage} title=${title} back="#/agents" onSave=${save}
+            dirty=${JSON.stringify(payload) !== data.baseline || pending !== null || autonomousNow !== autonomousStored}
             saveLabel=${i18n(id ? 'common.save' : 'common.create')}
             actions=${[
                 id && { label: i18n('agents.chat'), icon: 'bi-chat-dots', onClick: () => { location.hash = '#/chat/' + encodeURIComponent(id); } },
@@ -570,10 +558,11 @@ function AgentEdit({ args, query }) {
         <${Section}>
             <${Field} label=${i18n('agents.avatar')} hint=${i18n('agents.avatarHint')}>
                 <div class="d-flex flex-wrap align-items-center gap-2">
-                    <img class="agent-avatar agent-avatar-lg" src=${pending || App.avatarUrl({ id, avatar: data.avatar })} alt="" />
+                    <img class="agent-avatar agent-avatar-lg" src=${pending || App.avatarUrl({ id, avatar })} alt="" />
                     <input type="file" class="form-control" accept="image/*" aria-label=${i18n('agents.avatar')}
                            onChange=${pickAvatar} />
-                    ${(pending || data.avatar) && html`<button type="button" class="btn btn-outline-danger" onClick=${clearAvatar}>
+                    ${(pending || avatar) && html`<button type="button" class="btn btn-outline-danger"
+                            onClick=${() => setPending(data.avatar ? '' : null)}>
                         <i class="bi bi-trash"></i> ${i18n('agents.avatarRemove')}</button>`}
                 </div>
             <//>
@@ -688,8 +677,7 @@ function AgentEdit({ args, query }) {
 
         <${Section} id="tasks" icon="bi-alarm" title=${i18n('agents.tasksTitle')} changed=${autoChanged}
                     advanced=${html`${autoSlider('max_wakes_per_hour')}${autoSlider('max_consecutive_errors')}${autoSlider('wake_timeout_s')}`}>
-            <${AgentTasks} id=${id} tasks=${data.tasks} onChange=${() => App.api('GET', `/tasks?agent_id=${encodeURIComponent(id)}`)
-                .then(tasks => setData(current => ({ ...current, tasks })), () => {})} />
+            <${AgentTasks} id=${id} tasks=${data.tasks} autonomous=${autonomousNow} onToggle=${setAutonomous} />
             <${Warn} when=${live && notify && !has('notify_user')}>${i18n('agents.liveNoNotify')}<//>
             <${Warn} when=${live && form.max_tool_calls < LIVE_MIN_TOOL_CALLS}>${i18n('agents.liveSmallBudget', { n: LIVE_MIN_TOOL_CALLS })}<//>
             ${autonomyExtra}

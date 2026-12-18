@@ -96,6 +96,7 @@ function ModelEdit({ args }) {
     const [model, setModel] = useState();
     const [found, setFound] = useState(null);
     const [context, setContext] = useState(null);
+    const [version, stay] = useStay();
     const [chatProviders] = useApi('/models/providers');
     // Labels in the UI's language where it has one, else the provider's own.
     const chat = (chatProviders || []).map(info => ({ ...info, label: providerText('provider', info.name) || info.label }));
@@ -127,7 +128,7 @@ function ModelEdit({ args }) {
             App.toast(i18n('models.notFound'), 'danger');
             location.hash = '#/models';
         });
-    }, [id, chatProviders]);
+    }, [id, chatProviders, version]);
     if (!model) return html`<div class="spinner-border spinner-border-sm"></div>`;
 
     const { kind, provider } = model;
@@ -197,8 +198,7 @@ function ModelEdit({ args }) {
             if (id) await App.api('PUT', `/models/${encodeURIComponent(id)}`, data);
             else await App.api('POST', '/models', data);
             App.toast(i18n('models.saved'));
-            Pages.unsaved = false;
-            location.hash = '#/models';
+            stay('#/models/edit/' + encodeURIComponent(data.id));
         } catch (error) {
             App.toast(error.message, 'danger');
         }

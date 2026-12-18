@@ -9,7 +9,7 @@ code for optional online services; adding one is an explicit act, and removing i
 is deleting a directory.
 
 The `connectors` plugin (messaging channels) is the reference implementation:
-`connectors/plugin/` in this repo, installed from **Settings → Server → Plugins**
+`connectors/plugin/` in this repo, installed from **Settings → Updates and plugins**
 or with `connectors/install.sh`.
 
 ## Layout
@@ -192,7 +192,7 @@ ways:
 
 | From | How |
 |---|---|
-| Settings → Server → Plugins | `POST /api/plugins/install` with `{"id"}` (a catalog entry) or `{"repo","ref","subdir"}` (any GitHub repository) |
+| Settings → Updates and plugins | `POST /api/plugins/install` with `{"id"}` (a catalog entry) or `{"repo","ref","subdir"}` (any GitHub repository) |
 | a git checkout | `bash connectors/install.sh` (also run by `update.sh`) |
 | a terminal | `cd server && .venv/bin/python -m app.plugin_installer install --repo owner/name [--ref main] [--subdir path]` (or `--path dir`) |
 

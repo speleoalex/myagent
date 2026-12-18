@@ -11,6 +11,7 @@ function ContactEdit({ args }) {
     const [id] = args;
     const [data, setData] = useState();
     const [form, setForm] = useState();
+    const [version, stay] = useStay();
     const set = patch => setForm(current => ({ ...current, ...patch }));
     useEffect(() => {
         Promise.all([
@@ -24,7 +25,7 @@ function ContactEdit({ args }) {
             App.toast(error.message, 'danger');
             location.hash = '#/connectors/contacts';
         });
-    }, [id]);
+    }, [id, version]);
     if (!form) return html`<${ConnectorsGate}><div class="spinner-border spinner-border-sm"></div><//>`;
 
     const { stored, types, bindings } = data;
@@ -47,7 +48,7 @@ function ContactEdit({ args }) {
             if (id) await App.api('PUT', `/connectors/contacts/${encodeURIComponent(id)}`, contact);
             else await App.api('POST', '/connectors/contacts', contact);
             App.toast(i18n('connectors.saved'));
-            leave();
+            stay('#/connectors/contacts/edit/' + encodeURIComponent(contact.id));
         } catch (error) {
             App.toast(error.message, 'danger');
         }

@@ -69,6 +69,7 @@ function SkillEdit({ args }) {
     const [id] = args;
     const [stored, setStored] = useState();
     const [skill, setSkill] = useState();
+    const [version, stay] = useStay();
 
     useEffect(() => {
         const open = data => {
@@ -80,7 +81,7 @@ function SkillEdit({ args }) {
             App.toast(i18n('skills.notFound'), 'danger');
             location.hash = '#/tools/skills';
         });
-    }, [id]);
+    }, [id, version]);
     if (!skill) return html`<${Tabs} items=${TOOLS_TABS} /><div class="spinner-border spinner-border-sm"></div>`;
 
     const path = `/skills/${encodeURIComponent(id)}`;
@@ -88,11 +89,12 @@ function SkillEdit({ args }) {
         Pages.unsaved = false;
         location.hash = '#/tools/skills';
     };
-    const run = async (call, done) => {
+    const stayHere = () => stay('#/tools/skills/edit/' + encodeURIComponent(id || skill.id.trim()));
+    const run = async (call, done, after = stayHere) => {
         try {
             await call();
             App.toast(i18n(done));
-            leave();
+            after();
         } catch (error) {
             App.toast(error.message, 'danger');
         }
@@ -102,7 +104,7 @@ function SkillEdit({ args }) {
     const reset = async () => await confirmDialog({ text: i18n('skills.confirmReset'), action: i18n('skills.reset') })
         && run(() => App.api('POST', `${path}/reset`), 'skills.resetDone');
     const remove = async () => await confirmDialog({ text: i18n('skills.confirmDelete', { id }), action: i18n('common.delete'), danger: true })
-        && run(() => App.api('DELETE', path), 'skills.deleted');
+        && run(() => App.api('DELETE', path), 'skills.deleted', leave);
 
     const edit = keys => setSkill({ ...skill, content: Object.entries(keys)
         .reduce((text, [key, value]) => withFrontValue(text, key, value), skill.content) });
