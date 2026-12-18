@@ -325,7 +325,7 @@ function Resource({ resource }) {
     }
     const mime = String(resource.mime || '');
     const title = resource.title || String(resource.path || '').split('/').pop();
-    if (mime.startsWith('image/')) return html`<${Thumb} resource=${resource} title=${title} />`;
+    if (isImage(resource)) return html`<${Thumb} resource=${resource} title=${title} />`;
     // A heavy page inline in every reload would drag the whole chat.
     if (mime === 'text/html' && (resource.size || 0) <= 512 * 1024) return html`<${HtmlPreview} resource=${resource} title=${title} />`;
     if (mime === 'text/html') {
@@ -335,6 +335,16 @@ function Resource({ resource }) {
     return html`<${Card} href=${App.fileUrl(resource.path, true)} icon="bi-file-earmark-arrow-down" title=${title}
                         hint=${i18n('chat.resourceDownload') + (resource.size ? ' · ' + formatBytes(resource.size) : '')} />`;
 }
+
+/** @param {Delivered} resource */
+const isImage = resource => !resource.url && String(resource.mime || '').startsWith('image/');
+
+/** Files and links on one row, images on their own row below: mixed in one
+ *  strip, a file's previews wrapped next to its card wherever the width ran out.
+ *  @param {{ resources: Delivered[] }} props */
+const Resources = ({ resources }) => [resources.filter(resource => !isImage(resource)), resources.filter(isImage)]
+    .map((group, index) => group.length > 0 && html`<div class="msg-resources" key=${index}>${group.map(resource =>
+        html`<${Resource} key=${resource.path || resource.url} resource=${resource} />`)}</div>`);
 
 /* ---- Sources ------------------------------------------------------------- */
 
@@ -515,8 +525,7 @@ function AssistantMessage({ msg, name, avatar, actions, canRegenerate, onRegener
             ${msg.stopped && html`<div class="text-secondary small fst-italic mt-1">${i18n('chat.stopped')}</div>`}
             ${msg.waiting && html`<div class="typing-indicator"><span></span><span></span><span></span></div>`}
         </div>
-        ${msg.resources.length > 0 && html`<div class="msg-resources">${msg.resources.map(resource =>
-            html`<${Resource} key=${resource.path || resource.url} resource=${resource} />`)}</div>`}
+        <${Resources} resources=${msg.resources} />
         ${msg.sources.length > 0 && html`<${Sources} sources=${msg.sources} text=${answerText(msg)} />`}
         ${msg.context?.demoted > 0 && html`<div class="msg-compacted" title=${i18n('chat.contextCompactedTitle')}>
             <i class="bi bi-scissors"></i> ${i18n('chat.contextCompacted', { n: msg.context.demoted })}</div>`}
