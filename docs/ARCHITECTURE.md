@@ -1322,7 +1322,7 @@ one the navbar shows) rendered white on a blue gradient.
 | Plugin discovery + lifecycle | `server/app/plugins.py` |
 | Connectors plugin (messaging bots) | `connectors/plugin/` (see `docs/PLUGINS.md`) |
 | Tool discovery/execution | `server/app/tools/registry.py` |
-| Internal tool handlers | `server/app/tools/internal.py`, `server/app/tools/memory_tools.py` |
+| Internal tool handlers, one module per family (wired in `server/main.py`) | `server/app/tools/*_tools.py`; `notify_user` also uses `notify_recipients.py` and `notify_attachments.py`, and `tool_args.py` reads arguments as a model writes them |
 | MCP wire protocol (stdio + HTTP) | `server/app/mcp/client.py` |
 | MCP connections, discovery, policy | `server/app/mcp/manager.py` |
 | Data models (Pydantic) | `server/app/models.py` |

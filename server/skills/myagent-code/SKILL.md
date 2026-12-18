@@ -17,6 +17,7 @@ Where things are:
 - server/app/engine/executor.py: the agent executor (state, run)
 - server/app/engine/turn/: an agent's turn, one file per part (list in __init__.py)
 - server/app/engine/autonomy.py: scheduled tasks
+- server/app/tools/*_tools.py: the internal tools (call_agent, notify_user, manage_tasks...), one file per family
 - server/app/routers/: the HTTP API, one file per area
 - ui/pages/<name>.js: the page at #/<name>; ui/js/i18n/en.js and it.js: its texts
 - server/tools/ is not changed here: tools change with manage_tools.
