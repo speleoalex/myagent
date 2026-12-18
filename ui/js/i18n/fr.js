@@ -886,6 +886,7 @@ I18n.translations.fr = {
     'settings.install': 'Installer l\'app',
     'settings.installHint': 'Installer MyAgent comme une app : sa propre fenêtre, une icône sur le bureau ou l\'écran d\'accueil, et une interface qui s\'ouvre même sans réseau.',
     'settings.installAction': 'Installer',
+    'settings.installed': 'L\'app est déjà installée.',
     'settings.installManual': 'Votre navigateur ne propose pas de bouton d\'installation ici. Cherchez « Installer l\'application » ou « Ajouter à l\'écran d\'accueil » dans son menu.',
     'settings.installIos': 'Sur iPhone et iPad : touchez Partager, puis « Sur l\'écran d\'accueil ».',
     'settings.installInsecure': 'L\'installation exige une connexion sécurisée. Cette page est servie en http simple depuis une autre adresse que localhost — ouvrez MyAgent sur http://localhost:8888 ou placez-le derrière HTTPS.',

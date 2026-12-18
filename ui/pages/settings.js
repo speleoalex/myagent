@@ -42,9 +42,10 @@ function Appearance({ look }) {
     <//>`;
 }
 
-/** Install the UI as an app, first on the page until it is done: inside the
- *  installed app there is nothing left to offer. One state at a time, never a
- *  dead button: where the browser gives no prompt, the line says how. */
+/** Install the UI as an app, first on the page: inside the installed app
+ *  there is nothing left to offer. One state at a time, never a dead button:
+ *  where the browser gives no prompt, the line says how, or that the app is
+ *  already installed when the browser is known to have it. */
 function InstallApp() {
     const [, redraw] = useState(0);
     // The install prompt often arrives after the page has rendered.
@@ -58,6 +59,7 @@ function InstallApp() {
     // worker and the install prompt, without saying why.
     const line = !PWA.supported ? i18n('settings.installInsecure')
         : offered ? i18n('settings.installHint')
+        : PWA.installedHere ? html`<i class="bi bi-check-circle text-success"></i> ${i18n('settings.installed')}`
         // Safari and Firefox never offer the prompt.
         : PWA.isIos ? i18n('settings.installIos') : i18n('settings.installManual');
     return html`<${Section} icon="bi-phone" title=${i18n('settings.install')}>

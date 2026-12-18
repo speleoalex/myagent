@@ -30,6 +30,15 @@ const PWA = {
                navigator.standalone === true;
     },
 
+    /** True in a browser tab when this browser has the app installed. No API
+     *  answers that, so it is remembered: `appinstalled` and a run inside the
+     *  app set the mark, `beforeinstallprompt` clears it, because a browser
+     *  offering to install has not. The app window and the tabs share the
+     *  storage on Chromium; where they do not (iOS) the mark never shows. */
+    get installedHere() {
+        return localStorage.getItem('myagent_app_installed') === '1';
+    },
+
     get isIos() {
         const ua = navigator.userAgent;
         // iPadOS 13+ claims to be a Mac; the touch points give it away.
@@ -38,15 +47,18 @@ const PWA = {
     },
 
     init() {
+        if (this.installed) localStorage.setItem('myagent_app_installed', '1');
         window.addEventListener('beforeinstallprompt', (e) => {
             // Without this the browser shows its own mini-infobar and never
             // hands us the event.
             e.preventDefault();
             this.deferred = e;
+            localStorage.removeItem('myagent_app_installed');
             this._changed();
         });
         window.addEventListener('appinstalled', () => {
             this.deferred = null;
+            localStorage.setItem('myagent_app_installed', '1');
             this._changed();
         });
         if (!this.supported) return;
