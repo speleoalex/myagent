@@ -108,6 +108,11 @@
   .msg.you { border-color: var(--muted); }
   .msg.agent { border-color: var(--accent); }
   .msg.sys { border-color: var(--warn); color: var(--muted); font-size: .9rem; }
+  .msg p, .msg ul, .msg ol, .msg pre { margin: .25rem 0; }
+  .msg ul, .msg ol { padding-left: 1.3rem; }
+  .msg pre { white-space: pre-wrap; background: var(--bg); padding: .4rem .6rem; border-radius: .4rem; }
+  .msg code { font-size: .9em; }
+  .msg a { color: var(--accent); }
 
   .row { display: flex; gap: .5rem; align-items: center; }
   .row > input { flex: 1 1 auto; }
@@ -529,11 +534,54 @@ function showInstall(st) {
 }
 
 // ------------------------------------------------------------------ talk
+// A reply's markdown, by the rules of the web chat's ui/lib/markdown.js minus
+// tables, math and images: this page runs on the device and cannot load the
+// server's UI. Escaped first, so only the constructs below produce markup.
+function mdInline(s) {
+  const codes = [];
+  return s.replace(/`([^`]+)`/g, (m, c) => '\x01' + (codes.push(c) - 1) + '\x01')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*])\*(?!\s)([^*\n]+?)(?<!\s)\*/g, '$1<em>$2</em>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/\x01(\d+)\x01/g, (m, n) => '<code>' + codes[n] + '</code>');
+}
+
+function markdown(text) {
+  const blocks = [];
+  const lines = esc(text).replace(/```\w*\n?([\s\S]*?)```/g, (m, code) =>
+    '\x00' + (blocks.push('<pre><code>' + code.replace(/\n$/, '') + '</code></pre>') - 1) + '\x00'
+  ).split('\n');
+  const LIST = { ul: /^\s*[-*+•]\s+/, ol: /^\s*\d+[.)]\s+/ };
+  const HEADING = /^\s*#{1,6}\s+/, BLOCK = /^\s*\x00\d+\x00\s*$/;
+  const out = [];
+  for (let i = 0; i < lines.length;) {
+    const tag = Object.keys(LIST).find(k => LIST[k].test(lines[i]));
+    if (tag) {
+      const items = [];
+      while (i < lines.length && LIST[tag].test(lines[i])) items.push('<li>' + mdInline(lines[i++].replace(LIST[tag], '')) + '</li>');
+      out.push('<' + tag + '>' + items.join('') + '</' + tag + '>');
+    } else if (BLOCK.test(lines[i])) {
+      out.push(lines[i++].trim());
+    } else if (HEADING.test(lines[i])) {
+      out.push('<p><strong>' + mdInline(lines[i++].replace(HEADING, '')) + '</strong></p>');
+    } else if (!lines[i].trim()) {
+      i++;
+    } else {
+      const para = [];
+      while (i < lines.length && lines[i].trim() && !BLOCK.test(lines[i]) && !HEADING.test(lines[i])
+             && !Object.values(LIST).some(re => re.test(lines[i]))) para.push(mdInline(lines[i++]));
+      out.push('<p>' + para.join('<br>') + '</p>');
+    }
+  }
+  return out.join('').replace(/\x00(\d+)\x00/g, (m, n) => blocks[n]);
+}
+
 function say(who, text) {
   const div = document.createElement('div');
   div.className = 'msg ' + who;
   const label = who === 'you' ? T.you : who === 'agent' ? T.agent : '';
-  div.innerHTML = (label ? '<div class="who">' + esc(label) + '</div>' : '') + esc(text);
+  div.innerHTML = (label ? '<div class="who">' + esc(label) + '</div>' : '')
+    + (who === 'agent' ? markdown(text) : esc(text));
   $('log').prepend(div);
 }
 
