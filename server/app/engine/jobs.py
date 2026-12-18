@@ -49,7 +49,7 @@ from app.engine.session_turn import make_web_drive, mark_foreign_if_auto
 from app.models import Agent, AutonomousConfig, ChatMessage, ChatRequest, Task, TaskJob
 from app.storage.sessions import now_iso, record_user_turn, tool_message_from_step
 from app.tools import resources as resource_channel
-from app.tools.internal import _produced_files_note, _trace_resources
+from app.tools.delegation_tools import produced_files_note, trace_resources
 
 log = logging.getLogger(__name__)
 
@@ -393,9 +393,9 @@ class JobRunner:
                                            job_id=tid, agent_id=worker)
         result = reply if outcome == "done" else "\n".join(
             part for part in (job.get("detail") or outcome, reply) if part)
-        files = _trace_resources({"steps": steps})
+        files = trace_resources({"steps": steps})
         if files:
-            result += _produced_files_note(worker, files, job["unattended"])
+            result += produced_files_note(worker, files, job["unattended"])
         # No ``background`` here: that flag marks the launch step, whose
         # "started" placeholder delegation_history skips; this one is the result.
         step = {"tool": "call_agent",
@@ -495,7 +495,7 @@ class JobRunner:
                                                   report_of=t["id"],
                                                   external=executor.external,
                                                   typed=False)
-                reply, resources = response.reply, _trace_resources(response.trace)
+                reply, resources = response.reply, trace_resources(response.trace)
             except Exception as e:
                 log.warning("job %s: report turn failed (%s), result recorded "
                             "without a turn", t["id"], e)
@@ -506,7 +506,7 @@ class JobRunner:
                 self._record_plain(session, t, header, step)
                 await asyncio.to_thread(self.named.save_rotating, sid, session)
             reply = f"{header}\n{step['result']}"
-            resources = _trace_resources({"steps": [step]})
+            resources = trace_resources({"steps": [step]})
         if job["origin"]:
             await self._deliver(job["origin"], reply, resources)
         return True
