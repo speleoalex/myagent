@@ -24,6 +24,7 @@ from app.engine.executor import AgentExecutor
 from app.models import INTROSPECTION, Task, TaskCheck
 from app.storage.channel_sessions import held_by_caller
 from app.storage.sessions import now_iso
+from app.tools.tool_args import PLACEHOLDER_ARGS, or_configured, split_chat_ids, split_list
 
 log = logging.getLogger(__name__)
 
@@ -370,47 +371,6 @@ async def activate_tools_handler(category: str = "", executor=None,
     return "\n\n".join(loaded + [" ".join(parts)])
 
 
-# Values a model types when the schema says "omit this to use the default" — it
-# helpfully writes the word instead of leaving the argument out. Observed live:
-# a wake passed binding_id="default", which is truthy, so it beat the agent's
-# configured target and the send failed with 409 Binding is not running. Treating
-# these as "not supplied" is safe: none of them is a plausible binding or chat id.
-# "user" and friends belong here for the same reason: the schema says the target
-# is the user's chat, so a model writes the word. It is never a valid chat id, and
-# one seed agent shipped with a configured target of "user", which failed at send.
-# NOT in this set: "all", which is now a recipient (broadcast).
-_PLACEHOLDER_ARGS = frozenset({
-    "default", "none", "null", "nil", "undefined", "n/a", "na", "-", "...",
-    "binding_id", "chat_id", "<binding_id>", "<chat_id>",
-    "user", "utente", "me", "the user", "<user>", "user_id",
-})
-
-
-def _or_configured(supplied, configured: str | None) -> str:
-    """An explicitly supplied id, else the agent's configured one."""
-    value = str(supplied or "").strip()
-    if value.lower() in _PLACEHOLDER_ARGS:
-        value = ""
-    return value or (configured or "")
-
-
-def _split_chat_ids(raw) -> list[str]:
-    """One or more chat ids, from a comma/semicolon/whitespace-separated string.
-
-    A single field holding several recipients is the natural thing for a user to
-    write, and it MUST be split before it reaches the transport — see the note in
-    notify_user_handler about Telegram silently delivering only to the first.
-    Order is preserved and duplicates dropped, so the same chat is never messaged
-    twice in one call."""
-    parts = [p.strip() for p in re.split(r"[,;\s]+", str(raw or ""))]
-    out, seen = [], set()
-    for p in parts:
-        if p and p.lower() not in _PLACEHOLDER_ARGS and p not in seen:
-            seen.add(p)
-            out.append(p)
-    return out
-
-
 def _connector_for(state, binding_id: str):
     """The running connector for a binding, or a message explaining why not.
 
@@ -541,33 +501,6 @@ _CLAIMS_ATTACHMENT = re.compile(
     r"\bI(?:'ve| have) attached\b|\bin attachment\b|\bas an attachment\b|"
     r"\bci-joint\b|\ben pi[eè]ce jointe\b|\banbei\b|\bim anhang\b|\badjunto\b",
     re.IGNORECASE)
-
-
-def _split_list(raw) -> list[str]:
-    """An array argument — ``attachments``, ``to``, the configured
-    ``notify_to`` — as a list of strings.
-
-    A JSON array is the schema; a small model writing a text-based tool call
-    also produces one string with newlines or commas, and the file names it
-    quotes come straight from file_write's output. Whitespace INSIDE a value is
-    kept (no split on spaces, unlike _split_chat_ids): "Alessandro Vernassa"
-    is one person and "my report.pdf" one file."""
-    if raw is None:
-        return []
-    if isinstance(raw, (list, tuple)):
-        items = [str(x) for x in raw]
-    else:
-        text = str(raw).strip()
-        if text.startswith("[") and text.endswith("]"):
-            text = text[1:-1]
-        items = re.split(r"[\n,;]+", text)
-    out, seen = [], set()
-    for one in items:
-        one = one.strip().strip("\"'")
-        if one and one.lower() not in _PLACEHOLDER_ARGS and one not in seen:
-            seen.add(one)
-            out.append(one)
-    return out
 
 
 def _notify_roots(executor) -> list[Path]:
@@ -749,7 +682,7 @@ def _resolve_notify_files(raw, executor) -> tuple[list[tuple[str, bytes, str]], 
     thread."""
     files, problems, origins = [], [], []
     roots = _notify_roots(executor)
-    for one in _split_list(raw):
+    for one in split_list(raw):
         if len(files) >= MAX_NOTIFY_FILES:
             problems.append(f"'{one}' not attached: at most {MAX_NOTIFY_FILES} files per notification")
             continue
@@ -897,7 +830,7 @@ async def notify_user_handler(
        and every real send resolves by name or falls back to the configured
        target. They stay in the signature because an older user-layer copy of
        tool.json may still declare them, and because a model did pass them —
-       that is what ``_PLACEHOLDER_ARGS`` was written for.
+       that is what ``PLACEHOLDER_ARGS`` was written for.
     3. the agent's configured ``notify_to`` — a FALLBACK for when the caller
        named nobody. It goes through the SAME resolver as (1), so it may hold a
        person's name and not only a number: one definition of "who is the
@@ -915,7 +848,7 @@ async def notify_user_handler(
     if not (text or "").strip():
         return "ERROR: 'text' is required"
     subject = " ".join(str(subject or "").split())
-    if subject.lower() in _PLACEHOLDER_ARGS:
+    if subject.lower() in PLACEHOLDER_ARGS:
         subject = ""
     # Files first: a path that does not exist is the ONE error the model can fix
     # on its own, and nothing should reach the recipient before it is settled —
@@ -923,7 +856,7 @@ async def notify_user_handler(
     # and the bad one is named in the result.
     files, file_problems, origins = await asyncio.to_thread(
         _resolve_notify_files, attachments, executor)
-    if file_problems and not files and _split_list(attachments):
+    if file_problems and not files and split_list(attachments):
         return "ERROR: " + "; ".join(file_problems)
     if not files:
         claim = _CLAIMS_ATTACHMENT.search(f"{subject}\n{text}")
@@ -936,15 +869,15 @@ async def notify_user_handler(
     agent = getattr(executor, "agent", None)
     cfg = getattr(agent, "autonomous", None)
     agent_id = getattr(agent, "id", "") or ""
-    binding_id = _or_configured(binding_id, "")
-    channel = _or_configured(channel, "")
-    names = _split_list(to)
+    binding_id = or_configured(binding_id, "")
+    channel = or_configured(channel, "")
+    names = split_list(to)
     if len(names) > MAX_NOTIFY_RECIPIENTS:
         return (f"ERROR: nothing was sent: {len(names)} names in 'to', at most "
                 f"{MAX_NOTIFY_RECIPIENTS} per call.")
 
     note = ""
-    ids = _split_chat_ids(chat_id)
+    ids = split_chat_ids(chat_id)
     if names:
         targets, note, error = _resolve_names(
             _state, names, channel, binding_id, agent_id, partial=False)
@@ -961,7 +894,7 @@ async def notify_user_handler(
         targets = [(binding_id, one, one) for one in ids]
     else:
         targets, note, error = _resolve_names(
-            _state, _split_list(cfg and cfg.notify_to), channel, binding_id,
+            _state, split_list(cfg and cfg.notify_to), channel, binding_id,
             agent_id, partial=True)
         if error:
             return error
@@ -1221,7 +1154,7 @@ async def _log_to_channel(sid: str, text: str, executor, named) -> bool:
 
 
 # Words a model writes for "myself" when the schema says the parameter is
-# optional — same failure mode as _PLACEHOLDER_ARGS, different vocabulary.
+# optional — same failure mode as PLACEHOLDER_ARGS, different vocabulary.
 _SELF_ARGS = frozenset({"self", "myself", "own", "mine", "same", "io"})
 
 
@@ -1240,7 +1173,7 @@ def _target_agent(executor, agent_id) -> tuple[str, str]:
     wanted = str(agent_id or "").strip()
     if not wanted or wanted == me:
         return me, ""
-    if wanted.lower() in _PLACEHOLDER_ARGS or wanted.lower() in _SELF_ARGS:
+    if wanted.lower() in PLACEHOLDER_ARGS or wanted.lower() in _SELF_ARGS:
         return me, ""
     allowed = executor.scheduling_target_ids()
     if not allowed:
