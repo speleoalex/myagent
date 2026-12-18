@@ -100,25 +100,30 @@ if ! command -v ffmpeg >/dev/null 2>&1; then
 fi
 
 echo
-echo "Restarting myagent so it picks the plugin up…"
 RESTART="restart myagent yourself"
 LOGS="the server log"
-if command -v systemctl >/dev/null 2>&1 && \
-   [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/myagent.service" ]; then
-    systemctl --user restart myagent
-    RESTART="systemctl --user restart myagent"; LOGS="journalctl --user -u myagent -f"
-elif command -v systemctl >/dev/null 2>&1 && [ -e /etc/systemd/system/myagent.service ]; then
-    # Under `sudo -u myagent` the service account has no sudo of its own: say
-    # what to run instead of failing on a password prompt that cannot be met.
-    sudo -n systemctl restart myagent 2>/dev/null \
-        || echo "Could not restart the system service from here — run: sudo systemctl restart myagent"
-    RESTART="sudo systemctl restart myagent"; LOGS="journalctl -u myagent -f"
-elif command -v launchctl >/dev/null 2>&1 && \
-     launchctl print "gui/$(id -u)/com.myagent.agent" >/dev/null 2>&1; then
-    launchctl kickstart -k "gui/$(id -u)/com.myagent.agent"
-    RESTART="launchctl kickstart -k gui/$(id -u)/com.myagent.agent"; LOGS="tail -f ~/Library/Logs/myagent.log"
+if [ -n "${MYAGENT_NO_RESTART:-}" ]; then
+    # update.sh --code-only: the server restarts itself once the update is in.
+    echo "Not restarting myagent: the caller does."
 else
-    echo "No managed service found — restart myagent yourself."
+    echo "Restarting myagent so it picks the plugin up…"
+    if command -v systemctl >/dev/null 2>&1 && \
+       [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/myagent.service" ]; then
+        systemctl --user restart myagent
+        RESTART="systemctl --user restart myagent"; LOGS="journalctl --user -u myagent -f"
+    elif command -v systemctl >/dev/null 2>&1 && [ -e /etc/systemd/system/myagent.service ]; then
+        # Under `sudo -u myagent` the service account has no sudo of its own: say
+        # what to run instead of failing on a password prompt that cannot be met.
+        sudo -n systemctl restart myagent 2>/dev/null \
+            || echo "Could not restart the system service from here — run: sudo systemctl restart myagent"
+        RESTART="sudo systemctl restart myagent"; LOGS="journalctl -u myagent -f"
+    elif command -v launchctl >/dev/null 2>&1 && \
+         launchctl print "gui/$(id -u)/com.myagent.agent" >/dev/null 2>&1; then
+        launchctl kickstart -k "gui/$(id -u)/com.myagent.agent"
+        RESTART="launchctl kickstart -k gui/$(id -u)/com.myagent.agent"; LOGS="tail -f ~/Library/Logs/myagent.log"
+    else
+        echo "No managed service found — restart myagent yourself."
+    fi
 fi
 
 cat <<EOM

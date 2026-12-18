@@ -10,9 +10,10 @@ function Updates() {
     useEffect(() => () => clearTimeout(timer.current), []);
 
     // The update restarts this very server, so requests fail for a while: that
-    // is progress, not an error. Done = the update unit is gone. A new pid then
-    // means it installed; the same pid means it stopped before installing.
-    const follow = pid => {
+    // is progress, not an error. Done = the update is no longer running. A new
+    // boot_id then means it installed; the same one means it stopped before
+    // installing. Not the pid: a restart in place keeps it.
+    const follow = boot => {
         setView({ phase: 'running' });
         const started = Date.now();
         const tick = async () => {
@@ -24,7 +25,7 @@ function Updates() {
             } catch (error) { /* restarting */ }
             if (!update || update.state === 'running') {
                 timer.current = setTimeout(tick, 3000);
-            } else if (pid !== null && info && info.pid !== pid) {
+            } else if (boot !== null && info && info.boot_id !== boot) {
                 App.toast(i18n('settings.updateDone'));
                 timer.current = setTimeout(() => location.reload(), 1500);
             } else {
@@ -44,23 +45,31 @@ function Updates() {
         }
     };
     const install = async () => {
-        if (!await confirmDialog({ text: i18n('settings.updateConfirm'), action: i18n('settings.updateInstall') })) return;
-        let pid = null;
-        try { pid = (await App.api('GET', '/system/info')).pid; } catch (error) { /* follow anyway */ }
+        // In place the server restarts once no answer is being generated; a
+        // user unit is restarted by install.sh, answers or not.
+        const confirm = update.install_way === 'in_place' ? 'settings.updateConfirmInPlace' : 'settings.updateConfirm';
+        if (!await confirmDialog({ text: i18n(confirm), action: i18n('settings.updateInstall') })) return;
+        let boot = null;
+        try { boot = (await App.api('GET', '/system/info')).boot_id; } catch (error) { /* follow anyway */ }
         try {
             await App.api('POST', '/system/update');
         } catch (error) {
             App.toast(error.message, 'danger');
             return check();
         }
-        follow(pid);
+        follow(boot);
     };
 
     const { phase, update } = view;
     if (phase === 'checking') return html`<${Spinner} text=${i18n('settings.updateChecking')} />`;
     if (phase === 'running') return html`<${Spinner} text=${i18n('settings.updateRunning')} />`;
     const icon = { up_to_date: 'bi-check-circle text-success', available: 'bi-arrow-up-circle text-primary',
-                   blocked: 'bi-exclamation-triangle text-warning', error: 'bi-x-circle text-danger' };
+                   blocked: 'bi-exclamation-triangle text-warning', needs_root: 'bi-exclamation-triangle text-warning',
+                   error: 'bi-x-circle text-danger' };
+    const canInstall = phase === 'checked' && update.state === 'available' && update.install_way;
+    // What to run by hand: an update this page cannot install, or one that
+    // only root can (it changes the service unit).
+    const byHand = phase === 'checked' && ((update.state === 'available' && !update.install_way) || update.state === 'needs_root');
     return html`
         ${phase === 'failed' && html`<p class="text-danger">${view.error}</p>`}
         ${phase === 'timeout' && html`<p class="text-warning">${i18n('settings.updateTimeout')}</p>`}
@@ -68,13 +77,13 @@ function Updates() {
             <pre class="update-output small">${view.log}</pre>`}
         ${phase === 'checked' && html`
             <p><i class=${'bi ' + (icon[update.state] || 'bi-dash-circle text-secondary')}></i> ${i18n('settings.updateState.' + update.state)}</p>
-            ${update.state === 'available' && !update.can_install && html`<p class="small">
-                ${i18n('settings.updateBlocker.' + update.install_blocker)} ${i18n('settings.updateRunManually')}<br />
+            ${byHand && html`<p class="small">
+                ${update.install_blocker && i18n('settings.updateBlocker.' + update.install_blocker)} ${i18n('settings.updateRunManually')}<br />
                 <code>${update.command}</code></p>`}
             ${update.output && html`<details class="small mb-2"><summary>${i18n('settings.updateDetails')}</summary>
                 <pre class="update-output">${update.output}</pre></details>`}`}
         <div class="d-flex flex-wrap gap-2">
-            ${phase === 'checked' && update.state === 'available' && update.can_install && html`
+            ${canInstall && html`
                 <button type="button" class="btn btn-primary" onClick=${install}>
                     <i class="bi bi-download"></i> ${i18n('settings.updateInstall')}</button>`}
             <button type="button" class="btn btn-outline-primary" onClick=${check}>

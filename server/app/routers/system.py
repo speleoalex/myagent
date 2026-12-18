@@ -519,53 +519,69 @@ def request_restart(app) -> None:
 
 UPDATE_UNIT = "myagent-update"
 UPDATE_CHECK_TIMEOUT = 90  # a git fetch over a slow link, not more
+# update.sh exit codes: 2 = it would overwrite local work, 3 = this version
+# changes the service unit, which only root can rewrite (--code-only).
+UPDATE_BLOCKED, UPDATE_NEEDS_ROOT = 2, 3
 
 
-def _in_user_unit() -> bool:
-    """Running as a `systemctl --user` service? Read from our own cgroup
-    (".../user@1000.service/app.slice/myagent.service"), not from what the
-    install mode should have been."""
+def _own_service() -> tuple[str, str]:
+    """("user" | "system", unit name) of the systemd service this process runs
+    in, ("", "") outside one. Read from our own cgroup (".../user@1000.service/
+    app.slice/myagent.service", "0::/system.slice/myagent.service"), not from
+    what the install mode should have been."""
     try:
-        cgroup = Path("/proc/self/cgroup").read_text()
+        cgroup = Path("/proc/self/cgroup").read_text().strip()
     except OSError:
-        return False
-    return "/user@" in cgroup and cgroup.strip().endswith(".service")
+        return "", ""
+    if not cgroup.endswith(".service"):
+        return "", ""
+    name = cgroup.rsplit("/", 1)[-1]
+    if "/user@" in cgroup:
+        return "user", name
+    if "/system.slice/" in cgroup:
+        return "system", name
+    return "", ""
 
 
 def _update_command() -> str:
-    """The command the page shows. The system-wide unit (service account or
-    root) is rewritten only by root, and update.sh under sudo runs git as the
-    checkout's owner, so there it is `sudo ./update.sh`."""
-    try:
-        in_system_unit = Path("/proc/self/cgroup").read_text().strip().endswith(
-            "/system.slice/myagent.service")
-    except OSError:
-        in_system_unit = False
-    return f"cd {config.SOURCE_DIR} && {'sudo ' if in_system_unit else ''}./update.sh"
+    """The command the page shows. The service account's unit is rewritten only
+    by root, and update.sh under sudo runs git as the checkout's owner, so
+    there it is `sudo ./update.sh`. A user's system unit (myagent-<user>) is
+    reinstalled by install.sh run as that user, which takes sudo itself."""
+    sudo = "sudo " if _own_service() == ("system", "myagent.service") else ""
+    return f"cd {config.SOURCE_DIR} && {sudo}./update.sh"
 
 
-def _install_blocker() -> str:
-    """Why "install" cannot be offered here, '' when it can.
+def _install_way(request: Request) -> tuple[str, str]:
+    """How "install" runs from here, or why it cannot: (way, blocker), one of
+    the two empty. The install must outlive the restart it causes.
 
-    The install must outlive the restart it causes. Started by this process it
-    would sit in the service's cgroup and die with it halfway through
-    install.sh, so it goes through `systemd-run --user`, a unit of its own.
-    That exists only for a user-mode install, run by the checkout's owner. A
-    system unit needs sudo to rewrite, which the service never has: there the
-    page shows the command instead."""
+    - "unit": a `systemctl --user` service. update.sh runs in a transient user
+      unit of its own (`systemd-run --user`), outside the service's cgroup, and
+      reinstalls and restarts the service, unit included.
+    - "in_place": a system unit that runs as us, not as root (a service
+      account, or a user without a systemd session). We can neither rewrite
+      nor restart that unit, but we own the code: `update.sh --code-only`
+      refreshes it as our child and the server restarts itself in place
+      (os.execv keeps the pid and the cgroup). A version that changes the unit
+      is refused, and the page shows the command.
+
+    Root is never "in_place": its update would run code from a checkout that
+    agents may have written to, as root, with no one looking."""
     src = config.SOURCE_DIR
     if not (src / "update.sh").is_file() or not (src / ".git").exists():
-        return "no_checkout"
-    if not _in_user_unit():
-        return "not_user_service"
-    if not shutil.which("systemd-run"):
-        return "no_systemd_run"
+        return "", "no_checkout"
     try:
         if src.stat().st_uid != os.getuid():
-            return "not_owner"
+            return "", "not_owner"
     except OSError:
-        return "no_checkout"
-    return ""
+        return "", "no_checkout"
+    kind, _ = _own_service()
+    if kind == "user":
+        return ("unit", "") if shutil.which("systemd-run") else ("", "no_systemd_run")
+    if kind == "system" and os.getuid() != 0 and restart_status(request)["can_restart"]:
+        return "in_place", ""
+    return "", "no_service"
 
 
 async def _unit_active(unit: str) -> bool:
@@ -577,6 +593,16 @@ async def _unit_active(unit: str) -> bool:
     return await proc.wait() == 0
 
 
+async def _update_running(app, way: str) -> bool:
+    """An update under way: its user unit, or our child and the restart after
+    it (until this process is gone, so a poll during the shutdown is not taken
+    for an update that stopped)."""
+    if way == "unit":
+        return await _unit_active(UPDATE_UNIT)
+    task = getattr(app.state, "update_task", None)
+    return (task is not None and not task.done()) or getattr(app.state, "restart_requested", False)
+
+
 def _update_log_tail(limit: int = 6000) -> str:
     try:
         return config.UPDATE_LOG_FILE.read_text(errors="replace")[-limit:]
@@ -584,35 +610,42 @@ def _update_log_tail(limit: int = 6000) -> str:
         return ""
 
 
+def _update_env() -> dict:
+    # No terminal to ask for credentials: a prompt would hang until the timeout.
+    return {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+
+
 @router.get("/update")
-async def update_check(check: bool = True):
+async def update_check(request: Request, check: bool = True):
     """Is there a newer version on GitHub? Runs `update.sh --check`, which
     fetches and changes nothing.
 
     state: up_to_date | available | blocked (local commits or edits that the
-    update would overwrite, so it refuses) | running | error | unsupported.
-    With check=false nothing is run and state is running | idle: the cheap
-    poll the page uses while an update it started is under way."""
+    update would overwrite, so it refuses) | needs_root (the version changes
+    the service unit, which only root can rewrite) | running | error |
+    unsupported. With check=false nothing is run and state is running | idle:
+    the cheap poll the page uses while an update it started is under way."""
     src = config.SOURCE_DIR
-    blocker = _install_blocker()
+    way, blocker = _install_way(request)
     result = {
         "source_dir": str(src),
         "command": _update_command(),
-        "can_install": not blocker,
+        "install_way": way,
         "install_blocker": blocker,
         "output": "",
         "last_log": _update_log_tail(),
     }
     if blocker == "no_checkout":
         return {**result, "state": "unsupported"}
-    if await _unit_active(UPDATE_UNIT):
+    if await _update_running(request.app, way):
         return {**result, "state": "running"}
     if not check:
         return {**result, "state": "idle"}
-    # No terminal to ask for credentials: a prompt would hang until the timeout.
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    # --code-only: told the way it would install, update.sh also says whether
+    # the version in the checkout needs root (exit 3).
+    args = ["--check", "--code-only"] if way == "in_place" else ["--check"]
     proc = await asyncio.create_subprocess_exec(
-        "bash", "update.sh", "--check", cwd=src, env=env,
+        "bash", "update.sh", *args, cwd=src, env=_update_env(),
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
     try:
@@ -621,30 +654,56 @@ async def update_check(check: bool = True):
         proc.kill()
         return {**result, "state": "error", "output": "timed out (network?)"}
     text = out.decode(errors="replace")
-    if proc.returncode == 2:
+    if proc.returncode == UPDATE_BLOCKED:
         state = "blocked"
+    elif proc.returncode == UPDATE_NEEDS_ROOT:
+        state = "needs_root"
     elif proc.returncode != 0:
         state = "error"
-    elif "would fast-forward" in text:
+    elif "would fast-forward" in text or "would redeploy" in text:
         state = "available"
     else:
         state = "up_to_date"
     return {**result, "state": state, "output": text}
 
 
+async def _update_in_place(app) -> None:
+    """`update.sh --code-only` as our child, its output in the update log, then
+    a restart in place once no answer is being generated. Not installed (exit
+    non-zero): no restart, the log says why."""
+    with open(config.UPDATE_LOG_FILE, "wb") as out:
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "bash", "update.sh", "--code-only", cwd=config.SOURCE_DIR, env=_update_env(),
+                stdin=asyncio.subprocess.DEVNULL, stdout=out, stderr=asyncio.subprocess.STDOUT)
+        except OSError as error:
+            out.write(f"could not start update.sh: {error}\n".encode())
+            return
+        code = await proc.wait()
+    if code == 0:
+        restart_when_idle(app)
+        await app.state.idle_restart
+
+
 @router.post("/update", status_code=202)
-async def update_install():
-    """Start update.sh in a transient user unit and return at once: it will
-    restart this service, so the caller waits for /system/info to report a
-    new pid. Its output goes to logs/update.log (GET /system/update shows it).
-    update.sh itself refuses to overwrite local work, so the worst case of a
-    stale "available" is an update that stops with exit 2 and says why."""
-    blocker = _install_blocker()
+async def update_install(request: Request):
+    """Start the update and return at once: it restarts this service, so the
+    caller waits for /system/info to report a new boot_id. Its output goes to
+    logs/update.log (GET /system/update shows it). update.sh itself refuses to
+    overwrite local work, so the worst case of a stale "available" is an update
+    that stops and says why."""
+    app = request.app
+    way, blocker = _install_way(request)
     if blocker:
         raise HTTPException(409, f"Updating from here is not possible ({blocker}); "
                                  f"run: {_update_command()}")
+    if await _update_running(app, way):
+        raise HTTPException(409, "An update is already running")
     log = config.UPDATE_LOG_FILE
     log.parent.mkdir(parents=True, exist_ok=True)
+    if way == "in_place":
+        app.state.update_task = asyncio.create_task(_update_in_place(app))
+        return {"started": True}
     cmd = ["systemd-run", "--user", "--unit", UPDATE_UNIT, "--collect", "--quiet",
            f"--working-directory={config.SOURCE_DIR}", "-E", "GIT_TERMINAL_PROMPT=0"]
     if os.environ.get("MYAGENT_HOME"):
@@ -657,7 +716,6 @@ async def update_install():
         *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
     out, _ = await proc.communicate()
     if proc.returncode != 0:
-        # The usual one: an update already running (the unit name is taken).
         raise HTTPException(409, out.decode(errors="replace").strip()
                             or "could not start the update")
     return {"started": True}

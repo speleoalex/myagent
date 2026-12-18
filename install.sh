@@ -11,6 +11,10 @@
 #   ./install.sh --no-optional    # never install optional system packages
 #   sudo ./install.sh --service-user [NAME]   # root: create/use a service account
 #   sudo ./install.sh --as-root               # root: run the service as root
+#   ./install.sh --code-only [--check]
+#                 # as the user a SYSTEM unit runs as (Settings -> Updates): the
+#                 # code and its deps only, the unit left as it is; --check only
+#                 # says whether this version can go in that way
 #
 # The mode follows who runs it, and where — no sudo is ever taken on its own:
 #
@@ -110,23 +114,30 @@ SKIP_OPTIONAL=""
 PORT="${MYAGENT_PORT:-}"
 WANT_SERVICE_USER=""
 WANT_ROOT=""
+CODE_ONLY=""
+CHECK=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --dev)            MODE=dev ;;
         --as-root)        WANT_ROOT=1 ;;
+        --code-only)      CODE_ONLY=1 ;;
+        --check)          CHECK=1 ;;
         --service-user)   WANT_SERVICE_USER=1
                           if [ -n "$2" ] && [ "${2#-}" = "$2" ]; then SERVICE_USER="$2"; shift; fi ;;
         --port)           PORT="$2"; shift ;;
         --port=*)         PORT="${1#--port=}" ;;
         -y|--yes)         ASSUME_YES=1 ;;
         --no-optional)    SKIP_OPTIONAL=1 ;;
-        -h|--help)        sed -n '2,29p' "$0" | sed 's/^# \?//'; exit 0 ;;
+        -h|--help)        sed -n '2,33p' "$0" | sed 's/^# \?//'; exit 0 ;;
         *)                echo "Unknown option: $1 (see $0 --help)" >&2; exit 2 ;;
     esac
     shift
 done
 if [ -n "$PORT" ] && ! [ "$PORT" -ge 1 ] 2>/dev/null; then
     echo "--port needs a number, got '$PORT'" >&2; exit 2
+fi
+if [ -n "$CHECK" ] && [ -z "$CODE_ONLY" ]; then
+    echo "--check goes with --code-only" >&2; exit 2
 fi
 
 
@@ -143,8 +154,29 @@ ask() {
 
 # ============================================================ 0. pick the mode
 IS_ROOT=""; [ "$(id -u)" -eq 0 ] && IS_ROOT=1
+# User mode without a user session: system unit myagent-<user>. Known here for
+# --code-only, found in step 4 otherwise.
+USER_FALLBACK=""
 
-if [ "$(uname)" = "Darwin" ]; then
+if [ -n "$CODE_ONLY" ]; then
+    # Settings runs this as the user a SYSTEM unit runs as (a service account,
+    # or a user without a systemd session), who can neither rewrite nor restart
+    # that unit, but owns the code: the server restarts itself afterwards. The
+    # unit is read, never written, and it says which mode this is and where.
+    if [ -n "$IS_ROOT" ] || [ "$(uname)" = "Darwin" ]; then
+        echo "--code-only is for the user a systemd system unit runs as." >&2; exit 2
+    fi
+    SERVICE_USER="$(id -un)"
+    SERVICE_NAME="myagent-$SERVICE_USER"; MODE=user; USER_FALLBACK=1
+    if [ ! -e "/etc/systemd/system/$SERVICE_NAME.service" ]; then
+        SERVICE_NAME=myagent; MODE=service; USER_FALLBACK=""
+    fi
+    if [ "$(systemctl show -p User --value "$SERVICE_NAME" 2>/dev/null)" != "$SERVICE_USER" ]; then
+        echo "No systemd system unit runs MyAgent as $SERVICE_USER: nothing for --code-only." >&2
+        exit 2
+    fi
+    MYAGENT_INSTALL_DIR="$(systemctl show -p WorkingDirectory --value "$SERVICE_NAME")"
+elif [ "$(uname)" = "Darwin" ]; then
     if [ -n "$IS_ROOT" ]; then
         echo "On macOS run this as your own user: it installs a per-user LaunchAgent." >&2
         exit 1
@@ -180,7 +212,6 @@ IN_PLACE=""
 SYSTEMCTL=""
 UNIT_FILE=""
 IS_USER_UNIT=""            # set for a `systemctl --user` unit (plain user mode)
-USER_FALLBACK=""           # user mode without a user session: system unit myagent-<user>
 case "$MODE" in
     user)
         RUN_USER="$(id -un)"; RUN_HOME="$HOME"
@@ -216,6 +247,10 @@ case "$MODE" in
         RUN_USER="$(id -un)"; RUN_HOME="$HOME"; INSTALL_DIR="$SOURCE_DIR"; IN_PLACE=1
         ;;
 esac
+if [ -n "$USER_FALLBACK" ]; then   # --code-only: the system unit of a user
+    IS_USER_UNIT=""; SYSTEMCTL="systemctl"
+    UNIT_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
+fi
 # Same precedence as server/app/config.py: MYAGENT_HOME wins over the default
 # under the service user's home. When set explicitly it is also written into
 # the unit, so the service and this report agree on where the state is.
@@ -223,14 +258,14 @@ STATE_HOME="${MYAGENT_HOME:-$RUN_HOME/myagent}"
 VENV="$INSTALL_DIR/server/.venv"
 
 echo "=== MyAgent install ==="
-echo "Mode:    $MODE"
+echo "Mode:    $MODE${CODE_ONLY:+ (code only: the service unit is left as it is)}"
 echo "Source:  $SOURCE_DIR"
 echo "Install: $INSTALL_DIR"
 echo "State:   $STATE_HOME"
 echo "User:    $RUN_USER"
 echo ""
 
-if [ "$MODE" = user ] && [ -e "/etc/systemd/system/${SERVICE_NAME}.service" ]; then
+if [ "$MODE" = user ] && [ -z "$CODE_ONLY" ] && [ -e "/etc/systemd/system/${SERVICE_NAME}.service" ]; then
     echo "NOTE: a system-wide '$SERVICE_NAME' service exists on this machine (installed with"
     echo "      sudo). This install is separate: your own instance, under your own user."
     echo "      To update THAT one instead: sudo $0"
@@ -309,6 +344,113 @@ if [ -n "$PRE_WHY" ]; then
         exit 1
     fi
     echo ""
+fi
+
+# ================================================== 0.6 the unit, --code-only
+# The unit text lives here, before the copy, because --code-only compares it
+# with the installed unit before copying anything; step 4 writes it.
+
+unit_port() {   # port recorded in the existing unit/plist, if any
+    case "$MODE" in
+        macos) [ -f "$UNIT_FILE" ] && grep -A1 '<key>MYAGENT_PORT</key>' "$UNIT_FILE" \
+                   | sed -n 's:.*<string>\([0-9]*\)</string>.*:\1:p' ;;
+        *)     $SYSTEMCTL show -p Environment --value "$SERVICE_NAME" 2>/dev/null \
+                   | tr ' ' '\n' | sed -n 's/^MYAGENT_PORT=//p' ;;
+    esac
+}
+
+# Written into the unit only when the admin set it: the default is derived by
+# the server from $HOME, which systemd sets from User=.
+STATE_ENV=""
+[ -n "$MYAGENT_HOME" ] && STATE_ENV="Environment=MYAGENT_HOME=$MYAGENT_HOME"
+# --code-only asks whether THIS version's template would change the unit, so
+# the settings are the installed unit's: MYAGENT_HOME may reach the service
+# from a drop-in, and the unit must not look changed for it.
+if [ -n "$CODE_ONLY" ]; then
+    STATE_ENV="$(grep -m1 '^Environment=MYAGENT_HOME=' "$UNIT_FILE" || true)"
+fi
+
+systemd_unit() {   # the unit file, on stdout
+    local edit_cmd wanted extra="" state_env="$STATE_ENV"
+    if [ -n "$IS_USER_UNIT" ]; then
+        edit_cmd="systemctl --user edit $SERVICE_NAME"; wanted="default.target"
+    else
+        # A user unit runs as its owner by definition; a system unit must say.
+        edit_cmd="sudo systemctl edit $SERVICE_NAME"; wanted="multi-user.target"
+        extra="User=$RUN_USER"
+    fi
+    # Group-writable files, so the admin in the service group can edit them.
+    if [ "$MODE" = service ]; then extra="$extra
+UMask=0002"; fi
+    # The system unit of a user: HOME is derived from User= by systemd, but
+    # say it anyway: explicit beats a surprise when the home is moved later.
+    if [ -n "$USER_FALLBACK" ] && [ -z "$state_env" ]; then
+        state_env="Environment=MYAGENT_HOME=$RUN_HOME/myagent"
+    fi
+    if [ -n "$state_env" ]; then extra="$extra
+$state_env"; fi
+    cat <<EOF
+# GENERATED BY install.sh — REWRITTEN ON EVERY INSTALL (update.sh reinstalls
+# too), so edits made here are silently lost. Customize with a drop-in instead,
+# which every install leaves untouched:
+#     $edit_cmd
+# then add what you need, for example:
+#     [Service]
+#     Environment=MYAGENT_HOST=0.0.0.0            # expose on the LAN — set an API key FIRST
+#     Environment=MYAGENT_API_KEY=change-me       # pin the key (Settings turns read-only);
+#                                                 # normally set it in the UI instead: no restart
+#     Environment=MYAGENT_SSL_CERTFILE=/etc/myagent/fullchain.pem
+#     Environment=MYAGENT_SSL_KEYFILE=/etc/myagent/privkey.pem   # omit for a combined PEM
+# and restart the service.
+[Unit]
+Description=MyAgent - AI Agent Platform
+# network-online.target waits for actual connectivity (network.target does
+# not), so the messaging connectors don't start before DNS is resolvable.
+# They retry on their own anyway; this just avoids the noise at boot.
+Wants=network-online.target
+After=network.target network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=$INSTALL_DIR
+ExecStart=$INSTALL_DIR/server/.venv/bin/python $INSTALL_DIR/server/main.py
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+# The git checkout this copy came from: Settings -> Server checks for and
+# installs updates by running its update.sh (the copy has no .git).
+Environment="MYAGENT_SOURCE_DIR=$SOURCE_DIR"
+$extra
+# The API has no authentication by default and ships shell-executing tools: keep
+# it on localhost unless you know what you are doing (or front it with an
+# authenticating reverse proxy). Override in a drop-in (see header), not here.
+Environment=MYAGENT_HOST=127.0.0.1
+Environment=MYAGENT_PORT=$PORT
+
+[Install]
+WantedBy=$wanted
+EOF
+}
+
+# What the unit does, without its comments: a version whose unit differs
+# only in what it explains still installs with --code-only.
+unit_settings() { grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' || true; }
+
+if [ -n "$CODE_ONLY" ]; then
+    PORT="$(unit_port | head -1)"
+    if [ "$(systemd_unit | unit_settings)" != "$(unit_settings < "$UNIT_FILE")" ]; then
+        # A user's system unit is rewritten by install.sh run as that user (it
+        # takes sudo itself); the service account's only by root.
+        AS_ROOT=""; [ "$MODE" = service ] && AS_ROOT="sudo "
+        echo ""
+        echo "NOT INSTALLED: this version changes the service unit, which only root can rewrite."
+        echo "Run on the server: cd $SOURCE_DIR && ${AS_ROOT}./update.sh"
+        exit 3
+    fi
+    if [ -n "$CHECK" ]; then
+        echo "The service unit stays as it is: this version installs with --code-only."
+        exit 0
+    fi
 fi
 
 # ============================================================ 1. copy the code
@@ -686,6 +828,15 @@ else
     fi
 fi
 
+# --code-only stops here: what follows changes ownership, the unit and the
+# service, and the service restarts itself (routers/system.py).
+if [ -n "$CODE_ONLY" ]; then
+    echo ""
+    echo "=== Code refreshed in $INSTALL_DIR ==="
+    echo "The service runs it once it restarts; the unit was left as it is."
+    exit 0
+fi
+
 # Ownership: the venv and npm deps were just created by root. "$RUN_USER:" is
 # that user's login group — a hardcoded group of the same name exists on Debian
 # but not everywhere, and with set -e a missing group would kill the install.
@@ -711,18 +862,11 @@ if [ "$MODE" = service ]; then
 fi
 
 # ============================================================ 4. the service
-# Port: explicit > what the existing unit already uses > first free from 8888.
-# The probe binds for real (no SO_REUSEADDR, on all interfaces so a listener on
-# any address counts), which is why our own unit is stopped FIRST — otherwise
-# the instance we are about to restart would make every install hop a port.
-unit_port() {   # port recorded in the existing unit/plist, if any
-    case "$MODE" in
-        macos) [ -f "$UNIT_FILE" ] && grep -A1 '<key>MYAGENT_PORT</key>' "$UNIT_FILE" \
-                   | sed -n 's:.*<string>\([0-9]*\)</string>.*:\1:p' ;;
-        *)     $SYSTEMCTL show -p Environment --value "$SERVICE_NAME" 2>/dev/null \
-                   | tr ' ' '\n' | sed -n 's/^MYAGENT_PORT=//p' ;;
-    esac
-}
+# Port: explicit > what the existing unit already uses (unit_port, above) >
+# first free from 8888. The probe binds for real (no SO_REUSEADDR, on all
+# interfaces so a listener on any address counts), which is why our own unit is
+# stopped FIRST — otherwise the instance we are about to restart would make
+# every install hop a port.
 port_free() {
     "$VENV/bin/python" - "$1" <<'PYEOF'
 import socket, sys
@@ -757,11 +901,6 @@ case "$MODE" in
     service|root) has systemctl && HAVE_SYSTEMD=1 ;;
 esac
 
-# Written into the unit only when the admin set it: the default is derived by
-# the server from $HOME, which systemd sets from User=.
-STATE_ENV=""
-[ -n "$MYAGENT_HOME" ] && STATE_ENV="Environment=MYAGENT_HOME=$MYAGENT_HOME"
-
 # User mode without a user session (typical of `su - user` or a plain ssh login
 # without lingering: no XDG_RUNTIME_DIR, `systemctl --user` cannot talk to a
 # manager). First retry with the standard runtime dir; if there is still no
@@ -781,9 +920,6 @@ if [ "$MODE" = user ] && [ -z "$HAVE_SYSTEMD" ] && has systemctl && [ -d /etc/sy
         SERVICE_NAME="myagent-$RUN_USER"
         SYSTEMCTL="sudo systemctl"
         UNIT_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
-        # HOME is derived from User= by systemd, but say it anyway: explicit
-        # beats a surprise when the account's home is moved later.
-        [ -n "$STATE_ENV" ] || STATE_ENV="Environment=MYAGENT_HOME=$RUN_HOME/myagent"
         echo "  No systemd user session — installing system unit '$SERVICE_NAME' (runs as $RUN_USER)."
     fi
 fi
@@ -793,61 +929,8 @@ unit_write() {   # stdin -> $UNIT_FILE; /etc needs sudo
 }
 
 write_systemd_unit() {
-    local edit_cmd wanted extra=""
-    if [ -n "$IS_USER_UNIT" ]; then
-        edit_cmd="systemctl --user edit $SERVICE_NAME"; wanted="default.target"
-    else
-        # A user unit runs as its owner by definition; a system unit must say.
-        edit_cmd="sudo systemctl edit $SERVICE_NAME"; wanted="multi-user.target"
-        extra="User=$RUN_USER"
-    fi
-    # Group-writable files, so the admin in the service group can edit them.
-    if [ "$MODE" = service ]; then extra="$extra
-UMask=0002"; fi
-    if [ -n "$STATE_ENV" ]; then extra="$extra
-$STATE_ENV"; fi
     [ -n "$USER_FALLBACK" ] || mkdir -p "$(dirname "$UNIT_FILE")"
-    unit_write <<EOF
-# GENERATED BY install.sh — REWRITTEN ON EVERY INSTALL (update.sh reinstalls
-# too), so edits made here are silently lost. Customize with a drop-in instead,
-# which every install leaves untouched:
-#     $edit_cmd
-# then add what you need, for example:
-#     [Service]
-#     Environment=MYAGENT_HOST=0.0.0.0            # expose on the LAN — set an API key FIRST
-#     Environment=MYAGENT_API_KEY=change-me       # pin the key (Settings turns read-only);
-#                                                 # normally set it in the UI instead: no restart
-#     Environment=MYAGENT_SSL_CERTFILE=/etc/myagent/fullchain.pem
-#     Environment=MYAGENT_SSL_KEYFILE=/etc/myagent/privkey.pem   # omit for a combined PEM
-# and restart the service.
-[Unit]
-Description=MyAgent - AI Agent Platform
-# network-online.target waits for actual connectivity (network.target does
-# not), so the messaging connectors don't start before DNS is resolvable.
-# They retry on their own anyway; this just avoids the noise at boot.
-Wants=network-online.target
-After=network.target network-online.target
-
-[Service]
-Type=simple
-WorkingDirectory=$INSTALL_DIR
-ExecStart=$INSTALL_DIR/server/.venv/bin/python $INSTALL_DIR/server/main.py
-Restart=on-failure
-RestartSec=5
-Environment=PYTHONUNBUFFERED=1
-# The git checkout this copy came from: Settings -> Server checks for and
-# installs updates by running its update.sh (the copy has no .git).
-Environment="MYAGENT_SOURCE_DIR=$SOURCE_DIR"
-$extra
-# The API has no authentication by default and ships shell-executing tools: keep
-# it on localhost unless you know what you are doing (or front it with an
-# authenticating reverse proxy). Override in a drop-in (see header), not here.
-Environment=MYAGENT_HOST=127.0.0.1
-Environment=MYAGENT_PORT=$PORT
-
-[Install]
-WantedBy=$wanted
-EOF
+    systemd_unit | unit_write
 }
 
 write_plist() {

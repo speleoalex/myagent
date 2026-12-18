@@ -303,9 +303,11 @@ service it finds (your user unit, or the system-wide one — with sudo, in the
 same mode it was installed). If the checkout has commits GitHub does not have, or
 uncommitted edits to tracked files, **nothing is overwritten** — the script
 explains why and exits with code 2. `--check` reports what would happen
-without changing anything; `--no-deploy` updates the checkout only. After a
-reinstall it also refreshes the connectors plugin when it is installed under
-your own `~/myagent`, or, run with sudo, under the service account's.
+without changing anything; `--no-deploy` updates the checkout only. When the
+checkout is already up to date but the installed copy is older (an install
+step that stopped, or `--no-deploy`), it reinstalls. After a reinstall it also
+refreshes the connectors plugin when it is installed under your own
+`~/myagent`, or, run with sudo, under the service account's.
 
 Run it as the checkout's owner, or with sudo: `sudo ./update.sh` is the way
 for a service-account install whose checkout belongs to `myagent` — git then
@@ -317,11 +319,21 @@ The same is available from the UI, under *Settings → Updates and plugins*:
 `update.sh` and reloads the page once the service is back. The installed copy
 knows its checkout because `install.sh` records it in the unit
 (`MYAGENT_SOURCE_DIR`), so re-run `install.sh` once on an older install. The
-install button is offered only for a per-user (`systemctl --user`) install
-owned by the checkout's owner: the update has to outlive the restart it
-causes, so it runs as a `systemd-run --user` unit of its own, and a system
-unit would need sudo. Elsewhere the page checks and shows the command to run.
-Its output goes to `~/myagent/logs/update.log`.
+install button needs the checkout to belong to the user the service runs as,
+and one of:
+
+- a per-user install (`systemctl --user`): the update runs as a
+  `systemd-run --user` unit of its own, so it outlives the restart it causes,
+  and reinstalls the unit too;
+- a system unit that does not run as root (the service account, or a user
+  without a systemd session): `update.sh --code-only` refreshes the code and
+  its dependencies as that user, leaves the unit as it is, and the server then
+  restarts itself in place, once no answer is being generated. A version that
+  changes the unit cannot go in that way: the page says so and shows
+  `sudo ./update.sh`, which installs it, unit included.
+
+A service running as root, or on macOS, gets the check and the command to
+run. The output goes to `~/myagent/logs/update.log`.
 
 ## Uninstalling
 
