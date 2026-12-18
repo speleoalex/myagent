@@ -9,7 +9,8 @@
 const { html, render, useState, useEffect, useLayoutEffect, useRef } = htmPreact;
 
 /** A phone or a tablet: Enter is a new line there, and a focus raises the
- *  keyboard. */
+ *  keyboard.
+ *  @returns {boolean} */
 const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
 
 const Pages = {
@@ -17,14 +18,18 @@ const Pages = {
     // True while a form holds unsaved changes (components/form-page.js).
     unsaved: false,
 
-    /** Register a component under the path of the file that calls this. */
+    /** Register a component under the path of the file that calls this.
+     *  @param {(props: { args: string[], query: Record<string, string> }) => Child} component */
     define(component) {
-        const file = new URL(document.currentScript.src).pathname;
+        const file = new URL(/** @type {HTMLScriptElement} */ (document.currentScript).src).pathname;
         this.routes[file.replace(/^.*\/pages\//, '').replace(/\.js$/, '')] = component;
     },
 
     /** Show the page for a hash path, split on "/": the home when no file
-     *  answers it, so every URL lands on a page. */
+     *  answers it, so every URL lands on a page.
+     *  @param {Element} container
+     *  @param {string[]} parts
+     *  @param {Record<string, string>} query */
     show(container, parts, query) {
         let n = parts.length;
         while (n > 0 && !this.routes[parts.slice(0, n).join('/')]) n--;
@@ -35,9 +40,11 @@ const Pages = {
 
 /** GET `path` when the component mounts; an empty path asks nothing. Returns
  *  [data, reload, error]: data is undefined while loading (or not asked) and
- *  null when the request failed. */
+ *  null when the request failed.
+ *  @param {string} path
+ *  @returns {[data: any, reload: () => Promise<void>, error: Error | undefined]} */
 function useApi(path) {
-    const [result, setResult] = useState({});
+    const [result, setResult] = useState(/** @type {{ data?: any, error?: Error }} */ ({}));
     const load = () => App.api('GET', path).then(
         data => setResult({ data }),
         error => setResult({ data: null, error }));
@@ -45,7 +52,9 @@ function useApi(path) {
     return [result.data, load, result.error];
 }
 
-/** Call `fn` every `ms` while `ms` is not 0. */
+/** Call `fn` every `ms` while `ms` is not 0.
+ *  @param {() => void} fn
+ *  @param {number} ms */
 function useInterval(fn, ms) {
     const latest = useRef(fn);
     latest.current = fn;
@@ -58,7 +67,10 @@ function useInterval(fn, ms) {
 
 /** After a restart in place, reload the page once the new server answers.
  *  The pid survives a restart, so the marker of the new server is boot_id.
- *  `timer` is the caller's ref, cleared when its component goes away. */
+ *  `timer` is the caller's ref, cleared when its component goes away.
+ *  @param {string} boot
+ *  @param {{ current: any }} timer
+ *  @param {() => void} onTimeout */
 function reloadAfterRestart(boot, timer, onTimeout) {
     const started = Date.now();
     const tick = async () => {

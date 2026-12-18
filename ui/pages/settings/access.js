@@ -8,7 +8,8 @@
 function Access() {
     const [key, reload, error] = useApi('/system/api-key');
     const own = useRef();
-    if (key === undefined) return null;
+    const wait = pending(key, error);
+    if (wait) return wait;
 
     // On success the key is adopted in THIS browser too: the next request
     // already goes through the new gate.
@@ -38,7 +39,6 @@ function Access() {
         }
     };
 
-    if (!key) return html`<p class="text-danger mt-3">${error.message}</p>`;
     if (!key.editable) {
         return html`<${Section}>
             <p><i class="bi bi-lock"></i> ${i18n('settings.apiKeyEnv', { env: key.env_var })}</p>
@@ -70,5 +70,5 @@ function Access() {
     <//>`;
 }
 
-Pages.define(() => html`<${SettingsPage} tab="#/settings/access"><${Access} /><//>`);
+Pages.define(() => html`<${SettingsPage}><${Access} /><//>`);
 }

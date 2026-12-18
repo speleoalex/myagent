@@ -1,3 +1,4 @@
+'use strict';
 /** A textarea for code, coloured as it is typed.
  *
  *  The textarea stays the real control: its text is transparent and a <pre>
@@ -9,8 +10,7 @@
  *  `language`: 'json', 'markdown', or omitted for a tool script, whose
  *  shebang says which interpreter runs it. `tabs`: Tab writes four spaces
  *  instead of leaving the field. */
-'use strict';
-{
+const CodeField = (() => {
 const KEYWORDS = {
     python: 'and as assert async await break class continue def del elif else except False finally for from global if import in is lambda None nonlocal not or pass raise return True try while with yield',
     bash: 'case do done elif else esac exit fi for function if in local read return set shift then until while',
@@ -83,7 +83,8 @@ function highlight(text, language) {
     return out + escapeHtml(text.slice(at)) + '\n';
 }
 
-function CodeField({ value, onInput, language, rows = 10, tabs = false }) {
+/** @param {{ value: string, onInput: (value: string) => void, language?: 'json' | 'markdown', rows?: number, tabs?: boolean }} props */
+return function CodeField({ value, onInput, language, rows = 10, tabs = false }) {
     const colours = useRef();
     const keyDown = event => {
         if (!tabs || event.key !== 'Tab' || event.shiftKey) return;
@@ -100,7 +101,5 @@ function CodeField({ value, onInput, language, rows = 10, tabs = false }) {
                   onInput=${event => onInput(event.target.value)} onKeyDown=${keyDown}
                   onScroll=${event => { colours.current.scrollTop = event.target.scrollTop; }}></textarea>
     </div>`;
-}
-
-window.CodeField = CodeField;
-}
+};
+})();

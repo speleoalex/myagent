@@ -1,7 +1,10 @@
 /** One block of a page, titled unless it is the only one. What a new user needs is in `children`; the rest
  *  goes in `advanced`, closed until asked for. `changed` counts the advanced
  *  values that differ from their default, so a closed block still says it holds
- *  something. `closed` folds the whole section (an import box). */
+ *  something. `closed` folds the whole section (an import box), `open` shows
+ *  it and its advanced block unfolded.
+ *  @param {{ id?: string, icon?: string, title?: string, children?: Child, advanced?: Child, changed?: number,
+ *            closed?: boolean, open?: boolean }} props */
 function Section({ id, icon, title, children, advanced, changed = 0, closed, open }) {
     const [seen, setSeen] = useState(!closed || open);
     const heading = html`<i class=${'bi ' + icon}></i> ${title}`;
@@ -9,7 +12,7 @@ function Section({ id, icon, title, children, advanced, changed = 0, closed, ope
         ${children}
         ${advanced && html`<details class="advanced" open=${open}>
             <summary>${i18n('common.advanced')}
-                ${changed > 0 && html` <span class="badge text-bg-secondary fw-normal">${i18n('common.changed', { n: changed })}</span>`}
+                ${changed > 0 && html`<${Badge}>${i18n('common.changed', { n: changed })}<//>`}
             </summary>
             ${advanced}
         </details>`}`;

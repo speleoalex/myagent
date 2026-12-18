@@ -26,7 +26,7 @@ function Found({ checked, onChange, head, badges, excerpt, children }) {
     </div>`;
 }
 
-const badge = (label, style = 'text-bg-light border') => html` <span class=${'badge fw-normal ' + style}>${i18n(label)}</span>`;
+const badge = (label, tone = 'light') => html`<${Badge} tone=${tone}>${i18n(label)}<//>`;
 
 /** A group of the preview: always drawn, saying so when it found nothing. */
 function Group({ icon, title, hint, items, children }) {
@@ -114,7 +114,7 @@ function ForgetTopic({ id, topic }) {
                 </div>
             <//>
         </form>
-        ${found === undefined && html`<div class="spinner-border spinner-border-sm"></div>`}
+        ${found === undefined && html`<${Spinner} />`}
         ${found === null && html`<p class="text-danger">${i18n('memory.loadError')}</p>`}
         ${found && html`
             <${Group} icon="bi-journal-text" title=${i18n('memory.groupMemory')}
@@ -123,7 +123,7 @@ function ForgetTopic({ id, topic }) {
                           checked=${picked.chunks.includes(chunk.id)} onChange=${toggle('chunks', chunk.id)}
                           head=${chunk.kind === 'index' ? chunk.id : formatWhen(chunk.date)} excerpt=${chunk.excerpt}
                           badges=${html`${badge('memory.kind_' + chunk.kind)}${badge(chunk.certain ? 'memory.certain' : 'memory.candidate',
-                                                                                    chunk.certain ? 'text-bg-primary' : 'text-bg-secondary')}`} />`)} />
+                                                                                    chunk.certain ? 'primary' : 'secondary')}`} />`)} />
             ${found.topics.length > 0 && html`<${Group} icon="bi-tags" title=${i18n('memory.groupTopics')} hint=${i18n('memory.groupTopicsHint')}
                       items=${found.topics.map(other => html`<${Found} key=${other.topic} head=${other.topic} excerpt=${other.excerpt}>
                           <a class="btn btn-sm btn-outline-secondary" href=${forgetUrl(id, other.topic)}>${i18n('memory.forget')}</a>
@@ -133,9 +133,9 @@ function ForgetTopic({ id, topic }) {
                       items=${found.sessions.map(session => html`<${Found} key=${session.id}
                           head=${session.title || session.id} excerpt=${session.excerpt}
                           badges=${html`<small class="text-secondary">${formatWhen(session.updated_at)}</small>
-                              ${session.source && html` <span class="badge fw-normal text-bg-light border">${session.source}</span>`}
-                              ${session.relearn && badge('memory.relearn', 'text-bg-warning')}
-                              ${session.busy && badge('memory.busy', 'text-bg-secondary')}`}>
+                              ${session.source && html`<${Badge} tone="light">${session.source}<//>`}
+                              ${session.relearn && badge('memory.relearn', 'warning')}
+                              ${session.busy && badge('memory.busy', 'secondary')}`}>
                           <select class="form-select form-select-sm w-auto" aria-label=${i18n('memory.sessionAction')} disabled=${session.busy}
                                   value=${picked.sessions[session.id] || ''} onChange=${e => choose(session.id, e.target.value)}>
                               <option value="">${i18n('memory.sessionKeep')}</option>
@@ -168,15 +168,15 @@ function MemoryList({ id }) {
     const [words, setWords] = useState('');
     const rows = memory === undefined ? undefined : (memory?.topics || []).map(entry => ({
         key: entry.topic, href: forgetUrl(id, entry.topic), title: entry.topic,
-        badges: !entry.listed && badge('memory.unlisted', 'text-bg-secondary'),
+        badges: !entry.listed && badge('memory.unlisted', 'secondary'),
         detail: [entry.text, entry.verified && i18n('memory.verified', { date: entry.verified }),
                  i18n('memory.chunkCount', { n: entry.chunks })].filter(Boolean).join(' · '),
-        actions: [{ label: i18n('memory.forget'), icon: 'bi-eraser', danger: true, onClick: () => { location.hash = forgetUrl(id, entry.topic); } }],
+        open: { label: i18n('memory.forget'), icon: 'bi-eraser', danger: true },
     }));
     return html`<div class="page-narrow">
         ${memory && !memory.enabled && html`<div class="alert alert-secondary">${i18n('memory.off')}</div>`}
         <${List} icon="bi-journal-text" title=${i18n('memory.title', { name: agent ? App.agentName(agent) : id })} rows=${rows}
-                 empty=${failed ? i18n('memory.loadError') : i18n('memory.empty')} />
+                 empty=${i18n('memory.empty')} error=${failed && i18n('memory.loadError')} />
         ${memory && html`<${Section} icon="bi-eye" title=${i18n('memory.promptTitle')}>
             <div class="form-text mt-0 mb-2">${i18n('memory.promptHint')}</div>
             ${memory.prompt ? html`<pre class="update-output small mb-0">${memory.prompt}</pre>`

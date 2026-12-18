@@ -7,11 +7,11 @@
 /** What is unusual about a skill; the edit page shows the same badges. */
 function skillBadges(skill) {
     return html`
-        ${skill.modified && html` <span class="badge fw-normal text-bg-warning">${i18n('skills.modified')}</span>`}
-        ${!skill.enabled && html` <span class="badge fw-normal text-bg-secondary">${i18n('skills.off')}</span>`}
-        ${!skill.model_invocable && html` <span class="badge fw-normal text-bg-light border">${i18n('skills.userOnly')}</span>`}
-        ${!skill.user_invocable && html` <span class="badge fw-normal text-bg-light border">${i18n('skills.agentOnly')}</span>`}
-        ${!skill.valid && html` <span class="badge fw-normal text-bg-danger" title=${i18n('skills.invalidHint')}>${i18n('skills.invalid')}</span>`}`;
+        ${skill.modified && html`<${Badge} tone="warning">${i18n('skills.modified')}<//>`}
+        ${!skill.enabled && html`<${Badge}>${i18n('skills.off')}<//>`}
+        ${!skill.model_invocable && html`<${Badge} tone="light">${i18n('skills.userOnly')}<//>`}
+        ${!skill.user_invocable && html`<${Badge} tone="light">${i18n('skills.agentOnly')}<//>`}
+        ${!skill.valid && html`<${Badge} tone="danger" title=${i18n('skills.invalidHint')}>${i18n('skills.invalid')}<//>`}`;
 }
 
 // The functions below stay local to this block.
@@ -39,7 +39,6 @@ function Skills() {
             detail: [skill.description, skill.tools.length && i18n('skills.needsTools', { tools: skill.tools.join(', ') })]
                 .filter(Boolean).join(' · '),
             actions: [
-                { label: i18n('common.edit'), icon: 'bi-pencil', onClick: () => { location.hash = href; } },
                 { label: i18n(skill.enabled ? 'skills.switchOff' : 'skills.switchOn'), icon: skill.enabled ? 'bi-pause' : 'bi-check-lg',
                   onClick: () => request('PUT', `${path}/enabled`, { enabled: !skill.enabled },
                                          skill.enabled ? 'skills.switchedOff' : 'skills.switchedOn') },
@@ -52,14 +51,11 @@ function Skills() {
         };
     };
 
-    return html`
-        <${Tabs} items=${TOOLS_TABS} />
-        <${List} icon="bi-journal-text" title=${i18n('skills.title')} add=${{ href: '#/tools/skills/edit', label: i18n('skills.new') }}
-                 rows=${skills === undefined ? undefined : (skills || []).map(row)}
-                 empty=${failed ? i18n('skills.loadError') : i18n('skills.sectionCustomEmpty')}
-                 groups=${[['custom', i18n('skills.sectionCustom'), i18n('skills.sectionCustomHint')],
-                           ['builtin', i18n('skills.sectionBuiltin'), i18n('skills.sectionBuiltinHint')]]} />
-        <p class="form-text mt-3">${i18n('skills.intro')}</p>`;
+    return html`<${List} tabs=${TOOLS_TABS} add=${{ href: '#/tools/skills/edit', label: i18n('skills.new') }}
+        rows=${skills === undefined ? undefined : (skills || []).map(row)}
+        empty=${i18n('skills.sectionCustomEmpty')} error=${failed && i18n('skills.loadError')} hint=${i18n('skills.intro')}
+        groups=${[['custom', i18n('skills.sectionCustom'), i18n('skills.sectionCustomHint')],
+                  ['builtin', i18n('skills.sectionBuiltin'), i18n('skills.sectionBuiltinHint')]]} />`;
 }
 
 Pages.define(Skills);

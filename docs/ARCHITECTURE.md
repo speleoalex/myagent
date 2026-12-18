@@ -1161,6 +1161,21 @@ UI strings go through `i18n('key')` with one dictionary per language in
 a key a language lacks is shown in English, but every dictionary is kept
 complete. No build step; Bootstrap is vendored under `ui/vendor/`.
 
+Types are JSDoc comments, and nothing compiles them. `jsconfig.json` turns on
+`checkJs` for `ui/`, so an editor that speaks TypeScript (VS Code does, out of
+the box) underlines a wrong call as it is typed; `npx -p typescript tsc -p
+jsconfig.json` runs the same check from a shell and must print nothing.
+TypeScript is not a dependency of the project. The UI's files are plain
+scripts sharing one scope, so a `@typedef` in one of them (`ListRow` in
+`ui/components/list.js`, `Answer` in `ui/lib/chat-turn.js`) is known to all
+the others; `types/ui.d.ts` only declares what comes from the vendored
+scripts. The common components in `ui/components/` are typed, with what
+they are built on (the hooks in `ui/lib/pages.js`, the chat messages in
+`ui/lib/chat-turn.js`); the rest gets types where it needs them. The check reads
+the body of a component and every plain function call. What a page writes
+inside an `` html`...` `` template, the props it hands a component included,
+is a string to it and goes unchecked.
+
 Assistant answers go through a small hand-rolled Markdown renderer in
 `chat.js`. LaTeX math (`$…$`, `$$…$$`, `\(…\)`, `\[…\]`) is rendered by KaTeX,
 vendored in `ui/vendor/katex/` — **MathML output only**, so no stylesheet and

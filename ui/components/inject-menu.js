@@ -13,11 +13,22 @@
  * page. The search looks through all of them at once.
  */
 
+/** The rows of GET /chat/inject, and a tool of this device as the page
+ *  gives it.
+ *  @typedef {{ id: string, description: string, argument_hint?: string, runs_on?: string, lend: string[],
+ *              missing: string[] }} InjectSkill
+ *  @typedef {{ id: string, name: string, description: string, group: string, tokens: number,
+ *              state: 'on' | 'gate' | 'lend' | 'locked' | null }} InjectTool
+ *  @typedef {{ name: string, icon: string, label: string, on: boolean }} DeviceToggle */
+
 // Up to this many tools are one list; more are reached by category.
 const FLAT_TOOLS = 8;
 
 /** The skills matching `query` ("" = all): by id, `_` read as `-` as the
- *  server does, and with `described` by description too. */
+ *  server does, and with `described` by description too.
+ *  @param {InjectSkill[]} skills
+ *  @param {string} query
+ *  @param {boolean} [described] */
 function matchSkills(skills, query, described = false) {
     const q = query.toLowerCase();
     const id = q.replace(/_/g, '-');
@@ -27,7 +38,8 @@ function matchSkills(skills, query, described = false) {
 
 /** One button per skill: `/id [hint]`, what it does, and what picking it
  *  brings. `active` is the row the keyboard is on. A skill no agent can run
- *  is shown, disabled, with the tools it lacks. */
+ *  is shown, disabled, with the tools it lacks.
+ *  @param {{ skills: InjectSkill[], active?: number, name: (id: string) => string, onPick: (skill: InjectSkill) => void }} props */
 function SkillList({ skills, active = -1, name, onPick }) {
     if (!skills.length) return html`<div class="dropdown-item-text small text-secondary">${i18n('chat.injectNone')}</div>`;
     return skills.map((skill, index) => html`<button type="button" key=${skill.id}
@@ -43,11 +55,13 @@ function SkillList({ skills, active = -1, name, onPick }) {
 }
 
 /** A tool the turn always has, or that only the agent's page can grant: it
- *  is shown and not picked. */
+ *  is shown and not picked.
+ *  @param {InjectTool} tool */
 const isFixed = tool => tool.state === 'on' || tool.state === 'locked';
 
 /** A tool of the menu. `on` = switched on for this chat. The text has the
- *  whole width but the switch: on a phone a column more wraps every name. */
+ *  whole width but the switch: on a phone a column more wraps every name.
+ *  @param {{ tool: InjectTool, on: boolean, onToggle: () => void }} props */
 function ToolItem({ tool, on, onToggle }) {
     const fixed = isFixed(tool);
     return html`<button type="button" class="dropdown-item inject-item d-flex align-items-start gap-2" title=${tool.id}
@@ -63,7 +77,8 @@ function ToolItem({ tool, on, onToggle }) {
     </button>`;
 }
 
-/** A tool of this device, as {name, icon, label, on}. */
+/** A tool of this device.
+ *  @param {{ tool: DeviceToggle, onToggle: () => void }} props */
 function DeviceItem({ tool, onToggle }) {
     return html`<button type="button" class="dropdown-item inject-item d-flex align-items-center gap-2"
             role="menuitemcheckbox" aria-checked=${tool.on} onClick=${onToggle}>
@@ -73,7 +88,8 @@ function DeviceItem({ tool, onToggle }) {
 }
 
 /** A row that opens a page of the menu, or (`back`) the one it came from.
- *  `count` is how many rows the page holds, `on` how many are switched on. */
+ *  `count` is how many rows the page holds, `on` how many are switched on.
+ *  @param {{ icon?: string, label: string, count?: number, on?: number, back?: boolean, onClick: () => void }} props */
 function NavItem({ icon, label, count, on = 0, back, onClick }) {
     return html`<button type="button" class="dropdown-item inject-item d-flex align-items-center gap-2" onClick=${onClick}>
         <i class=${'bi ' + (back ? 'bi-chevron-left' : icon)}></i><span class="me-auto">${label}</span>
@@ -83,15 +99,23 @@ function NavItem({ icon, label, count, on = 0, back, onClick }) {
     </button>`;
 }
 
+/** @typedef {Object} InjectMenuProps
+ *  @property {'menu' | 'slash' | null} open 'menu' is the button; 'slash' is `/` typed at the start of the
+ *      message: the skills matching `query`, `active` the highlighted one, driven by the page's keys
+ *  @property {{ skills: InjectSkill[], tools: InjectTool[] }} [data] GET /chat/inject
+ *  @property {string} [query]
+ *  @property {number} [active]
+ *  @property {string[]} chatTools the ids switched on for the chat
+ *  @property {DeviceToggle[]} device this browser's tools
+ *  @property {boolean} [cloud] the answering model is remote: say so beside the device's tools
+ *  @property {boolean} [disabled]
+ *  @property {(id: string) => string} name an agent's name
+ *  @property {{ toggle: () => void, close: () => void, attach: () => void, pickSkill: (skill: InjectSkill) => void,
+ *               toggleTool: (id: string) => void, toggleDevice: (tool: DeviceToggle) => void }} on the page's actions
+ */
+
 /** The "+" button and its panel, drawn inside the composer.
- *
- *  `open` is null, 'menu' (the button) or 'slash' (`/` typed at the start of
- *  the message: the skills matching `query`, `active` the highlighted one,
- *  driven by the page's keys).
- *  `data` is GET /chat/inject, `chatTools` the ids switched on for the chat,
- *  `device` this browser's tools as {name, icon, label, on}, `cloud` warns
- *  that the answering model is remote. `on` holds the page's actions:
- *  toggle, close, attach, pickSkill(row), toggleTool(id), toggleDevice(tool). */
+ *  @param {InjectMenuProps} props */
 function InjectMenu({ open, data, query = '', active = 0, chatTools, device, cloud, disabled, name, on }) {
     const [search, setSearch] = useState('');
     // What the menu shows without a search: null (the first page), 'skills'
@@ -146,18 +170,19 @@ function InjectMenu({ open, data, query = '', active = 0, chatTools, device, clo
     const skills = open === 'slash' ? matchSkills(data?.skills || [], query) : matchSkills(data?.skills || [], q, true);
     const tools = (data?.tools || []).filter(tool => has(tool.id, tool.name, tool.description));
     const devices = device.filter(tool => has(tool.name, i18n(tool.label), i18n('chat.injectDevice')));
+    /** @type {Record<string, InjectTool[]>} */
     const groups = {};
     tools.forEach(tool => (groups[tool.group || ''] ||= []).push(tool));
-    const groupNames = Object.keys(groups).sort((a, b) => (a === '') - (b === '') || a.localeCompare(b));
+    const groupNames = Object.keys(groups).sort((a, b) => +(a === '') - +(b === '') || a.localeCompare(b));
     const groupLabel = key => key || i18n('chat.injectOther');
-    const switchedOn = list => list.filter(tool => chatTools.includes(tool.id)).length;
+    const switchedOn = (/** @type {InjectTool[]} */ list) => list.filter(tool => chatTools.includes(tool.id)).length;
 
     const header = key => html`<div class="dropdown-header">${i18n(key)}</div>`;
     const none = html`<div class="dropdown-item-text small text-secondary">${i18n('chat.injectNone')}</div>`;
     const skillList = html`<${SkillList} skills=${skills} active=${open === 'slash' ? active : -1} name=${name} onPick=${on.pickSkill} />`;
     // Those that can be picked first (the others only say why they cannot),
     // then by name: the order of the registry changes with a restart.
-    const toolList = list => [...list].sort((a, b) => isFixed(a) - isFixed(b) || a.name.localeCompare(b.name)).map(tool => html`<${ToolItem} key=${tool.id}
+    const toolList = (/** @type {InjectTool[]} */ list) => [...list].sort((a, b) => +isFixed(a) - +isFixed(b) || a.name.localeCompare(b.name)).map(tool => html`<${ToolItem} key=${tool.id}
         tool=${tool} on=${chatTools.includes(tool.id)} onToggle=${() => on.toggleTool(tool.id)} />`);
     const deviceList = devices.map(tool => html`<${DeviceItem} key=${tool.name} tool=${tool} onToggle=${() => on.toggleDevice(tool)} />`);
 

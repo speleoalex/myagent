@@ -1,8 +1,15 @@
+/** One thing the "⋯" menu can do.
+ *  @typedef {{ label: string, icon: string, onClick: () => void, danger?: boolean }} MenuAction */
+
+/** What `cond && {...}` leaves when the condition does not hold.
+ *  @typedef {false | null | undefined | '' | 0} Falsy */
+
 /** The "⋯" button of a row or a page: everything that can be done to one
- *  thing, in the same place everywhere. An action is { label, icon, onClick,
- *  danger }; a false entry is skipped, so callers can write `cond && {...}`. */
+ *  thing, in the same place everywhere. A false entry is skipped, so callers
+ *  can write `cond && {...}`.
+ *  @param {{ actions: (MenuAction | Falsy)[] }} props */
 function ActionMenu({ actions }) {
-    const shown = actions.filter(Boolean);
+    const shown = /** @type {MenuAction[]} */ (actions.filter(Boolean));
     if (!shown.length) return null;
     return html`<div class="dropdown">
         <button type="button" class="btn btn-outline-secondary" data-bs-toggle="dropdown"

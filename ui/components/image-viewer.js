@@ -33,9 +33,9 @@ const ImageViewer = {
         this._installed = true;
 
         document.addEventListener('click', (e) => {
-            const el = e.target.closest('.res-thumb, .msg-content .md-img');
+            const el = /** @type {Element} */ (e.target).closest('.res-thumb, .msg-content .md-img');
             if (!el || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
-            const img = el.tagName === 'IMG' ? el : el.querySelector('img');
+            const img = /** @type {HTMLImageElement} */ (el.tagName === 'IMG' ? el : el.querySelector('img'));
             if (!img) return;
             // .res-thumb stays a real <a href>: only the plain left click is
             // taken, so middle-click and "open link in new tab" keep working.
@@ -65,7 +65,10 @@ const ImageViewer = {
     },
 
     /** `path` is the workspace path when we know it (it buys the download link
-     * and a correct api key); `src` is what the thumbnail already loaded. */
+     * and a correct api key); `src` is what the thumbnail already loaded.
+     * @param {string} path
+     * @param {string} src
+     * @param {string} title */
     open(path, src, title) {
         if (this._el) return this._show(path, src, title);
 

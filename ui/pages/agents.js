@@ -5,8 +5,7 @@
  */
 'use strict';
 
-const STATE_STYLES = { running: 'text-bg-primary', idle: 'text-bg-success', retrying: 'text-bg-warning',
-                       error: 'text-bg-danger', rate_limited: 'text-bg-warning' };
+const STATE_TONES = { running: 'primary', idle: 'success', retrying: 'warning', error: 'danger', rate_limited: 'warning' };
 
 /** The autonomy state in words. */
 const agentStateLabel = state => {
@@ -29,23 +28,25 @@ function wakeSummary(status) {
     ].filter(Boolean);
 }
 
-/** Every badge the list can show, as [style, icon, label]: a row and the
+/** Every badge the list can show, as [tone, icon, label]: a row and the
  *  legend draw it from here, so the two cannot disagree. A live agent's
- *  colour follows its autonomy state. */
+ *  colour follows its autonomy state.
+ *  @type {Record<string, [tone: Tone, icon: string, label: string]>} */
 const AGENT_BADGES = {
-    live: ['text-bg-success', 'bi-broadcast', 'agents.liveBadge'],
-    autonomous: ['text-bg-info', 'bi-lightbulb', 'agents.autonomousBadge'],
-    disabled: ['text-bg-secondary', '', 'agents.disabled'],
-    modified: ['text-bg-warning', '', 'agents.statusModified'],
-    sandbox: ['text-bg-light border', 'bi-shield-lock', 'agents.sandboxBadge'],
-    folderMissing: ['text-bg-danger', 'bi-folder-x', 'agents.folderMissingBadge'],
-    skillWarning: ['text-bg-danger', 'bi-journal-x', 'agents.skillWarningBadge'],
+    live: ['success', 'bi-broadcast', 'agents.liveBadge'],
+    autonomous: ['info', 'bi-lightbulb', 'agents.autonomousBadge'],
+    disabled: ['secondary', '', 'agents.disabled'],
+    modified: ['warning', '', 'agents.statusModified'],
+    sandbox: ['light', 'bi-shield-lock', 'agents.sandboxBadge'],
+    folderMissing: ['danger', 'bi-folder-x', 'agents.folderMissingBadge'],
+    skillWarning: ['danger', 'bi-journal-x', 'agents.skillWarningBadge'],
 };
 
-const agentBadge = (kind, { style, title, suffix = '' } = {}) => {
+/** @param {string} kind
+ *  @param {{ tone?: Tone, title?: string, suffix?: string }} [how] */
+const agentBadge = (kind, { tone, title, suffix = '' } = {}) => {
     const [base, icon, label] = AGENT_BADGES[kind];
-    return html` <span class=${'badge fw-normal ' + (style || base)} title=${title}>
-        ${icon && html`<i class=${'bi ' + icon}></i> `}${i18n(label)}${suffix}</span>`;
+    return html`<${Badge} tone=${tone || base} icon=${icon} title=${title}>${i18n(label)}${suffix}<//>`;
 };
 
 // The functions below stay local to this block.
@@ -81,7 +82,7 @@ function ImportPackage() {
         try {
             const result = await send(file, false);
             if (!result) return;
-            App.toast(i18n('agents.imported', { id: result.agent_id }));
+            App.toast(i18n('agents.packageImported', { id: result.agent_id }));
             // What the package could not bring: the agent will not work until
             // it is there, so it is listed and not left to be discovered.
             const missing = [
@@ -106,7 +107,7 @@ function ImportPackage() {
 }
 
 function Agents() {
-    const [agents, reloadAgents] = useApi('/agents');
+    const [agents, reloadAgents, failed] = useApi('/agents');
     const [native, reloadNative] = useApi('/agents/native');
     const [status] = useApi('/autonomy/status');
     const reload = () => { reloadAgents(); reloadNative(); };
@@ -137,7 +138,7 @@ function Agents() {
                      tools === 1 ? i18n('agents.toolsBadgeOne') : i18n('agents.toolsBadge', { count: tools }),
                      I18n.native(agent.description)].filter(Boolean).join(' · '),
             badges: html`
-                ${agent.live && agentBadge('live', { style: STATE_STYLES[state] || 'text-bg-secondary',
+                ${agent.live && agentBadge('live', { tone: STATE_TONES[state] || 'secondary',
                     title: wakeSummary((status || {})[agent.id]).join(' · '),
                     suffix: state !== 'idle' ? ': ' + agentStateLabel(state) : '' })}
                 ${agent.autonomous_on && agentBadge('autonomous')}
@@ -148,7 +149,6 @@ function Agents() {
                 ${(agent.skill_warnings || []).length > 0 && agentBadge('skillWarning', { title: skillWarningText(agent.skill_warnings) })}`,
             actions: [
                 { label: i18n('agents.chat'), icon: 'bi-chat-dots', onClick: () => { location.hash = `#/chat/${encodeURIComponent(agent.id)}`; } },
-                { label: i18n('common.edit'), icon: 'bi-pencil', onClick: () => { location.hash = href; } },
                 { label: i18n('agents.preview'), icon: 'bi-diagram-3', onClick: () => showAgentPreview(agent, agents) },
                 { label: i18n('agents.memory'), icon: 'bi-journal-text', onClick: () => { location.hash = `#/agents/memory/${encodeURIComponent(agent.id)}`; } },
                 { label: i18n('agents.clone'), icon: 'bi-copy', onClick: () => { location.hash = `#/agents/edit?from=${encodeURIComponent(agent.id)}`; } },
@@ -176,7 +176,7 @@ function Agents() {
     const rows = agents === undefined ? undefined : (agents || []).map(row).concat(absent.map(missing));
     return html`
         <${List} icon="bi-cpu" title=${i18n('agents.title')} add=${{ href: '#/agents/edit', label: i18n('agents.new') }}
-                 rows=${rows} empty=${i18n('agents.empty')}
+                 rows=${rows} empty=${i18n('agents.empty')} error=${failed?.message}
                  groups=${absent.length ? [['installed', i18n('agents.sectionInstalled')],
                                            ['missing', i18n('agents.sectionMissing'), i18n('agents.missingHint')]] : undefined} />
         <div class="mt-4"><${BadgeLegend} /></div>

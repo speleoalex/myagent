@@ -157,7 +157,7 @@ function Settings() {
         s.discard();
         look.discard();
     };
-    return html`<${SettingsPage} tab="#/settings" s=${s} ready=${ready} onSave=${save} onDiscard=${discard}
+    return html`<${SettingsPage} s=${s} ready=${ready} onSave=${save} onDiscard=${discard}
             dirty=${s.dirty || look.dirty}>
         ${ready && html`
             <${InstallApp} />

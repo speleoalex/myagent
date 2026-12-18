@@ -116,14 +116,14 @@ const App = {
         // iOS reads the home-screen name from this meta at "Add to Home
         // Screen" time, not from the manifest; Android colors the installed
         // app's title bar from theme-color. Same fallbacks as the brand.
-        const appTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+        const appTitle = /** @type {HTMLMetaElement} */ (document.querySelector('meta[name="apple-mobile-web-app-title"]'));
         if (appTitle) appTitle.content = label || 'MyAgent';
-        const themeMeta = document.querySelector('meta[name="theme-color"]');
+        const themeMeta = /** @type {HTMLMetaElement} */ (document.querySelector('meta[name="theme-color"]'));
         if (themeMeta) themeMeta.content = color || '#212529';
         // The server repaints the icon in the instance color; the query is
         // only the cache key that makes a color change fetch it again (iOS
         // reads this link, not the manifest).
-        const touchIcon = document.querySelector('link[rel="apple-touch-icon"]');
+        const touchIcon = /** @type {HTMLLinkElement} */ (document.querySelector('link[rel="apple-touch-icon"]'));
         if (touchIcon) touchIcon.href = 'icons/apple-touch-icon.png' + (color ? `?c=${color.slice(1)}` : '');
         this._applyFavicon(label, color);
         this._applyAccent(color);
@@ -186,7 +186,7 @@ const App = {
      * the instance's initial on its color (grey when it has none). An unnamed
      * page keeps the robot. */
     _applyFavicon(label, color) {
-        const link = document.querySelector('link[rel="icon"]');
+        const link = /** @type {HTMLLinkElement} */ (document.querySelector('link[rel="icon"]'));
         if (!link) return;
         if (!label) {
             link.href = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤖</text></svg>";
@@ -426,7 +426,7 @@ const App = {
                 </form>`;
             panel.querySelector('form').addEventListener('submit', evt => {
                 evt.preventDefault();
-                const key = panel.querySelector('#api-key-input').value.trim();
+                const key = /** @type {HTMLInputElement} */ (panel.querySelector('#api-key-input')).value.trim();
                 if (!key) return;
                 localStorage.setItem('myagent_api_key', key);
                 location.reload();
@@ -577,7 +577,7 @@ const App = {
                 }
                 current = data;
                 el.querySelector('#folder-picker-path').textContent = data.path;
-                el.querySelector('#folder-picker-up').disabled = !data.parent;
+                /** @type {HTMLButtonElement} */ (el.querySelector('#folder-picker-up')).disabled = !data.parent;
                 el.querySelector('#folder-picker-home').onclick = () => open(data.home);
                 const sep = data.path.includes('\\') && !data.path.includes('/') ? '\\' : '/';
                 const join = (name) => data.path.endsWith(sep) ? data.path + name : data.path + sep + name;

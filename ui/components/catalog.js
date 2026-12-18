@@ -1,14 +1,22 @@
 /** What every use of the server's package installer shows (plugins, channels,
  *  add-ons): a row per package, and the catalog with its install job. */
 
-/** A package's name or description: a string, or one string per language. */
-const localText = value => (value && typeof value === 'object' ? value[I18n.locale] || value.en : value) || '';
+/** A package's name or description: a string, or one string per language.
+ *  @param {string | Record<string, string>} [value]
+ *  @returns {string} */
+const localText = value => (typeof value === 'string' ? value : value?.[I18n.locale] || value?.en) || '';
 
-/** One package: `badge` is [classes, i18n key], `children` its buttons. */
+/** The packages of one kind, or `empty` when there are none.
+ *  @param {{ rows: Child[], empty: Child }} props */
+const PackageList = ({ rows, empty }) => rows.length ? html`<div class="list-group mb-3">${rows}</div>`
+    : html`<p class="text-secondary">${empty}</p>`;
+
+/** One package: `badge` is [tone, i18n key], `children` its buttons.
+ *  @param {{ title: string, detail?: Child, badge?: [Tone, string] | Falsy, error?: string, children?: Child }} props */
 function PackageRow({ title, detail, badge, error, children }) {
     return html`<div class="list-group-item">
         <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center">
-            <div><strong>${title}</strong> ${badge && html`<span class=${'badge ' + badge[0]}>${i18n(badge[1])}</span>`}
+            <div><strong>${title}</strong>${badge && html`<${Badge} tone=${badge[0]}>${i18n(badge[1])}<//>`}
                 <div class="small text-secondary text-break">${detail}</div></div>
             <div class="d-flex flex-wrap gap-2">${children}</div>
         </div>
@@ -22,7 +30,9 @@ function PackageRow({ title, detail, badge, error, children }) {
  *  the page reads it, `reload` makes the page read its state again, and a new
  *  `stamp` says the page changed what is installed. `empty`, `repoHint` and
  *  `repoConfirm` are the texts of this kind of package; `children` are drawn
- *  beside the catalog button. */
+ *  beside the catalog button.
+ *  @param {{ path: string, job: { state: string, target?: string, log?: string }, reload: () => void, stamp?: unknown,
+ *            empty: string, repoHint: string, repoConfirm: string, children?: Child }} props */
 function Catalog({ path, job, reload, stamp, empty, repoHint, repoConfirm, children }) {
     const [catalog, setCatalog] = useState(null);
     const [repo, setRepo] = useState({ repo: '', ref: '', subdir: '' });
@@ -69,26 +79,24 @@ function Catalog({ path, job, reload, stamp, empty, repoHint, repoConfirm, child
             <i class=${'bi ' + icon}></i> ${i18n(label)}</button>`;
 
     return html`
-        ${busy && html`<div><span class="spinner-border spinner-border-sm"></span> ${i18n('settings.pluginInstalling', { name: job.target })}</div>`}
+        ${busy && html`<${Spinner} text=${i18n('settings.pluginInstalling', { name: job.target })} />`}
         ${job.state === 'error' && html`<p class="text-danger mb-1">${i18n('settings.pluginInstallFailed', { name: job.target })}</p>`}
         ${(busy || job.state === 'error') && html`<pre class="update-output small">${job.log}</pre>`}
 
         ${catalog && html`
             <h6>${i18n('settings.pluginCatalog')}</h6>
             ${catalog.origin === 'bundled' && html`<div class="form-text mb-2">${i18n('settings.pluginCatalogOffline')}</div>`}
-            ${catalog.entries.length ? html`<div class="list-group mb-3">
-                ${catalog.entries.map(entry => html`
-                    <${PackageRow} key=${entry.id} title=${localText(entry.name)}
-                            detail=${localText(entry.description) + (entry.version ? ` · v${entry.version}` : '')}
-                            badge=${entry.installed && !entry.update_available && ['bg-secondary', 'settings.pluginInstalled']}>
-                        ${!entry.installed ? installButton('settings.pluginInstall', 'bi-download', entry)
-                            : entry.update_available && installButton('settings.pluginUpdate', 'bi-arrow-up-circle', entry)}
-                    <//>`)}
-            </div>` : html`<p class="text-secondary">${i18n(empty)}</p>`}`}
+            <${PackageList} empty=${i18n(empty)} rows=${catalog.entries.map(entry => html`
+                <${PackageRow} key=${entry.id} title=${localText(entry.name)}
+                        detail=${localText(entry.description) + (entry.version ? ` · v${entry.version}` : '')}
+                        badge=${entry.installed && !entry.update_available && ['secondary', 'settings.pluginInstalled']}>
+                    ${!entry.installed ? installButton('settings.pluginInstall', 'bi-download', entry)
+                        : entry.update_available && installButton('settings.pluginUpdate', 'bi-arrow-up-circle', entry)}
+                <//>`)} />`}
 
         <div class="d-flex flex-wrap gap-2 mb-3">
             <button type="button" class="btn btn-outline-primary" onClick=${load}>
-                <i class="bi bi-arrow-repeat"></i> ${i18n(catalog ? 'settings.pluginCatalogRefresh' : 'settings.pluginCatalogShow')}</button>
+                <i class=${'bi ' + (catalog ? 'bi-arrow-repeat' : 'bi-list-ul')}></i> ${i18n(catalog ? 'settings.pluginCatalogRefresh' : 'settings.pluginCatalogShow')}</button>
             ${children}
         </div>
 

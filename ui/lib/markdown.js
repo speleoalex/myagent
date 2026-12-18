@@ -15,6 +15,7 @@ const Markdown = {
 
     // Opening delimiter -> [closing, display mode]. Longest first: `$$` must
     // be tried before `$`.
+    /** @type {[open: string, close: string, display: boolean][]} */
     _MATH_DELIMS: [
         ['$$', '$$', true],
         ['\\[', '\\]', true],

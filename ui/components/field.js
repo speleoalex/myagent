@@ -1,4 +1,5 @@
-/** A labelled control with its hint. */
+/** A labelled control with its hint.
+ *  @param {{ label: Child, hint?: Child, class?: string, children?: Child }} props */
 function Field({ label, hint, class: cls = 'mb-3', children }) {
     return html`<div class=${cls}>
         <label class="d-block">
@@ -9,6 +10,8 @@ function Field({ label, hint, class: cls = 'mb-3', children }) {
     </div>`;
 }
 
+/** An on/off value; `children` go under its hint.
+ *  @param {{ label: Child, hint?: Child, checked: boolean, onChange: (checked: boolean) => void, children?: Child }} props */
 function Switch({ label, hint, checked, onChange, children }) {
     return html`<div class="mb-3">
         <label class="form-check form-switch">
@@ -24,7 +27,8 @@ function Switch({ label, hint, checked, onChange, children }) {
 /** A secret: covered until the eye is pressed, and always there to be seen
  *  (the server returns it as it is). Password managers are kept out: one
  *  silently replacing a token is a bug nobody sees. `children` go after the
- *  eye, in the same group (a Test button). */
+ *  eye, in the same group (a Test button).
+ *  @param {{ value: string, onInput: (value: string) => void, placeholder?: string, label?: string, children?: Child }} props */
 function SecretField({ value, onInput, placeholder, label, children }) {
     const [shown, setShown] = useState(false);
     const eye = i18n(shown ? 'common.hide' : 'common.reveal');
@@ -40,7 +44,8 @@ function SecretField({ value, onInput, placeholder, label, children }) {
 
 /** A read-only value with a copy button. The clipboard API needs a secure
  *  context, which a LAN http install does not have: the fallback selects the
- *  text so it can be copied by hand. */
+ *  text so it can be copied by hand.
+ *  @param {{ value: string, small?: boolean }} props */
 function CopyField({ value, small }) {
     const input = useRef();
     const copy = async () => {

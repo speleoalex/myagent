@@ -2,6 +2,7 @@
  * server's settings as a draft. A tab is a page of its own (pages/settings.js
  * and pages/settings/), so its URL decides what is shown.
  */
+/** @type {TabItem[]} */
 const SETTINGS_TABS = [
     ['#/settings', 'settings.general', 'bi-sliders'],
     ['#/settings/models', 'nav.models', 'bi-box'],
@@ -11,17 +12,19 @@ const SETTINGS_TABS = [
     ['#/settings/diagnostics', 'settings.diagnostics', 'bi-activity'],
 ];
 
-const Spinner = ({ text }) => html`<div><span class="spinner-border spinner-border-sm"></span> ${text}</div>`;
-
 /** How many of `keys` differ from where the server starts, for the "changed"
- *  count of a closed Advanced block. */
+ *  count of a closed Advanced block.
+ *  @param {Record<string, any>} settings
+ *  @param {string[]} keys
+ *  @param {Record<string, any>} [defaults] */
 const countChanged = (settings, keys, defaults = {}) =>
     keys.filter(key => (settings[key] || defaults[key] || '') !== (defaults[key] || '')).length;
 
 /** The server's settings: `stored` as the server has them (undefined while
  *  loading, null when it did not answer) and `draft` as the page shows them.
  *  `saves` counts the saves, for what must ask the server again after one.
- *  Every tab saves the whole object, as PUT /system/settings takes it. */
+ *  Every tab saves the whole object, as PUT /system/settings takes it;
+ *  `save` resolves to whether the server took it. */
 function useSettings() {
     const [stored, setStored] = useState();
     const [draft, setDraft] = useState();
@@ -55,20 +58,17 @@ function useSettings() {
     };
 }
 
-/** One tab of #/settings: the pills, the tab's name as title, its content.
- *  `tab` is its address in SETTINGS_TABS. A tab that edits the settings gives
- *  `s` (useSettings) and `onSave`, and is a form like every other: nothing is
- *  written before Save. One made of actions (the API key, updates, restore
- *  points) gives neither, and has no Save. `ready` false = still loading. */
-function SettingsPage({ tab, s, ready = true, dirty = s?.dirty, onSave, onDiscard = s?.discard, children }) {
-    const [, label, icon] = SETTINGS_TABS.find(([href]) => href === tab);
-    const title = html`<i class=${'bi ' + icon}></i> ${i18n(label)}`;
-    const body = s?.stored === null ? html`<p class="text-danger mt-3">${i18n('settings.loadFailed')}</p>`
-        : !ready ? html`<div class="mt-3"><${Spinner} text=${i18n('common.loading')} /></div>`
+/** One tab of #/settings: the pills, then its content. A tab that edits the
+ *  settings gives `s` (useSettings) and `onSave`, and is a form like every
+ *  other: nothing is written before Save. One made of actions (the API key,
+ *  updates, restore points) gives neither, and has no Save. `ready` false =
+ *  still loading.
+ *  @param {{ s?: ReturnType<typeof useSettings>, ready?: boolean, dirty?: boolean, onSave?: () => unknown,
+ *            onDiscard?: () => void, children?: Child }} props */
+function SettingsPage({ s, ready = true, dirty = s?.dirty, onSave, onDiscard = s?.discard, children }) {
+    const body = s?.stored === null ? html`<p class="text-danger">${i18n('settings.loadFailed')}</p>`
+        : !ready ? html`<${Spinner} text=${i18n('common.loading')} />`
         : children;
-    return html`<div class="page-narrow">
-        <${Tabs} items=${SETTINGS_TABS} />
-        ${s ? html`<${FormPage} title=${title} dirty=${!!dirty} onSave=${onSave} onDiscard=${onDiscard}>${body}<//>`
-            : html`<h3 class="mb-0">${title}</h3>${body}`}
-    </div>`;
+    return s ? html`<${FormPage} tabs=${SETTINGS_TABS} dirty=${!!dirty} onSave=${onSave} onDiscard=${onDiscard}>${body}<//>`
+        : html`<div class="page-narrow"><${Tabs} items=${SETTINGS_TABS} />${body}</div>`;
 }

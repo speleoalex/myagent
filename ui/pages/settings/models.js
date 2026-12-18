@@ -107,9 +107,9 @@ function IndexStatus({ index, reload }) {
         }
         reload();
     };
-    return html`<div class="border rounded p-2 mb-3 small">
+    return html`<div class="inset mb-3 small">
         <div class="text-secondary mb-1">${i18n('settings.indexTitle')}
-            ${index.backend === 'local' && html` <span class="badge text-bg-light fw-normal">${i18n('settings.indexLocal')}</span>`}</div>
+            ${index.backend === 'local' && html`<${Badge} tone="light">${i18n('settings.indexLocal')}<//>`}</div>
         ${roots.map(root => {
             const done = root.total > 0 && root.indexed >= root.total && root.state !== 'paused';
             return html`<div class="d-flex flex-wrap align-items-center gap-2 py-1">
@@ -141,7 +141,7 @@ function SettingsModels() {
             text: i18n('settings.embeddingModelChanged'), action: i18n('settings.embeddingChange'), danger: true })) return;
         if (await s.save()) App.toast(i18n('common.saved'));
     };
-    return html`<${SettingsPage} tab="#/settings/models" s=${s} ready=${ready} onSave=${save}>
+    return html`<${SettingsPage} s=${s} ready=${ready} onSave=${save}>
         ${ready && html`<${Models} s=${s} models=${models || []} />`}
     <//>`;
 }

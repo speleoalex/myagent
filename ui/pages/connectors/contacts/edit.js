@@ -26,7 +26,7 @@ function ContactEdit({ args }) {
             location.hash = '#/connectors/contacts';
         });
     }, [id, version]);
-    if (!form) return html`<${ConnectorsGate}><div class="spinner-border spinner-border-sm"></div><//>`;
+    if (!form) return html`<${ConnectorsGate}><${FormPage} tabs=${CONNECTORS_TABS} loading /><//>`;
 
     const { stored, types, bindings } = data;
     // Starts from the stored handles: a channel that failed to load has no
@@ -79,7 +79,7 @@ function ContactEdit({ args }) {
                 <a href="#/connectors/edit">${i18n('connectors.new')}</a></div>`}`;
     };
 
-    return html`<${ConnectorsGate}><${FormPage} title=${id ? stored.name || id : i18n('connectors.contactNewTitle')} back="#/connectors/contacts"
+    return html`<${ConnectorsGate}><${FormPage} tabs=${CONNECTORS_TABS} title=${id ? stored.name || id : i18n('connectors.contactNewTitle')} back="#/connectors/contacts"
             dirty=${JSON.stringify(form) !== data.baseline} onSave=${save} saveLabel=${i18n(id ? 'common.save' : 'common.create')}
             actions=${[id && { label: i18n('common.delete'), icon: 'bi-trash', danger: true, onClick: remove }]}>
         <${Section} advanced=${html`<${Field} label=${i18n('common.id')} hint=${i18n('connectors.contactIdHint')}>

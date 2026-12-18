@@ -6,17 +6,54 @@
  * order they happened, so a turn that writes, calls tools and writes again
  * reads top to bottom as it ran. Nothing here touches the DOM: the stream
  * mutates the answer, bumps `rev`, and the page draws it.
- *
- * A message:
- *   {role: 'user', text, attachments, transcribed, ts}   transcribed: a voice message
- *   {role: 'error' | 'notice', text, ts}
- *   {role: 'assistant', flow, reasoning, reasoningLive, context, resources,
- *    sources, ts, agentId, turnAgent, guest, waiting, stopped, empty, hidden, rev}
- *   turnAgent: who answered the turn; agentId: the one named above the answer
- *   (labelAgents); guest: a notification another agent pushed in, signed
- * A tool call: {tool, arguments, running, result, sub, open, userToggled}
- * A sub-agent: {agentId, live, reasoning, reply, items: [call | {error}]}
  */
+
+/** A file or a link a tool delivered, and a document it read with the images
+ *  that came with the reading.
+ *  @typedef {{ path?: string, url?: string, title?: string, mime?: string, size?: number }} Delivered
+ *  @typedef {Delivered & { images: Delivered[] }} ReadSource */
+
+/** A tool call. `id` is the server's number for a call that is running;
+ *  `sub` the sub-agent a delegation started; `open` whether it is unfolded,
+ *  `userToggled` once the user's own click decided that.
+ *  @typedef {{ id?: number, tool: string, arguments: Record<string, any>, running: boolean, result: string,
+ *              sub: SubAgentData | null, open: boolean, userToggled?: boolean }} ToolCallData */
+
+/** A sub-agent at work or done: its items are its calls and the errors it met.
+ *  @typedef {{ agentId: string, live: boolean, reasoning: string, reply: string,
+ *              items: (ToolCallData | { error: string })[], rendered?: string, renderedFrom?: string }} SubAgentData */
+
+/** One piece of an answer's body. `rendered` is the text's Markdown, kept
+ *  until the text changes (components/chat-message.js).
+ *  @typedef {{ type: 'text', text: string, rendered?: string, renderedFrom?: string }} TextPart
+ *  @typedef {{ type: 'tools', calls: ToolCallData[] }} ToolsPart */
+
+/** @typedef {Object} Answer
+ *  @property {'assistant'} role
+ *  @property {number} key
+ *  @property {number} rev bumped at every change: the answers are memoized on it
+ *  @property {(TextPart | ToolsPart)[]} flow
+ *  @property {string} reasoning
+ *  @property {boolean} reasoningLive
+ *  @property {{ demoted?: number } | null} context
+ *  @property {Delivered[]} resources
+ *  @property {ReadSource[]} sources
+ *  @property {string | null} ts
+ *  @property {string | null} agentId the agent named above the answer (labelAgents)
+ *  @property {string | null} [turnAgent] who answered the turn
+ *  @property {boolean} [guest] a notification another agent pushed in, signed
+ *  @property {boolean} waiting
+ *  @property {boolean} stopped
+ *  @property {boolean} empty
+ *  @property {boolean} hidden
+ */
+
+/** What the user sent. `transcribed`: a voice message; `job`: nobody typed
+ *  it, it is the report of a background job.
+ *  @typedef {{ role: 'user', key: number, text: string, attachments: { kind: string, name: string, data?: string }[],
+ *              transcribed: boolean, ts: string, job?: unknown }} UserMessageData
+ *  @typedef {{ role: 'error' | 'notice', key: number, text: string, ts: string }} NoticeData
+ *  @typedef {UserMessageData | NoticeData | Answer} Message */
 
 let messageSeq = 0;
 
@@ -26,9 +63,11 @@ const messageKey = () => ++messageSeq;
 /** Now, as the server writes it: local time without a zone. */
 function localIso() {
     const now = new Date();
-    return new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
 }
 
+/** @param {Partial<Answer>} [fields]
+ *  @returns {Answer} */
 function newAnswer(fields) {
     return {
         role: 'assistant', key: messageKey(), rev: 0, flow: [], reasoning: '', reasoningLive: false,
@@ -37,11 +76,13 @@ function newAnswer(fields) {
     };
 }
 
-/** The answer's text without the tools: what copy and "show source" mean. */
+/** The answer's text without the tools: what copy and "show source" mean.
+ *  @param {Answer} answer */
 const answerText = answer => answer.flow.filter(part => part.type === 'text')
     .map(part => part.text).filter(Boolean).join('\n\n');
 
-/** Tool results lead with their outcome (OK / ERROR), so this is the test. */
+/** Tool results lead with their outcome (OK / ERROR), so this is the test.
+ *  @param {ToolCallData} call */
 const callFailed = call => !call.running && /^\s*ERROR\b/.test(call.result || '');
 
 function callFromStep(step) {
@@ -109,6 +150,7 @@ function messagesFromSession(session) {
             // or it reads as something this chat's agent said.
             const owner = lastAgent || session.agent_id;
             const guest = !!(message.notification && message.agent_id && message.agent_id !== owner);
+            /** @type {Answer['flow']} */
             const flow = tools.length ? [{ type: 'tools', calls: tools.map(callFromStep) }] : [];
             flow.push({ type: 'text', text: message.text || '' });
             out.push(newAnswer({
@@ -192,11 +234,14 @@ function endCalls(calls) {
         call.running = false;
         if (call.sub) {
             call.sub.live = false;
-            endCalls(call.sub.items.filter(item => item.error == null));
+            endCalls(call.sub.items.filter(item => !('error' in item)));
         }
     }
 }
 
+/** @param {Answer} answer
+ *  @param {any} state
+ *  @param {{ path?: string[], calls?: any[], event?: { type?: string, data?: any } }} [update] */
 function applySubEvent(answer, state, { path = [], calls: ids = path, event = {} } = {}) {
     const sub = path.length && subAgent(state, path, ids);
     if (!sub) return;

@@ -38,9 +38,9 @@ function DebugTrace({ s }) {
     };
     return html`<${Switch} label=${i18n('settings.debug')} hint=${i18n('settings.debugHint')}
                            checked=${s.draft.debug} onChange=${on => s.set('debug', on)}>
-        ${files.length > 0 && html`<div class="border rounded p-2 mt-2 small">
+        ${files.length > 0 && html`<div class="inset mt-2 small">
             ${files.map(file => html`<div class="d-flex flex-wrap align-items-center gap-2 py-1">
-                <span class="badge text-bg-secondary">${i18n('settings.debugFile.' + file.key)}</span>
+                <${Badge}>${i18n('settings.debugFile.' + file.key)}<//>
                 <code class="flex-grow-1 text-break">${file.path}</code>
                 <span class="text-secondary">${formatBytes(file.size)}</span>
                 <button type="button" class="btn btn-sm btn-outline-secondary" onClick=${() => view(file.key)}>
@@ -71,7 +71,7 @@ function ServerFacts({ info }) {
     ];
     return html`<dl class="server-info">
         ${facts.map(([label, value]) => html`<dt>${i18n(label)}</dt><dd><code>${value}</code>
-            ${label === 'settings.serverUser' && info.is_root && html` <span class="badge text-bg-warning">${i18n('settings.serverRoot')}</span>`}</dd>`)}
+            ${label === 'settings.serverUser' && info.is_root && html`<${Badge} tone="warning">${i18n('settings.serverRoot')}<//>`}</dd>`)}
     </dl>`;
 }
 
@@ -114,9 +114,9 @@ function SettingsDiagnostics() {
     const [info] = useApi('/system/info');
     const ready = !!s.stored && info !== undefined;
     const save = async () => { if (await s.save()) App.toast(i18n('common.saved')); };
-    return html`<${SettingsPage} tab="#/settings/diagnostics" s=${s} ready=${ready} onSave=${save}>
+    return html`<${SettingsPage} s=${s} ready=${ready} onSave=${save}>
         ${ready && html`
-            <${Section} icon="bi-activity" title=${i18n('settings.systemStatus')}><${SystemStatus} /><//>
+            <${Section} icon="bi-heart-pulse" title=${i18n('settings.systemStatus')}><${SystemStatus} /><//>
             <${Section} icon="bi-hdd-network" title=${i18n('settings.server')}><${ServerFacts} info=${info} /><//>
             <${Section} icon="bi-tools" title=${i18n('settings.troubleshooting')}>
                 <${DebugTrace} s=${s} />

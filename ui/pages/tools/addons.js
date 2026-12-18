@@ -40,13 +40,9 @@ function Addons() {
 
     return html`
         <${Tabs} items=${TOOLS_TABS} />
-        <h3 class="mb-3"><i class="bi bi-box-seam"></i> ${i18n('addons.title')}</h3>
         <p class="form-text">${i18n('addons.intro')}</p>
-        ${data === undefined && html`<div class="spinner-border spinner-border-sm"></div>`}
-        ${data === null && html`<p class="text-danger">${error.message}</p>`}
-        ${data && html`
-            ${data.addons.length ? html`<div class="list-group mb-3">${data.addons.map(row)}</div>`
-                : html`<p class="text-secondary">${i18n('addons.none')}</p>`}
+        ${pending(data, error) || html`
+            <${PackageList} rows=${data.addons.map(row)} empty=${i18n('addons.none')} />
             <${Catalog} path="/addons" job=${job} reload=${reload} stamp=${stamp} empty="addons.catalogEmpty"
                     repoHint="addons.fromRepoHint" repoConfirm="addons.confirmRepo" />`}`;
 }

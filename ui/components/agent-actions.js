@@ -1,12 +1,20 @@
 /* What both the agent list and the agent form can do to one agent: show the
  * tree of what it can reach, and download it as a package. */
 
+/** An agent and a tool as the API lists them: the fields read here, among many.
+ *  @typedef {{ id: string, tools?: string[], callable_agents?: string[], enabled?: boolean, callable?: boolean,
+ *              model_id?: string, [field: string]: any }} Agent
+ *  @typedef {{ id: string, name: string, source?: string, [field: string]: any }} Tool */
+
 // Deeper than this, the tree says so instead of going on.
 const PREVIEW_DEPTH = 5;
 
 /** The tools of one agent and, if it delegates, the agents it may call, each
  *  with its own contents. Follows the server's gate (_agent_can_call): the
- *  target must be enabled, callable, and in the caller's list. */
+ *  target must be enabled, callable, and in the caller's list. `path` is the
+ *  chain of agents down to this one, which is how a cycle is seen.
+ *  @param {{ agent: Agent, agentsById: Record<string, Agent>, toolsById: Record<string, Tool>, path: string[],
+ *            depth: number }} props */
 function AgentTree({ agent, agentsById, toolsById, path, depth }) {
     const grants = agent.tools || [];
     const items = grants.map(grant => {
@@ -41,7 +49,11 @@ function AgentTree({ agent, agentsById, toolsById, path, depth }) {
 }
 
 /** Open the tree of `agent` in a dialog. `agent` may be the unsaved form:
- *  it replaces the stored one of the same id. */
+ *  it replaces the stored one of the same id. `agents` and `tools` are asked
+ *  of the server when the caller does not have them.
+ *  @param {Agent} agent
+ *  @param {Agent[]} [agents]
+ *  @param {Tool[]} [tools] */
 async function showAgentPreview(agent, agents, tools) {
     [agents, tools] = await Promise.all([agents || App.api('GET', '/agents').catch(() => []),
                                          tools || App.api('GET', '/tools').catch(() => [])]);
@@ -70,7 +82,8 @@ async function showAgentPreview(agent, agents, tools) {
 }
 
 /** Download the agent as one file. Through fetch and not a plain link: the
- *  request must carry the API key. */
+ *  request must carry the API key.
+ *  @param {string} id */
 async function exportAgent(id) {
     try {
         const answer = await fetch(App.apiUrl(`/agents/${encodeURIComponent(id)}/export`), { headers: App.authHeaders() });

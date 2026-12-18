@@ -1,6 +1,8 @@
 /** Ask before an action that destroys something or reaches other devices.
  *  `action` is the label of the button that goes ahead. Resolves true or false;
- *  Esc and Cancel both answer false, and Cancel is the one focused. */
+ *  Esc and Cancel both answer false, and Cancel is the one focused.
+ *  @param {{ text: string, action: string, danger?: boolean }} question
+ *  @returns {Promise<boolean>} */
 function confirmDialog({ text, action, danger }) {
     return new Promise(resolve => {
         const dialog = document.createElement('dialog');

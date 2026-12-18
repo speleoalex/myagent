@@ -7,12 +7,22 @@
  * (`declaration()`), the server adds them to the model's, and a call comes
  * back as a `device_call` event on the turn's stream (`answer()`).
  *
- * A tool: { name, icon, label, description, returns, remembered,
- *           available(), enable(off), disable(), run(args) }.
- * `description` is what the MODEL reads, so it is English and minimal.
- * `run` resolves to { result } or { image } (a data: URI); a rejection
- * becomes the error the model is told. `remembered` tools come back on after
- * a reload, since the browser keeps their permission; the screen cannot.
+ */
+
+/** @typedef {Object} DeviceTool
+ *  @property {string} name
+ *  @property {string} icon
+ *  @property {string} label an i18n key
+ *  @property {string} description what the MODEL reads, so it is English and minimal
+ *  @property {'image'} [returns]
+ *  @property {boolean} [remembered] comes back on after a reload, since the browser keeps its permission;
+ *      the screen cannot
+ *  @property {() => boolean} available
+ *  @property {(off: () => void) => Promise<unknown>} enable asks the permission; `off` is called if the tool
+ *      goes off by itself
+ *  @property {() => void} disable
+ *  @property {(args: Record<string, any>) => Promise<{ result?: string, image?: string }>} run `image` is a
+ *      data: URI; a rejection becomes the error the model is told
  */
 
 const DEVICE_ID_KEY = 'myagent_device_id';
@@ -52,6 +62,7 @@ const currentPosition = () => new Promise((resolve, reject) =>
 // On a phone the camera that looks at the world, on a laptop the only one.
 const openCamera = () => navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
 
+/** @type {(DeviceTool & { stream?: MediaStream })[]} */
 const DEVICE_TOOL_LIST = [
     {
         name: 'look_at_screen', icon: 'bi-display', label: 'chat.deviceScreen', returns: 'image',

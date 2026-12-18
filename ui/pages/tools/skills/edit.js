@@ -82,7 +82,7 @@ function SkillEdit({ args }) {
             location.hash = '#/tools/skills';
         });
     }, [id, version]);
-    if (!skill) return html`<${Tabs} items=${TOOLS_TABS} /><div class="spinner-border spinner-border-sm"></div>`;
+    if (!skill) return html`<${FormPage} tabs=${TOOLS_TABS} loading />`;
 
     const path = `/skills/${encodeURIComponent(id)}`;
     const leave = () => {
@@ -112,8 +112,7 @@ function SkillEdit({ args }) {
     const name = skill.id.trim() || 'id';
     const bytes = new TextEncoder().encode(skill.content).length;
     const others = stored.files.filter(name => name !== 'SKILL.md');
-    return html`<${Tabs} items=${TOOLS_TABS} />
-        <${FormPage} title=${id ? html`${id} <span class="fs-6 align-middle">${skillBadges(stored)}</span>` : i18n('skills.newTitle')}
+    return html`<${FormPage} tabs=${TOOLS_TABS} title=${id ? html`${id} <span class="fs-6 align-middle">${skillBadges(stored)}</span>` : i18n('skills.newTitle')}
             back="#/tools/skills" dirty=${skill.content !== stored.content || skill.id !== stored.id} onSave=${save}
             saveLabel=${i18n(id ? 'common.save' : 'common.create')}
             actions=${[stored.has_override && { label: i18n('skills.reset'), icon: 'bi-arrow-counterclockwise', onClick: reset },

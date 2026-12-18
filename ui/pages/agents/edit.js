@@ -221,6 +221,9 @@ function ToolPicker({ tools, mcpStatus, picked, onChange }) {
     const has = grant => picked.includes(grant);
     const toggle = (grant, on, members = []) => onChange(on ? [...picked.filter(id => !members.includes(id)), grant]
                                                              : picked.filter(id => id !== grant));
+    /** @param {string} grant
+     *  @param {Child} label
+     *  @param {{ members?: string[], disabled?: boolean, cls?: string }} [how] */
     const check = (grant, label, { members, disabled, cls = '' } = {}) => html`<label class=${'form-check ' + cls} key=${grant}>
         <input class="form-check-input" type="checkbox" checked=${has(grant)} disabled=${disabled}
                onChange=${e => toggle(grant, e.target.checked, members)} />
@@ -245,8 +248,8 @@ function ToolPicker({ tools, mcpStatus, picked, onChange }) {
             return html`<div class="tool-group" key=${key}>
                 ${check(all, html`<i class=${'bi ' + (key.startsWith('mcp:') ? 'bi-plugin' : 'bi-folder2-open')}></i> <strong>${key.slice(4)}</strong>
                     <small class="text-secondary"> ${i18n(key.startsWith('mcp:') ? 'agents.mcpAllTools' : 'agents.catAllTools')}</small>
-                    ${state === 'error' && html` <span class="badge text-bg-danger" title=${mcpStatus[key.slice(4)].last_error}>${i18n('mcp.stateError')}</span>`}
-                    ${state === 'disabled' && html` <span class="badge text-bg-secondary">${i18n('mcp.stateDisabled')}</span>`}`, { members })}
+                    ${state === 'error' && html`<${Badge} tone="danger" title=${mcpStatus[key.slice(4)].last_error}>${i18n('mcp.stateError')}<//>`}
+                    ${state === 'disabled' && html`<${Badge}>${i18n('mcp.stateDisabled')}<//>`}`, { members })}
                 ${members.length > 10 && html`<div class="form-text text-warning-emphasis ms-4">${i18n('agents.mcpManyTools', { n: members.length })}</div>`}
                 ${!members.length && html`<div class="form-text ms-4">${i18n('agents.mcpNoTools')}</div>`}
                 ${groups[key].map(tool => check(tool.id, html`${tool.name} <small class="text-secondary">(${tool.id})</small>`,
@@ -368,13 +371,12 @@ function SkillPicker({ skills, pinned, onChange }) {
     if (!usable.length && !pinned.length) return html`<div class="text-secondary small">${i18n('agents.noSkills')}</div>`;
     return html`
         ${usable.map(skill => box(skill.id, html`<strong>${skill.id}</strong>
-            ${skill.origin === 'custom' && html` <span class="badge text-bg-secondary">${i18n('agents.skillUser')}</span>`}
-            ${!skill.pinnable && html` <span class="badge text-bg-warning">${i18n(skill.model_invocable
-                ? 'agents.skillTooLarge' : 'skills.userOnly')}</span>`}`,
+            ${skill.origin === 'custom' && html`<${Badge}>${i18n('agents.skillUser')}<//>`}
+            ${!skill.pinnable && html`<${Badge} tone="warning">${i18n(skill.model_invocable ? 'agents.skillTooLarge' : 'skills.userOnly')}<//>`}`,
             skill.description + (skill.tools.length ? ' · ' + i18n('agents.skillNeedsTools', { tools: skill.tools.join(', ') }) : ''),
             !skill.pinnable && !pinned.includes(skill.id)))}
         ${pinned.filter(id => !known.has(id)).map(id => box(id, html`<span class="text-secondary">${id}</span>
-            <span class="badge text-bg-danger">${i18n('agents.skillNotFound')}</span>`))}`;
+            <${Badge} tone="danger">${i18n('agents.skillNotFound')}<//>`))}`;
 }
 
 function AgentEdit({ args, query }) {
@@ -437,7 +439,7 @@ function AgentEdit({ args, query }) {
             .then(answer => current && setRoom(answer), () => current && setRoom(null));
         return () => { current = false; };
     }, [roomKey]);
-    if (!form) return html`<div class="spinner-border spinner-border-sm"></div>`;
+    if (!form) return html`<${FormPage} loading />`;
 
     const { stored, models, tools, agents, mcpStatus, skills, sandbox, reach, contacts, devices } = data;
     const leave = () => {
@@ -543,8 +545,9 @@ function AgentEdit({ args, query }) {
     return html`<${FormPage} title=${title} back="#/agents" onSave=${save}
             dirty=${JSON.stringify(payload) !== data.baseline || pending !== null || autonomousNow !== autonomousStored}
             saveLabel=${i18n(id ? 'common.save' : 'common.create')}
+            aside=${id && stored.enabled !== false && html`<a href=${'#/chat/' + encodeURIComponent(id)} class="btn btn-outline-primary">
+                <i class="bi bi-chat-dots"></i> ${i18n('agents.chat')}</a>`}
             actions=${[
-                id && { label: i18n('agents.chat'), icon: 'bi-chat-dots', onClick: () => { location.hash = '#/chat/' + encodeURIComponent(id); } },
                 { label: i18n('agents.preview'), icon: 'bi-diagram-3',
                   onClick: () => showAgentPreview({ ...payload, id: payload.id || i18n('agents.previewNewId'), name: payload.name || payload.id }, agents, tools) },
                 id && { label: i18n('agents.memory'), icon: 'bi-journal-text', onClick: () => { location.hash = '#/agents/memory/' + encodeURIComponent(id); } },
@@ -597,12 +600,12 @@ function AgentEdit({ args, query }) {
 
         <${Section} icon="bi-tools" title=${i18n('agents.tools')}>
             <div class="d-flex flex-wrap gap-1 mb-2">
-                ${shown.length ? shown.map(grant => html`<span class="badge fw-normal text-bg-secondary">${nameOf(grant)}</span>`)
+                ${shown.length ? shown.map(grant => html`<${Badge}>${nameOf(grant)}<//>`)
                                : html`<span class="text-secondary small">${i18n('agents.noToolsPicked')}</span>`}
             </div>
             <details class="tool-picker">
                 <summary class="btn btn-outline-secondary">${i18n('agents.chooseTools')}</summary>
-                <div class="border rounded p-2 mt-2">
+                <div class="inset mt-2">
                     <${ToolPicker} tools=${tools} mcpStatus=${mcpStatus} picked=${form.picked} onChange=${setPicked} />
                 </div>
             </details>

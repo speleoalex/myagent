@@ -129,7 +129,7 @@ function ModelEdit({ args }) {
             location.hash = '#/models';
         });
     }, [id, chatProviders, version]);
-    if (!model) return html`<div class="spinner-border spinner-border-sm"></div>`;
+    if (!model) return html`<${FormPage} loading />`;
 
     const { kind, provider } = model;
     const choicesOf = nextKind => providersOf(nextKind, chat);

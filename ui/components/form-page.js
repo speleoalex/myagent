@@ -2,7 +2,8 @@
  *  on its own URL: for a new one that is where it lives from now on, and the
  *  address replaces the empty form's, so Back does not return to it. On the
  *  same URL `version` changes instead: it goes among the deps of the effect
- *  that loads the form, which then shows what the server stored. */
+ *  that loads the form, which then shows what the server stored.
+ *  @returns {[version: number, stay: (url: string) => void]} */
 function useStay() {
     const [version, setVersion] = useState(0);
     const stay = url => {
@@ -20,9 +21,16 @@ function useStay() {
  *  (App's hashchange handler reads Pages.unsaved, the browser asks on reload
  *  or close). `back` is the list the thing belongs to, where the button
  *  beside Save goes; a page with no list (the settings) gives `onDiscard`,
- *  which puts back what is stored. `actions` fill the "⋯" menu beside the
- *  title; delete lives there, away from Save. */
-function FormPage({ title, back, dirty, onSave, onDiscard, saveLabel = i18n('common.save'), actions = [], children }) {
+ *  which puts back what is stored. `tabs` are the pills of the area the page
+ *  belongs to, drawn in the form's own column; a page that is itself one of
+ *  them (the settings) gives no `title`, the lit pill says it. `aside` goes
+ *  beside the title (a link to what the thing is used for); `actions` fill
+ *  the "⋯" menu after it; delete lives there, away from Save. `loading`
+ *  draws the frame alone, while the thing is being fetched.
+ *  @param {{ title?: Child, tabs?: TabItem[], loading?: boolean, back?: string, dirty?: boolean,
+ *            onSave?: () => unknown, onDiscard?: () => void, saveLabel?: string, aside?: Child,
+ *            actions?: (MenuAction | Falsy)[], children?: Child }} props */
+function FormPage({ title, tabs, loading, back, dirty, onSave, onDiscard, saveLabel = i18n('common.save'), aside, actions = [], children }) {
     const [saving, setSaving] = useState(false);
     useEffect(() => {
         Pages.unsaved = dirty;
@@ -42,11 +50,15 @@ function FormPage({ title, back, dirty, onSave, onDiscard, saveLabel = i18n('com
     // A field that fails validation inside a closed "Advanced" block cannot be
     // focused by the browser: open the block so the message has somewhere to show.
     const reveal = event => { const block = event.target.closest('details'); if (block) block.open = true; };
+    const pills = tabs && html`<${Tabs} items=${tabs} />`;
+    if (loading) return html`<div class="page-narrow">${pills}<${Spinner} /></div>`;
     return html`<form class="page-narrow" onSubmit=${submit} onInvalidCapture=${reveal}>
-        <div class="d-flex gap-2 justify-content-between align-items-center">
-            <h3 class="mb-0">${title}</h3>
+        ${pills}
+        ${title && html`<div class="d-flex flex-wrap gap-2 align-items-center">
+            <h3 class="mb-0 me-auto">${title}</h3>
+            ${aside}
             <${ActionMenu} actions=${actions} />
-        </div>
+        </div>`}
         ${children}
         <div class="save-bar">
             <button type="submit" class="btn btn-primary" disabled=${saving || !dirty}>${saveLabel}</button>

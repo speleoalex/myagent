@@ -88,7 +88,7 @@ function McpEdit({ args }) {
             location.hash = '#/tools/mcp';
         });
     }, [id, version]);
-    if (!form) return html`<${Tabs} items=${TOOLS_TABS} /><div class="spinner-border spinner-border-sm"></div>`;
+    if (!form) return html`<${FormPage} tabs=${TOOLS_TABS} loading />`;
 
     const leave = () => {
         Pages.unsaved = false;
@@ -150,8 +150,7 @@ function McpEdit({ args }) {
         <${Field} label=${i18n('mcp.allowTools')} hint=${i18n('mcp.allowHint')}>${text('allow_tools', { class: 'form-control font-monospace' })}<//>
         <${Field} label=${i18n('mcp.denyTools')} hint=${i18n('mcp.denyHint')}>${text('deny_tools', { class: 'form-control font-monospace' })}<//>`;
 
-    return html`<${Tabs} items=${TOOLS_TABS} />
-        <${FormPage} title=${id ? stored.name || id : i18n('mcp.newTitle')} back="#/tools/mcp"
+    return html`<${FormPage} tabs=${TOOLS_TABS} title=${id ? stored.name || id : i18n('mcp.newTitle')} back="#/tools/mcp"
             dirty=${JSON.stringify(form) !== JSON.stringify(stored)} onSave=${save} saveLabel=${i18n(id ? 'common.save' : 'common.create')}
             actions=${[id && { label: i18n('common.delete'), icon: 'bi-trash', danger: true, onClick: remove }]}>
             <${Section} advanced=${advanced} changed=${changed}>

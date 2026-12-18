@@ -7,8 +7,13 @@
  * `rev` (or the props around it) moved: the rest of a long chat stays put.
  */
 
-/** Preact's memo: skip the render while `same(before, after)` holds. */
+/** Preact's memo: skip the render while `same(before, after)` holds.
+ *  @template P
+ *  @param {(props: P) => Child} component
+ *  @param {(before: P, after: P) => boolean} same */
 function memo(component, same) {
+    /** @this {{ props: P, shouldComponentUpdate: (next: P) => boolean }}
+     *  @param {P} props */
     return function Memo(props) {
         this.shouldComponentUpdate = next => !same(this.props, next);
         return html`<${component} ...${props} />`;
@@ -16,7 +21,9 @@ function memo(component, same) {
 }
 
 /** Markdown of `text`, cached on `holder` (a text part, a sub-agent) and
- *  rendered again only when the text changed. */
+ *  rendered again only when the text changed.
+ *  @param {{ text?: string, rendered?: string, renderedFrom?: string }} holder
+ *  @param {string} [text] */
 function markdownOf(holder, text = holder.text) {
     if (holder.renderedFrom !== text) {
         holder.rendered = Markdown.render(text);
@@ -25,6 +32,8 @@ function markdownOf(holder, text = holder.text) {
     return holder.rendered;
 }
 
+/** Resolves to whether the text reached the clipboard.
+ *  @param {string} text */
 async function copyText(text) {
     try {
         if (navigator.clipboard && window.isSecureContext) {
@@ -45,20 +54,33 @@ async function copyText(text) {
     return copied;
 }
 
+/** @param {{ ts?: string }} props */
 const Time = ({ ts }) => html`<div class="msg-time" title=${ts ? String(ts).replace('T', ' ') : ''}>${formatClock(ts)}</div>`;
 
-/** The model's chain of thought: plain text, folded, above the answer. */
+/** The model's chain of thought: plain text, folded, above the answer.
+ *  @param {{ text: string, live?: boolean }} props */
 const Reasoning = ({ text, live }) => text && html`
     <details class=${'msg-reasoning' + (live ? ' reasoning-live' : '')}>
         <summary><i class="bi bi-lightbulb"></i> <span class="rs-label">${i18n(live ? 'chat.reasoningLive' : 'chat.reasoning')}</span></summary>
         <div class="reasoning-body">${text}</div>
     </details>`;
 
+/** One of the small buttons under a message.
+ *  @param {{ icon: string, title: string, onClick: () => void }} props */
 const Act = ({ icon, title, onClick }) => html`
     <button type="button" class="btn msg-act" title=${title} aria-label=${title} onClick=${onClick}><i class=${'bi bi-' + icon}></i></button>`;
 
 /* ---- Tool calls ---------------------------------------------------------- */
 
+/** @param {ToolCallData} call */
+const isDelegation = call => call.tool === 'call_agent' && !!call.arguments.agent_id;
+
+/** @param {ToolCallData} call
+ *  @param {(id: string) => string} name */
+const callLabel = (call, name) => isDelegation(call)
+    ? i18n('chat.askedAgent', { name: name(call.arguments.agent_id) }) : call.tool || 'tool';
+
+/** @param {{ call: ToolCallData, name: (id: string) => string }} props */
 function ToolCall({ call, name }) {
     const [, redraw] = useState(0);
     // Controlled: the code opens a running delegation, and only the user's
@@ -70,13 +92,11 @@ function ToolCall({ call, name }) {
         redraw(n => n + 1);
     };
     const failed = callFailed(call);
-    const delegation = call.tool === 'call_agent' && call.arguments.agent_id;
-    const icon = failed ? 'bi-x-circle text-danger' : delegation ? 'bi-diagram-3' : 'bi-gear-wide-connected';
+    const icon = failed ? 'bi-x-circle text-danger' : isDelegation(call) ? 'bi-diagram-3' : 'bi-gear-wide-connected';
     const steps = call.sub && !call.sub.live && call.sub.items.length;
     return html`<details class=${'tool-call' + (call.running ? ' running' : '') + (failed ? ' failed' : '')} open=${call.open}>
         <summary onClick=${toggle}>
-            <span class="tc-name"><i class=${'bi ' + icon}></i> ${delegation
-                ? i18n('chat.askedAgent', { name: name(call.arguments.agent_id) }) : call.tool || 'tool'}</span>
+            <span class="tc-name"><i class=${'bi ' + icon}></i> ${callLabel(call, name)}</span>
             ${steps > 0 && html` <span class="tc-meta">· ${steps === 1 ? i18n('chat.toolCountOne') : i18n('chat.toolCountMany', { n: steps })}</span>`}
             ${call.running && html` <span class="spinner-border spinner-border-sm ms-1"></span>`}
         </summary>
@@ -88,21 +108,56 @@ function ToolCall({ call, name }) {
     </details>`;
 }
 
+/** @param {{ sub: SubAgentData, name: (id: string) => string }} props */
 function SubAgent({ sub, name }) {
     return html`<div class=${'sub-agent' + (sub.live ? ' sub-agent-live' : '')}>
         <div class="sub-agent-head"><i class="bi bi-robot"></i> ${i18n(sub.live ? 'chat.subAgentLive' : 'chat.subAgent', { name: name(sub.agentId) })}</div>
         <${Reasoning} text=${sub.reasoning} />
-        ${sub.items.map((item, index) => item.error != null
-            ? html`<div class="text-danger small" key=${index}>${item.error}</div>`
-            : html`<${ToolCall} key=${index} call=${item} name=${name} />`)}
+        <${ToolRound} items=${sub.items} name=${name} />
         ${sub.reply && html`<div class="sub-agent-reply msg-content" dangerouslySetInnerHTML=${{ __html: markdownOf(sub, sub.reply) }} />`}
     </div>`;
 }
 
+/** The calls of one round, a sub-agent's errors among them. Two or more
+ *  fold into one row that counts what ran, so a long turn does not push
+ *  the answer out of sight. Open while one of its calls is (a running
+ *  delegation opens its own); once the user clicks in it, the click decides.
+ *  @param {{ items: (ToolCallData | { error: string })[], name: (id: string) => string }} props */
+function ToolRound({ items, name }) {
+    const [chosen, setChosen] = useState(/** @type {boolean | null} */ (null));
+    const rows = items.map((item, index) => 'error' in item
+        ? html`<div class="text-danger small" key=${index}>${item.error}</div>`
+        : html`<${ToolCall} key=${index} call=${item} name=${name} />`);
+    const calls = /** @type {ToolCallData[]} */ (items.filter(item => !('error' in item)));
+    if (calls.length < 2) return rows;
+    const open = chosen ?? calls.some(call => call.open);
+    const tally = new Map();
+    for (const call of calls) {
+        const label = callLabel(call, name);
+        tally.set(label, (tally.get(label) || 0) + 1);
+    }
+    const failed = calls.filter(callFailed).length;
+    const toggle = event => {
+        event.preventDefault();
+        setChosen(!open);
+    };
+    return html`<details class="tool-round" open=${open}>
+        <summary onClick=${toggle}>
+            <span class="tc-name"><i class="bi bi-tools"></i> ${i18n('chat.toolCountMany', { n: calls.length })}</span>
+            ${failed > 0 && html`<span class="tr-failed"><i class="bi bi-x-circle"></i> ${i18n('chat.toolRoundFailed', { n: failed })}</span>`}
+            <span class="tr-tally">${[...tally].map(([label, n]) => n > 1 ? `${label} ×${n}` : label).join(', ')}</span>
+            ${calls.some(call => call.running) && html`<span class="spinner-border spinner-border-sm ms-1"></span>`}
+        </summary>
+        ${open && html`<div class="tool-calls tool-round-body" onClick=${() => chosen === null && setChosen(true)}>${rows}</div>`}
+    </details>`;
+}
+
 /* ---- Delivered files ----------------------------------------------------- */
 
+/** @param {{ title: string }} props */
 const Missing = ({ title }) => html`<span class="res-missing">${title} — ${i18n('chat.resourceMissing')}</span>`;
 
+/** @param {{ resource: Delivered, title: string }} props */
 function Thumb({ resource, title }) {
     const [broken, setBroken] = useState(false);
     if (broken) return html`<${Missing} title=${title} />`;
@@ -137,7 +192,8 @@ const HEIGHT_PROBE = '<script>(function(){var p=function(){try{parent.postMessag
  *  without allow-same-origin, fed through srcdoc: its scripts run in an
  *  opaque origin, away from localStorage and the api key. Fetched with the
  *  Bearer header, so no URL carries the key. Open while it is short; a page
- *  taller than the room it would get starts folded. */
+ *  taller than the room it would get starts folded.
+ *  @param {{ resource: Delivered, title: string }} props */
 function HtmlPreview({ resource, title }) {
     const [page, setPage] = useState(undefined);
     const [open, setOpen] = useState(true);
@@ -180,11 +236,13 @@ function HtmlPreview({ resource, title }) {
     </details>`;
 }
 
+/** @param {{ href: string, icon: string, title: string, hint: string, rel?: string }} props */
 const Card = ({ href, icon, title, hint, rel = 'noopener' }) => html`
     <a class="res-card" href=${href} target="_blank" rel=${rel}>
         <i class=${'bi ' + icon}></i><span class="res-title">${title}</span><span class="res-hint">${hint}</span>
     </a>`;
 
+/** @param {{ resource: Delivered }} props */
 function Resource({ resource }) {
     if (resource.url) {
         // Checked again although the server did: the entry may come from a
@@ -219,7 +277,8 @@ const SOURCES_SHOWN = 5;
 /** Where a source opens: an HTML page in the sandboxed viewer (the api key
  *  stays out of its URL), text inline, anything else (PDF, Office) as the
  *  file, which the browser or the OS opens. Null for a URL that is not
- *  http(s): the entry may come from a session file. */
+ *  http(s): the entry may come from a session file.
+ *  @param {Delivered} source */
 function sourceHref(source) {
     if (source.url) {
         let url = null;
@@ -235,7 +294,8 @@ function sourceHref(source) {
 
 /** The documents the turn READ, not the ones the answer used: the server
  *  cannot tell the two apart, hence the label. Each one carries the images
- *  its reading delivered, minus those the answer already shows inline. */
+ *  its reading delivered, minus those the answer already shows inline.
+ *  @param {{ sources: ReadSource[], text: string }} props */
 function Sources({ sources, text }) {
     const [all, setAll] = useState(false);
     const shown = all ? sources : sources.slice(0, SOURCES_SHOWN);
@@ -259,6 +319,21 @@ function Sources({ sources, text }) {
 
 /* ---- Messages ------------------------------------------------------------ */
 
+/** @typedef {Object} ChatMessageProps
+ *  @property {Message} msg
+ *  @property {number} [rev] msg.rev, so a streamed change redraws
+ *  @property {(id: string) => string} name an agent's name
+ *  @property {(id: string) => string} avatar an agent's picture: a URL, the default icon included
+ *  @property {boolean} [actions] false while a turn runs
+ *  @property {boolean} [canEdit]
+ *  @property {boolean} [followed] other messages come after this one: editing it drops them
+ *  @property {(text: string) => void} [onEdit]
+ *  @property {boolean} [canRegenerate]
+ *  @property {() => void} [onRegenerate]
+ *  @property {boolean} [canListen]
+ *  @property {boolean} [reading] this answer is being read aloud
+ */
+
 /** The report of a background job (app.engine.jobs): stored as the user turn
  *  that started the caller's answer, so the turns keep their count for edit
  *  and regenerate, but nobody typed it. Its first line is
@@ -266,6 +341,7 @@ function Sources({ sources, text }) {
  *  tool call that went on in the background. */
 const JOB_LINE = /^JOB (DONE|FAILED|STOPPED) \S+ \((agent|tool) '([^']+)'\)/;
 
+/** @param {{ msg: UserMessageData, name: (id: string) => string }} props */
 function JobReport({ msg, name }) {
     const [, outcome = 'DONE', kind = 'agent', id = ''] = JOB_LINE.exec(msg.text || '') || [];
     const icon = { DONE: 'bi-check2-circle', FAILED: 'bi-x-circle', STOPPED: 'bi-pause-circle' }[outcome];
@@ -274,6 +350,7 @@ function JobReport({ msg, name }) {
         ${i18n(key, { agent: name(id) || id, tool: id })}<${Time} ts=${msg.ts} /></div>`;
 }
 
+/** @param {ChatMessageProps & { msg: UserMessageData }} props */
 function UserMessage({ msg, canEdit, followed, onEdit }) {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState('');
@@ -332,6 +409,7 @@ function UserMessage({ msg, canEdit, followed, onEdit }) {
     </div>`;
 }
 
+/** @param {ChatMessageProps & { msg: Answer }} props */
 function AssistantMessage({ msg, name, avatar, actions, canRegenerate, onRegenerate, canListen, reading }) {
     const [source, setSource] = useState(false);
     const [copied, setCopied] = useState(false);
@@ -346,7 +424,7 @@ function AssistantMessage({ msg, name, avatar, actions, canRegenerate, onRegener
         <${Reasoning} text=${msg.reasoning} live=${msg.reasoningLive} />
         <div class="msg-flow">
             ${msg.flow.map((part, index) => part.type === 'tools'
-                ? html`<div class="tool-calls" key=${index}>${part.calls.map((call, n) => html`<${ToolCall} key=${n} call=${call} name=${name} />`)}</div>`
+                ? html`<div class="tool-calls" key=${index}><${ToolRound} items=${part.calls} name=${name} /></div>`
                 : !source && html`<div class="msg-content" key=${index} dangerouslySetInnerHTML=${{ __html: markdownOf(part) }} />`)}
             ${source && html`<pre class="md-source">${answerText(msg)}</pre>`}
             ${msg.empty && html`<div class="msg-content"><em class="text-secondary">${i18n('chat.noResponse')}</em></div>`}
@@ -369,6 +447,7 @@ function AssistantMessage({ msg, name, avatar, actions, canRegenerate, onRegener
     </div>`;
 }
 
+/** @param {ChatMessageProps} props */
 function MessageView(props) {
     const { msg } = props;
     if (msg.role === 'user') return msg.job ? html`<${JobReport} ...${props} />` : html`<${UserMessage} ...${props} />`;
@@ -377,10 +456,6 @@ function MessageView(props) {
     return html`<div class=${'msg msg-' + msg.role}>${msg.text}<${Time} ts=${msg.ts} /></div>`;
 }
 
-/** Props: msg, rev (msg.rev, so a streamed change redraws), name(id),
- *  avatar(id) (a URL, default icon included), actions (false while a turn
- *  runs), canEdit, followed, onEdit, canRegenerate, onRegenerate, canListen,
- *  reading (this answer is being read aloud). */
 const ChatMessage = memo(MessageView, (before, after) =>
     before.msg === after.msg && before.rev === after.rev && before.actions === after.actions
     && before.canEdit === after.canEdit && before.canRegenerate === after.canRegenerate

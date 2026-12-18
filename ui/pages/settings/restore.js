@@ -22,8 +22,8 @@ function RestorePoints() {
     const timer = useRef();
     useEffect(() => () => clearTimeout(timer.current), []);
 
-    if (data === undefined) return null;
-    if (!data) return html`<p class="text-danger">${error.message}</p>`;
+    const wait = pending(data, error);
+    if (wait) return wait;
     if (busy === 'restarting') return html`<${Spinner} text=${i18n('settings.restarting')} />`;
     const working = busy === 'working';
     const partName = part => i18n('settings.restorePart.' + part);
@@ -113,7 +113,7 @@ function RestorePoints() {
             <button type="button" class="btn btn-outline-primary" disabled=${working} onClick=${create}>
                 <i class="bi bi-bookmark-plus"></i> ${i18n('settings.restoreCreate')}</button>
         </div>
-        ${data.points.length ? html`<div class="list-group">${data.points.map(point => [html`
+        <${PackageList} empty=${i18n('settings.restoreNone')} rows=${data.points.map(point => [html`
             <${PackageRow} key=${point.id} title=${`${formatWhen(point.created_at)} · ${restoreReason(point.reason)}`}
                     detail=${detail(point)}>
                 <button type="button" class="btn btn-sm btn-outline-primary"
@@ -122,11 +122,10 @@ function RestorePoints() {
                 <button type="button" class="btn btn-sm btn-outline-danger" disabled=${working}
                         aria-label=${i18n('settings.restoreDelete')} title=${i18n('settings.restoreDelete')}
                         onClick=${() => remove(point)}><i class="bi bi-trash"></i></button>
-            <//>`, open === point.id && choice(point)])}</div>`
-            : html`<p class="text-secondary">${i18n('settings.restoreNone')}</p>`}`;
+            <//>`, open === point.id && choice(point)])} />`;
 }
 
-Pages.define(() => html`<${SettingsPage} tab="#/settings/restore">
+Pages.define(() => html`<${SettingsPage}>
     <${Section}><${RestorePoints} /><//>
 <//>`);
 }

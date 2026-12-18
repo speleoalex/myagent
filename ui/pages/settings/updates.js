@@ -5,7 +5,7 @@
 {
 /** Checked on demand only: a check is a git fetch. */
 function Updates() {
-    const [view, setView] = useState({ phase: 'idle' });
+    const [view, setView] = useState(/** @type {{ phase: string, log?: string, update?: any, error?: string }} */ ({ phase: 'idle' }));
     const timer = useRef();
     useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -95,8 +95,8 @@ function Plugins() {
     useInterval(reload, busy ? 2000 : 0);
     useEffect(() => () => clearTimeout(timer.current), []);
 
-    if (data === undefined) return null;
-    if (!data) return html`<p class="text-danger">${error.message}</p>`;
+    const wait = pending(data, error);
+    if (wait) return wait;
 
     const change = async (confirmKey, action, danger, method, id, step = '') => {
         if (!await confirmDialog({ text: i18n(confirmKey, { name: id }), action: i18n(action), danger })) return;
@@ -135,15 +135,15 @@ function Plugins() {
     const installed = [
         ...data.plugins.map(plugin => html`
             <${PackageRow} title=${localText(plugin.name) || plugin.id} detail=${detail(plugin)} error=${!plugin.loaded && plugin.error}
-                    badge=${plugin.removed ? ['bg-secondary', 'settings.pluginRemoved']
-                        : plugin.loaded ? ['bg-success', 'settings.pluginActive'] : ['bg-danger', 'settings.pluginBroken']}>
+                    badge=${plugin.removed ? ['secondary', 'settings.pluginRemoved']
+                        : plugin.loaded ? ['success', 'settings.pluginActive'] : ['danger', 'settings.pluginBroken']}>
                 ${!plugin.removed && plugin.can_rollback && button('settings.pluginRollback', 'bi-arrow-counterclockwise', 'btn-outline-secondary',
                     () => change('settings.pluginConfirm.rollback', 'settings.pluginRollback', false, 'POST', plugin.id, '/rollback'))}
                 ${!plugin.removed && uninstallButton(plugin.id)}
             <//>`),
         ...data.pending.map(plugin => html`
             <${PackageRow} title=${localText(plugin.name) || plugin.id} detail=${detail(plugin)}
-                    badge=${['bg-warning text-dark', 'settings.pluginPending']}>${uninstallButton(plugin.id)}<//>`),
+                    badge=${['warning', 'settings.pluginPending']}>${uninstallButton(plugin.id)}<//>`),
     ];
 
     return html`
@@ -151,8 +151,7 @@ function Plugins() {
         ${data.restart_needed && html`<div class="alert alert-warning">
             ${i18n(data.can_restart ? 'settings.pluginRestartNeeded' : 'settings.pluginRestartManual')}</div>`}
 
-        ${installed.length ? html`<div class="list-group mb-3">${installed}</div>`
-            : html`<p class="text-secondary">${i18n('settings.pluginsNone')}</p>`}
+        <${PackageList} rows=${installed} empty=${i18n('settings.pluginsNone')} />
 
         <${Catalog} path="/plugins" job=${job} reload=${reload} stamp=${stamp} empty="settings.pluginCatalogEmpty"
                 repoHint="settings.pluginFromRepoHint" repoConfirm="settings.pluginConfirm.repo">
@@ -162,8 +161,8 @@ function Plugins() {
         <//>`;
 }
 
-Pages.define(() => html`<${SettingsPage} tab="#/settings/updates">
-    <${Section} icon="bi-arrow-repeat" title=${i18n('settings.updates')}><${Updates} /><//>
+Pages.define(() => html`<${SettingsPage}>
+    <${Section} icon="bi-cloud-download" title=${i18n('settings.updates')}><${Updates} /><//>
     <${Section} icon="bi-plugin" title=${i18n('settings.plugins')}>
         <div class="form-text mb-2">${i18n('settings.pluginsHint')}</div>
         <${Plugins} />

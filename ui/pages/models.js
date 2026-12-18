@@ -12,10 +12,8 @@ const CAPABILITIES = {
     thinking: ['bi-lightbulb', 'models.capThinking'],
 };
 
-const badge = (style, text, title) => html` <span class=${'badge fw-normal ' + style} title=${title}>${text}</span>`;
-
 function Models() {
-    const [models, reloadModels] = useApi('/models');
+    const [models, reloadModels, failed] = useApi('/models');
     const [settings, reloadSettings] = useApi('/system/settings');
     // What each local server is serving right now, by model id.
     const [live, setLive] = useState({});
@@ -62,15 +60,14 @@ function Models() {
             key: model.id, href, group: kind, title: model.name,
             detail: [model.provider, (info?.reachable && info.served_model) || model.model, model.base_url].filter(Boolean).join(' · '),
             badges: html`<${Locality} cloud=${model.cloud} />
-                ${inUse && badge('text-bg-primary', i18n(kind === 'chat' ? 'models.default' : 'models.inUse'))}
-                ${info && !info.reachable && badge('text-bg-warning', i18n('models.offline'))}
-                ${notServed && badge('text-bg-danger', i18n('models.notServed'), i18n('models.modelNotServed'))}
+                ${inUse && html`<${Badge} tone="primary">${i18n(kind === 'chat' ? 'models.default' : 'models.inUse')}<//>`}
+                ${info && !info.reachable && html`<${Badge} tone="warning">${i18n('models.offline')}<//>`}
+                ${notServed && html`<${Badge} tone="danger" title=${i18n('models.modelNotServed')}>${i18n('models.notServed')}<//>`}
                 ${info?.reachable && (info.capabilities || []).map(name => CAPABILITIES[name.toLowerCase()]).filter(Boolean)
-                    .map(([icon, label]) => html` <span class="badge fw-normal text-bg-secondary"><i class=${'bi ' + icon}></i> ${i18n(label)}</span>`)}
-                ${info?.reachable && info.context_window > 0 && badge('text-bg-light border',
-                    i18n('models.ctxBadge', { n: formatTokens(info.context_window) }), i18n('models.ctxTitle'))}`,
+                    .map(([icon, label]) => html`<${Badge} icon=${icon}>${i18n(label)}<//>`)}
+                ${info?.reachable && info.context_window > 0 && html`<${Badge} tone="light" title=${i18n('models.ctxTitle')}>
+                    ${i18n('models.ctxBadge', { n: formatTokens(info.context_window) })}<//>`}`,
             actions: [
-                { label: i18n('common.edit'), icon: 'bi-pencil', onClick: () => { location.hash = href; } },
                 // Not offered for an embedder: changing it discards every index,
                 // and Settings is where that is explained and confirmed.
                 kind === 'chat' && !inUse && { label: i18n('models.setDefault'), icon: 'bi-star', onClick: () => use(role, model) },
@@ -82,7 +79,7 @@ function Models() {
 
     return html`<${List} icon="bi-box" title=${i18n('models.title')}
         add=${{ href: '#/models/edit', label: i18n('models.add') }}
-        rows=${models === undefined ? undefined : (models || []).map(row)} empty=${i18n('models.empty')}
+        rows=${models === undefined ? undefined : (models || []).map(row)} empty=${i18n('models.empty')} error=${failed?.message}
         groups=${[['chat', i18n('models.kindChat')], ['embedding', i18n('models.kindEmbedding')], ['image', i18n('models.kindImage')]]} />`;
 }
 

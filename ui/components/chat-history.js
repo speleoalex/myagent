@@ -6,11 +6,12 @@
  * is the same in both, and survives the panel closing.
  */
 
-/** "Today", "Yesterday" or the full date. */
+/** "Today", "Yesterday" or the full date.
+ *  @param {string} [iso] */
 function historyDay(iso) {
     const date = iso ? new Date(iso) : null;
-    if (!date || isNaN(date)) return i18n('chat.unknownDate');
-    const midnight = day => new Date(day.getFullYear(), day.getMonth(), day.getDate());
+    if (!date || isNaN(date.getTime())) return i18n('chat.unknownDate');
+    const midnight = day => new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
     const days = Math.round((midnight(new Date()) - midnight(date)) / 86400000);
     if (days <= 0) return i18n('chat.today');
     if (days === 1) return i18n('chat.yesterday');
@@ -19,19 +20,31 @@ function historyDay(iso) {
 
 const SOURCE_ICONS = { telegram: 'bi-telegram', mail: 'bi-envelope', autonomous: 'bi-robot' };
 
-/** Props: sessions (the stored ones), current ({title, agent_id, count} of
- *  the chat in use), active (the id shown, '' for the current chat), name(id),
- *  open (the panel below 1200px), onClose, onDelete(session). */
+/** A stored chat, as GET /sessions lists it.
+ *  @typedef {{ id?: string, title?: string, agent_id?: string, message_count?: number, updated_at?: string,
+ *              source?: string, channel?: string, unread?: boolean }} SessionSummary */
+
+/** @typedef {Object} ChatHistoryProps
+ *  @property {SessionSummary[]} [sessions] the stored ones; undefined while loading
+ *  @property {{ title: string, agent_id: string, count: number }} [current] the chat in use
+ *  @property {string} active the id shown, '' for the current chat
+ *  @property {(id: string) => string} name an agent's name
+ *  @property {boolean} open the panel below 1200px
+ *  @property {() => void} onClose
+ *  @property {(session: SessionSummary) => void} onDelete
+ */
+
+/** @param {ChatHistoryProps} props */
 function ChatHistory({ sessions, current, active, name, open, onClose, onDelete }) {
     const [query, setQuery] = useState('');
     const words = query.trim().toLowerCase();
     // Connector chats show where they come from; the filter matches what the
     // badge says, so typing it keeps the row.
-    const sourceOf = session => session.source || (session.channel ? i18n('chat.channelSource') : '');
+    const sourceOf = (/** @type {SessionSummary} */ session) => session.source || (session.channel ? i18n('chat.channelSource') : '');
     const shown = (sessions || []).filter(session => !words
         || `${session.title || ''} ${name(session.agent_id)} ${sourceOf(session)} ${session.channel || ''}`.toLowerCase().includes(words));
     let lastDay = null;
-    const row = (session, href, isActive) => {
+    const row = (/** @type {SessionSummary} */ session, /** @type {string} */ href, /** @type {boolean} */ isActive) => {
         const source = sourceOf(session);
         const day = session.updated_at !== undefined && historyDay(session.updated_at);
         const heading = day && day !== lastDay && html`<div class="history-group">${day}</div>`;

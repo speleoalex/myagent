@@ -242,8 +242,7 @@ function Chat({ args }) {
     /** A turn still running for the current chat: replay it, follow the tail. */
     const attach = async () => {
         chat.sending = true;
-        const controller = chat.turn = new AbortController();
-        controller.attach = true;
+        const controller = chat.turn = Object.assign(new AbortController(), { attach: true });
         await runAnswer(fetch(App.apiUrl('/chat/stream/attach'), { signal: controller.signal, headers: App.authHeaders() }), controller);
         finishTurn(controller);
     };
@@ -308,7 +307,7 @@ function Chat({ args }) {
      *  agent's wakes, a messaging bot): its file is written when a run ends,
      *  so a running one streams in here, and between runs this polls. */
     const watchLive = async id => {
-        const token = chat.watch = new AbortController();
+        const token = chat.watch = Object.assign(new AbortController(), { attach: true });
         const query = `session_id=${encodeURIComponent(id)}`;
         while (chat.watch === token) {
             const live = await App.api('GET', `/chat/live?${query}`).catch(() => null);
@@ -317,7 +316,6 @@ function Chat({ args }) {
                 await new Promise(resolve => setTimeout(resolve, 4000));
                 continue;
             }
-            token.attach = true;
             await runAnswer(fetch(App.apiUrl(`/chat/stream/attach?${query}`), { signal: token.signal, headers: App.authHeaders() }), token);
             if (chat.watch !== token) return;
             const session = await App.api('GET', '/sessions/' + encodeURIComponent(id)).catch(() => null);
@@ -579,7 +577,7 @@ function Chat({ args }) {
         const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 32000, ...(type ? { mimeType: type[0] } : {}) });
         const chunks = [];
         const voice = chat.voice = { state: 'recording', recorder, started: Date.now(), cancelled: false,
-                                     extension: type ? type[1] : 'webm', ticker: setInterval(redraw, 1000) };
+                                     extension: type ? type[1] : 'webm', ticker: setInterval(redraw, 1000), limit: null };
         recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
         recorder.onstop = () => {
             stream.getTracks().forEach(track => track.stop());

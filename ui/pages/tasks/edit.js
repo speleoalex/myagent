@@ -102,8 +102,8 @@ function ScheduleField({ controls, set }) {
  *  whether a recurring task is reliable. */
 function Runs({ id }) {
     const [runs, , error] = useApi(`/tasks/${encodeURIComponent(id)}/runs`);
-    if (runs === undefined) return html`<div class="spinner-border spinner-border-sm"></div>`;
-    if (!runs) return html`<p class="text-danger">${error.message}</p>`;
+    const wait = pending(runs, error);
+    if (wait) return wait;
     if (!runs.length) return html`<p class="text-secondary">${i18n('tasks.runsEmpty')}</p>`;
     return html`<div class="list-rows small">${runs.map(run => {
         const text = run.error || run.reply || '';
@@ -184,7 +184,7 @@ function TaskEdit({ args, query }) {
             location.hash = '#/tasks';
         });
     }, [id, version]);
-    if (!task || agents === undefined) return html`<div class="spinner-border spinner-border-sm"></div>`;
+    if (!task || agents === undefined) return html`<${FormPage} loading />`;
 
     const agent = (agents || []).find(a => a.id === task.agent_id);
     // The agent's self-check: its prompt may stay empty (the default is then

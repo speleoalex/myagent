@@ -8,7 +8,7 @@
 const groupOf = tool => tool.internal ? 'system' : tool.origin === 'native' ? 'builtin' : 'custom';
 
 function Tools() {
-    const [tools, reload] = useApi('/tools');
+    const [tools, reload, failed] = useApi('/tools');
 
     const act = async (confirmText, action, method, path, done) => {
         if (!await confirmDialog({ text: confirmText, action, danger: method === 'DELETE' })) return;
@@ -34,13 +34,11 @@ function Tools() {
             key: tool.id, group, href, title: tool.name,
             detail: tool.description ? `${meta} — ${tool.description}` : meta,
             badges: html`
-                ${tool.modified && html` <span class="badge fw-normal text-bg-warning">${i18n('tools.statusModified')}</span>`}
-                ${tool.addon && html` <span class="badge fw-normal text-bg-light border" title=${i18n('tools.fromAddonHint', { name: tool.addon })}>
-                    <i class="bi bi-box-seam"></i> ${i18n('tools.fromAddon')}</span>`}
-                ${(tool.config || []).length > 0 && html` <span class="badge fw-normal text-bg-info" title=${i18n('tools.hasSettings')}>
-                    <i class="bi bi-gear"></i></span>`}`,
+                ${tool.modified && html`<${Badge} tone="warning">${i18n('tools.statusModified')}<//>`}
+                ${tool.addon && html`<${Badge} tone="light" icon="bi-box-seam" title=${i18n('tools.fromAddonHint', { name: tool.addon })}>
+                    ${i18n('tools.fromAddon')}<//>`}
+                ${(tool.config || []).length > 0 && html`<${Badge} tone="info" icon="bi-gear" title=${i18n('tools.hasSettings')} />`}`,
             actions: href ? [
-                { label: i18n('common.edit'), icon: 'bi-pencil', onClick: () => { location.hash = href; } },
                 // Shown for any local copy, even an identical one an older
                 // version left behind: dropping it puts the tool back on the
                 // shipped file, which then follows app upgrades again.
@@ -56,9 +54,8 @@ function Tools() {
         .sort((a, b) => (a.category || '').localeCompare(b.category || '') || a.name.localeCompare(b.name));
     const mcpCount = (tools || []).length - own.length;
     return html`
-        <${Tabs} items=${TOOLS_TABS} />
-        <${List} icon="bi-tools" title=${i18n('tools.title')} add=${{ href: '#/tools/edit', label: i18n('tools.new') }}
-                 rows=${tools === undefined ? undefined : own.map(row)} empty=${i18n('tools.sectionCustomEmpty')}
+        <${List} tabs=${TOOLS_TABS} add=${{ href: '#/tools/edit', label: i18n('tools.new') }}
+                 rows=${tools === undefined ? undefined : own.map(row)} empty=${i18n('tools.sectionCustomEmpty')} error=${failed?.message}
                  groups=${[['custom', i18n('tools.sectionCustom'), i18n('tools.sectionCustomHint')],
                            ['builtin', i18n('tools.sectionBuiltin'), i18n('tools.sectionBuiltinHint')],
                            ['system', i18n('tools.sectionSystem'), i18n('tools.sectionSystemHint')]]} />

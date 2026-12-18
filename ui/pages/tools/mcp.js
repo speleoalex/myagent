@@ -8,9 +8,8 @@ const EXAMPLE = JSON.stringify({ mcpServers: { filesystem: { command: 'npx', arg
 
 function StateBadge({ server }) {
     const state = server.enabled === false ? 'disabled' : server.status?.state || 'idle';
-    const style = { ready: 'text-bg-success', error: 'text-bg-danger' }[state] || 'text-bg-secondary';
-    return html` <span class=${'badge fw-normal ' + style} title=${state === 'error' ? server.status.last_error : undefined}>
-        ${i18n('mcp.state' + state[0].toUpperCase() + state.slice(1))}</span>`;
+    return html`<${Badge} tone=${{ ready: 'success', error: 'danger' }[state]} title=${state === 'error' ? server.status.last_error : undefined}>
+        ${i18n('mcp.state' + state[0].toUpperCase() + state.slice(1))}<//>`;
 }
 
 function Import({ onDone }) {
@@ -52,7 +51,7 @@ function Import({ onDone }) {
 }
 
 function Mcp() {
-    const [servers, reload] = useApi('/mcp');
+    const [servers, reload, failed] = useApi('/mcp');
 
     const refresh = async server => {
         try {
@@ -87,17 +86,15 @@ function Mcp() {
             badges: html`<${Locality} cloud=${server.cloud} /><${StateBadge} server=${server} />`,
             actions: [
                 { label: i18n('mcp.refresh'), icon: 'bi-arrow-repeat', onClick: () => refresh(server) },
-                { label: i18n('common.edit'), icon: 'bi-pencil', onClick: () => { location.hash = href; } },
                 { label: i18n('common.delete'), icon: 'bi-trash', danger: true, onClick: () => remove(server) },
             ],
         };
     };
 
     return html`
-        <${Tabs} items=${TOOLS_TABS} />
-        <${List} icon="bi-plugin" title=${i18n('mcp.title')} add=${{ href: '#/tools/mcp/edit', label: i18n('mcp.new') }}
-                 rows=${servers === undefined ? undefined : (servers || []).map(row)} empty=${i18n('mcp.emptyHint')} />
-        <p class="form-text mt-3">${i18n('mcp.hint')}</p>
+        <${List} tabs=${TOOLS_TABS} add=${{ href: '#/tools/mcp/edit', label: i18n('mcp.new') }}
+                 rows=${servers === undefined ? undefined : (servers || []).map(row)} empty=${i18n('mcp.emptyHint')}
+                 error=${failed?.message} hint=${i18n('mcp.hint')} />
         <${Import} onDone=${reload} />`;
 }
 

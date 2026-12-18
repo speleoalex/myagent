@@ -14,9 +14,10 @@ const CONNECTORS_TABS = [
  *  not exist, and an empty list would read as "you have no channels". */
 function ConnectorsGate({ children }) {
     const [info, setInfo] = useState();
-    useEffect(() => { App.plugin('connectors').then(setInfo, () => setInfo(null)); }, []);
-    if (info === undefined) return html`<div class="spinner-border spinner-border-sm"></div>`;
-    if (info?.loaded) return html`<${Tabs} items=${CONNECTORS_TABS} />${children}`;
+    // A plugin that is not installed is not in the list at all.
+    useEffect(() => { App.plugin('connectors').then(found => setInfo(found || null), () => setInfo(null)); }, []);
+    if (info === undefined) return html`<${Spinner} />`;
+    if (info?.loaded) return children;
     return html`<div class="page-narrow">
         <div class="alert alert-warning mt-3">
             <h5><i class="bi bi-plug"></i> ${i18n('connectors.unavailable')}</h5>
@@ -39,8 +40,8 @@ async function fetchChannelTypes() {
 
 // The functions below stay local to this block.
 {
-const STATES = { running: ['text-bg-success', 'connectors.stateRunning'], error: ['text-bg-danger', 'connectors.stateError'],
-                 paused: ['text-bg-danger', 'connectors.statePaused'], starting: ['text-bg-warning', 'connectors.stateStarting'] };
+const STATES = { running: ['success', 'connectors.stateRunning'], error: ['danger', 'connectors.stateError'],
+                 paused: ['danger', 'connectors.statePaused'], starting: ['warning', 'connectors.stateStarting'] };
 
 /** The channel types here, and installing more: a channel is a folder the
  *  plugin finds, installed ones live in the user's layer, no restart. */
@@ -59,8 +60,8 @@ function ChannelTypes() {
     useEffect(() => { load(); }, []);
     const busy = state?.job?.state === 'running';
     useInterval(load, busy ? 2000 : 0);
-    if (!state) return html`<div class="spinner-border spinner-border-sm"></div>`;
-    if (state.error) return html`<div class="text-danger">${state.error}</div>`;
+    if (!state) return html`<${Spinner} />`;
+    if (state.error) return html`<p class="text-danger">${state.error}</p>`;
 
     const uninstall = async type => {
         if (!await confirmDialog({ text: i18n('connectors.channelUninstallConfirm', { name: type }), action: i18n('settings.pluginUninstall'), danger: true })) return;
@@ -73,13 +74,13 @@ function ChannelTypes() {
         setStamp(stamp + 1);
     };
     return html`
-        <div class="list-group mb-3">${state.channels.map(channel => html`
+        <${PackageList} rows=${state.channels.map(channel => html`
             <${PackageRow} key=${channel.type} title=${html`<i class=${'bi ' + (channel.icon || 'bi-plug')}></i> ${channel.label}`}
                     detail=${[channel.type, channel.version && `v${channel.version}`, i18n('connectors.layer.' + channel.layer)].filter(Boolean).join(' · ')}
                     error=${!channel.loaded && channel.error}>
                 ${channel.layer === 'user' && html`<button type="button" class="btn btn-sm btn-outline-danger" disabled=${busy}
                     onClick=${() => uninstall(channel.type)}><i class="bi bi-trash"></i> ${i18n('settings.pluginUninstall')}</button>`}
-            <//>`)}</div>
+            <//>`)} />
         <${Catalog} path="/connectors/channels" job=${state.job} reload=${load} stamp=${stamp} empty="connectors.catalogEmpty"
                 repoHint="connectors.fromRepoHint" repoConfirm="settings.pluginConfirm.repo" />`;
 }
@@ -105,7 +106,7 @@ function Bindings() {
 
     const row = binding => {
         const state = binding.enabled === false ? 'disabled' : binding.status?.state || 'stopped';
-        const [style, label] = STATES[state] || ['text-bg-secondary', state === 'disabled' ? 'mcp.stateDisabled' : 'connectors.stateStopped'];
+        const [tone, label] = STATES[state] || ['secondary', state === 'disabled' ? 'mcp.stateDisabled' : 'connectors.stateStopped'];
         const href = `#/connectors/edit/${encodeURIComponent(binding.id)}`;
         const { status, ...stored } = binding;
         const channel = types.find(type => type.type === binding.type) || {};
@@ -114,9 +115,8 @@ function Bindings() {
             detail: [binding.id, binding.type, binding.agent_id, channel.device?.agents && binding.agents.join(', '), !channel.device && binding.access_mode,
                      channel.inbound !== false && i18n('connectors.messageCount', { n: status?.messages ?? 0 }),
                      (state === 'error' || state === 'paused') && status?.detail].filter(Boolean).join(' · '),
-            badges: html` <span class=${'badge fw-normal ' + style}>${i18n(label)}</span>`,
+            badges: html`<${Badge} tone=${tone}>${i18n(label)}<//>`,
             actions: [
-                { label: i18n('common.edit'), icon: 'bi-pencil', onClick: () => { location.hash = href; } },
                 // A paused channel stays down until asked; this asks.
                 state === 'paused' && { label: i18n('connectors.resume'), icon: 'bi-play-fill',
                     onClick: () => run(() => App.api('POST', `${path(binding)}/resume`), 'connectors.resumed') },
@@ -130,10 +130,9 @@ function Bindings() {
     };
 
     return html`
-        ${failed && html`<div class="alert alert-danger">${i18n('connectors.loadError', { msg: failed.message })}</div>`}
-        <${List} icon="bi-plug" title=${i18n('connectors.title')} add=${{ href: '#/connectors/edit', label: i18n('connectors.new') }}
-                 rows=${bindings === undefined || !types ? undefined : (bindings || []).map(row)} empty=${failed ? '' : i18n('connectors.emptyHint')} />
-        <p class="form-text mt-3">${i18n('connectors.hint')}</p>
+        <${List} tabs=${CONNECTORS_TABS} add=${{ href: '#/connectors/edit', label: i18n('connectors.new') }}
+                 rows=${bindings === undefined || !types ? undefined : (bindings || []).map(row)} empty=${i18n('connectors.emptyHint')}
+                 error=${failed && i18n('connectors.loadError', { msg: failed.message })} hint=${i18n('connectors.hint')} />
         <${Section} closed icon="bi-box-seam" title=${i18n('connectors.typesTitle')}><${ChannelTypes} /><//>`;
 }
 

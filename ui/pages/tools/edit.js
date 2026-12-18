@@ -53,7 +53,7 @@ function ToolEdit({ args }) {
             location.hash = '#/tools';
         });
     }, [id, version]);
-    if (!tool) return html`<${Tabs} items=${TOOLS_TABS} /><div class="spinner-border spinner-border-sm"></div>`;
+    if (!tool) return html`<${FormPage} tabs=${TOOLS_TABS} loading />`;
 
     const toolChanged = JSON.stringify(tool) !== JSON.stringify(stored);
     const settingsChanged = !!settings && JSON.stringify(values) !== JSON.stringify(settings.values);
@@ -125,8 +125,7 @@ function ToolEdit({ args }) {
         <${Switch} label=${i18n('tools.delivery')} hint=${i18n('tools.deliveryHint')}
                    checked=${tool.delivery} onChange=${delivery => set({ delivery })} />`;
 
-    return html`<${Tabs} items=${TOOLS_TABS} />
-        <${FormPage} title=${id ? stored.name : i18n('tools.newTitle')} back="#/tools"
+    return html`<${FormPage} tabs=${TOOLS_TABS} title=${id ? stored.name : i18n('tools.newTitle')} back="#/tools"
             dirty=${toolChanged || settingsChanged} onSave=${save} saveLabel=${i18n(id ? 'common.save' : 'common.create')}
             actions=${[
                 stored.has_override && { label: i18n('tools.reset'), icon: 'bi-arrow-counterclockwise',

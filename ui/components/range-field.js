@@ -1,3 +1,28 @@
+/** What a RangeField is told about its number. `ctx` is what the sentences
+ *  read from other fields.
+ *  @typedef {Object} RangeSpec
+ *  @property {string} label
+ *  @property {string} [hint] beside the label
+ *  @property {string} [help] the longer explanation, folded
+ *  @property {number} [min]
+ *  @property {number} [max]
+ *  @property {number} [step]
+ *  @property {number[]} [steps] the only values the slider stops on, in place of min, max and step
+ *  @property {boolean} [int]
+ *  @property {number} [dflt] the default, which a page's "changed" count compares with
+ *  @property {(v: number, ctx: Record<string, any>) => string} fmt the value, as the badge writes it
+ *  @property {(v: number, ctx: Record<string, any>) => RangeSentence} describe what the value does
+ *  @property {(ctx: Record<string, any>) => boolean} [mutedWhen] the value counts for nothing now
+ *  @property {boolean} [nullable] may be left to inherit (null): the next four say how
+ *  @property {number} [fallback] the value shown when the stored one is null
+ *  @property {string} [toggle] the label of the box that stops inheriting
+ *  @property {(ctx: Record<string, any>) => string} [fmtOff]
+ *  @property {(ctx: Record<string, any>) => RangeSentence} [describeOff]
+ */
+
+/** The sentence under a RangeField, alone or with how to draw it.
+ *  @typedef {string | { text: string, warn?: boolean, muted?: boolean }} RangeSentence */
+
 /** A number that explains itself: a slider to pick it, a box that holds it,
  *  and a sentence under both saying what the value does.
  *
@@ -6,12 +31,8 @@
  *  outside its ends (a wake timeout of 86400). Such a value is added to the
  *  steps and the box's min and max widen to include it, otherwise the browser
  *  would refuse to submit the form and the slider would round the value away.
- *
- *  `spec`: { label, hint, help, min, max, step, steps, int, dflt, fmt(v, ctx),
- *  describe(v, ctx) -> text or { text, warn, muted }, mutedWhen(ctx), and for
- *  a value that may be left to inherit (null): nullable, fallback, toggle,
- *  fmtOff(ctx), describeOff(ctx) }. `ctx` holds what the sentence reads from
- *  other fields. */
+ *  @param {{ spec: RangeSpec, value: number | null, onChange: (value: number | null) => void,
+ *            ctx?: Record<string, any> }} props */
 function RangeField({ spec, value, onChange, ctx = {} }) {
     const first = useRef(value);
     const kept = useRef(value ?? spec.fallback);

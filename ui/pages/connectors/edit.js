@@ -64,7 +64,7 @@ const TestResult = ({ result }) => !result ? null : result.error
  *  device reports, so one that grows a knob grows a control here. */
 function DeviceBox({ savedId, spec, url }) {
     const [device, setDevice] = useState();
-    const [patch, setPatch] = useState({});
+    const [patch, setPatch] = useState(/** @type {Record<string, any>} */ ({}));
     const [applied, setApplied] = useState(null);
     const [newVoice, setNewVoice] = useState('');
     const path = `/connectors/bindings/${encodeURIComponent(savedId)}/device`;
@@ -72,14 +72,15 @@ function DeviceBox({ savedId, spec, url }) {
     useEffect(() => { if (savedId) load(); }, [savedId]);
     // A voice is tens of MB: the device downloads it in the background.
     useInterval(load, device?.voice_install?.state === 'downloading' ? 2500 : 0);
-    const title = html`<div class="form-label">${i18n('connectors.deviceTitle')}</div>`;
+    // Tinted, not outlined: the step it sits in is already a box.
+    const box = body => html`<div class="inset mb-3"><div class="form-label">${i18n('connectors.deviceTitle')}</div>${body}</div>`;
     // Reached with the stored token, which a new channel does not have yet.
-    if (!savedId) return html`<div class="border rounded p-3 mb-3">${title}<div class="form-text">${i18n('connectors.deviceSaveFirst')}</div></div>`;
-    if (!device) return html`<div class="border rounded p-3 mb-3">${title}<span class="spinner-border spinner-border-sm"></span> ${i18n('connectors.deviceLoading')}</div>`;
+    if (!savedId) return box(html`<div class="form-text">${i18n('connectors.deviceSaveFirst')}</div>`);
+    if (!device) return box(html`<${Spinner} text=${i18n('connectors.deviceLoading')} />`);
     const retry = html`<button type="button" class="btn btn-outline-secondary" onClick=${load} title=${i18n('connectors.deviceRetry')}
                                aria-label=${i18n('connectors.deviceRetry')}><i class="bi bi-arrow-clockwise"></i></button>`;
     // Off, moved, asleep: normal for a device, a state with a retry.
-    if (device.error) return html`<div class="border rounded p-3 mb-3">${title}<div class="alert alert-warning">${device.error}</div>${retry}</div>`;
+    if (device.error) return box(html`<div class="alert alert-warning">${device.error}</div>${retry}`);
 
     const info = device.device || {};
     const install = device.voice_install || {};
@@ -111,11 +112,11 @@ function DeviceBox({ savedId, spec, url }) {
         : install.state === 'done' ? i18n('connectors.deviceDownloaded', { name: install.name || '' }) : i18n('connectors.deviceInstallHint');
     // Language and voice suggestions: the same lists as satellite/ui.html,
     // which cannot import them (the device page works with no server).
-    return html`<div class="border rounded p-3 mb-3">
+    return html`<div class="inset mb-3">
         <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
-            <span class="form-label mb-0 me-1">${i18n('connectors.deviceTitle')}</span>
-            <span class=${'badge ' + (info.mic ? 'text-bg-success' : 'text-bg-secondary')}>${i18n(info.mic ? 'connectors.deviceMic' : 'connectors.deviceNoMic')}</span>
-            <span class=${'badge ' + (info.tts ? 'text-bg-success' : 'text-bg-warning')}>${i18n(info.tts ? 'connectors.deviceTts' : 'connectors.deviceNoTts')}</span>
+            <span class="form-label mb-0">${i18n('connectors.deviceTitle')}</span>
+            <${Badge} tone=${info.mic ? 'success' : 'secondary'}>${i18n(info.mic ? 'connectors.deviceMic' : 'connectors.deviceNoMic')}<//>
+            <${Badge} tone=${info.tts ? 'success' : 'warning'}>${i18n(info.tts ? 'connectors.deviceTts' : 'connectors.deviceNoTts')}<//>
             <span class="ms-auto"></span>
             ${url && html`<a class="btn btn-outline-secondary" href=${url} target="_blank" rel="noopener">
                 <i class="bi bi-box-arrow-up-right"></i> ${i18n('connectors.deviceOpen')}</a>`}
@@ -186,7 +187,7 @@ function BindingEdit({ args }) {
             location.hash = '#/connectors';
         });
     }, [id, version]);
-    if (!form) return html`<${ConnectorsGate}><div class="spinner-border spinner-border-sm"></div><//>`;
+    if (!form) return html`<${ConnectorsGate}><${FormPage} tabs=${CONNECTORS_TABS} loading /><//>`;
 
     const { stored, types, agents, contacts } = data;
     const channel = types.find(type => type.type === form.type) || {};
@@ -298,7 +299,7 @@ function BindingEdit({ args }) {
     };
     const links = Object.fromEntries(Object.entries(channel.guide?.links || {}).map(([name, url]) => [name, `<a href="${App.escAttr(url)}" target="_blank" rel="noopener">${App.esc(name)}</a>`]));
 
-    return html`<${ConnectorsGate}><${FormPage} title=${id ? stored.name || id : i18n('connectors.newTitle')} back="#/connectors"
+    return html`<${ConnectorsGate}><${FormPage} tabs=${CONNECTORS_TABS} title=${id ? stored.name || id : i18n('connectors.newTitle')} back="#/connectors"
             dirty=${JSON.stringify(payload) !== data.baseline} onSave=${save} saveLabel=${i18n(id ? 'common.save' : 'common.create')}
             actions=${[id && { label: i18n('common.delete'), icon: 'bi-trash', danger: true, onClick: remove }]}>
         <div class="setup-steps">
@@ -322,8 +323,8 @@ function BindingEdit({ args }) {
                     const cells = html`<div class="row g-3">${index === 0 && tokenInSection
                         ? [setting(group.fields[0]), token, ...group.fields.slice(1).map(setting)] : group.fields.map(setting)}</div>`;
                     if (!group.id) return html`<div class="mb-3" key="other">${cells}</div>`;
-                    return html`<fieldset class="border rounded p-3 mb-3" key=${group.id}>
-                        <legend class="float-none w-auto px-2 fs-6 fw-semibold mb-0">${i18n(group.label || group.id)}</legend>
+                    return html`<fieldset class="inset mb-3" key=${group.id}>
+                        <legend class="fs-6 fw-semibold">${i18n(group.label || group.id)}</legend>
                         ${cells}
                         ${(group.tests || []).length > 0 && html`<div class="mt-3 d-flex flex-wrap gap-2">
                             ${group.tests.map(check => html`<button type="button" class="btn btn-outline-secondary" onClick=${() => test(check.id)}>

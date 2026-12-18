@@ -2,7 +2,7 @@
 'use strict';   // keeps the functions below local to this block
 {
 function Tasks() {
-    const [tasks, reload] = useApi('/tasks');
+    const [tasks, reload, failed] = useApi('/tasks');
     const [agents] = useApi('/agents');
     // A run started here, or by the scheduler, is followed until it ends.
     useInterval(reload, (tasks || []).some(task => task.running_since) ? 4000 : 0);
@@ -39,24 +39,22 @@ function Tasks() {
             detail: [agent ? App.agentName(agent) : task.agent_id, describeSchedule(task),
                      task.enabled ? `${i18n('tasks.colNext')} ${formatWhen(task.next_at)}` : ''].filter(Boolean).join(' · '),
             badges: html`
-                ${!task.enabled && html` <span class="badge fw-normal text-bg-secondary">${i18n('tasks.disabled')}</span>`}
-                ${asleep && html` <span class="badge fw-normal text-bg-warning" title=${i18n('tasks.agentDisabledHint')}>${i18n('tasks.agentDisabled')}</span>`}
+                ${!task.enabled && html`<${Badge}>${i18n('tasks.disabled')}<//>`}
+                ${asleep && html`<${Badge} tone="warning" title=${i18n('tasks.agentDisabledHint')}>${i18n('tasks.agentDisabled')}<//>`}
                 <${RunResult} result=${task.last_result} when=${task.last_run} reply=${task.last_reply}
                               running=${task.running_since} />`,
             actions: [
                 { label: i18n('tasks.runNow'), icon: 'bi-play', onClick: () => runNow(task) },
                 { label: i18n(task.enabled ? 'common.disable' : 'common.enable'), icon: task.enabled ? 'bi-pause' : 'bi-check-lg',
                   onClick: () => request('PUT', `/tasks/${encodeURIComponent(task.id)}`, { ...task, enabled: !task.enabled }) },
-                { label: i18n('common.edit'), icon: 'bi-pencil', onClick: () => { location.hash = href; } },
                 { label: i18n('common.delete'), icon: 'bi-trash', danger: true, onClick: () => remove(task) },
             ],
         };
     };
 
-    return html`
-        <${List} icon="bi-alarm" title=${i18n('tasks.title')} add=${{ href: '#/tasks/edit', label: i18n('tasks.add') }}
-                 rows=${tasks === undefined ? undefined : (tasks || []).map(row)} empty=${i18n('tasks.empty')} />
-        <p class="form-text mt-3">${i18n('tasks.intro')}</p>`;
+    return html`<${List} icon="bi-alarm" title=${i18n('tasks.title')} add=${{ href: '#/tasks/edit', label: i18n('tasks.add') }}
+        rows=${tasks === undefined ? undefined : (tasks || []).map(row)} empty=${i18n('tasks.empty')} error=${failed?.message}
+        hint=${i18n('tasks.intro')} />`;
 }
 
 Pages.define(Tasks);
