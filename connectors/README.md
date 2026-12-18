@@ -1,7 +1,9 @@
 # MyAgent Connectors
 
 Bridge between messaging services (Telegram, email, a voice satellite — others
-tomorrow) and your agents. It is an **optional plugin**: not part of the core install, because the
+tomorrow) and your agents, and between your agents and the devices that offer
+them their own tools ([Device channel](../docs/AGENTS.md#devices-that-offer-their-own-tools)).
+It is an **optional plugin**: not part of the core install, because the
 core works offline and this is the part that needs the internet.
 
 Installed, it runs **inside** myagent's process — one service, one port, one UI.
@@ -329,11 +331,17 @@ names a transport:
   manifest and the translations stay text.
 - `settings` lists the non-secret fields — `{key, type: text|number|select|checkbox,
   label, hint, default, placeholder, options}`, labels being i18n keys added to
-  **both** `ui/js/i18n/en.js` and `it.js`. `required: true` is checked in the browser before
+  every dictionary in `ui/js/i18n/`. `required: true` is checked in the browser before
   Save and before a test; `when: {"protocol": "imap"}` shows the field only while
   another setting holds one of the listed values (hidden fields are still saved).
   The values travel opaquely in `Binding.settings`; the secret stays in
   `Binding.token`.
+- `url` adds the *Device URL* field, for a channel where MyAgent calls the
+  device: `{"example": "http://…", "required": true}`. `device` says the far
+  end is a device: `config` and `voices` show the device's own settings in the
+  form (the satellite), `agents` shows *Agents that can use its tools*, saved
+  in `Binding.agents` (the Device channel). `"inbound": false` says nothing
+  ever writes in, so the form asks for no agent that answers.
 - `sections` (optional, ordered) groups the settings into titled fieldsets via
   each descriptor's `section`. A section may declare `tests`:
   `[{"id": "receive", "label": "connectors.mail.testReceive"}]` renders one

@@ -1,0 +1,22 @@
+{
+  "type": "device",
+  "label": "Device",
+  "icon": "bi-motherboard",
+  "module": "channel.py",
+  "class": "DeviceConnector",
+  "inbound": false,
+  "labels": {
+    "token": "connectors.satellite.tokenLabel"
+  },
+  "hints": {
+    "token": "connectors.device.tokenHint",
+    "url": "connectors.device.urlHint"
+  },
+  "url": {
+    "example": "http://192.168.1.60:8765",
+    "required": true
+  },
+  "device": {
+    "agents": true
+  }
+}

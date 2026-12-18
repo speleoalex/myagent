@@ -326,9 +326,9 @@ tool_registry.register_internal(
 # tool definitions. Same late, lazy app.state closure as above — the plugin that
 # owns the contacts is loaded further down.
 tool_registry.notify_targets = lambda: notify_targets(app.state)
-# The satellites whose tools agents may call from any turn: same late lookup,
-# the connectors plugin owns them.
-tool_registry.remote_devices = lambda: remote_devices(app.state)
+# The devices whose tools agents may call from any turn (satellites, Device
+# channels): same late lookup, the connectors plugin owns them.
+tool_registry.remote_devices = lambda agent: remote_devices(app.state, agent)
 # manage_tasks needs the task store: bound here (underscore name so a model
 # hallucinating a "_tasks" argument can't collide silently — it just errors).
 tool_registry.register_internal(

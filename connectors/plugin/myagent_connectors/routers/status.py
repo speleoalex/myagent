@@ -33,6 +33,12 @@ async def reach_preview(request: Request, agent_id: str = ""):
     return services(request).reach_preview(agent_id)
 
 
+@router.get("/devices")
+async def device_channels(request: Request, agent_id: str = ""):
+    """The Device channels that give their tools to this agent."""
+    return services(request).device_channels(agent_id)
+
+
 @router.post("/stop")
 async def stop_all(request: Request):
     """Stop every bot and remember it across restarts. The way out is

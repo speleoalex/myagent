@@ -71,7 +71,7 @@ class AgentExecutor(EarlierTurns, ContextFit, SystemPrompt, OfferedTools, Permis
         # nobody is there to call: a wake, a channel, the non-streaming chat.
         self.device = None
         # The device tools THIS turn offers: id -> what the tool returns, and
-        # id -> the device that runs it (this turn's, or a satellite).
+        # id -> the device that runs it (this turn's, or a remote one).
         self._device_tools: dict[str, str | None] = {}
         self._device_of: dict = {}
         # The tools the user switched on for this chat with the web chat's "+"

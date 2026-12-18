@@ -282,6 +282,16 @@ function ReachTable({ rows, agentId }) {
         <div class="form-text">${i18n('agents.reachHint')}</div>`;
 }
 
+/** The Device channels that give the agent their tools. The grant is made in
+ *  the channel; shown here so the agent's page says all it can use. Nothing
+ *  without the connectors plugin. */
+function DeviceChannels({ devices }) {
+    if (!devices) return null;
+    return html`<div class="form-text mb-3"><i class="bi bi-motherboard"></i> ${devices.length
+        ? html`${i18n('agents.deviceChannels')} ${devices.map((device, index) => html`${index ? ', ' : ''}<a href=${`#/connectors/edit/${encodeURIComponent(device.id)}`}>${device.name}</a>${device.enabled ? '' : ` (${i18n('mcp.stateDisabled')})`}`)}.`
+        : i18n('agents.deviceChannelsNone')} <a href="#/connectors">${i18n('agents.deviceChannelsManage')}</a></div>`;
+}
+
 /** "Wake now", and how the last wake went. Works with Live off: it is how an
  *  agent is tried before it is let run by itself. */
 function WakeNow({ id, initial }) {
@@ -399,7 +409,8 @@ function AgentEdit({ args, query }) {
             get('/models', []), get('/tools', []), get('/agents', []), get('/autonomy/status', {}), get('/mcp/status', {}),
             id ? get(`/tasks?agent_id=${encodeURIComponent(id)}`, []) : [], get('/skills', []), id ? get('/agents/native', []) : [], get('/system/sandbox', null),
             connectors(`/connectors/reach?agent_id=${encodeURIComponent(id || '')}`), connectors('/connectors/contacts'),
-        ]).then(([stored, models, tools, agents, status, mcpStatus, tasks, skills, native, sandbox, reach, contacts]) => {
+            connectors(`/connectors/devices?agent_id=${encodeURIComponent(id || '')}`),
+        ]).then(([stored, models, tools, agents, status, mcpStatus, tasks, skills, native, sandbox, reach, contacts, devices]) => {
             let agent = stored || NEW_AGENT;
             if (from) {
                 // A copy starts with no name and no task: the original's tasks
@@ -413,7 +424,8 @@ function AgentEdit({ args, query }) {
             setData({ stored: agent, baseline: JSON.stringify(toAgent(loaded)), models, tools, agents, status, mcpStatus, tasks, skills, sandbox,
                       avatar: agent.avatar || '',
                       modified: native.some(entry => entry.id === id && entry.modified),
-                      reach: Array.isArray(reach) ? reach : null, contacts: Array.isArray(contacts) ? contacts : [] });
+                      reach: Array.isArray(reach) ? reach : null, contacts: Array.isArray(contacts) ? contacts : [],
+                      devices: Array.isArray(devices) ? devices : null });
             setForm(loaded);
         }, () => {
             App.toast(i18n('agents.notFound'), 'danger');
@@ -434,7 +446,7 @@ function AgentEdit({ args, query }) {
     }, [roomKey]);
     if (!form) return html`<div class="spinner-border spinner-border-sm"></div>`;
 
-    const { stored, models, tools, agents, mcpStatus, skills, sandbox, reach, contacts } = data;
+    const { stored, models, tools, agents, mcpStatus, skills, sandbox, reach, contacts, devices } = data;
     const leave = () => {
         Pages.unsaved = false;
         location.hash = '#/agents';
@@ -613,6 +625,7 @@ function AgentEdit({ args, query }) {
             <//>
             <${Switch} label=${i18n('agents.deviceTools')} hint=${i18n('agents.deviceToolsHelp')} checked=${form.device_tools}
                        onChange=${on => set({ device_tools: on })} />
+            <${DeviceChannels} devices=${devices} />
         <//>
 
         <${Capability} icon="bi-folder2-open" label=${i18n('agents.folder')} hint=${i18n('agents.folderHint')}

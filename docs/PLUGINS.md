@@ -93,6 +93,7 @@ unnecessary. What the connectors plugin uses:
 | `app.engine.channel_turn.run_channel_turn` | one agent turn on a channel session |
 | `app.engine.executor.AgentExecutor` | build an executor for an agent |
 | `app.models.ChatRequest` | the validated turn request |
+| `app.engine.device_tools.DeviceTools` | the tools a device offers, and how a call reaches it |
 
 A plugin can also be *read* by a core tool through its `app.state` key, which is
 how `notify_user` turns *"message Alessandro on Telegram"* into a chat id: the
@@ -108,6 +109,11 @@ When one call names several recipients on the same bot, it first looks for
 message to all of them (the mail channel puts every address in `To:`). A
 connector without it gets one `notify` per recipient, which is the right thing
 for a chat transport.
+
+Every turn asks the plugin's `devices(agent)` for the devices that offer their
+tools to that agent (`remote_devices` in `app/engine/device_tools.py`), as a
+list of `DeviceTools`. Which agents a device serves is the plugin's rule, so it
+is decided there, before any device is called.
 
 These are internal APIs, not a frozen surface: a plugin that imports them is
 choosing to follow the core. Keep the list short and stated, so a core

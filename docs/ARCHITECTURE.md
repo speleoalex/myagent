@@ -625,8 +625,10 @@ an executable `run` script.
 Tools a device declares and runs: the screen, the position, the camera of
 whoever is chatting, and what a satellite offers. Unlike the registry and MCP,
 the chat page's tools belong to **one turn**: the definitions arrive with the
-message and are valid for that request only. A satellite's are offered to
-every turn of an agent with the flag. The user-facing side and the wire contract are in
+message and are valid for that request only. A connectors device's are
+offered to every turn of the agents its channel serves: a satellite serves
+those with the flag, a Device channel those in `Binding.agents`. The
+user-facing side and the wire contract are in
 [TOOLS.md](TOOLS.md#tools-that-run-on-the-users-device).
 
 - `server/app/engine/device_tools.py` holds both halves. `DeviceTools` is the
@@ -635,12 +637,16 @@ every turn of an agent with the flag. The user-facing side and the wire contract
   turn's `LiveRun`, a future resolved by `POST /api/chat/device-result/{id}`.
 - Whoever starts the turn sets `executor.device`. Today only
   `POST /api/chat/stream` does. A wake or a channel turn leaves it `None`.
-- The always-reachable devices come from `remote_devices()`, which asks the
-  connectors plugin (`Connectors.devices()`, then each running connector's
-  `device()`). The satellite connector lists the device's tools with
-  `GET /tools`, cached for a minute, and carries a call as `POST /tool`.
-- `AgentExecutor._device_defs()` adds the definitions after the agent's own,
-  the turn's device first, when `Agent.device_tools` is on. They are never
+- The always-reachable devices come from `remote_devices(state, agent)`,
+  which asks the connectors plugin (`Connectors.devices(agent)`, then each
+  running connector's `device(agent)`). `DeviceConnector` in
+  `channels/remote_device.py`, the Device channel and the base of the
+  satellite's, decides first whether it serves the agent (`serves()`), so an
+  offline device delays only its own agents; then it lists the device's tools
+  with `GET /tools`, cached for a minute, and carries a call as `POST /tool`.
+- `AgentExecutor._device_defs()` adds the definitions after the agent's own:
+  the turn's device first, when `Agent.device_tools` is on, then the remote
+  ones. They are never
   behind the lazy-tools gate. `_launch` sends a call to the device
   that declared it instead of the registry.
 - `call_agent` hands the device to the called agent, whose own flag decides.
@@ -957,11 +963,13 @@ English.
 
 `GET /api/connectors/reach?agent_id=` is served by the plugin and lets the agent
 form show, per contact, the bot a notification would leave from and who answers;
-`GET /api/connectors/contacts` fills the suggestions for `autonomous.notify_to`,
+`GET /api/connectors/devices?agent_id=` lists the Device channels that give the
+agent their tools, under the device switch, since that grant is made in the
+channel; `GET /api/connectors/contacts` fills the suggestions for `autonomous.notify_to`,
 which stores a person's NAME — the same string `notify_user`'s `to` takes, resolved
 by the same code, so a default target is checkable and survives that person's chat
 id changing. A raw id still works (a group's is negative and no address book can
-hold it). Neither route carries a credential. Without the plugin the routes do not exist, so the fetches fail and the
+hold it). None of these routes carries a credential. Without the plugin the routes do not exist, so the fetches fail and the
 form falls back to a text input — which is the right control in that state, since
 the id must still be typeable.
 

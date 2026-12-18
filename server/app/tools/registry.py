@@ -242,7 +242,8 @@ class ToolRegistry:
         # tool declares background_timeout. None = such a call is killed.
         self.jobs = None
         # The always-reachable devices (engine.device_tools.remote_devices):
-        # a zero-argument coroutine function, plugin-owned like notify_targets.
+        # a coroutine function of the turn's agent, plugin-owned like
+        # notify_targets.
         self.remote_devices = None
         # tool_id -> (failures in a row, first line of the last error), read
         # by engine.health. In memory: a restart starts clean, and a fix

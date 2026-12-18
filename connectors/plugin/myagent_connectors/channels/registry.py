@@ -5,8 +5,8 @@ the module it names:
 
     channels/<type>/
         channel.json     {"type","label","module","class","hints":{…},"labels":{…},
-                          "handle":{…},"url":{…},"device":{…},"settings":[…],
-                          "sections":[…],"icon":"bi-…","guide":{…}}
+                          "handle":{…},"url":{…},"device":{…},"inbound",
+                          "settings":[…],"sections":[…],"icon":"bi-…","guide":{…}}
         channel.py       a BaseConnector subclass
         requirements.txt optional, installed by connectors/install.sh
 
@@ -65,13 +65,18 @@ class Channel:
     labels: dict = field(default_factory=dict)
     handle: dict = field(default_factory=dict)
     # Shape of Binding.url for channels where WE call the device (the
-    # placeholder `example`). Missing/empty = the UI hides the URL field.
+    # placeholder `example`, and `required`). Missing/empty = the UI hides
+    # the URL field.
     url: dict = field(default_factory=dict)
-    # Declares that the far end is a DEVICE holding its own settings, which
-    # /bindings/{id}/device can read and write ({"config": true, "voices":
-    # true}). A flag rather than a form schema: the UI renders whatever the
-    # device's own answer contains, so no channel type is named anywhere.
+    # Declares that the far end is a DEVICE. `config` and `voices`: it holds
+    # its own settings, which /bindings/{id}/device can read and write (flags
+    # rather than a form schema: the UI renders whatever the device's own
+    # answer contains, so no channel type is named anywhere). `agents`: the
+    # binding names the agents that get its tools (Binding.agents).
     device: dict = field(default_factory=dict)
+    # False when nothing ever writes in (a Device channel only offers tools):
+    # the form then asks for no agent that answers.
+    inbound: bool = True
     # Extra, NON-secret, per-binding settings the channel needs and the shared
     # form knows nothing about (a mail server and port, a protocol choice). A
     # list of field descriptors — {"key","type","label","hint","default",
@@ -129,6 +134,7 @@ class Channel:
             # and an empty JS object is truthy.
             "url": self.url or None,
             "device": self.device or None,
+            "inbound": self.inbound,
             "settings": self.settings or None,
             "sections": self.sections or None,
             "icon": self.icon,
@@ -165,6 +171,7 @@ def _load_one(directory: Path) -> Channel:
         handle=meta.get("handle") or {},
         url=meta.get("url") or {},
         device=meta.get("device") or {},
+        inbound=meta.get("inbound", True) is not False,
         settings=meta.get("settings") or [],
         sections=meta.get("sections") or [],
         icon=meta.get("icon", ""),

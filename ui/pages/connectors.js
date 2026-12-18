@@ -86,6 +86,10 @@ function ChannelTypes() {
 
 function Bindings() {
     const [bindings, reload, failed] = useApi('/connectors/bindings');
+    // What a row says depends on its channel: a device has no access mode,
+    // one that only offers tools has no messages.
+    const [types, setTypes] = useState();
+    useEffect(() => { fetchChannelTypes().then(setTypes); }, []);
     // The state of every channel changes on its own: followed while shown.
     useInterval(reload, (bindings || []).length ? 5000 : 0);
     const run = async (call, done) => {
@@ -104,10 +108,11 @@ function Bindings() {
         const [style, label] = STATES[state] || ['text-bg-secondary', state === 'disabled' ? 'mcp.stateDisabled' : 'connectors.stateStopped'];
         const href = `#/connectors/edit/${encodeURIComponent(binding.id)}`;
         const { status, ...stored } = binding;
+        const channel = types.find(type => type.type === binding.type) || {};
         return {
             key: binding.id, href, title: binding.name || binding.id,
-            detail: [binding.id, binding.type, binding.agent_id, binding.access_mode,
-                     i18n('connectors.messageCount', { n: status?.messages ?? 0 }),
+            detail: [binding.id, binding.type, binding.agent_id, channel.device?.agents && binding.agents.join(', '), !channel.device && binding.access_mode,
+                     channel.inbound !== false && i18n('connectors.messageCount', { n: status?.messages ?? 0 }),
                      (state === 'error' || state === 'paused') && status?.detail].filter(Boolean).join(' · '),
             badges: html` <span class=${'badge fw-normal ' + style}>${i18n(label)}</span>`,
             actions: [
@@ -127,7 +132,7 @@ function Bindings() {
     return html`
         ${failed && html`<div class="alert alert-danger">${i18n('connectors.loadError', { msg: failed.message })}</div>`}
         <${List} icon="bi-plug" title=${i18n('connectors.title')} add=${{ href: '#/connectors/edit', label: i18n('connectors.new') }}
-                 rows=${bindings === undefined ? undefined : (bindings || []).map(row)} empty=${failed ? '' : i18n('connectors.emptyHint')} />
+                 rows=${bindings === undefined || !types ? undefined : (bindings || []).map(row)} empty=${failed ? '' : i18n('connectors.emptyHint')} />
         <p class="form-text mt-3">${i18n('connectors.hint')}</p>
         <${Section} closed icon="bi-box-seam" title=${i18n('connectors.typesTitle')}><${ChannelTypes} /><//>`;
 }

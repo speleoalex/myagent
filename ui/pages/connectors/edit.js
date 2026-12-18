@@ -1,7 +1,8 @@
 /* #/connectors/edit/<id> edits a channel; #/connectors/edit adds one.
  *
  * Numbered steps, in the order a bot is set up: which channel, its
- * credentials, which agent answers, who may write, what it says. Everything
+ * credentials, which agent answers (or, for a device that only offers tools,
+ * which agents use them), who may write, what it says. Everything
  * that differs between channels (labels, hints, the guide, extra settings,
  * the device box) comes from the channel's manifest: this file names no
  * channel type.
@@ -9,7 +10,7 @@
 'use strict';   // keeps the functions below local to this block
 {
 const NEW_BINDING = {
-    id: '', name: '', type: '', enabled: true, agent_id: '', token: '', url: '', access_mode: 'allowlist',
+    id: '', name: '', type: '', enabled: true, agent_id: '', agents: [], token: '', url: '', access_mode: 'allowlist',
     allowed_ids: [], allowed_usernames: [], password: '', session_prefix: '', welcome: '', help_text: '',
     disclose_ai: true, ai_disclosure: '', settings: {},
 };
@@ -43,6 +44,8 @@ function toBinding(form, channel) {
     return {
         ...binding, id: form.id.trim(), name: form.name.trim(), token: form.token.trim(), url: form.url.trim(),
         password: form.password.trim(), session_prefix: form.session_prefix.trim(), settings,
+        // Only a channel that grants its tools per agent keeps a list.
+        agents: channel.device?.agents ? form.agents : [],
         allowed_ids: tokens.filter(token => /^[+-]?\d+$/.test(token)),
         allowed_usernames: tokens.filter(token => !/^[+-]?\d+$/.test(token)).map(token => token.replace(/^@/, '').toLowerCase()),
     };
@@ -193,6 +196,10 @@ function BindingEdit({ args }) {
     // chat pipeline: access modes, welcome and AI disclosure would be dead
     // controls there, and "password" would look like it protects something.
     const device = !!channel.device;
+    // A device that only offers tools: nobody writes in, so no agent
+    // answers; the agents that get its tools are named instead.
+    const answers = channel.inbound !== false;
+    const urlRequired = !!channel.url?.required;
     const sectionTests = (channel.sections || []).flatMap(section => section.tests || []);
 
     const chooseType = type => {
@@ -222,7 +229,8 @@ function BindingEdit({ args }) {
     };
     const save = async () => {
         if (!payload.id) return App.toast(i18n('connectors.idRequired'), 'danger');
-        if (!payload.agent_id) return App.toast(i18n('connectors.agentRequired'), 'danger');
+        if (answers && !payload.agent_id) return App.toast(i18n('connectors.agentRequired'), 'danger');
+        if (urlRequired && !payload.url) return App.toast(i18n('connectors.urlRequired'), 'danger');
         const missing = missingSetting(channel, form.settings);
         if (missing) return App.toast(i18n('connectors.settingRequired', { field: i18n(missing.label || missing.key) }), 'danger');
         try {
@@ -277,6 +285,10 @@ function BindingEdit({ args }) {
                     { id: '', fields: (channel.settings || []).filter(field => !known.has(field.section)) }].filter(group => group.fields.length);
     const tokenInSection = groups[0]?.id;
     const contactsHere = contacts.filter(contact => contact.handles?.[form.type]);
+    // An agent named here and since deleted or disabled stays visible, so it
+    // can be taken off.
+    const toolAgents = [...agents, ...form.agents.filter(agentId => !agents.some(agent => agent.id === agentId)).map(agentId => ({ id: agentId, missing: true }))];
+    const toggleAgent = (agentId, on) => set({ agents: on ? [...form.agents, agentId] : form.agents.filter(other => other !== agentId) });
     const tokens = tokensOf(form.allowed);
     const toggleContact = contact => {
         const handle = contact.handles[form.type];
@@ -318,8 +330,8 @@ function BindingEdit({ args }) {
                             ${group.tests.map(check => html`<${TestResult} result=${tests[check.id]} />`)}`}
                     </fieldset>`;
                 })}
-                ${channel.url && html`<${Field} label=${i18n('connectors.url')} hint=${hint('url', 'connectors.urlHint')}>
-                    <input type="text" class="form-control" value=${form.url} placeholder=${channel.url.example || ''}
+                ${channel.url && html`<${Field} label=${html`${i18n('connectors.url')}${urlRequired && html` <span class="text-danger">*</span>`}`} hint=${hint('url', 'connectors.urlHint')}>
+                    <input type="text" class="form-control" value=${form.url} placeholder=${channel.url.example || ''} required=${urlRequired}
                            onInput=${e => set({ url: e.target.value })} />
                 <//>`}
                 ${channel.device?.config && html`<${DeviceBox} savedId=${id && stored.type === form.type ? id : ''}
@@ -328,7 +340,7 @@ function BindingEdit({ args }) {
 
             <section class="setup-step page-section">
                 <h5 class="setup-step-title">${i18n('connectors.stepAgent')}</h5>
-                <${Field} label=${i18n('connectors.agent')} hint=${i18n('connectors.agentHint')}>
+                ${answers && html`<${Field} label=${i18n('connectors.agent')} hint=${i18n('connectors.agentHint')}>
                     <select class="form-select" value=${form.agent_id} onChange=${e => set({ agent_id: e.target.value })}>
                         <option value="">${i18n('connectors.agentNone')}</option>
                         <option value="auto">${i18n('chat.agentAuto')}</option>
@@ -336,7 +348,16 @@ function BindingEdit({ args }) {
                         ${form.agent_id && form.agent_id !== 'auto' && !agents.some(agent => agent.id === form.agent_id)
                             && html`<option value=${form.agent_id}>${form.agent_id} — ${i18n('agents.bindingMissing')}</option>`}
                     </select>
-                <//>
+                <//>`}
+                ${channel.device?.agents && html`<div class="mb-3" role="group" aria-labelledby="tool-agents">
+                    <div class="form-label" id="tool-agents">${i18n('connectors.toolAgents')}</div>
+                    ${toolAgents.map(agent => html`<label class="form-check" key=${agent.id}>
+                        <input class="form-check-input" type="checkbox" checked=${form.agents.includes(agent.id)}
+                               onChange=${e => toggleAgent(agent.id, e.target.checked)} />
+                        <span class="form-check-label">${agent.missing ? `${agent.id} — ${i18n('agents.bindingMissing')}` : App.agentName(agent)}</span>
+                    </label>`)}
+                    <div class="form-text">${i18n('connectors.toolAgentsHint')}</div>
+                </div>`}
                 <div class="row g-3">
                     <${Field} class="col-12 col-md-6" label=${i18n('common.name')} hint=${i18n('connectors.nameHint')}>
                         <input type="text" class="form-control" value=${form.name} placeholder=${i18n('connectors.namePlaceholder')}

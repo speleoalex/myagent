@@ -34,6 +34,10 @@ class Binding(BaseModel):
     type: str = "telegram"          # pluggable connector type
     enabled: bool = True
     agent_id: str = ""              # myagent agent that answers
+    # The agents that may call the tools of this binding's device, for a
+    # channel whose manifest declares ``device.agents`` (the Device channel).
+    # Empty = none.
+    agents: list[str] = []
 
     token: str = ""                 # bot credentials (secret)
 
@@ -103,6 +107,11 @@ class Binding(BaseModel):
     @classmethod
     def validate_id(cls, v: str) -> str:
         return check_id(v)
+
+    @field_validator("agents")
+    @classmethod
+    def validate_agents(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(check_id(a) for a in v))
 
     @field_validator("session_prefix")
     @classmethod

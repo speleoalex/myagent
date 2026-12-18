@@ -554,9 +554,10 @@ class Agent(BaseModel):
     # for that call, or call_agent would be the way out.
     sandbox: bool = False
     # May this agent receive the tools of the user's DEVICE (the chat page:
-    # screen, position, camera)? Off = the tools a device declares are ignored
-    # for this agent, whatever the client sends. They run on the device, so
-    # the sandbox does not cover them. See app/engine/device_tools.py.
+    # screen, position, camera; a satellite)? Off = the tools a device
+    # declares are ignored for this agent, whatever the client sends. They run
+    # on the device, so the sandbox does not cover them. A Device channel is
+    # not covered: it names its own agents. See app/engine/device_tools.py.
     device_tools: bool = False
     # Send the tool SCHEMAS only once the model asks for them. Off = today's
     # behaviour (every granted schema in every iteration, which is the single

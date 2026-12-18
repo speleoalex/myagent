@@ -1,119 +1,34 @@
 """Voice-satellite connector — a small speaker/mic device (PC, Raspberry) on
 the LAN, running the standalone client in the repo's ``satellite/`` folder.
 
-The transport is inverted relative to Telegram: the DEVICE calls US. Inbound
-speech arrives on the plugin's ``POST /api/connectors/inbound/{binding_id}``
+A Device channel with a voice (``channels/remote_device.py``): the tools, the
+Test button and the HTTP calls are the Device's. What this adds is the speech.
+Inbound speech arrives on the plugin's ``POST /api/connectors/inbound/{binding_id}``
 route (audio is transcribed server-side, then ``ask()`` below runs the turn)
 and the agent's reply travels back **in the same HTTP response** — a voice
 exchange must not race a push. Outbound (``send()``, what notify_user ends up
-calling) POSTs to the device's ``/say`` endpoint, which speaks the text;
-``verify()`` probes ``/health`` for the UI's test button. ``device()`` offers
-the tools the device has switched on (``GET /tools``, ``POST /tool``) to the
-agents. Every direction shares one credential: the binding token.
-
-There is no poll loop, so ``start()`` returns immediately (the manager's
-runner task simply finishes); the connector stays registered and reachable
-through ``manager.get_connector()``.
+calling) POSTs to the device's ``/say`` endpoint, which speaks the text.
+Every direction shares one credential: the binding token.
 """
 from __future__ import annotations
 
 import logging
-import re
-import time
-
-import httpx
 
 from app.storage.sessions import now_iso
-from app.engine.device_tools import DeviceTools
-from myagent_connectors.channels.base import BaseConnector, Unreachable, redact
+from myagent_connectors.channels.remote_device import DeviceConnector
 
 log = logging.getLogger("connectors.satellite")
 
-# The device is on the LAN and /say only queues text for its TTS: it answers
-# within a couple of seconds or not at all.
-HTTP_TIMEOUT = 10.0
-# Every turn of an agent with device tools asks for the list, so it is kept
-# this long. A device that does not answer within LIST_TIMEOUT offers nothing
-# for that long: an offline satellite delays a turn once a minute at most.
-TOOLS_TTL = 60.0
-LIST_TIMEOUT = 3.0
-# The device bounds a tool at 60 s (satellite.py TOOL_TIMEOUT).
-TOOL_TIMEOUT = 75.0
-_TOOL_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
-
-class SatelliteConnector(BaseConnector):
+class SatelliteConnector(DeviceConnector):
     type = "satellite"
-    # The last answer of GET /tools and when it came (rebound, never mutated).
-    _tools: list = []
-    _tools_at = float("-inf")
 
-    # ------------------------------------------------------------- lifecycle
-    async def start(self) -> None:
-        # Nothing to wait on (inbound is pushed by the device), and no blocking
-        # health probe either: the device may be off, and at boot the network
-        # may not be up yet — same reasoning as Telegram's transport retry.
-        self.status.state = "running"
-        self.status.detail = self.binding.url or "inbound only (no device URL)"
-
-    async def stop(self) -> None:
-        self.status.state = "stopped"
-
-    # ---------------------------------------------------------- device tools
-    async def device(self) -> DeviceTools | None:
-        """The device's switched-on tools, named after the binding
-        (``vaio_screenshot``): the model has to know WHICH machine it is
-        looking at, and two satellites must not collide."""
-        offered = await self._offered_tools()
-        prefix = re.sub(r"[^a-z0-9_]", "_", self.binding.id.lower())
-        if not prefix[:1].isalpha():
-            prefix = "device_" + prefix
-        where = self.binding.name or self.binding.id
-        declared = [dict(tool, name=f"{prefix}_{tool['name']}",
-                         description=f"On {where}: {tool.get('description') or ''}")
-                    for tool in offered
-                    if isinstance(tool, dict) and _TOOL_NAME.match(f"{prefix}_{tool.get('name')}")]
-        if not declared:
-            return None
-
-        async def carry(name: str, arguments: dict) -> dict:
-            return await self._device_call(
-                "POST", "/tool", {"name": name[len(prefix) + 1:], "arguments": arguments},
-                timeout=TOOL_TIMEOUT)
-
-        return DeviceTools(declared, carry)
-
-    async def _offered_tools(self) -> list:
-        if not self.binding.url:
-            return []
-        if time.monotonic() - self._tools_at < TOOLS_TTL:
-            return self._tools
-        try:
-            tools = (await self._device_call("GET", "/tools", timeout=LIST_TIMEOUT)).get("tools")
-        except Exception as e:
-            # Off, asleep, or a satellite older than device tools (404).
-            log.info("no device tools from %s: %s", self.binding.id, e)
-            tools = []
-        self._tools = tools if isinstance(tools, list) else []
-        self._tools_at = time.monotonic()
-        return self._tools
+    def serves(self, agent) -> bool:
+        """A satellite is the user's own machine, like the chat page: its
+        tools go to every agent with device tools (``Agent.device_tools``)."""
+        return agent.device_tools
 
     # -------------------------------------------------------------- outbound
-    def _device_url(self, path: str) -> str:
-        return self.binding.url.rstrip("/") + path
-
-    def _auth(self) -> dict:
-        return {"Authorization": f"Bearer {self.binding.token}"}
-
-    def _unreachable(self, e: Exception) -> Unreachable:
-        """A device on a LAN is off, moved or asleep more often than it is
-        misconfigured, so the message leads with the address that was tried —
-        httpx's own text ("All connection attempts failed") names neither the
-        host nor the port."""
-        detail = redact(str(e), self.binding.token) or type(e).__name__
-        return Unreachable(f"cannot reach the device at {self.binding.url}: "
-                           f"{detail}")
-
     async def send(self, chat_id, text: str) -> bool:
         """Speak ``text`` on the device (notify_user's delivery path).
 
@@ -133,11 +48,6 @@ class SatelliteConnector(BaseConnector):
         self.status.messages += 1
         self.status.last_update = now_iso()
         return True
-
-    async def verify(self) -> dict:
-        """Probe the device's /health — what the UI's test button calls."""
-        data = await self._device_call("GET", "/health")
-        return {"name": data.get("name", "")}
 
     # ------------------------------------------------- remote configuration
     # A voice device has settings only it can know are wrong — the silence
@@ -163,33 +73,6 @@ class SatelliteConnector(BaseConnector):
         ``device_config()['voice_install']`` for the outcome."""
         return await self._device_call("POST", "/voices/install",
                                       {"name": name, "use": use})
-
-    async def _device_call(self, method: str, path: str,
-                           payload: dict | None = None,
-                           timeout: float = HTTP_TIMEOUT) -> dict:
-        """One place for the device HTTP calls, so every one of them fails the
-        same legible way. Raises RuntimeError with the device's own message —
-        the caller is a router that turns it into a 400 for a form to show."""
-        if not self.binding.url:
-            raise RuntimeError("no device URL configured")
-        try:
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                r = await client.request(method, self._device_url(path),
-                                         json=payload, headers=self._auth())
-        except httpx.TransportError as e:
-            raise self._unreachable(e)
-        except Exception as e:
-            # The URL carries no secret, but the Authorization header does and
-            # httpx errors can quote the request: redact defensively.
-            raise RuntimeError(redact(str(e), self.binding.token))
-        try:
-            data = r.json()
-        except ValueError:
-            data = {}
-        if r.status_code >= 400:
-            detail = (data or {}).get("detail") or f"HTTP {r.status_code}"
-            raise RuntimeError(f"{path} answered {r.status_code}: {detail}")
-        return data or {}
 
     # --------------------------------------------------------------- inbound
     async def ask(self, text: str, sender_name: str = "",

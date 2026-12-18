@@ -211,8 +211,10 @@ camera of whoever is chatting with it, and use the tools a satellite offers
 (its screen, its position, a shell) from any chat. The switch only says the
 agent may: each tool is then switched on on the device that has it, in the
 chat or in the satellite's page. Off by default. See
-[TOOLS.md](TOOLS.md#tools-that-run-on-the-users-device). The same switch gives
-the agent the tools of [any device that offers its own](#devices-that-offer-their-own-tools).
+[TOOLS.md](TOOLS.md#tools-that-run-on-the-users-device). A
+[device that offers its own tools](#devices-that-offer-their-own-tools) does
+not follow this switch: its channel names the agents that get them, and the
+Tools tab lists those channels under the switch.
 
 *Reasoning* (General tab, under the model) decides whether a thinking model
 reasons for this agent: *as the model* keeps the model's own setting, *off*
@@ -404,8 +406,8 @@ touching MyAgent, and nothing has to be copied into a prompt. A bedside pulse
 oximeter, say, offers `read_vitals` and `read_night`, and an agent answers
 "how was my oxygen last night?" from the device itself, on your network.
 
-The device answers the same requests as a [satellite](../satellite/README.md):
-plain HTTP and JSON, so any language will do, a microcontroller included.
+MyAgent calls the device, with plain HTTP and JSON, so any language will do,
+a microcontroller included:
 
 | Request | Answer |
 |---|---|
@@ -500,12 +502,11 @@ DEVICE_KEY=$(cat device.key) python3 device.py
 Then in MyAgent, with the [connectors plugin](../connectors/README.md)
 installed:
 
-1. **Channels → New channel**, type *Satellite*: an id such as `monitor`,
-   *Device URL* `http://<device>:8765`, *Shared key* the content of
-   `device.key`, and an *Agent that answers* (this device never writes to it,
-   so any agent will do). The test button calls `/health`.
-2. On each agent that may read the device, switch on *Can use the tools of the
-   user's device* (Tools tab).
+**Channels → New channel**, type *Device*: an id such as `monitor`, *Device
+URL* `http://<device>:8765`, *Shared key* the content of `device.key`. The
+Test button calls `/health`. Under *Agents that can use its tools*, tick the
+agents that may read the device: they get its tools in every chat and task,
+and no other agent does.
 
 The model sees `monitor_read_vitals` and `monitor_read_night`, described as
 `On <channel name>: ...`. The channel id comes first so the model knows which
@@ -513,11 +514,6 @@ device it is asking, and two devices never clash.
 
 What to know:
 
-- **Every agent with that switch gets them**: device tools are not granted one
-  by one. To give them to a single agent, make the device an
-  [MCP server](MCP.md) over HTTP instead. Same idea, granted tool by tool in
-  the agent form and usable by other MCP hosts, but the device needs an MCP
-  library.
 - **Health data is personal.** A reading reaches the agent's model: with a
   local model it stays on your machines, with a cloud model every reading the
   agent asks for goes to that provider. Give these tools to agents on a local
@@ -528,9 +524,13 @@ What to know:
   device that does not answer offers nothing until the next try. A call gets
   75 seconds and a text result is cut at 4,000 characters. Tool names use
   lowercase letters, digits and `_`.
-- **Messages to the device** are optional: give it `POST /say`, taking
-  `{"text": "..."}`, and add it to the address book as for a satellite, and
-  `notify_user` can write to its screen or speaker.
+- **A Device channel only offers tools**: nothing writes in, and
+  `notify_user` cannot write to it. A device that should also speak is a
+  [satellite](../satellite/README.md), whose tools go to the agents with
+  *Can use the tools of the user's device*.
+- **Granted tool by tool** instead of device by device, and usable by other
+  hosts: make the device an [MCP server](MCP.md) over HTTP, at the cost of an
+  MCP library on the device.
 
 To be warned when a value goes out of range without a model reading every
 measurement, use a scheduled task with a

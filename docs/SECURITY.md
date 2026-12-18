@@ -198,6 +198,12 @@ light of the webcam, if it has one, is on for a second.
   mail and holds the shell can be told to run a command. Give the switch to
   agents that do not read what strangers wrote.
 
+The tools of a [Device channel](AGENTS.md#devices-that-offer-their-own-tools)
+also reach their agents from any turn, and only the agents the channel names.
+What a tool does is the device's business: MyAgent passes on the arguments the
+model wrote. A tool that acts (opens a valve, unlocks a door) deserves the
+care of a satellite's shell, and its shared key travels in clear the same way.
+
 ## API key
 
 By default the API has no authentication. Before exposing it beyond localhost,

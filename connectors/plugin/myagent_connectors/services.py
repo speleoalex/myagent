@@ -75,15 +75,24 @@ class Connectors:
     manager: ConnectorManager
 
     # ------------------------------------------------------- recipient lookup
-    def _bindings_of(self, channel_type: str, enabled_only: bool = True) -> list[Binding]:
+    def _bindings(self) -> list[Binding]:
+        """Every stored binding that validates."""
         out = []
         for data in self.bindings.list_all():
             try:
-                b = Binding(**data)
+                out.append(Binding(**data))
             except Exception:
                 continue
+        return out
+
+    def _bindings_of(self, channel_type: str, enabled_only: bool = True) -> list[Binding]:
+        """The bots a message can leave from: a Device channel reaches no one."""
+        out = []
+        for b in self._bindings():
+            channel = registry.get_channel(b.type)
             if ((b.enabled or not enabled_only)
-                    and (not channel_type or b.type == channel_type)):
+                    and (not channel_type or b.type == channel_type)
+                    and (channel is None or channel.handle)):
                 out.append(b)
         return out
 
@@ -99,8 +108,14 @@ class Connectors:
     def contact_names(self) -> list[str]:
         return sorted(c.name or c.id for c in self._contacts())
 
+    @staticmethod
+    def _messaging_types() -> list[dict]:
+        """The channels a person can be written to on: those whose manifest
+        says how a person is addressed there (``handle``)."""
+        return [c for c in registry.available_types() if c["handle"]]
+
     def channel_labels(self) -> list[str]:
-        return [c["label"] for c in registry.available_types()]
+        return [c["label"] for c in self._messaging_types()]
 
     def _channel_label(self, channel_type: str) -> str:
         channel = registry.get_channel(channel_type)
@@ -122,14 +137,25 @@ class Connectors:
             "broadcast": BROADCAST_WORD,
         }
 
-    async def devices(self) -> list:
-        """The devices of the running bindings that offer tools to agents
+    async def devices(self, agent) -> list:
+        """The devices of the running bindings that offer tools to ``agent``
         (``BaseConnector.device``), asked all at once: an offline one must not
         hold up the others."""
         connectors = [runner.connector for runner in list(self.manager.runners.values())]
-        found = await asyncio.gather(*(c.device() for c in connectors),
+        found = await asyncio.gather(*(c.device(agent) for c in connectors),
                                      return_exceptions=True)
         return [d for d in found if d is not None and not isinstance(d, BaseException)]
+
+    def device_channels(self, agent_id: str) -> list[dict]:
+        """The channels that name this agent among those that get their
+        device's tools (``Binding.agents``), for the agent form: the grant
+        lives in the channel, and the agent's page has to show it anyway."""
+        out = []
+        for b in self._bindings():
+            channel = registry.get_channel(b.type)
+            if channel and channel.device.get("agents") and agent_id in b.agents:
+                out.append({"id": b.id, "name": b.name or b.id, "enabled": b.enabled})
+        return out
 
     def _channel_choices(self) -> list[str]:
         """Every value ``channel`` may take: each kind of channel, followed by
@@ -141,7 +167,7 @@ class Connectors:
         more after the error, and got through only by leaving the enum the third
         time — which a provider that enforces the enum would have refused."""
         out = []
-        for info in registry.available_types():
+        for info in self._messaging_types():
             out.append(info["label"])
             bots = self._bindings_of(info["type"])
             if len(bots) > 1:

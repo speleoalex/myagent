@@ -71,8 +71,7 @@ class OfferedTools:
         if self.external:
             tool_defs = [d for d in tool_defs if not d.get("restore_point")]
         remote = self.tool_registry.remote_devices
-        tool_defs += self._device_defs(
-            await remote() if remote and self.agent.device_tools else [])
+        tool_defs += self._device_defs(await remote(self.agent) if remote else [])
         # In the turn's definitions, so _may_call lets them run. Once: an MCP
         # tool can be held through a wildcard that `held` does not expand.
         known = {d["id"] for d in tool_defs}
@@ -111,19 +110,18 @@ class OfferedTools:
         return chosen, lent_defs
 
     def _device_defs(self, remote: list) -> list[dict]:
-        """The device tools this turn offers (Agent.device_tools): those of the
-        device the message came from, then those of the always-reachable
-        devices in ``remote``.
+        """The device tools this turn offers: those of the device the message
+        came from (Agent.device_tools), then those of the always-reachable
+        devices in ``remote``, which offer them to this agent already.
 
         A tool of the server wins a name collision, then the first device, and
         a tool that answers with a picture is offered only to a model that can
         see it."""
         self._device_tools, self._device_of = {}, {}
-        if not self.agent.device_tools:
-            return []
         vision = getattr(self.model_config, "supports_vision", True)
+        own = [self.device] if self.device and self.agent.device_tools else []
         defs = []
-        for device in ([self.device] if self.device else []) + remote:
+        for device in own + remote:
             for d in device.definitions():
                 if (d["id"] in self._device_of
                         or self.tool_registry.get_definition(d["id"]) is not None

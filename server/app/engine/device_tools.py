@@ -6,14 +6,15 @@ camera, a command. The server never learns what one does. It knows three
 messages: the device declares, the server calls, the device answers.
 
 Two kinds of device. The chat page declares its tools with the message that
-opens a turn, and only that turn gets them. A satellite is always reachable,
-so its tools go to every turn of an agent with device tools
-(``remote_devices``).
+opens a turn, and only that turn gets them, if the agent has device tools. A
+device of the connectors plugin is always reachable, so its tools go to every
+turn of the agents its channel serves (``remote_devices``): a satellite serves
+the agents with device tools, a Device channel the agents it names.
 
 How a call travels belongs to whoever builds the ``DeviceTools``, which is
 handed the function that carries it. ``DeviceCalls`` is that function for the
-web chat: an event on the turn's stream, answered by a POST. For a satellite
-it is an HTTP call to the device (the connectors plugin).
+web chat: an event on the turn's stream, answered by a POST. For a device of
+the connectors plugin it is an HTTP call to the device.
 """
 from __future__ import annotations
 
@@ -105,9 +106,10 @@ class DeviceCalls:
         return True
 
 
-async def remote_devices(state) -> list[DeviceTools]:
-    """The devices that are always reachable (a satellite of the connectors
-    plugin), offered to every turn of an agent with device tools.
+async def remote_devices(state, agent) -> list[DeviceTools]:
+    """The always-reachable devices (the connectors plugin's) that offer their
+    tools to ``agent``. Who gets them is the channel's rule, decided before
+    the device is asked: an offline device delays only the agents it serves.
 
     Empty without the plugin, and never raises: it runs while a turn's tools
     are being built. Read at call time, because the plugin registers itself
@@ -117,7 +119,7 @@ async def remote_devices(state) -> list[DeviceTools]:
     if provider is None:
         return []
     try:
-        return await provider()
+        return await provider(agent)
     except Exception as e:
         log.warning("could not list the remote devices: %s", e)
         return []

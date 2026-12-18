@@ -192,11 +192,12 @@ class BaseConnector:
                 failed.append(name)
         return True, failed
 
-    async def device(self):
-        """The tools this channel's device lets agents call, as an
-        ``app.engine.device_tools.DeviceTools``, or None. A device that is
-        always reachable (a satellite) offers them to every turn of an agent
-        with ``device_tools``, not only to the turns it starts."""
+    async def device(self, agent):
+        """The tools this channel's device lets ``agent`` call, as an
+        ``app.engine.device_tools.DeviceTools``, or None. A device is always
+        reachable, so they go to every turn of that agent, not only to the
+        turns the device starts. Which agents is the channel's rule
+        (``DeviceConnector.serves``)."""
         return None
 
     async def verify(self, check: str | None = None) -> dict:
