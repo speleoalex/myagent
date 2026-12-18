@@ -59,13 +59,13 @@ from app.tools.code_tools import manage_code_handler
 from app.tools.integration_tools import manage_addons_handler, manage_mcp_handler
 from app.tools.conversation_tools import recall_conversation_handler
 from app.tools.internal import (
-    activate_tools_handler,
     notify_agent_owner,
     notify_targets,
     notify_user_handler,
 )
 from app.tools.task_tools import autonomy_control_handler, manage_tasks_handler
 from app.tools.delegation_tools import call_agent_handler, recall_delegation_handler
+from app.tools.activate_tools import activate_tools_handler
 from app.tools.memory_tools import (
     memory_search_handler,
     memory_read_handler,
