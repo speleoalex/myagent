@@ -175,7 +175,7 @@ def available_tools() -> tuple[list[str], dict]:
     BOTH LAYERS and BOTH LEVELS. Scanning only the top level of the user tools
     dir — what this did before — made every bundled tool 'unknown', so on a
     normal install (where that dir holds only the user's own tools, or nothing
-    at all) agent-manager could not grant a single tool."""
+    at all) no tool could be granted."""
     cat = catalogue()
     groups: dict[str, list[str]] = {}
     for tool_id, info in cat.items():

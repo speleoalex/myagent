@@ -365,8 +365,8 @@ router, `POST /api/chat` with a `session_id`, and the connectors plugin.
   `unknown`. The parse is forgiving (ids are matched inside prose, reasoning is
   stripped) but never invents an id outside the candidates.
 - **Candidates** are the agents `enabled` **and** `callable` — machine
-  selection honors the same opt-out as delegation (Tool Manager and Agent
-  Manager stay a deliberate human pick) — plus `master`, the natural entrypoint
+  selection honors the same opt-out as delegation (an agent kept out of it
+  stays a deliberate human pick) — plus `master`, the natural entrypoint
   for general questions even though its seed is not delegatable.
 - **Follow-ups stick**: the agent that answered the previous turn is named in
   the prompt as the preferred pick for retries and continuations ("try again",

@@ -53,7 +53,7 @@ Each of these is equivalent to full control of the instance:
 | `file_write`, `file_edit`, `file_append`, `file_move` | Paths are not confined to the workspace: the agent can rewrite `~/myagent/config/agents/*.json` or drop a new tool into `~/myagent/tools`. |
 | `manage_tools` | Writes code that the server then runs. |
 | `manage_agents` | Edits the tool list of any agent. |
-| `manage_code` | Changes the server's own code. Checked, on trial and undoable ([Code on trial](CONFIGURATION.md#code-on-trial)), but code that runs as the server user. |
+| `manage_code` | Changes the server's own code. Checked, on trial and undoable ([Code on trial](CONFIGURATION.md#code-on-trial)), but code that runs as the server user. With a GitHub token in its settings it also publishes what it proposes: the patch and its one-line reason become a public pull request. |
 | `manage_addons` | Installs add-ons from the catalog: tools the server then runs. |
 | `manage_mcp` | Adds MCP servers: a `stdio` one is a command the server runs. |
 | `browser` | Opens `file:` addresses and pages on this machine: it can read the API key and then use the web UI like you do. |
@@ -62,7 +62,8 @@ Each of these is equivalent to full control of the instance:
 
 Two consequences are easy to miss:
 
-- **Privilege follows delegation.** Master holds no shell, but it may delegate
+- **Privilege follows delegation.** Master holds no shell (it does hold the
+  file tools and `browser` of the table above), but it may delegate
   to Coder and System Administrator, which do. What an agent can reach is its
   own tools plus those of every agent it may call, and the same holds for an
   agent allowed to schedule tasks for others.

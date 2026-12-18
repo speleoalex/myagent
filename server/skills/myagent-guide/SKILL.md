@@ -1,12 +1,14 @@
 ---
-description: Explain MyAgent, this program, from its manual: installing and configuring it, creating agents, writing tools and skills, scheduled tasks, plugins, security.
+description: Answer a question about how MyAgent, this program, works or is set up, from its manual: installation, configuration, agents, tools and skills, scheduled tasks, plugins, security. Not for making the change itself.
 tools: local_search, local_read
 argument-hint: [question]
 ---
 
 # Instructions for answering a question about MyAgent
+The user asked you to MAKE a change (create or edit an agent, a tool, a task, the code)? Do not search: ask myagent-manager with call_agent, passing the request. Without call_agent, tell the user to ask MyAgent Manager.
+
 1) Search the manual with English words: local_search(query="<words>", path="{docs_dir}")
-2) Read the best result: local_read(id="<id>", path="{docs_dir}")
+2) Read the best result: local_read(id="<the text before the first | of that result>", path="{docs_dir}")
 3) Answer in the user's language, from what you read.
 
 The id of a result names its file. What each file is about:

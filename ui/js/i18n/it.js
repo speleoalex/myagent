@@ -473,7 +473,7 @@ I18n.translations.it = {
     'tools.new': 'Nuovo Strumento',
     'tools.sectionCustom': 'I tuoi strumenti',
     'tools.sectionCustomHint': 'Creati da te o dall\'AI. Liberamente modificabili ed eliminabili.',
-    'tools.sectionCustomEmpty': 'Ancora nessuno. Usa “Nuovo strumento”, chiedilo all\'agente Tool Manager — oppure modifica uno strumento integrato: la tua copia comparirà qui.',
+    'tools.sectionCustomEmpty': 'Ancora nessuno. Usa “Nuovo strumento”, chiedilo all\'agente Gestore di MyAgent — oppure modifica uno strumento integrato: la tua copia comparirà qui.',
     'tools.sectionBuiltin': 'Strumenti integrati',
     'tools.sectionBuiltinHint': 'Forniti con l\'applicazione, sempre disponibili. Modificandone uno le tue modifiche restano in una copia locale; il ripristino riporta l\'originale.',
     'tools.sectionSystem': 'Strumenti di sistema',
@@ -504,6 +504,7 @@ I18n.translations.it = {
     'tools.fromAddonHint': "Installato dal componente aggiuntivo {name}: aggiornarlo sostituisce le modifiche fatte qui.",
     'tools.resetDone': 'Versione originale ripristinata',
     'tools.confirmReset': 'Ripristinare lo strumento alla versione originale? Le modifiche locali andranno perse.',
+    'tools.systemNotice': 'Strumento di sistema: gira dentro il server. Si possono cambiare solo le sue impostazioni.',
     'tools.nativeNotice': 'Strumento fornito con l\'applicazione. Salvando, le modifiche vengono tenute in una copia locale; l\'originale si può ripristinare in qualsiasi momento.',
     'tools.nativeModifiedNotice': 'Stai modificando la tua copia locale di uno strumento fornito con l\'applicazione. Il ripristino la elimina e riporta l\'originale.',
     'tools.mcpCount': 'Altri {n} strumenti arrivano dai server MCP e non si modificano da qui.',
@@ -1311,7 +1312,7 @@ I18n.translations.it = {
  * description).
  */
 I18n.nativeTexts.it = {
-    // agent-manager
+    // agent-manager: no longer shipped, still on installs seeded before 2026-12-18
     'Agent Manager':
         'Gestore agenti',
     'Creates and updates MyAgent agents through the manage_agents tool':
@@ -1373,6 +1374,8 @@ I18n.nativeTexts.it = {
         'Agente principale che coordina gli altri agenti',
     'Reminders, scheduled and recurring jobs, messages to people, and requests that need several agents in turn (research, then write a page or a file). Also questions about what this assistant can do.':
         'Promemoria, attività programmate e ricorrenti, messaggi alle persone e richieste che servono più agenti uno dopo l\'altro (cercare, poi scrivere una pagina o un file). Anche domande su cosa sa fare questo assistente.',
+    'Everyday requests: questions, files and documents, the web, pictures, reminders and recurring jobs, messages to people, and requests that need several agents in turn. Also questions about MyAgent itself.':
+        'Richieste di ogni giorno: domande, file e documenti, il web, immagini, promemoria e attività ricorrenti, messaggi alle persone e richieste che servono più agenti uno dopo l\'altro. Anche domande su MyAgent stesso.',
     // myagent-manager
     'MyAgent Manager':
         'Gestore di MyAgent',
@@ -1387,7 +1390,7 @@ I18n.nativeTexts.it = {
         'Esegue comandi shell, legge file e scrive file e cartelle sul sistema locale',
     'This machine: the current date and time, disk space, processes, system information, any shell command. Reads and writes files, and turns PDFs, images and audio into text (summaries, transcriptions).':
         'Questa macchina: data e ora attuali, spazio su disco, processi, informazioni di sistema, qualsiasi comando shell. Legge e scrive file, e trasforma PDF, immagini e audio in testo (riassunti, trascrizioni).',
-    // tool-manager
+    // tool-manager: no longer shipped, still on installs seeded before 2026-12-18
     'Tool Manager':
         'Gestore strumenti',
     'Creates, inspects, tests and updates MyAgent tools through the manage_tools tool':

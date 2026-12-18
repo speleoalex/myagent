@@ -9,11 +9,11 @@ returns None, so every failure mode here (no model, timeout, garbage reply)
 is simply None, never an exception.
 
 Candidates are the agents ``enabled`` AND ``callable`` — auto-routing is
-machine selection, so it honors the same opt-out as call_agent (tool-manager
-and agent-manager stay a deliberate, human pick) — PLUS ``master`` even though
-its seed says ``callable: false``: that flag exists to keep master out of
-delegation loops, and as an ENTRYPOINT it is the right target for the general
-questions (reminders, orchestration) no specialist covers.
+machine selection, so it honors the same opt-out as call_agent (an agent
+kept out of delegation stays a deliberate, human pick) — PLUS ``master`` even
+though its seed says ``callable: false``: that flag exists to keep master out
+of delegation loops, and as an ENTRYPOINT it is the right target for the
+general questions no specialist covers.
 
 Guard test: tests/test_auto_agent.py (pure functions + short-circuits, no
 network).

@@ -92,8 +92,7 @@ function Home() {
     // Autonomous agents first: they work on their own, and their card is
     // where that shows. Then the ones that really delegate (call_agent and
     // someone to call): they reach every other agent. Last, the agents no
-    // other agent may call (Tool Manager, Agent Manager): picked on purpose,
-    // to configure. An autonomous agent is often kept out of delegation too,
+    // other agent may call: picked on purpose. An autonomous agent is often kept out of delegation too,
     // which is why `live` is tested before `callable`.
     const delegates = (agent) => (agent.tools || []).includes('call_agent')
         && (agent.callable_agents || []).length > 0;

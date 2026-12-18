@@ -474,7 +474,7 @@ I18n.translations.fr = {
     'tools.new': 'Nouvel outil',
     'tools.sectionCustom': 'Vos outils',
     'tools.sectionCustomHint': 'Créés par vous ou par l\'IA. Libres d\'être modifiés et supprimés.',
-    'tools.sectionCustomEmpty': 'Aucun pour l\'instant. Utilisez « Nouvel outil », demandez-en un à l\'agent Gestionnaire d\'outils — ou modifiez un outil intégré : votre copie apparaîtra ici.',
+    'tools.sectionCustomEmpty': 'Aucun pour l\'instant. Utilisez « Nouvel outil », demandez-en un à l\'agent Gestionnaire de MyAgent — ou modifiez un outil intégré : votre copie apparaîtra ici.',
     'tools.sectionBuiltin': 'Outils intégrés',
     'tools.sectionBuiltinHint': 'Fournis avec l\'app, toujours disponibles. En modifier un garde vos changements dans une copie locale ; rétablir ramène l\'original.',
     'tools.sectionSystem': 'Outils système',
@@ -505,6 +505,7 @@ I18n.translations.fr = {
     'tools.fromAddonHint': 'Installé par le module complémentaire {name} : le mettre à jour remplace les modifications faites ici.',
     'tools.resetDone': 'Version d\'origine rétablie',
     'tools.confirmReset': 'Rétablir la version d\'origine de l\'outil ? Les modifications locales seront perdues.',
+    'tools.systemNotice': 'Outil système : il tourne dans le serveur. Seuls ses paramètres peuvent être modifiés.',
     'tools.nativeNotice': 'Outil fourni avec l\'app. Enregistrer garde une copie locale de vos modifications ; l\'original peut être rétabli à tout moment.',
     'tools.nativeModifiedNotice': 'Vous modifiez votre copie locale d\'un outil fourni avec l\'app. Rétablir la supprime et ramène l\'original.',
     'tools.mcpCount': '{n} autre(s) outil(s) proviennent de serveurs MCP et ne se modifient pas ici.',
@@ -1309,7 +1310,7 @@ I18n.translations.fr = {
  * I18n.native(). The entries follow it.js, old texts included.
  */
 I18n.nativeTexts.fr = {
-    // agent-manager
+    // agent-manager: no longer shipped, still on installs seeded before 2026-12-18
     'Agent Manager':
         'Gestionnaire d\'agents',
     'Creates and updates MyAgent agents through the manage_agents tool':
@@ -1371,6 +1372,8 @@ I18n.nativeTexts.fr = {
         'Agent principal qui orchestre les autres agents',
     'Reminders, scheduled and recurring jobs, messages to people, and requests that need several agents in turn (research, then write a page or a file). Also questions about what this assistant can do.':
         'Rappels, tâches planifiées et récurrentes, messages aux personnes, et demandes qui exigent plusieurs agents à tour de rôle (rechercher, puis écrire une page ou un fichier). Aussi les questions sur ce que cet assistant sait faire.',
+    'Everyday requests: questions, files and documents, the web, pictures, reminders and recurring jobs, messages to people, and requests that need several agents in turn. Also questions about MyAgent itself.':
+        'Demandes de tous les jours : questions, fichiers et documents, le web, images, rappels et tâches récurrentes, messages aux personnes, et demandes qui exigent plusieurs agents à tour de rôle. Aussi les questions sur MyAgent lui-même.',
     // myagent-manager
     'MyAgent Manager':
         'Gestionnaire de MyAgent',
@@ -1385,7 +1388,7 @@ I18n.nativeTexts.fr = {
         'Exécute des commandes shell, lit des fichiers et écrit des fichiers/répertoires sur le système local',
     'This machine: the current date and time, disk space, processes, system information, any shell command. Reads and writes files, and turns PDFs, images and audio into text (summaries, transcriptions).':
         'Cette machine : la date et l\'heure actuelles, l\'espace disque, les processus, les informations système, n\'importe quelle commande shell. Lit et écrit des fichiers, et transforme PDF, images et audio en texte (résumés, transcriptions).',
-    // tool-manager
+    // tool-manager: no longer shipped, still on installs seeded before 2026-12-18
     'Tool Manager':
         'Gestionnaire d\'outils',
     'Creates, inspects, tests and updates MyAgent tools through the manage_tools tool':

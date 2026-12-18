@@ -83,7 +83,7 @@ What lending reaches is in [SECURITY.md](SECURITY.md).
 | `background_timeout` | `0` | seconds a call still running at `timeout` may go on in the background. The call returns `RUNNING ... (job <id>, pid <pid>)` at once, and the output comes back to the agent as a later turn of the same chat ([background jobs](ARCHITECTURE.md#executor-details-serverappengineexecutorpy)). Past this limit the process group is killed. Only in a turn that has a chat to report to: elsewhere (a sub-agent) the call is killed at `timeout`. `0` = always killed at `timeout`. `shell_exec` waits 60 s, then up to an hour |
 | `max_output` | `10000` | output characters beyond which the result is truncated |
 | `enabled` | `true` | disabled tools are hidden from agents |
-| `internal` | `false` | `true` = handled by a Python handler in-process, no `run` script (only `call_agent` today) |
+| `internal` | `false` | `true` = handled by a Python handler inside the server, no `run` script (`call_agent`, `manage_code`, the memory tools). Such a tool is not edited from the Tools page, which shows only the settings it declares in `config` |
 | `delivery` | `false` | `true` = this tool produces a turn's artifact, so it is the one tool a turn out of budget may still call (see below) |
 | `keeps_running` | `false` | `true` = the tool leaves a process running between calls (`browser` and its Chrome). Such a tool cannot work in a [sandbox](SECURITY.md#sandboxed-agents), which kills everything a tool started when the call ends: a sandboxed agent that calls it gets an error |
 | `restore_point` | `false` | `true` = the tool changes MyAgent itself (`manage_tools`, `manage_agents`, `manage_code`, `manage_addons`, `manage_mcp`). Every turn of an agent that holds it takes a [restore point](CONFIGURATION.md#restore-points) before its first tool call, so whatever that turn changes, with this tool or with the shell, can be undone. In a turn from a messaging channel the tool is neither offered nor run, and it is never lent to a web chat ([Security](SECURITY.md)) |
@@ -497,7 +497,7 @@ model when the task is due and wakes the agent only if it printed something
 
 ## Letting the AI write the tool
 
-The bundled **Tool Manager** agent does all of the above for you: describe the
+The bundled **MyAgent Manager** agent does all of the above for you: describe the
 tool you want and it writes the folder through the `manage_tools` tool, which
 covers `list`, `get` (metadata + run script), `save` (create/update), `test`
 (actually executes the tool with sample arguments), `reset` (drop a local copy

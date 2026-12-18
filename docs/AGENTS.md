@@ -12,37 +12,47 @@ every badge.
 
 ## The bundled agents
 
-First run seeds eleven, each running on the model chosen in **Settings**:
+First run seeds nine, each running on the model chosen in **Settings**:
 
 | Agent | Does | Needs internet? |
 |---|---|---|
-| **Master** | orchestrator: routes your question to the right agent, and schedules reminders and recurring jobs for itself | no |
+| **Master** | the general assistant: works with its own tools (files, the offline library, the web, pictures, reminders and recurring jobs, messages) and hands longer work to the other agents | only for the web |
 | **Librarian** | answers from the offline library | no |
 | **Illustrator** | draws pictures from a description, edits existing ones in the workspace, cuts the subject of a photo out onto a new background, and shows them in the chat | only if the image model chosen in Settings is remote |
 | **Home Automation** | drives IoT devices over their local HTTP APIs: ships **disabled**, enable it after listing your devices | no |
 | **System Administrator** | shell and file operations on the machine; converts PDFs, images and audio to text | no |
 | **Coder** | writes scripts and programs in the workspace, runs them, and fixes what fails; builds HTML pages and reports for the chat and publishes web pages, following the `html-page` [skill](SKILLS.md) | no |
 | **Conversation** | plain chat, no tools | no |
-| **Tool Manager** | writes new tools for the other agents, and tests them | no |
-| **Agent Manager** | creates and updates the agents themselves | no |
 | **MyAgent Manager** | changes MyAgent itself: agents, tools, [add-ons](ADDONS.md), [MCP servers](MCP.md), [checks that alert you](AUTONOMY.md#checks-wake-the-agent-only-when-there-is-something-to-do), its own [code](CONFIGURATION.md#changes-to-the-code-by-an-agent); it loads the instructions of each job as a [skill](SKILLS.md) | no |
 | **Web Researcher** | searches and reads web pages | yes |
 
-Three are deliberately **not delegatable** (`callable: false`), so Master cannot
-route to them: Tool Manager and Agent Manager, which write code and agents — you
-select those on purpose — and Master itself, which is the entry point rather
-than a target.
+**Master does the short jobs itself.** It holds the file tools, the offline
+library, the web, the image tools, memory, tasks and messages. What needs a
+shell or a context of its own (code to write and run, a command, the current
+time, a change to MyAgent) it hands to another agent. Master itself is **not
+delegatable** (`callable: false`): it is the entry point, not a target.
 
-**MyAgent Manager** takes over from those two: one agent for every change to
+All those tools make a long prompt, about 9,000 tokens. On slow hardware you
+can switch on *Activate automatically only when needed* in its Tools tab
+([`lazy_tools`](TOOLS.md#groupjson--describing-a-group)): a turn then carries
+only the categories the model switched on, at the price of one more decision
+per turn. A small model picks the wrong category more often than it picks
+the wrong tool, which is why the switch ships off.
+
+**MyAgent Manager** is the one agent for every change to
 MyAgent, whose instructions (`myagent-agents`, `myagent-tools`,
 `myagent-automations`, `myagent-code`, `myagent-integrations`) are skills it loads when a job needs
-them, not text it carries on every turn. It *is* delegatable, so Master can
+them, not text it carries on every turn. It is delegatable, so Master can
 hand it a change. What keeps that safe is not who may call it but where the
 request comes from: from a messaging channel its tools that change MyAgent
 neither appear nor run ([Security](SECURITY.md)), every turn of it takes a
 restore point first, a change to the code goes in on trial, and what it
-changed during a scheduled task is reported to you. Agent Manager and Tool
-Manager still ship alongside it for now.
+changed during a scheduled task is reported to you.
+
+An installation seeded before these two changes keeps the agents it has: the
+older Master, Agent Manager and Tool Manager are yours to keep or delete. To
+get the new Master there, delete yours and import the bundled one from the
+dimmed card in the agent list.
 
 **Master keeps what its agents told it.** A delegated agent's reply is the only
 record of what it found, so the last few are kept in front of Master on every
@@ -111,7 +121,7 @@ answered. When the classifier can't decide, the chat's last-used agent answers
 instead, and a notice above the answer says so. Outside Auto the label
 appears only where you switched agent mid-chat, on the first answer of each
 agent, so a chat held with one agent stays clean. Auto respects the same opt-out as delegation: agents with
-*callable* off (Tool Manager, Agent Manager) are never auto-picked — except
+*callable* off are never auto-picked — except
 Master, which stays the natural target for general questions. Nor are agents
 whose tools all wait on setup: the Librarian with an empty library (and no
 folder of its own) is left out of Auto and of Master's directory until there
@@ -148,8 +158,8 @@ The cards come in this order, by name within each group:
 1. live agents (at least one enabled task), marked with a badge;
 2. agents that delegate: they have `call_agent` and someone to call (Master);
 3. all the others;
-4. agents no other agent may call (*callable* off): Tool Manager and Agent
-   Manager, which you open on purpose to configure MyAgent.
+4. agents no other agent may call (*callable* off), which you open on
+   purpose.
 
 ## Editing never loses anything
 
@@ -555,8 +565,7 @@ A check runs one of the agent's folder tools, not a device tool: write a small
 
 Create one from **Agents → New**, or let the AI do it: the **MyAgent
 Manager** creates and updates agents (through `manage_agents`) and writes and
-tests their tools (through `manage_tools`), as do the older **Agent Manager**
-and **Tool Manager**, which are not reachable by delegation.
+tests their tools (through `manage_tools`).
 
 A good agent is narrow. Every tool description ends up in the model's prompt,
 so an agent with thirty tools spends its context explaining itself instead of

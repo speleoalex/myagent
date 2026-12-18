@@ -474,7 +474,7 @@ I18n.translations.de = {
     'tools.new': 'Neues Werkzeug',
     'tools.sectionCustom': 'Deine Werkzeuge',
     'tools.sectionCustomHint': 'Von dir oder der KI erstellt. Frei bearbeitbar und löschbar.',
-    'tools.sectionCustomEmpty': 'Noch keine. Nutze „Neues Werkzeug“, bitte den Agenten Werkzeug-Manager um eines — oder bearbeite ein integriertes Werkzeug: Deine Kopie erscheint dann hier.',
+    'tools.sectionCustomEmpty': 'Noch keine. Nutze „Neues Werkzeug“, bitte den Agenten MyAgent-Manager um eines — oder bearbeite ein integriertes Werkzeug: Deine Kopie erscheint dann hier.',
     'tools.sectionBuiltin': 'Integrierte Werkzeuge',
     'tools.sectionBuiltinHint': 'Mit der App geliefert, immer verfügbar. Beim Bearbeiten bleiben deine Änderungen in einer lokalen Kopie; Zurücksetzen stellt das Original wieder her.',
     'tools.sectionSystem': 'Systemwerkzeuge',
@@ -505,6 +505,7 @@ I18n.translations.de = {
     'tools.fromAddonHint': 'Vom Add-on {name} installiert: Ein Update ersetzt die hier gemachten Änderungen.',
     'tools.resetDone': 'Ursprüngliche Version wiederhergestellt',
     'tools.confirmReset': 'Das Werkzeug auf die ursprüngliche Version zurücksetzen? Lokale Änderungen gehen verloren.',
+    'tools.systemNotice': 'Systemwerkzeug: Es läuft im Server. Nur seine Einstellungen lassen sich ändern.',
     'tools.nativeNotice': 'Mit der App geliefertes Werkzeug. Beim Speichern bleibt eine lokale Kopie deiner Änderungen; das Original kann jederzeit wiederhergestellt werden.',
     'tools.nativeModifiedNotice': 'Du bearbeitest deine lokale Kopie eines mit der App gelieferten Werkzeugs. Zurücksetzen verwirft sie und stellt das Original wieder her.',
     'tools.mcpCount': 'Weitere {n} Werkzeug(e) stammen von MCP-Servern und werden nicht hier bearbeitet.',
@@ -1309,7 +1310,7 @@ I18n.translations.de = {
  * I18n.native(). The entries follow it.js, old texts included.
  */
 I18n.nativeTexts.de = {
-    // agent-manager
+    // agent-manager: no longer shipped, still on installs seeded before 2026-12-18
     'Agent Manager':
         'Agenten-Manager',
     'Creates and updates MyAgent agents through the manage_agents tool':
@@ -1371,6 +1372,8 @@ I18n.nativeTexts.de = {
         'Hauptagent, der andere Agenten koordiniert',
     'Reminders, scheduled and recurring jobs, messages to people, and requests that need several agents in turn (research, then write a page or a file). Also questions about what this assistant can do.':
         'Erinnerungen, geplante und wiederkehrende Aufgaben, Nachrichten an Personen und Anfragen, die mehrere Agenten nacheinander brauchen (recherchieren, dann eine Seite oder eine Datei schreiben). Auch Fragen dazu, was dieser Assistent kann.',
+    'Everyday requests: questions, files and documents, the web, pictures, reminders and recurring jobs, messages to people, and requests that need several agents in turn. Also questions about MyAgent itself.':
+        'Alltägliche Anfragen: Fragen, Dateien und Dokumente, das Web, Bilder, Erinnerungen und wiederkehrende Aufgaben, Nachrichten an Personen und Anfragen, die mehrere Agenten nacheinander brauchen. Auch Fragen zu MyAgent selbst.',
     // myagent-manager
     'MyAgent Manager':
         'MyAgent-Manager',
@@ -1385,7 +1388,7 @@ I18n.nativeTexts.de = {
         'Führt Shell-Befehle aus, liest Dateien und schreibt Dateien/Verzeichnisse auf dem lokalen System',
     'This machine: the current date and time, disk space, processes, system information, any shell command. Reads and writes files, and turns PDFs, images and audio into text (summaries, transcriptions).':
         'Dieser Rechner: aktuelles Datum und Uhrzeit, Speicherplatz, Prozesse, Systeminformationen, beliebige Shell-Befehle. Liest und schreibt Dateien und wandelt PDFs, Bilder und Audio in Text um (Zusammenfassungen, Transkriptionen).',
-    // tool-manager
+    // tool-manager: no longer shipped, still on installs seeded before 2026-12-18
     'Tool Manager':
         'Werkzeug-Manager',
     'Creates, inspects, tests and updates MyAgent tools through the manage_tools tool':
