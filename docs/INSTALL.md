@@ -131,6 +131,10 @@ reachable and says so above the answer — so the first message works even
 before you have matched the default to your setup. It never rewrites the
 setting, and never falls back onto a model with an API key.
 
+What your local Ollama or llama.cpp serves and no model points at yet is
+listed at the bottom of **Models**, under *On local servers*: **Add** registers
+it, as a chat model you can then open and change.
+
 ## Install modes
 
 `./install.sh` is the one installer: Python venv, tool dependencies, service

@@ -12,11 +12,20 @@ const CAPABILITIES = {
     thinking: ['bi-lightbulb', 'models.capThinking'],
 };
 
+// An address as the models store it and as a server is asked at.
+const address = (/** @type {string} */ url) => url.trim().replace(/\/+$/, '');
+
+/** A model a local server serves.
+ *  @typedef {{ provider: string, url: string, name: string }} ServedModel */
+
 function Models() {
     const [models, reloadModels, failed] = useApi('/models');
     const [settings, reloadSettings] = useApi('/system/settings');
+    const [providers] = useApi('/models/providers');
     // What each local server is serving right now, by model id.
     const [live, setLive] = useState({});
+    // What the local servers serve, to add what no model points at yet.
+    const [served, setServed] = useState(/** @type {ServedModel[]} */ ([]));
 
     // Only local servers are asked: their served model and capabilities are
     // live (llama.cpp ignores the configured name), and asking a paid API on
@@ -26,6 +35,40 @@ function Models() {
             App.api('GET', `/models/${encodeURIComponent(model.id)}/probe`).then(
                 info => setLive(all => ({ ...all, [model.id]: info })), () => {}));
     }, [models]);
+
+    // Every local provider that lists its models is asked at its default
+    // address and at each address a model of it already uses. A server that
+    // does not answer lists nothing.
+    useEffect(() => {
+        if (!models || !providers) return;
+        const servers = providers.filter(provider => provider.local && provider.lists_models).flatMap(provider =>
+            [...new Set([provider.default_url, ...models.filter(model => model.provider === provider.name).map(model => model.base_url)]
+                .map(address))].map(url => ({ provider: provider.name, url })));
+        Promise.all(servers.map(server => App.api('POST', `/models/${encodeURIComponent(server.provider)}/available`, { base_url: server.url })
+            .then(names => names.map(name => ({ ...server, name })), () => [])))
+            .then(lists => setServed(lists.flat()));
+    }, [models, providers]);
+
+    /** A served model some model here already reaches: by its configured
+     *  name, or by what the server answered it is serving (a llama.cpp with
+     *  one model serves it whatever name is configured).
+     *  @param {ServedModel} found */
+    const known = found => (models || []).some(model => model.provider === found.provider
+        && address(model.base_url) === found.url
+        && (model.model === found.name || live[model.id]?.served_model === found.name));
+    /** @param {ServedModel} found */
+    const add = async found => {
+        const taken = id => (models || []).some(model => model.id === id);
+        const id = [App.slugify(found.name), App.slugify(`${found.name} ${found.provider}`)].find(each => !taken(each));
+        try {
+            await App.api('POST', '/models', { id, name: found.name, kind: 'chat', provider: found.provider,
+                                               model: found.name, base_url: found.url, options: {} });
+            App.toast(i18n('models.added', { name: found.name }));
+        } catch (error) {
+            App.toast(error.message, 'danger');
+        }
+        reloadModels();
+    };
 
     const use = async (key, model) => {
         try {
@@ -77,10 +120,20 @@ function Models() {
         };
     };
 
+    /** @param {ServedModel} found
+     *  @returns {ListRow} */
+    const servedRow = found => ({
+        key: `served ${found.provider} ${found.url} ${found.name}`, group: 'served', title: found.name,
+        detail: [found.provider, found.url].join(' · '),
+        button: { label: i18n('models.addServed'), icon: 'bi-plus-lg', onClick: () => add(found) },
+    });
+
     return html`<${List} icon="bi-box" title=${i18n('models.title')}
         add=${{ href: '#/models/edit', label: i18n('models.add') }}
-        rows=${models === undefined ? undefined : (models || []).map(row)} empty=${i18n('models.empty')} error=${failed?.message}
-        groups=${[['chat', i18n('models.kindChat')], ['embedding', i18n('models.kindEmbedding')], ['image', i18n('models.kindImage')]]} />`;
+        rows=${models === undefined ? undefined : [...(models || []).map(row), ...served.filter(found => !known(found)).map(servedRow)]}
+        empty=${i18n('models.empty')} error=${failed?.message}
+        groups=${[['chat', i18n('models.kindChat')], ['embedding', i18n('models.kindEmbedding')], ['image', i18n('models.kindImage')],
+                  ['served', i18n('models.kindServed'), i18n('models.servedHint')]]} />`;
 }
 
 Pages.define(Models);

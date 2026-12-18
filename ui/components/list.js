@@ -9,6 +9,7 @@
  *  @property {string} [group] the id of the heading it goes under
  *  @property {(MenuAction | Falsy)[]} [actions] its "⋯" menu, after the entry that opens `href`
  *  @property {{ label?: string, icon?: string, danger?: boolean }} [open] that entry, when it is not "Edit"
+ *  @property {MenuAction} [button] the one thing a row without `href` is there for, as a button of its own
  */
 
 /** The list every screen uses: the "add" button beside the title (or beside
@@ -37,6 +38,8 @@ function List({ icon, title, tabs, add, rows, groups, empty, error, hint }) {
                     ${row.lead}<strong>${row.title}</strong> ${row.badges}
                     <div class="list-row-detail small text-secondary text-break">${row.detail}</div>
                 <//>
+                ${row.button && html`<button type="button" class="btn btn-outline-primary text-nowrap" onClick=${row.button.onClick}>
+                    <i class=${'bi ' + row.button.icon}></i> ${row.button.label}</button>`}
                 <${ActionMenu} actions=${[open, ...(row.actions || [])]} />
             </div>`;
         })}
