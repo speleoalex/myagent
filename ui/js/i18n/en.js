@@ -986,6 +986,7 @@ I18n.translations.en = {
     'chat.maskMedia': "Pictures and recordings cannot be masked: they reach the model as they are.",
     'chat.masked': "{n} private value(s) masked for the model",
     'chat.maskedTitle': "Sent to the model as placeholders like [NAME_1] and restored in the answer",
+    'chat.maskedValue': "Masked: the model saw a placeholder instead",
     'chat.historyTitle': 'Chats',
     'chat.searchPlaceholder': 'Filter by title or agent…',
     'chat.noSessions': 'No archived chats',

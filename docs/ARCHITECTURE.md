@@ -299,7 +299,9 @@ What the user sees, and what each feature does not cover, is in
   each stream (answer, reasoning, the arguments of each tool call) that could
   still become a placeholder, and writes values into tool-call arguments as
   JSON string content. The trace sits after this point, so it records what
-  left.
+  left. The values masked in the messages and those put back into the
+  answer (`Unmasker.values`, not the ones only in a tool schema) go to the
+  turn's `context.masked`, which the chat greys out and counts.
 - **The turn's choice** is a `ContextVar` (`privacy.TurnChoice`: the chat's
   shield and the id of a temporary chat), like the operator in
   `storage/channel_sessions.py` and for the same reason: tool calls,

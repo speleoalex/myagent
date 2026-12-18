@@ -987,6 +987,7 @@ I18n.translations.de = {
     'chat.maskMedia': "Bilder und Aufnahmen lassen sich nicht maskieren: Sie erreichen das Modell unverändert.",
     'chat.masked': "{n} private(r) Wert(e) für das Modell maskiert",
     'chat.maskedTitle': "An das Modell als Platzhalter wie [NAME_1] gesendet und in der Antwort wiederhergestellt",
+    'chat.maskedValue': "Maskiert: Das Modell hat stattdessen einen Platzhalter gesehen",
     'chat.historyTitle': 'Chats',
     'chat.searchPlaceholder': 'Nach Titel oder Agent filtern…',
     'chat.noSessions': 'Keine archivierten Chats',

@@ -20,14 +20,82 @@ function memo(component, same) {
     };
 }
 
+/* Greying out what the model did not see. The values are the exact written
+ * forms (app.engine.masking gives each its own placeholder), so a plain match
+ * finds them; the longest first, so "Mario Rossi" wins over "Rossi". */
+const maskedPatterns = new WeakMap();
+
+/** @param {readonly string[]} values */
+function maskedPattern(values) {
+    let pattern = maskedPatterns.get(values);
+    if (!pattern) {
+        const branches = values.filter(Boolean).sort((a, b) => b.length - a.length)
+            .map(value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+        pattern = new RegExp(branches.join('|'), 'g');
+        maskedPatterns.set(values, pattern);
+    }
+    return pattern;
+}
+
+/** `text` cut at the masked values, as [piece, masked] pairs; empty when
+ *  none is there (the text stays as it is).
+ *  @param {string} text
+ *  @param {readonly string[]} values
+ *  @returns {[string, boolean][]} */
+function maskedSplit(text, values) {
+    /** @type {[string, boolean][]} */
+    const out = [];
+    if (!values.length || !text) return out;
+    let last = 0;
+    for (const match of text.matchAll(maskedPattern(values))) {
+        out.push([text.slice(last, match.index), false], [match[0], true]);
+        last = match.index + match[0].length;
+    }
+    if (out.length) out.push([text.slice(last), false]);
+    return out;
+}
+
+/** A user's text with the masked values greyed out.
+ *  @param {string} text
+ *  @param {readonly string[]} values */
+function greyText(text, values) {
+    const parts = maskedSplit(text, values);
+    return parts.length ? parts.map(([piece, masked]) => masked
+        ? html`<span class="masked-value" title=${i18n('chat.maskedValue')}>${piece}</span>` : piece) : text;
+}
+
+/** The same in rendered HTML: only text nodes change, never a tag or an
+ *  attribute (a link keeps its address). MathML is left alone.
+ *  @param {string} rendered
+ *  @param {readonly string[]} values */
+function greyHtml(rendered, values) {
+    if (!values.length) return rendered;
+    const box = document.createElement('template');
+    box.innerHTML = rendered;
+    const walker = document.createTreeWalker(box.content, NodeFilter.SHOW_TEXT);
+    /** @type {Text[]} */
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(/** @type {Text} */ (walker.currentNode));
+    for (const node of nodes) {
+        const parts = node.parentElement?.closest('math') ? [] : maskedSplit(node.nodeValue, values);
+        if (!parts.length) continue;
+        node.replaceWith(...parts.map(([piece, masked]) => masked
+            ? Object.assign(document.createElement('span'), { className: 'masked-value', title: i18n('chat.maskedValue'), textContent: piece })
+            : piece));
+    }
+    return box.innerHTML;
+}
+
 /** Markdown of `text`, cached on `holder` (a text part, a sub-agent) and
- *  rendered again only when the text changed.
- *  @param {{ text?: string, rendered?: string, renderedFrom?: string }} holder
- *  @param {string} [text] */
-function markdownOf(holder, text = holder.text) {
-    if (holder.renderedFrom !== text) {
-        holder.rendered = Markdown.render(text);
+ *  rendered again only when the text or the masked values changed.
+ *  @param {{ text?: string, rendered?: string, renderedFrom?: string, maskedFrom?: readonly string[] }} holder
+ *  @param {string} [text]
+ *  @param {readonly string[]} [masked] */
+function markdownOf(holder, text = holder.text, masked = NO_MASKED) {
+    if (holder.renderedFrom !== text || holder.maskedFrom !== masked) {
+        holder.rendered = greyHtml(Markdown.render(text), masked);
         holder.renderedFrom = text;
+        holder.maskedFrom = masked;
     }
     return holder.rendered;
 }
@@ -333,6 +401,7 @@ function Sources({ sources, text }) {
  *  @property {() => void} [onRegenerate]
  *  @property {boolean} [canListen]
  *  @property {boolean} [reading] this answer is being read aloud
+ *  @property {readonly string[]} [masked] the values the model did not see, greyed out (maskedByMessage)
  */
 
 /** The report of a background job (app.engine.jobs): stored as the user turn
@@ -353,15 +422,15 @@ function JobReport({ msg, name }) {
 
 /** A user's message as text, the skill it opens with as a label (and the
  *  microphone of a transcribed one): the queue shows it the same way.
- *  @param {{ text: string, skills: InjectSkill[], transcribed?: boolean }} props */
-function UserText({ text, skills, transcribed }) {
+ *  @param {{ text: string, skills: InjectSkill[], transcribed?: boolean, masked?: readonly string[] }} props */
+function UserText({ text, skills, transcribed, masked = NO_MASKED }) {
     const invoked = skillOf(text, skills);
     return html`<div class="msg-text">${transcribed && html`<i class="bi bi-mic-fill msg-voice me-1" title=${i18n('chat.voiceTranscribed')}
-        aria-label=${i18n('chat.voiceTranscribed')}></i>`}${invoked && html`<${SkillChip} skill=${invoked.skill} />`}${invoked ? invoked.rest : text}</div>`;
+        aria-label=${i18n('chat.voiceTranscribed')}></i>`}${invoked && html`<${SkillChip} skill=${invoked.skill} />`}${greyText(invoked ? invoked.rest : text, masked)}</div>`;
 }
 
 /** @param {ChatMessageProps & { msg: UserMessageData }} props */
-function UserMessage({ msg, skills, canEdit, followed, onEdit }) {
+function UserMessage({ msg, skills, canEdit, followed, onEdit, masked }) {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState('');
     // The skill the message opens with is a label while it is edited, as
@@ -418,14 +487,14 @@ function UserMessage({ msg, skills, canEdit, followed, onEdit }) {
                 ? html`<audio key=${index} class="msg-audio" controls preload="none" src=${attachment.data} aria-label=${attachment.name}></audio>`
                 : html`<span key=${index} class="badge text-bg-secondary"><i class="bi bi-file-earmark-text"></i> ${attachment.name}</span>`)}
         </div>`}
-        ${msg.text && html`<${UserText} text=${msg.text} skills=${skills} transcribed=${msg.transcribed} />`}
+        ${msg.text && html`<${UserText} text=${msg.text} skills=${skills} transcribed=${msg.transcribed} masked=${masked} />`}
         <${Time} ts=${msg.ts} />
         ${canEdit && html`<div class="msg-actions"><${Act} icon="pencil" title=${i18n('chat.editPrompt')} onClick=${start} /></div>`}
     </div>`;
 }
 
 /** @param {ChatMessageProps & { msg: Answer }} props */
-function AssistantMessage({ msg, name, avatar, actions, canRegenerate, onRegenerate, canListen, reading }) {
+function AssistantMessage({ msg, name, avatar, actions, canRegenerate, onRegenerate, canListen, reading, masked = NO_MASKED }) {
     const [source, setSource] = useState(false);
     const [copied, setCopied] = useState(false);
     const copy = async () => {
@@ -440,7 +509,7 @@ function AssistantMessage({ msg, name, avatar, actions, canRegenerate, onRegener
         <div class="msg-flow">
             ${msg.flow.map((part, index) => part.type === 'tools'
                 ? html`<div class="tool-calls" key=${index}><${ToolRound} items=${part.calls} name=${name} /></div>`
-                : !source && html`<div class="msg-content" key=${index} dangerouslySetInnerHTML=${{ __html: markdownOf(part) }} />`)}
+                : !source && html`<div class="msg-content" key=${index} dangerouslySetInnerHTML=${{ __html: markdownOf(part, part.text, masked) }} />`)}
             ${source && html`<pre class="md-source">${answerText(msg)}</pre>`}
             ${msg.empty && html`<div class="msg-content"><em class="text-secondary">${i18n('chat.noResponse')}</em></div>`}
             ${msg.stopped && html`<div class="text-secondary small fst-italic mt-1">${i18n('chat.stopped')}</div>`}
@@ -451,8 +520,8 @@ function AssistantMessage({ msg, name, avatar, actions, canRegenerate, onRegener
         ${msg.sources.length > 0 && html`<${Sources} sources=${msg.sources} text=${answerText(msg)} />`}
         ${msg.context?.demoted > 0 && html`<div class="msg-compacted" title=${i18n('chat.contextCompactedTitle')}>
             <i class="bi bi-scissors"></i> ${i18n('chat.contextCompacted', { n: msg.context.demoted })}</div>`}
-        ${msg.context?.masked > 0 && html`<div class="msg-compacted" title=${i18n('chat.maskedTitle')}>
-            <i class="bi bi-incognito"></i> ${i18n('chat.masked', { n: msg.context.masked })}</div>`}
+        ${masked.length > 0 && html`<div class="msg-compacted msg-masked" title=${i18n('chat.maskedTitle')}>
+            <i class="bi bi-incognito"></i> ${i18n('chat.masked', { n: masked.length })}</div>`}
         ${finished && html`<${Time} ts=${msg.ts} />`}
         ${actions && finished && html`<div class="msg-actions">
             <${Act} icon=${copied ? 'check-lg' : 'clipboard'} title=${i18n(copied ? 'chat.copied' : 'chat.copyMarkdown')} onClick=${copy} />
@@ -478,4 +547,4 @@ const ChatMessage = memo(MessageView, (before, after) =>
     && before.canEdit === after.canEdit && before.canRegenerate === after.canRegenerate
     && before.followed === after.followed && before.name === after.name && before.skills === after.skills
     && before.avatar === after.avatar && before.canListen === after.canListen
-    && before.reading === after.reading);
+    && before.reading === after.reading && before.masked === after.masked);

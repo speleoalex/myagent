@@ -83,7 +83,11 @@ Tool names and descriptions are your configuration and stay as they are.
 
 - *Settings → Privacy → Try*: paste a text and see it as a model that masks
   would receive it. It uses the saved dictionary.
-- Under an answer: *N private values masked for the model*.
+- In the chat, the values the model did not see are greyed out, in your
+  message and in the answer, and the answer says how many: *N private values
+  masked for the model*. They are the values of that turn: masked in what
+  was sent, or put back into the answer. A name that is only in the
+  address book, and not in the conversation, is not counted.
 - With the [debug trace](CONFIGURATION.md#debug-trace) on, `api.log.md`
   records each call as it left and the reply as it arrived, placeholders
   included.

@@ -987,6 +987,7 @@ I18n.translations.fr = {
     'chat.maskMedia': "Les images et les enregistrements ne peuvent pas être masqués : ils arrivent au modèle tels quels.",
     'chat.masked': "{n} donnée(s) privée(s) masquée(s) pour le modèle",
     'chat.maskedTitle': "Envoyées au modèle sous forme de marqueurs comme [NAME_1] et rétablies dans la réponse",
+    'chat.maskedValue': "Masqué : le modèle a vu un marqueur à la place",
     'chat.historyTitle': 'Chats',
     'chat.searchPlaceholder': 'Filtrer par titre ou agent…',
     'chat.noSessions': 'Aucun chat archivé',

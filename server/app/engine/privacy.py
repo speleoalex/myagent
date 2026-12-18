@@ -197,8 +197,7 @@ def mask_call(model_config, messages: list[dict], tools: list[dict] | None):
     ``(messages, tools, unmasker)``."""
     if not masks(model_config):
         return None
-    out, out_tools, reverse = masking.mask(messages, tools, recognizer())
-    return out, out_tools, masking.Unmasker(reverse)
+    return masking.mask(messages, tools, recognizer())
 
 
 def preview(text: str) -> dict:

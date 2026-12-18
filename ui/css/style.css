@@ -877,6 +877,12 @@ details.page-section[open] > summary::before {
 .notice-text {
     flex: 1 1 16rem;
 }
+/* A value the model saw as a placeholder (app.engine.privacy). */
+.masked-value {
+    background: rgba(var(--bs-secondary-rgb), 0.3);
+    border-radius: 0.25em;
+    padding: 0 0.15em;
+}
 /* The privacy shield, on. */
 .chat-composer > .btn-outline-success.active {
     color: var(--bs-success-text-emphasis);
@@ -1761,6 +1767,10 @@ details.page-section[open] > summary::before {
     margin-top: 0.35rem;
     font-size: 0.72rem;
     color: var(--bs-danger-text-emphasis);
+}
+/* The same line for masking, which is no warning. */
+.msg-compacted.msg-masked {
+    color: var(--bs-secondary-color);
 }
 
 /* Raw markdown of an answer, shown in place of the rendered version */

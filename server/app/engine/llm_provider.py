@@ -272,9 +272,10 @@ class LLMProvider:
     # compactor "memory". Default is honest rather than empty: an unlabelled
     # call in the log is a call nobody can attribute.
     trace_label: str = "llm"
-    # Values masked in the last call (app.engine.privacy), 0 when it went out
-    # as it was: the "N private values masked" under a reply.
-    last_masked: int = 0
+    # The conversation's private values in the last call (app.engine.privacy):
+    # masked in its messages or put back into its answer; empty when it went
+    # out as it was. The chat greys them out and counts them.
+    last_masked: tuple[str, ...] = ()
 
     @staticmethod
     def _sanitize_messages(messages: list[dict]) -> list[dict]:
@@ -793,20 +794,23 @@ class LLMProvider:
         happens HERE, once, before the split between HTTP and the CLI: so the
         trace records what actually left, and nothing upstream changes."""
         masked = privacy.mask_call(self.config, messages, tools)
-        self.last_masked = 0
+        self.last_masked = ()
         if masked is None:
             async with aclosing(self._stream(messages, tools, temperature)) as chunks:
                 async for chunk in chunks:
                     yield chunk
             return
         messages, tools, unmasker = masked
-        self.last_masked = unmasker.count
-        async with aclosing(self._stream(messages, tools, temperature)) as chunks:
-            async for chunk in chunks:
-                yield unmasker.feed(chunk)
-        tail = unmasker.flush()
-        if tail is not None:
-            yield tail
+        try:
+            async with aclosing(self._stream(messages, tools, temperature)) as chunks:
+                async for chunk in chunks:
+                    yield unmasker.feed(chunk)
+            tail = unmasker.flush()
+            if tail is not None:
+                yield tail
+        finally:
+            # A stopped answer still says what it hid and what it put back.
+            self.last_masked = tuple(unmasker.values)
 
     async def _stream(
         self,

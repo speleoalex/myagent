@@ -987,6 +987,7 @@ I18n.translations.es = {
     'chat.maskMedia': "Las imágenes y las grabaciones no se pueden ocultar: llegan al modelo tal cual.",
     'chat.masked': "{n} dato(s) privado(s) oculto(s) para el modelo",
     'chat.maskedTitle': "Enviados al modelo como marcadores del tipo [NAME_1] y restaurados en la respuesta",
+    'chat.maskedValue': "Oculto: el modelo vio un marcador en su lugar",
     'chat.historyTitle': 'Chats',
     'chat.searchPlaceholder': 'Filtrar por título o agente…',
     'chat.noSessions': 'No hay chats archivados',

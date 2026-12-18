@@ -35,7 +35,7 @@
  *  @property {(TextPart | ToolsPart)[]} flow
  *  @property {string} reasoning
  *  @property {boolean} reasoningLive
- *  @property {{ demoted?: number, masked?: number } | null} context
+ *  @property {{ demoted?: number, masked?: string[] } | null} context
  *  @property {Delivered[]} resources
  *  @property {ReadSource[]} sources
  *  @property {string | null} ts
@@ -59,6 +59,30 @@ let messageSeq = 0;
 
 /** A key that stays with a message for its whole life on the page. */
 const messageKey = () => ++messageSeq;
+
+/* The private values a turn hid from the model (app.engine.privacy): masked
+ * in its messages or put back into its answer. One frozen empty list for
+ * every turn without them, so the memoized messages see the same one. */
+const NO_MASKED = Object.freeze(/** @type {string[]} */ ([]));
+/** @param {Answer['context']} context
+ *  @returns {readonly string[]} */
+const maskedOf = context => Array.isArray(context?.masked) ? context.masked : NO_MASKED;
+
+/** What each message greys out: an answer its own values, a user's message
+ *  those of the answer that follows it (the turn it started).
+ *  @param {Message[]} messages
+ *  @returns {Map<Message, readonly string[]>} */
+function maskedByMessage(messages) {
+    const out = new Map();
+    let next = NO_MASKED;
+    for (let i = messages.length - 1; i >= 0; i--) {
+        const message = messages[i];
+        if (message.role === 'assistant') next = maskedOf(message.context);
+        out.set(message, next);
+        if (message.role === 'user') next = NO_MASKED;
+    }
+    return out;
+}
 
 /** Now, as the server writes it: local time without a zone. */
 function localIso() {

@@ -271,6 +271,8 @@ class Masker:
         self.forward: dict[tuple[str, str], str] = {}
         self.reverse: dict[tuple[str, int], str] = {}
         self.reserved: set[int] = set()
+        # The values replaced, in order (a dict as an ordered set).
+        self.found: dict[str, None] = {}
         self._next = 1
 
     def reserve(self, text: str) -> str:
@@ -299,6 +301,7 @@ class Masker:
         parts, last = [], 0
         for start, end, kind in chosen:
             parts += [text[last:start], self._placeholder(kind, text[start:end])]
+            self.found[text[start:end]] = None
             last = end
         parts.append(text[last:])
         return "".join(parts)
@@ -385,19 +388,24 @@ def _with_note(messages: list[dict]) -> list[dict]:
 
 
 def mask(messages: list[dict], tools: list[dict] | None,
-         recognizer: Recognizer) -> tuple[list[dict], list[dict] | None, dict]:
-    """``(messages, tools, reverse)``: copies with the private data replaced,
-    and the map back. The inputs are never touched: they are the turn's own
-    history and the registry's cached definitions."""
+         recognizer: Recognizer) -> tuple[list[dict], list[dict] | None, "Unmasker"]:
+    """``(messages, tools, unmasker)``: copies with the private data replaced,
+    and what puts it back into the answer. The inputs are never touched: they
+    are the turn's own history and the registry's cached definitions."""
     masker = Masker(recognizer)
     # Two passes: every number already written anywhere is reserved before
     # the first one is handed out.
     for m in messages:
         _message(m, masker.reserve)
     _enums(tools or [], masker.reserve)
+    # The schemas first, so their numbers stay the same from one call to the
+    # next (they come first in the prompt: a provider's cache keeps them).
     out_tools = _enums(tools, masker.text) if tools else tools
+    # What the schemas hold is not the conversation's: the whole address book
+    # sits in notify_user's enum, on every call.
+    masker.found.clear()
     out = [_message(m, masker.text) for m in messages]
-    return _with_note(out), out_tools, masker.reverse
+    return _with_note(out), out_tools, Unmasker(masker.reverse, masker.found)
 
 
 # ---------------------------------------------------------------- unmasking
@@ -410,9 +418,10 @@ class Unmasker:
     back a tail that could still become one, and releases it with the next
     chunk or at ``flush``. A placeholder not in the map stays as it is."""
 
-    def __init__(self, reverse: dict[tuple[str, int], str]):
+    def __init__(self, reverse: dict[tuple[str, int], str], found=()):
         self.reverse = reverse
-        self.count = len(reverse)
+        self.found = list(found)
+        self.restored: dict[str, None] = {}
         self._forms = {f"[{k}_{n}]" for k, n in reverse} | {f"{k}_{n}" for k, n in reverse}
         self._longest = max((len(f) for f in self._forms), default=0)
         self._held: dict = {}
@@ -429,9 +438,16 @@ class Unmasker:
             value = self.reverse.get((kind, int(m.group(2) or m.group(4))))
             if value is None:
                 return m.group()
+            self.restored[value] = None
             return json.dumps(value, ensure_ascii=False)[1:-1] if json_escape else value
 
         return PLACEHOLDER.sub(swap, text)
+
+    @property
+    def values(self) -> list[str]:
+        """The conversation's private values: masked in its messages, or put
+        back into the answer. What the chat greys out, and counts."""
+        return list(dict.fromkeys([*self.found, *self.restored]))
 
     def _tail(self, text: str) -> int:
         """How many trailing characters may still become a placeholder."""

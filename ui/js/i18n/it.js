@@ -986,6 +986,7 @@ I18n.translations.it = {
     'chat.maskMedia': "Immagini e registrazioni non si possono offuscare: arrivano al modello come sono.",
     'chat.masked': "{n} dati privati offuscati per il modello",
     'chat.maskedTitle': "Inviati al modello come segnaposto del tipo [NAME_1] e ripristinati nella risposta",
+    'chat.maskedValue': "Offuscato: il modello ha visto un segnaposto al suo posto",
     'chat.historyTitle': 'Chat',
     'chat.searchPlaceholder': 'Filtra per titolo o agente…',
     'chat.noSessions': 'Nessuna chat archiviata',

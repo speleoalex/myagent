@@ -790,6 +790,7 @@ function Chat({ args }) {
     const mediaUnmasked = maskOn !== false && chat.attachments.some(attachment => ['image', 'audio'].includes(attachment.kind));
     const lastContext = [...chat.messages].reverse().find(message => message.role === 'assistant' && message.context)?.context;
     const visible = chat.messages.filter(message => !message.hidden);
+    const masked = maskedByMessage(visible);
     const lastAnswer = [...visible].reverse().find(message => message.role === 'assistant');
     // Regenerating re-sends the last user turn: not a job's report, which
     // nobody typed and which a second run would not reproduce.
@@ -881,7 +882,7 @@ function Chat({ args }) {
                         actions=${!chat.sending} canEdit=${!readOnly && !chat.sending} followed=${index < visible.length - 1}
                         onEdit=${text => rewind(turn, text)}
                         canRegenerate=${!readOnly && message === lastAnswer && !lastAsked?.job} onRegenerate=${() => rewind(-1)}
-                        canListen=${canListen} reading=${Voice.current === message.key} />`;
+                        canListen=${canListen} reading=${Voice.current === message.key} masked=${masked.get(message)} />`;
                 })}
             </div>
             ${!readOnly && queue.length > 0 && html`<div class="chat-queue mb-2">
