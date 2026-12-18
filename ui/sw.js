@@ -23,7 +23,7 @@
 // Bump at every release, even when only ?v= stamps moved: a changed sw.js is
 // what makes the browser install a new worker, and that installation is the
 // only signal the page has to tell the user a new version is in (js/pwa.js).
-const CACHE = 'myagent-shell-v129';
+const CACHE = 'myagent-shell-v133';
 
 // Referenced from CSS or the manifest rather than the markup, so the parser
 // above cannot see them.
@@ -36,6 +36,11 @@ const EXTRA_ASSETS = [
     'icons/apple-touch-icon.png',
     'img/avatar.svg',
     'vendor/bootstrap-icons/fonts/bootstrap-icons.woff2',
+    'vendor/fonts/atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin-wght-normal.woff2',
+    'vendor/fonts/atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin-wght-italic.woff2',
+    'vendor/fonts/atkinson-hyperlegible-mono/atkinson-hyperlegible-mono-latin-wght-normal.woff2',
+    'vendor/fonts/literata/literata-latin-wght-normal.woff2',
+    'vendor/fonts/literata/literata-latin-wght-italic.woff2',
 ];
 
 /** Absolute URLs of every shell asset, given index.html's markup. */

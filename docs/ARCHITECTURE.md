@@ -1159,7 +1159,12 @@ UI strings go through `i18n('key')` with one dictionary per language in
 `ui/js/i18n/` (`en`, `it`, `fr`, `de`, `es`), each loaded by a `<script>` in
 `ui/index.html`; Settings lists whatever is loaded. English is the reference:
 a key a language lacks is shown in English, but every dictionary is kept
-complete. No build step; Bootstrap is vendored under `ui/vendor/`.
+complete. No build step; Bootstrap is vendored under `ui/vendor/`, and so
+are the three fonts (`ui/vendor/fonts/`, precached by `sw.js` like the rest):
+Atkinson Hyperlegible Next for the interface, its mono for tool calls and code,
+Literata for the agents' answers. The greys are `hsl()` of the instance
+color's hue (`--tint-h`, `--tint-s`, set by `App._applyAccent`), so the colors
+live in the design tokens at the top of `ui/css/style.css`.
 
 Types are JSDoc comments, and nothing compiles them. `jsconfig.json` turns on
 `checkJs` for `ui/`, so an editor that speaks TypeScript (VS Code does, out of

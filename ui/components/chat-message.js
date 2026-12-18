@@ -357,7 +357,7 @@ function JobReport({ msg, name }) {
 function UserText({ text, skills, transcribed }) {
     const invoked = skillOf(text, skills);
     return html`<div class="msg-text">${transcribed && html`<i class="bi bi-mic-fill msg-voice me-1" title=${i18n('chat.voiceTranscribed')}
-        aria-label=${i18n('chat.voiceTranscribed')}></i>`}${invoked && html`<${SkillChip} skill=${invoked.skill} inverse />`}${invoked ? invoked.rest : text}</div>`;
+        aria-label=${i18n('chat.voiceTranscribed')}></i>`}${invoked && html`<${SkillChip} skill=${invoked.skill} />`}${invoked ? invoked.rest : text}</div>`;
 }
 
 /** @param {ChatMessageProps & { msg: UserMessageData }} props */
@@ -398,15 +398,15 @@ function UserMessage({ msg, skills, canEdit, followed, onEdit }) {
     const resent = msg.transcribed ? msg.attachments.filter(attachment => attachment.kind !== 'audio') : msg.attachments;
     if (editing) {
         return html`<div class="msg msg-user editing">
-            ${skill && html`<div class="mb-1"><${SkillChip} skill=${skill} inverse onRemove=${() => setSkill(null)} /></div>`}
+            ${skill && html`<div class="mb-1"><${SkillChip} skill=${skill} onRemove=${() => setSkill(null)} /></div>`}
             <textarea ref=${area} class="form-control form-control-sm msg-edit" value=${draft}
                       rows=${Math.min(12, Math.max(2, draft.split('\n').length))}
                       onInput=${event => setDraft(event.target.value)} onKeyDown=${keys}></textarea>
             ${resent.length > 0 && html`<div class="msg-edit-note">${i18n('chat.editAttachments', { n: resent.length })}</div>`}
             ${followed && html`<div class="msg-edit-note">${i18n('chat.editWarning')}</div>`}
             <div class="msg-actions">
-                <button type="button" class="btn btn-sm btn-light" onClick=${submit}>${i18n('chat.editSend')}</button>
-                <button type="button" class="btn btn-sm btn-outline-light" onClick=${() => setEditing(false)}>${i18n('common.cancel')}</button>
+                <button type="button" class="btn btn-sm btn-primary" onClick=${submit}>${i18n('chat.editSend')}</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" onClick=${() => setEditing(false)}>${i18n('common.cancel')}</button>
             </div>
         </div>`;
     }

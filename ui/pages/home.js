@@ -1,6 +1,6 @@
 /* The home page, and what any URL no page answers falls back to: what runs
  * on its own, then the agents to talk to, each showing whether it is working
- * right now, and last the card that makes a new one. */
+ * right now, and last the row that makes a new one. */
 {
 /** One fact about the system, as a link to where it is managed or watched. */
 const Tile = ({ href, icon, tone, value, label, children }) => html`
@@ -43,32 +43,25 @@ const turnLabel = (turn) => turn.kind === 'channel' && turn.source
     ? i18n('home.workingOn', { source: turn.source })
     : i18n('home.working.' + turn.kind);
 
-/** An agent, as one big link into the chat with it (pages/chat.js: the
- *  current chat when it is theirs, a new one otherwise). What it is doing now
- *  is an icon over its picture, never a line of its own: a line that comes and
- *  goes would move the cards under the pointer. */
-const AgentCard = ({ agent, chatting, turns }) => html`
-    <div class="col-12 col-sm-6 col-lg-4">
-        <a href=${'#/chat/' + encodeURIComponent(agent.id)}
-           class=${'card h-100 home-agent text-decoration-none' + (chatting ? ' border-primary' : '')}>
-            <div class="card-body d-flex gap-3">
-                <span class="home-agent-picture">
-                    <img class="agent-avatar agent-avatar-lg" src=${App.avatarUrl(agent)} alt="" />
-                    ${turns.length > 0 && html`<span class="home-agent-working" title=${turns.map(turnLabel).join(', ')}>
-                        <span class=${SPINNER} aria-hidden="true"></span>
-                        <span class="visually-hidden">${turns.map(turnLabel).join(', ')}</span>
-                    </span>`}
-                </span>
-                <div class="agent-card-text">
-                    <div class="fw-semibold mb-1">${App.agentName(agent)}${agent.live && agentBadge('live')}</div>
-                    ${agent.description && html`<div class="small text-secondary home-agent-desc">${I18n.native(agent.description)}</div>`}
-                </div>
-            </div>
-            ${chatting && html`<div class="card-footer bg-transparent border-0 pt-0 text-end">
-                <span class="badge text-bg-primary"><i class="bi bi-chat-text"></i> ${i18n('home.chatInProgress')}</span>
-            </div>`}
-        </a>
-    </div>`;
+/** An agent, as one row of the roster and one link into the chat with it
+ *  (pages/chat.js: the current chat when it is theirs, a new one otherwise).
+ *  What it is doing now is an icon over its picture, never a line of its
+ *  own: a line that comes and goes would move the rows under the pointer. */
+const AgentRow = ({ agent, chatting, turns }) => html`
+    <a href=${'#/chat/' + encodeURIComponent(agent.id)} class="home-agent">
+        <span class="home-agent-picture">
+            <img class="agent-avatar" src=${App.avatarUrl(agent)} alt="" />
+            ${turns.length > 0 && html`<span class="home-agent-working" title=${turns.map(turnLabel).join(', ')}>
+                <span class=${SPINNER} aria-hidden="true"></span>
+                <span class="visually-hidden">${turns.map(turnLabel).join(', ')}</span>
+            </span>`}
+        </span>
+        <span class="agent-card-text me-auto">
+            <span class="home-agent-name">${App.agentName(agent)}${agent.live && agentBadge('live')}</span>
+            ${agent.description && html`<span class="home-agent-desc">${I18n.native(agent.description)}</span>`}
+        </span>
+        ${chatting && html`<span class="home-agent-chat"><i class="bi bi-chat-text"></i> ${i18n('home.chatInProgress')}</span>`}
+    </a>`;
 
 function Home() {
     // Each answer on its own: a request that fails empties its own panel and
@@ -111,7 +104,7 @@ function Home() {
     // The tasks tile is always drawn: it is the way into the tasks, so it
     // cannot wait for one to exist, and a tile that shows up late would push
     // the cards down under the pointer.
-    return html`<div class="home-wrap mx-auto mt-3">
+    return html`<div>
         <${Readiness} ready=${ready} />
         <div class="home-status">
             ${live.length > 0 && html`
@@ -127,15 +120,13 @@ function Home() {
                                       : i18n('nav.tasks')} />
         </div>
         <h2 class="h5 mt-4 mb-3">${i18n('home.agents')}</h2>
-        <div class="row g-3">
+        <div class="home-roster">
             ${sorted.map(agent => html`
-                <${AgentCard} key=${agent.id} agent=${agent} chatting=${agent.id === chatAgent}
-                              turns=${turns.filter(turn => turn.agent_id === agent.id)} />`)}
-            <div class="col-12 col-sm-6 col-lg-4" key="+">
-                <a href="#/agents/edit" class="card h-100 home-agent home-add text-decoration-none">
-                    <i class="bi bi-plus-lg" aria-hidden="true"></i> ${i18n('agents.new')}
-                </a>
-            </div>
+                <${AgentRow} key=${agent.id} agent=${agent} chatting=${agent.id === chatAgent}
+                             turns=${turns.filter(turn => turn.agent_id === agent.id)} />`)}
+            <a href="#/agents/edit" class="home-agent home-add" key="+">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i> ${i18n('agents.new')}
+            </a>
         </div>
     </div>`;
 }

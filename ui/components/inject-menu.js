@@ -57,14 +57,12 @@ function skillOf(text, skills) {
 const withSkill = (skill, text) => skill ? `/${skill.id}${text ? ' ' + text : ''}` : text;
 
 /** A skill as a label: above the box (`agent` = the agent it moves the chat
- *  to, `onRemove` drops it) and in a sent message (`inverse`, on the
- *  coloured bubble).
- *  @param {{ skill: InjectSkill, agent?: string, inverse?: boolean, onRemove?: () => void }} props */
-function SkillChip({ skill, agent, inverse, onRemove }) {
-    return html`<span class=${'badge d-inline-flex align-items-center p-1 attach-chip ' + (inverse ? 'text-bg-light' : 'text-bg-primary')}
-            title=${skill.description}>
+ *  to, `onRemove` drops it) and in a sent message.
+ *  @param {{ skill: InjectSkill, agent?: string, onRemove?: () => void }} props */
+function SkillChip({ skill, agent, onRemove }) {
+    return html`<span class="badge d-inline-flex align-items-center p-1 attach-chip text-bg-primary" title=${skill.description}>
         <i class="bi bi-lightning-charge me-1"></i><span class="small">/${skill.id}${agent ? ' → ' + agent : ''}</span>
-        ${onRemove && html`<button type="button" class=${'btn-close ms-1' + (inverse ? '' : ' btn-close-white')}
+        ${onRemove && html`<button type="button" class="btn-close btn-close-white ms-1"
                 aria-label=${i18n('common.delete')} onClick=${onRemove}></button>`}
     </span>`;
 }

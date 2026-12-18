@@ -48,7 +48,7 @@ function Report({ id, report }) {
         report.runs > 0 && i18n('memory.doneRuns', { n: report.runs }),
         report.tasks > 0 && i18n('memory.doneTasks', { n: report.tasks }),
     ].filter(Boolean);
-    return html`<div class="page-narrow">
+    return html`<div>
         <h3><i class="bi bi-check2-circle"></i> ${i18n('memory.doneTitle', { topic: report.topic })}</h3>
         <${Section}>
             <ul class="mb-0">${lines.map(line => html`<li>${line}</li>`)}</ul>
@@ -102,7 +102,7 @@ function ForgetTopic({ id, topic }) {
 
     if (report) return html`<${Report} id=${id} report=${report} />`;
     const linked = (found?.sessions || []).reduce((sum, session) => sum + session.context, 0);
-    return html`<div class="page-narrow">
+    return html`<div>
         <h3><i class="bi bi-eraser"></i> ${i18n('memory.forgetTitle', { topic: found?.topic || topic })}</h3>
         <p class="form-text">${i18n('memory.forgetIntro')}</p>
         <form class="mb-3" onSubmit=${event => { event.preventDefault(); search(terms.split(',').map(term => term.trim()).filter(Boolean)); }}>
@@ -173,7 +173,7 @@ function MemoryList({ id }) {
                  i18n('memory.chunkCount', { n: entry.chunks })].filter(Boolean).join(' · '),
         open: { label: i18n('memory.forget'), icon: 'bi-eraser', danger: true },
     }));
-    return html`<div class="page-narrow">
+    return html`<div>
         ${memory && !memory.enabled && html`<div class="alert alert-secondary">${i18n('memory.off')}</div>`}
         <${List} icon="bi-journal-text" title=${i18n('memory.title', { name: agent ? App.agentName(agent) : id })} rows=${rows}
                  empty=${i18n('memory.empty')} error=${failed && i18n('memory.loadError')} />

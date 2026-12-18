@@ -393,7 +393,8 @@ under **Settings**:
   navbar (followed by the account the server runs as, in red when it is root)
   and on the home page, leads the browser tab title and names the
   installed app; the color fills the whole navbar and the favicon (the
-  name's initial on that color). Two servers with the same UI are otherwise
+  name's initial on that color), and the page's greys take a trace of its
+  hue. Two servers with the same UI are otherwise
   indistinguishable without reading the URL — which a reverse proxy, an
   installed app or a phone hides. Leave the name empty and the host name is
   shown instead. The installed app follows suit: it is called *orin*,

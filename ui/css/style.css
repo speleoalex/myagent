@@ -1,7 +1,149 @@
+/* ---- Design tokens ------------------------------------------------------- */
+
+/* Three faces, one per voice. The interface speaks in Atkinson Hyperlegible
+   Next, drawn for legibility at the small sizes a dense admin page lives on
+   (0 and O, 1 and l never look alike). What the machine did (tool names,
+   arguments, code) is in its mono. What the agent says is in Literata, a face
+   made for long reading on screens: the answers are what the chat is for.
+   Vendored and precached (sw.js): the UI must work offline. */
+@font-face {
+    font-family: "Atkinson Hyperlegible Next";
+    src: url(../vendor/fonts/atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin-wght-normal.woff2) format("woff2");
+    font-weight: 200 800;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Atkinson Hyperlegible Next";
+    src: url(../vendor/fonts/atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin-wght-italic.woff2) format("woff2");
+    font-weight: 200 800;
+    font-style: italic;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Atkinson Hyperlegible Mono";
+    src: url(../vendor/fonts/atkinson-hyperlegible-mono/atkinson-hyperlegible-mono-latin-wght-normal.woff2) format("woff2");
+    font-weight: 200 800;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Literata";
+    src: url(../vendor/fonts/literata/literata-latin-wght-normal.woff2) format("woff2");
+    font-weight: 200 900;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Literata";
+    src: url(../vendor/fonts/literata/literata-latin-wght-italic.woff2) format("woff2");
+    font-weight: 200 900;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* --tint-h / --tint-s: the hue of the instance color and how much of it the
+   greys carry (App._applyAccent). Two servers side by side then differ in
+   their whole cast, not only in the navbar. Without an instance color, a
+   faint cool grey. */
+:root {
+    --tint-h: 214;
+    --tint-s: 0.5;
+    --font-ui: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --font-reading: "Literata", Georgia, "Times New Roman", serif;
+    --bs-body-font-family: var(--font-ui);
+    --bs-font-monospace: var(--font-mono);
+    --page-width: 60rem;
+    /* Radius follows rank: a surface is rounder than a control in it. */
+    --radius-surface: 0.75rem;
+    --bs-border-radius: 0.5rem;
+    --bs-border-radius-sm: 0.375rem;
+    --bs-border-radius-lg: 0.625rem;
+}
+/* Page, surface, raised: the page is tinted, the boxes that hold content are
+   lighter than it, what is raised inside a box is tinted again. Hierarchy by
+   tone, so a box needs no outline. Plain attribute selectors: they also
+   reach the navbar, which carries its own data-bs-theme. */
+[data-bs-theme="light"] {
+    --surface: #fff;
+    --bs-body-bg: hsl(var(--tint-h) calc(var(--tint-s) * 24%) 96%);
+    --bs-tertiary-bg: hsl(var(--tint-h) calc(var(--tint-s) * 26%) 93%);
+    --bs-secondary-bg: hsl(var(--tint-h) calc(var(--tint-s) * 22%) 89%);
+    --bs-border-color: hsl(var(--tint-h) calc(var(--tint-s) * 20%) 85%);
+    --bs-body-color: hsl(var(--tint-h) calc(var(--tint-s) * 30%) 13%);
+    --bs-emphasis-color: hsl(var(--tint-h) calc(var(--tint-s) * 30%) 6%);
+    --bs-secondary-color: hsl(var(--tint-h) calc(var(--tint-s) * 14%) 38%);
+    /* Code is told apart by the mono face, not by Bootstrap's pink. */
+    --bs-code-color: var(--bs-body-color);
+}
+[data-bs-theme="dark"] {
+    --surface: hsl(var(--tint-h) calc(var(--tint-s) * 27%) 13%);
+    --bs-body-bg: hsl(var(--tint-h) calc(var(--tint-s) * 28%) 9.5%);
+    --bs-tertiary-bg: hsl(var(--tint-h) calc(var(--tint-s) * 26%) 18%);
+    --bs-secondary-bg: hsl(var(--tint-h) calc(var(--tint-s) * 24%) 22%);
+    --bs-border-color: hsl(var(--tint-h) calc(var(--tint-s) * 20%) 25%);
+    --bs-body-color: hsl(var(--tint-h) calc(var(--tint-s) * 24%) 90%);
+    --bs-emphasis-color: hsl(var(--tint-h) calc(var(--tint-s) * 24%) 97%);
+    --bs-secondary-color: hsl(var(--tint-h) calc(var(--tint-s) * 14%) 66%);
+    --bs-code-color: var(--bs-body-color);
+}
+
+/* The scrollbar's room is kept on every page: without it the centred column
+   moved sideways between a page that scrolls and one that does not. */
+html {
+    scrollbar-gutter: stable;
+}
 body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     /* Notched phones: keep the chat input above the home-indicator area */
     padding-bottom: env(safe-area-inset-bottom);
+}
+h1, h2, h3, h4, h5, h6,
+.h1, .h2, .h3, .h4, .h5, .h6 {
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+/* Bootstrap draws these from rgb triplets, which a tinted hsl grey has not. */
+.text-secondary {
+    color: var(--bs-secondary-color) !important;
+}
+.bg-body {
+    background-color: var(--bs-body-bg) !important;
+}
+.bg-body-tertiary {
+    background-color: var(--bs-tertiary-bg) !important;
+}
+/* Fields are surfaces: they read as a place to write on the tinted page too. */
+.form-control,
+.form-select {
+    background-color: var(--surface);
+}
+.dropdown-menu {
+    --bs-dropdown-bg: var(--surface);
+    --bs-dropdown-border-color: var(--bs-border-color);
+    box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.12);
+}
+/* The neutral button: quiet at rest, its border the same grey as a field's. */
+.btn-outline-secondary {
+    --bs-btn-color: var(--bs-body-color);
+    --bs-btn-border-color: var(--bs-border-color);
+    --bs-btn-hover-color: var(--bs-emphasis-color);
+    --bs-btn-hover-bg: var(--bs-tertiary-bg);
+    --bs-btn-hover-border-color: var(--bs-border-color);
+    --bs-btn-active-color: var(--bs-emphasis-color);
+    --bs-btn-active-bg: var(--bs-secondary-bg);
+    --bs-btn-active-border-color: var(--bs-border-color);
+    --bs-btn-disabled-color: var(--bs-secondary-color);
+    --bs-btn-disabled-border-color: var(--bs-border-color);
+    --bs-btn-focus-shadow-rgb: var(--bs-primary-rgb);
+}
+/* Inactive navbar links were white at 55%: unreadable on a mid-tone
+   instance color. */
+.navbar[data-bs-theme="dark"] {
+    --bs-navbar-color: rgba(255, 255, 255, 0.82);
+}
+.navbar[data-bs-theme="light"] {
+    --bs-navbar-color: rgba(0, 0, 0, 0.72);
+}
+.navbar .nav-link.active {
+    font-weight: 650;
 }
 
 /* --nav-h is measured by App._trackNavHeight (fallback for the first paint);
@@ -68,15 +210,51 @@ body {
 
 /* ---- Pages written with Preact (lib/pages.js, components/) --------------- */
 
-.page-narrow {
-    max-width: 52rem;
-    margin: 0 auto;
+/* One width for every page: whatever a page draws in #app (a fragment draws
+   several children) sits in the same centred column, lists, forms, settings
+   and the home alike. The chat is the one exception: it has two columns of
+   its own (.chat-layout). */
+#app > :not(.chat-layout) {
+    max-width: var(--page-width);
+    margin-inline: auto;
+}
+/* components/tabs.js: the lists of one area as a segmented control, the lit
+   one raised onto a surface. One row always: where the labels do not fit (a
+   phone, a long language) it scrolls instead of wrapping into a block. */
+.page-tabs {
+    display: flex;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border-radius: calc(var(--bs-border-radius) + 0.25rem);
+    background: var(--bs-tertiary-bg);
+}
+.page-tabs::-webkit-scrollbar {
+    display: none;
+}
+.page-tabs .btn {
+    flex: none;
+    white-space: nowrap;
+    --bs-btn-color: var(--bs-secondary-color);
+    --bs-btn-hover-color: var(--bs-body-color);
+    --bs-btn-border-color: transparent;
+    --bs-btn-hover-border-color: transparent;
+    --bs-btn-active-border-color: transparent;
+    --bs-btn-padding-x: 0.85rem;
+}
+.page-tabs .btn[aria-current="page"] {
+    color: var(--bs-emphasis-color);
+    font-weight: 650;
+    background: var(--surface);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
 }
 .page-section {
-    border: 1px solid var(--bs-border-color);
-    border-radius: 0.5rem;
-    padding: 1rem;
+    border-radius: var(--radius-surface);
+    padding: 1.25rem;
     margin: 1rem 0;
+    background: var(--surface);
 }
 .page-section > h5,
 .page-section > summary {
@@ -103,7 +281,7 @@ details.page-section:not([open]) > summary {
     border-bottom-width: 0;
 }
 .page-section .list-rows {
-    border: 0;
+    background: none;
 }
 .page-section .list-row + .list-row {
     border-top: 0;
@@ -145,14 +323,14 @@ details.page-section[open] > summary::before {
 }
 /* components/list.js: a row is one link plus its menu; it wraps on a phone. */
 .list-rows {
-    border: 1px solid var(--bs-border-color);
-    border-radius: 0.5rem;
+    border-radius: var(--radius-surface);
+    background: var(--surface);
 }
 .list-row {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 0.75rem;
+    gap: 0.75rem;
+    padding: 0.6rem 1rem;
 }
 .list-row + .list-row {
     border-top: 1px solid var(--bs-border-color);
@@ -167,10 +345,18 @@ details.page-section[open] > summary::before {
 .list-row:hover {
     background: var(--bs-tertiary-bg);
 }
+.list-row:first-child {
+    border-top-left-radius: inherit;
+    border-top-right-radius: inherit;
+}
+.list-row:last-child {
+    border-bottom-left-radius: inherit;
+    border-bottom-right-radius: inherit;
+}
 /* An agent's picture (App.avatarUrl): round, cropped, and never squeezed by a
    long name beside it. Sizes: 32 px in lists and the chat's agent picker,
-   18 px in the "via agent" line, 64 px in the agent form, on the home cards
-   and on the chat's agent card. */
+   18 px in the "via agent" line, 44 px in the home's rows, 64 px in the agent
+   form and on the chat's agent card. */
 .agent-avatar {
     width: 32px;
     height: 32px;
@@ -260,8 +446,8 @@ details.page-section[open] > summary::before {
     max-width: min(30rem, calc(100vw - 2rem));
     padding: 1.25rem;
     border: 1px solid var(--bs-border-color);
-    border-radius: 0.5rem;
-    background: var(--bs-body-bg);
+    border-radius: var(--radius-surface);
+    background: var(--surface);
     color: var(--bs-body-color);
     white-space: pre-line;
 }
@@ -287,10 +473,6 @@ details.page-section[open] > summary::before {
     }
 }
 
-.home-wrap {
-    max-width: 960px;
-}
-
 /* What runs on its own, one tile per fact; each is a link to where it is
    managed. The tiles share the row and stack on a phone. */
 .home-status {
@@ -305,11 +487,15 @@ details.page-section[open] > summary::before {
     gap: 0.75rem;
     min-width: 0;
     padding: 0.75rem 1rem;
-    border: 1px solid var(--bs-border-color);
-    border-radius: var(--bs-border-radius-lg);
-    background: var(--bs-tertiary-bg);
+    border-radius: var(--radius-surface);
+    background: var(--surface);
     color: var(--bs-body-color);
     text-decoration: none;
+}
+.home-stat:hover,
+.home-stat:focus-visible {
+    color: var(--bs-body-color);
+    background: var(--bs-tertiary-bg);
 }
 .home-stat-icon {
     flex: 0 0 auto;
@@ -325,9 +511,9 @@ details.page-section[open] > summary::before {
     display: block;
 }
 .home-stat-value {
-    font-size: 1.25rem;
-    font-weight: 600;
-    line-height: 1.2;
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.25;
 }
 .home-stat-label {
     font-size: 0.875rem;
@@ -341,36 +527,87 @@ details.page-section[open] > summary::before {
 }
 .home-stat-avatars .agent-avatar {
     margin-left: -8px;
-    box-shadow: 0 0 0 2px var(--bs-tertiary-bg);
+    box-shadow: 0 0 0 2px var(--surface);
 }
 
-/* An agent card is one big link into a chat with it. */
+/* The agents, one surface of rows: two columns where there is room. A row
+   is one link into a chat with the agent. */
+.home-roster {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 1.5rem;
+    padding: 0.25rem 0.75rem;
+    border-radius: var(--radius-surface);
+    background: var(--surface);
+}
+@media (min-width: 992px) {
+    .home-roster {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
 .home-agent {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    min-height: 4.5rem;
+    padding: 0.625rem 0.5rem;
+    border-top: 1px solid var(--bs-border-color);
     color: var(--bs-body-color);
-    transition: border-color 0.1s, transform 0.1s;
+    text-decoration: none;
+}
+.home-agent:first-child {
+    border-top: 0;
+}
+@media (min-width: 992px) {
+    .home-agent:nth-child(2) {
+        border-top: 0;
+    }
 }
 .home-agent:hover,
 .home-agent:focus-visible {
-    border-color: var(--bs-primary);
-    transform: translateY(-2px);
+    color: var(--bs-body-color);
 }
-.home-stat:hover,
-.home-stat:focus-visible {
-    border-color: var(--bs-primary);
+.home-agent:hover .home-agent-name,
+.home-agent:focus-visible .home-agent-name {
+    color: var(--bs-link-color);
 }
-/* The last card makes a new agent: dashed, so it does not read as one. */
-.home-add {
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    min-height: 6rem;
-    border-style: dashed;
+.home-agent .agent-avatar {
+    width: 44px;
+    height: 44px;
+}
+.home-agent-name {
+    display: block;
+    font-weight: 650;
+}
+/* Seed descriptions run to several sentences: two lines say what the agent
+   is for, the rest is for the agent's own page. */
+.home-agent-desc {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 0.875rem;
     color: var(--bs-secondary-color);
+}
+.home-agent-chat {
+    flex: 0 0 auto;
+    padding: 0.15rem 0.6rem;
+    border-radius: 1rem;
+    font-size: 0.8rem;
+    font-weight: 650;
+    white-space: nowrap;
+    color: var(--bs-link-color);
+    background: rgba(var(--bs-primary-rgb), 0.12);
+}
+/* The last row makes a new agent: an action, so link-colored. */
+.home-add {
+    gap: 0.5rem;
+    font-weight: 650;
+    color: var(--bs-link-color);
 }
 .home-add:hover,
 .home-add:focus-visible {
-    color: var(--bs-body-color);
+    color: var(--bs-link-hover-color);
 }
 /* Beside a picture or an icon: without this a long unbroken name pushes the
    box wider than its column. */
@@ -383,28 +620,23 @@ details.page-section[open] > summary::before {
 .home-agent-picture {
     position: relative;
     flex: 0 0 auto;
-    align-self: flex-start;
 }
 .home-agent-working {
     position: absolute;
-    right: -4px;
-    bottom: -4px;
+    right: -5px;
+    bottom: -5px;
     display: grid;
     place-items: center;
-    width: 26px;
-    height: 26px;
+    width: 22px;
+    height: 22px;
     border-radius: 50%;
-    background: var(--bs-body-bg);
+    background: var(--surface);
     color: var(--bs-warning-text-emphasis);
     box-shadow: 0 0 0 2px var(--bs-warning-border-subtle);
 }
-/* Seed descriptions run to several sentences: three lines say what the agent
-   is for, the rest is for the agent's own page. */
-.home-agent-desc {
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+.home-agent-working .spinner-border-sm {
+    width: 0.8rem;
+    height: 0.8rem;
 }
 
 /* Chat page wrapper. 100dvh (dynamic viewport) tracks the mobile URL bar and
@@ -477,38 +709,65 @@ details.page-section[open] > summary::before {
     resize: none;
     max-height: 200px;
 }
-/* On a phone five buttons in the row leave the text a third of the width.
-   The text takes its own row and the buttons go below it, in one frame.
-   !important: Bootstrap joins .input-group children with selectors too
-   specific to beat otherwise. */
+/* The composer is one frame at every width: the text and its buttons are one
+   control, the buttons quiet until they are on. !important: Bootstrap joins
+   .input-group children with selectors too specific to beat otherwise. */
+.chat-composer {
+    gap: 0.25rem;
+    padding: 0.3rem;
+    align-items: flex-end;
+    border: var(--bs-border-width) solid var(--bs-border-color);
+    border-radius: var(--radius-surface);
+    background: var(--surface);
+}
+.chat-composer:focus-within {
+    border-color: rgba(var(--bs-primary-rgb), 0.6);
+    box-shadow: 0 0 0 0.2rem rgba(var(--bs-primary-rgb), 0.15);
+}
+.chat-composer > * {
+    margin-left: 0 !important;
+    border-radius: var(--bs-border-radius) !important;
+}
+/* :focus too, or the accent focus rule (three selectors) outlines the text
+   again inside the frame that already shows it. */
+.chat-composer > textarea.form-control,
+.chat-composer > textarea.form-control:focus {
+    align-self: center;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+.chat-composer > .btn:not(.active, .btn-primary, .btn-danger) {
+    border-color: transparent;
+}
+/* A switch that is on (reasoning, read aloud, the "+" open): tinted, not
+   filled, so the send button stays the one solid thing in the row. */
+.chat-composer > .btn.active {
+    border-color: transparent;
+    color: var(--bs-link-color);
+    background: rgba(var(--bs-primary-rgb), 0.14);
+}
+.chat-composer > .btn-outline-warning.active {
+    color: var(--bs-warning-text-emphasis);
+    background: var(--bs-warning-bg-subtle);
+}
+/* On a phone five buttons in the row leave the text a third of the width:
+   the text takes its own row and the buttons go below it. */
 @media (max-width: 575.98px) {
     .chat-composer {
-        gap: 0.25rem;
-        padding: 0.25rem;
-        border: var(--bs-border-width) solid var(--bs-border-color);
         border-radius: 1.25rem;
     }
-    .chat-composer:focus-within {
-        border-color: var(--bs-primary);
-    }
     .chat-composer > * {
-        margin-left: 0 !important;
         border-radius: 1.375rem !important;
     }
     .chat-composer > textarea.form-control {
         order: -1;
         flex: 0 0 100%;
-        border: 0;
-        background: transparent;
-        box-shadow: none;
         font-size: 1rem;
     }
     .chat-composer > .btn {
         min-width: 44px;
         min-height: 44px;
-    }
-    .chat-composer > .btn:not(.active, .btn-primary, .btn-danger) {
-        border-color: transparent;
     }
     /* The buttons written after the text (options, send) go to the right. */
     .chat-composer > textarea + .btn {
@@ -516,8 +775,7 @@ details.page-section[open] > summary::before {
     }
 }
 /* The chat's "+" (components/inject-menu.js): a panel above the composer,
-   opened by the button or by `/`. The composer's phone rules round every
-   child: not this. */
+   opened by the button or by `/`. The composer rounds every child: not this. */
 .inject-menu {
     bottom: 100%;
     left: 0;
@@ -558,7 +816,9 @@ details.page-section[open] > summary::before {
 .chat-messages {
     flex: 1;
     overflow-y: auto;
-    padding: 1rem;
+    padding: 1.25rem 1.5rem;
+    border-radius: var(--radius-surface);
+    background: var(--surface);
 }
 
 .msg {
@@ -573,18 +833,32 @@ details.page-section[open] > summary::before {
     min-width: 0;
 }
 
+/* Three voices. You: the interface's face, in a bubble tinted with the
+   instance color, on the right. */
 .msg-user {
-    background: var(--bs-primary);
-    color: white;
     margin-left: auto;
+    padding: 0.55rem 0.9rem;
+    border-radius: 1rem 1rem 0.25rem 1rem;
+    background: rgba(var(--bs-primary-rgb), 0.12);
+}
+[data-bs-theme="dark"] .msg-user {
+    background: rgba(var(--bs-primary-rgb), 0.3);
 }
 
+/* The agent: no box, the whole row, set in the reading face at a line
+   length that reads (the answer is a text, not a bubble). The machine, what
+   the agent ran, is on a rail beside it (.tool-call). */
 .msg-assistant {
-    /* Theme-adaptive: secondary-bg is a light grey in light mode and a dark
-       grey in dark mode, so the bubble stays readable in both themes. */
-    background: var(--bs-secondary-bg);
-    color: var(--bs-body-color);
-    border: 1px solid var(--bs-border-color);
+    max-width: 100%;
+    margin-bottom: 1.5rem;
+    padding: 0;
+    border-radius: 0;
+}
+.msg-assistant .msg-content {
+    max-width: 68ch;
+    font-family: var(--font-reading);
+    font-size: 1.0625rem;
+    line-height: 1.6;
 }
 
 .msg-error {
@@ -602,8 +876,8 @@ details.page-section[open] > summary::before {
     font-size: 0.9em;
 }
 
-/* How full the model's context got this turn. Deliberately the quietest thing in
-   the bubble — it is a fact about the machine, not about the answer — until it
+/* How full the model's context got this turn. Deliberately quiet, a fact about
+   the machine and not about the answer, until it
    matters: amber when the turn came close to the window, red when the executor
    actually had to compress the oldest tool results to fit. */
 .msg-context {
@@ -637,14 +911,14 @@ details.page-section[open] > summary::before {
     color: var(--bs-danger-text-emphasis, #b02a37);
 }
 
-/* A thinking model's chain-of-thought: collapsed, above the tool calls. Quieter
-   than a tool call (dashed, no fill) — it is context, not something that ran. */
+/* A thinking model's chain-of-thought: collapsed, above the tool calls. On a
+   dotted rail, and once open in the agent's own face, italic: it is the
+   agent thinking, not something that ran. */
 .msg-reasoning {
-    border: 1px dashed var(--bs-border-color);
-    border-radius: 6px;
+    border-left: 2px dotted var(--bs-border-color);
     font-size: 0.82rem;
-    margin-bottom: 0.4rem;
-    opacity: 0.85;
+    margin-bottom: 0.5rem;
+    color: var(--bs-secondary-color);
 }
 
 .msg-reasoning > summary {
@@ -680,18 +954,18 @@ details.page-section[open] > summary::before {
 }
 
 .reasoning-body {
-    padding: 0.35rem 0.6rem 0.5rem;
-    border-top: 1px dashed var(--bs-border-color);
+    padding: 0.1rem 0.6rem 0.5rem;
     white-space: pre-wrap;
     word-break: break-word;
-    font-size: 0.78rem;
-    opacity: 0.9;
+    font-family: var(--font-reading);
+    font-style: italic;
+    font-size: 0.85rem;
     max-height: 300px;
     overflow: auto;
 }
 
 /* Interleaved answer flow: .msg-content text segments and .tool-calls groups
-   appended in turn order (text → tools → text → …) inside the bubble */
+   appended in turn order (text → tools → text → …) inside the answer */
 .msg-flow > .tool-calls {
     margin: 0.4rem 0;
 }
@@ -710,17 +984,19 @@ details.page-section[open] > summary::before {
     display: none;
 }
 
-.tool-call {
-    border: 1px solid var(--bs-border-color);
-    border-radius: 6px;
-    background: var(--bs-tertiary-bg);
-    font-size: 0.82rem;
+/* What the agent ran: the machine's voice, mono on a rail, no box. */
+.tool-call,
+.tool-round {
+    border-left: 2px solid var(--bs-border-color);
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    color: var(--bs-secondary-color);
 }
 
 .tool-call > summary,
 .tool-round > summary {
     cursor: pointer;
-    padding: 0.3rem 0.5rem;
+    padding: 0.15rem 0.6rem;
     list-style: none;
     display: flex;
     align-items: center;
@@ -752,11 +1028,9 @@ details.page-section[open] > summary::before {
 }
 
 .tool-call-body {
-    padding: 0.35rem 0.6rem 0.5rem;
-    border-top: 1px solid var(--bs-border-color);
+    padding: 0.2rem 0.6rem 0.5rem;
 }
 .tc-args {
-    font-family: monospace;
     font-size: 0.75rem;
     opacity: 0.75;
     white-space: pre-wrap;
@@ -777,16 +1051,11 @@ details.page-section[open] > summary::before {
     border-radius: 0;
     background: transparent;
     font-size: 0.78rem;
+    color: var(--bs-body-color);
 }
 
 /* Two or more calls of one round, folded into one row: the count, then the
    tally of what ran, cut with an ellipsis rather than wrapped. */
-.tool-round {
-    border: 1px solid var(--bs-border-color);
-    border-radius: 6px;
-    background: var(--bs-tertiary-bg);
-    font-size: 0.82rem;
-}
 .tool-round .tr-tally {
     opacity: 0.6;
     min-width: 0;
@@ -799,9 +1068,8 @@ details.page-section[open] > summary::before {
     flex-shrink: 0;
 }
 .tool-round-body {
-    padding: 0.35rem;
+    padding: 0.2rem 0 0.2rem 0.6rem;
     margin-bottom: 0;
-    border-top: 1px solid var(--bs-border-color);
 }
 
 /* Nested sub-agent trace inside a call_agent step */
@@ -818,14 +1086,19 @@ details.page-section[open] > summary::before {
     font-weight: 700;
     color: var(--bs-info-text-emphasis, var(--bs-info));
 }
+/* A sub-agent's answer is an agent speaking: the reading face, smaller. */
 .sub-agent-reply {
-    opacity: 0.85;
-    font-size: 0.78rem;
+    font-family: var(--font-reading);
+    font-size: 0.875rem;
+    color: var(--bs-body-color);
 }
 .sub-agent-reply > :last-child {
     margin-bottom: 0;
 }
 /* A tool that answered ERROR: red, readable without opening it. */
+.tool-call.failed {
+    border-left-color: var(--bs-danger-border-subtle);
+}
 .tool-call.failed > summary {
     color: var(--bs-danger-text-emphasis);
 }
@@ -994,63 +1267,9 @@ details.page-section[open] > summary::before {
 }
 
 .system-prompt-textarea {
-    font-family: monospace;
+    font-family: var(--font-mono);
     font-size: 0.9rem;
     min-height: 200px;
-}
-
-.card-agent {
-    transition: transform 0.1s;
-    cursor: pointer;
-}
-
-.card-agent:hover {
-    transform: translateY(-2px);
-}
-/* The hover transform makes each card its own stacking context, so an open
-   "⋯" menu would sit UNDER the next card in the grid and could not be
-   clicked. The card holding an open menu is lifted above its neighbours. */
-.card-agent:has(.dropdown-menu.show) {
-    position: relative;
-    z-index: 3;
-}
-
-/* The whole agent card is the link to its editor, and a card that navigates
-   looks like a card that doesn't: the pencil next to the name is the only
-   affordance saying so. Muted at rest (it's a hint, not an action — the real
-   actions live in the footer) and lit on hover, where the pointer already is. */
-.card-edit-hint {
-    margin-left: .4rem;
-    font-size: .8em;
-    opacity: .35;
-    transition: opacity 0.1s, color 0.1s;
-}
-
-.card-agent:hover .card-edit-hint {
-    opacity: 1;
-    color: var(--bs-primary);
-}
-
-/* Agent descriptions are prompt-facing text and range from a line to a
-   paragraph: clamp them so one verbose agent doesn't stretch a whole row of
-   cards. The full text stays in the tooltip. */
-.card-desc {
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
-
-/* A native agent missing from the workspace: shown in place so it can be
-   restored where it went missing. Only the body is dimmed — an Import button at
-   half opacity would read as disabled. */
-.card-ghost {
-    border-style: dashed;
-}
-
-.card-ghost .card-body {
-    opacity: 0.5;
 }
 
 /* ---- Agent form tabs ---------------------------------------------------- */
@@ -1264,8 +1483,8 @@ details.page-section[open] > summary::before {
 
 /* Per-message timestamp */
 .msg-time {
-    font-size: 0.68rem;
-    opacity: 0.55;
+    font-size: 0.72rem;
+    color: var(--bs-secondary-color);
     margin-top: 3px;
     text-align: right;
 }
@@ -1305,9 +1524,17 @@ details.page-section[open] > summary::before {
 
 /* Which agent answered, above the answer (labelAgents in lib/chat-turn.js) */
 .msg-agent {
-    font-size: 0.68rem;
-    opacity: 0.55;
-    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    font-weight: 650;
+    color: var(--bs-secondary-color);
+    margin-bottom: 0.4rem;
+}
+.msg-agent .agent-avatar {
+    width: 22px;
+    height: 22px;
 }
 
 /* Per-message actions: copy / markdown source on answers, edit on prompts,
@@ -1337,7 +1564,7 @@ details.page-section[open] > summary::before {
 }
 .msg-user .msg-act:hover,
 .msg-user .msg-act:focus-visible {
-    background: rgba(255, 255, 255, 0.25);
+    background: rgba(var(--bs-primary-rgb), 0.15);
 }
 /* Always there, dimmed (.msg-act): an action that appears only under the
    pointer is one a reader never learns exists. */
@@ -1451,12 +1678,14 @@ details.page-section[open] > summary::before {
     30% { transform: translateY(-5px); opacity: 1; }
 }
 
-/* Markdown rendering inside assistant messages */
+/* Markdown rendering inside assistant messages. A table is data, not
+   prose: it goes back to the interface's face. */
 .msg-assistant .md-table {
     border-collapse: collapse;
     margin: 0.5rem 0;
     width: auto;
     max-width: 100%;
+    font-family: var(--font-ui);
     font-size: 0.9rem;
 }
 
@@ -1484,7 +1713,7 @@ details.page-section[open] > summary::before {
 
 /* Math. The vendored KaTeX emits MathML only, so there is no KaTeX stylesheet
    to load and nothing here restyles the formula itself — the browser draws it,
-   inheriting the bubble's color. This only handles size and overflow. */
+   inheriting the text's color. This only handles size and overflow. */
 .msg-content .katex {
     /* Math renders in a serif face with a smaller x-height than the UI font,
        so at 1em it reads as fine print next to the prose around it. */
@@ -1493,7 +1722,7 @@ details.page-section[open] > summary::before {
 
 .msg-content .math-block {
     /* A wide equation scrolls inside its own box instead of widening the
-       bubble; overflow-y stays hidden or the scrollbar clips tall fractions. */
+       answer; overflow-y stays hidden or the scrollbar clips tall fractions. */
     overflow-x: auto;
     overflow-y: hidden;
     padding: 0.15rem 0;
@@ -1502,7 +1731,7 @@ details.page-section[open] > summary::before {
 }
 
 /* KaTeX ships its own inline color:#cc0000 on parse errors — readable on both
-   themes — but the source it echoes must not break the bubble's width. */
+   themes — but the source it echoes must not break the answer's width. */
 .msg-content .katex-error {
     white-space: pre-wrap;
     word-break: break-word;
@@ -1514,8 +1743,10 @@ details.page-section[open] > summary::before {
 
 .msg-assistant h1, .msg-assistant h2, .msg-assistant h3,
 .msg-assistant h4, .msg-assistant h5, .msg-assistant h6 {
-    margin: 0.6rem 0 0.3rem;
-    font-weight: 600;
+    margin: 1rem 0 0.4rem;
+    font-family: var(--font-reading);
+    font-weight: 650;
+    letter-spacing: 0;
 }
 
 .msg-assistant h1 { font-size: 1.4rem; }
@@ -1530,11 +1761,11 @@ details.page-section[open] > summary::before {
 
 .msg-assistant pre {
     background: var(--bs-tertiary-bg);
-    border: 1px solid var(--bs-border-color);
-    border-radius: 0.4rem;
-    padding: 0.6rem 0.8rem;
+    border-radius: var(--bs-border-radius);
+    padding: 0.7rem 0.9rem;
     overflow-x: auto;
-    margin: 0.5rem 0;
+    margin: 0.6rem 0;
+    font-size: 0.85rem;
 }
 
 .msg-assistant pre code {
@@ -1546,7 +1777,8 @@ details.page-section[open] > summary::before {
     background: var(--bs-tertiary-bg);
     padding: 0.1rem 0.35rem;
     border-radius: 0.25rem;
-    font-size: 0.88em;
+    font-size: 0.85em;
+    color: var(--bs-body-color);
 }
 
 .msg-assistant blockquote {
@@ -1557,7 +1789,7 @@ details.page-section[open] > summary::before {
 }
 
 .msg-assistant a {
-    color: var(--bs-info);
+    color: var(--bs-link-color);
 }
 
 .msg-assistant hr {
@@ -1598,7 +1830,7 @@ details.page-section[open] > summary::before {
     margin: 0;
     overflow: hidden;
     color: var(--bs-body-color);
-    background: var(--bs-body-bg);
+    background: var(--surface);
     border-radius: var(--bs-border-radius);
     pointer-events: none;
 }
@@ -1761,7 +1993,7 @@ details.page-section[open] > summary::before {
     /* The switch itself is 32x16; the label is part of the target, so the
        row is made tall enough to hit. As a flex row the input drops
        .form-check's float + negative margin and sits beside the label. */
-    /* Copy / edit / regenerate under each bubble: always visible on touch
+    /* Copy / edit / regenerate under each message: always visible on touch
        (no hover), so they must be hittable too. The icon stays small. */
     .msg-act {
         min-width: 44px;
@@ -1777,17 +2009,21 @@ details.page-section[open] > summary::before {
     .code-field-input {
         font-size: 1rem;
     }
-    /* A phone has no width to spare for a frame around the conversation and
-       a margin beside the answer: the answer is the content, it gets the row. */
+    /* A phone has no width to spare for a frame around the conversation:
+       the answer is the content, it gets the row, on the page itself. */
     .msg {
         max-width: 92%;
     }
     .msg-assistant {
         max-width: 100%;
     }
+    .msg-assistant .msg-content {
+        font-size: 1rem;
+    }
     .chat-messages {
-        padding: 0 !important;
-        border: 0 !important;
+        padding: 0;
+        border-radius: 0;
+        background: none;
     }
 }
 
@@ -1843,10 +2079,8 @@ details.page-section[open] > summary::before {
 }
 
 .history-group {
-    font-size: 0.72rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
+    font-size: 0.8rem;
+    font-weight: 650;
     color: var(--bs-secondary-color);
     padding: 0.5rem 0.25rem 0.25rem;
     position: sticky;
@@ -1868,8 +2102,7 @@ details.page-section[open] > summary::before {
     background: var(--bs-tertiary-bg);
 }
 .history-item.active {
-    border-color: var(--bs-primary);
-    background: var(--bs-primary-bg-subtle);
+    background: rgba(var(--bs-primary-rgb), 0.12);
 }
 
 .history-item .hi-main {

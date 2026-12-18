@@ -51,8 +51,8 @@ function FormPage({ title, tabs, loading, back, dirty, onSave, onDiscard, saveLa
     // focused by the browser: open the block so the message has somewhere to show.
     const reveal = event => { const block = event.target.closest('details'); if (block) block.open = true; };
     const pills = tabs && html`<${Tabs} items=${tabs} />`;
-    if (loading) return html`<div class="page-narrow">${pills}<${Spinner} /></div>`;
-    return html`<form class="page-narrow" onSubmit=${submit} onInvalidCapture=${reveal}>
+    if (loading) return html`<div>${pills}<${Spinner} /></div>`;
+    return html`<form onSubmit=${submit} onInvalidCapture=${reveal}>
         ${pills}
         ${title && html`<div class="d-flex flex-wrap gap-2 align-items-center">
             <h3 class="mb-0 me-auto">${title}</h3>

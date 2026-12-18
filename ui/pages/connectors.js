@@ -18,7 +18,7 @@ function ConnectorsGate({ children }) {
     useEffect(() => { App.plugin('connectors').then(found => setInfo(found || null), () => setInfo(null)); }, []);
     if (info === undefined) return html`<${Spinner} />`;
     if (info?.loaded) return children;
-    return html`<div class="page-narrow">
+    return html`<div>
         <div class="alert alert-warning mt-3">
             <h5><i class="bi bi-plug"></i> ${i18n('connectors.unavailable')}</h5>
             <p class="mb-2">${i18n('connectors.unavailableHint')}</p>

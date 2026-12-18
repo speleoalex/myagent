@@ -181,4 +181,6 @@ Created by **Alessandro Vernassa**
 ## License
 
 [MIT](LICENSE). The UI bundles [Bootstrap](https://getbootstrap.com) and
-Bootstrap Icons (MIT).
+Bootstrap Icons (MIT), and the fonts Atkinson Hyperlegible Next and Mono and
+Literata (SIL Open Font License 1.1, license next to each font in
+`ui/vendor/fonts/`).

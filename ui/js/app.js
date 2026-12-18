@@ -134,11 +134,15 @@ const App = {
      * rings, so style.css re-points those at the --accent-* variables set
      * here, under :root[data-accent]. Links get a variant darkened (light
      * theme) or lightened (dark theme) to 4.5:1, because a color picked for a
-     * navbar is not necessarily readable as text on the page background. */
+     * navbar is not necessarily readable as text on the page background.
+     * The greys take the color's hue (--tint-h) and as much of its
+     * saturation as it has (--tint-s): a grey instance color keeps grey
+     * greys. Without a color the defaults in style.css apply. */
     _applyAccent(color) {
         const root = document.documentElement;
         const names = ['--accent', '--accent-rgb', '--accent-hover', '--accent-contrast',
-            '--accent-link-light', '--accent-link-light-rgb', '--accent-link-dark', '--accent-link-dark-rgb'];
+            '--accent-link-light', '--accent-link-light-rgb', '--accent-link-dark', '--accent-link-dark-rgb',
+            '--tint-h', '--tint-s'];
         if (!color) {
             delete root.dataset.accent;
             names.forEach(n => root.style.removeProperty(n));
@@ -146,10 +150,12 @@ const App = {
         }
         const rgb = this._rgb(color);
         const css = (c) => `rgb(${c.join(',')})`;
-        const linkLight = this._readableOn(rgb, [255, 255, 255]);
+        const linkLight = this._readableOn(rgb, [243, 246, 248]);   // the light page, tinted
         const linkDark = this._readableOn(rgb, [33, 37, 41]);   // Bootstrap's dark body
+        const [hue, saturation] = this._hueSaturation(rgb);
         const values = [color, rgb.join(','), css(this._mix(rgb, [0, 0, 0], 0.15)),
-            this._contrastText(color), css(linkLight), linkLight.join(','), css(linkDark), linkDark.join(',')];
+            this._contrastText(color), css(linkLight), linkLight.join(','), css(linkDark), linkDark.join(','),
+            String(Math.round(hue)), saturation.toFixed(2)];
         names.forEach((n, i) => root.style.setProperty(n, values[i]));
         root.dataset.accent = '';
     },
@@ -157,6 +163,17 @@ const App = {
     _rgb(hex) {
         const n = parseInt(hex.slice(1), 16);
         return [n >> 16, (n >> 8) & 255, n & 255];
+    },
+
+    /** HSL hue (degrees) and saturation (0-1) of an [r, g, b] color. */
+    _hueSaturation(rgb) {
+        const [r, g, b] = rgb.map(c => c / 255);
+        const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min;
+        if (!delta) return [0, 0];
+        const lightness = (max + min) / 2;
+        const saturation = delta / (1 - Math.abs(2 * lightness - 1));
+        const hue = max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+        return [(hue * 60 + 360) % 360, Math.min(1, saturation)];
     },
 
     _mix(rgb, target, t) {

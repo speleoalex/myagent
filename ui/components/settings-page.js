@@ -70,5 +70,5 @@ function SettingsPage({ s, ready = true, dirty = s?.dirty, onSave, onDiscard = s
         : !ready ? html`<${Spinner} text=${i18n('common.loading')} />`
         : children;
     return s ? html`<${FormPage} tabs=${SETTINGS_TABS} dirty=${!!dirty} onSave=${onSave} onDiscard=${onDiscard}>${body}<//>`
-        : html`<div class="page-narrow"><${Tabs} items=${SETTINGS_TABS} />${body}</div>`;
+        : html`<div><${Tabs} items=${SETTINGS_TABS} />${body}</div>`;
 }

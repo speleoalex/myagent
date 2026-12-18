@@ -829,7 +829,7 @@ function Chat({ args }) {
                 <button type="button" class="btn btn-link btn-sm p-0 align-baseline text-danger"
                         onClick=${() => remove({ id: chat.sessionId, title: (chat.sessions || []).find(row => row.id === chat.sessionId)?.title })}>${i18n('common.delete')}</button>
             </div>`}
-            <div class="chat-messages flex-grow-1 overflow-auto border rounded p-3 mb-2" ref=${box}
+            <div class="chat-messages flex-grow-1 overflow-auto mb-2" ref=${box}
                  onScroll=${event => { const el = event.currentTarget; chat.stick = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
                 ${shownAgentId && html`<div class="chat-agent-card">
                     <img class="agent-avatar agent-avatar-lg" src=${App.avatarUrl(shownAgent)} alt="" />

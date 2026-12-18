@@ -1,7 +1,8 @@
 /** One pill: where it goes, the i18n key of its label, its icon.
  *  @typedef {[href: string, label: string, icon: string]} TabItem */
 
-/** The pill row of an area that holds several lists. The pill lit is the one
+/** The pill row of an area that holds several lists, drawn as one segmented
+ *  control (.page-tabs: the lit pill is aria-current). The pill lit is the one
  *  whose address is the longest prefix of the current one, so a form
  *  (#/tools/mcp/edit/x) keeps its list's pill (#/tools/mcp) lit.
  *  Plain buttons, not .nav-link: the navbar code lights every .nav-link whose
@@ -14,10 +15,16 @@ function Tabs({ items, children }) {
     const active = items.map(([href]) => href)
         .filter(href => here === href || here.startsWith(href + '/'))
         .sort((a, b) => b.length - a.length)[0];
-    return html`<nav class="d-flex flex-wrap gap-2 mb-3">
-        ${items.map(([href, label, icon]) => html`<a href=${href} aria-current=${href === active ? 'page' : undefined}
-                class=${'btn ' + (href === active ? 'btn-primary' : 'btn-outline-secondary')}>
-            <i class=${'bi ' + icon}></i> ${i18n(label)}</a>`)}
+    // The row scrolls where it does not fit: the lit pill is brought into it.
+    const strip = useRef(/** @type {HTMLElement | null} */ (null));
+    useEffect(() => {
+        strip.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }, [active]);
+    return html`<nav class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <div class="page-tabs" ref=${strip}>
+            ${items.map(([href, label, icon]) => html`<a href=${href} aria-current=${href === active ? 'page' : undefined} class="btn">
+                <i class=${'bi ' + icon}></i> ${i18n(label)}</a>`)}
+        </div>
         ${children && html`<span class="ms-auto">${children}</span>`}
     </nav>`;
 }
