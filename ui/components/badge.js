@@ -23,6 +23,12 @@ function Locality({ cloud }) {
  *  @param {{ cloud?: boolean }} [item] */
 const localityMark = item => item ? (item.cloud ? '☁️ ' : '🏠 ') : '';
 
+/** The colour of each run outcome (Task.last_result): the label below and the
+ *  dots on a task's runs (pages/tasks/edit.js).
+ *  @type {Record<string, Tone>} */
+const RUN_TONES = { acted: 'success', undelivered: 'warning', noop: 'secondary', error: 'danger',
+                    timeout: 'danger', stopped: 'warning' };
+
 /** How a task's run went: `result` as the server stores it (Task.last_result),
  *  `when` it ended and what the agent said; `running` is when a run that has
  *  not ended started.
@@ -34,7 +40,5 @@ function RunResult({ result, when, reply, running }) {
             <span class="spinner-border spinner-border-sm"></span> ${i18n('tasks.running')}<//>`;
     }
     if (!result) return null;
-    const tone = { acted: 'success', undelivered: 'warning', noop: 'secondary', error: 'danger',
-                   timeout: 'danger', stopped: 'warning' }[result] || 'secondary';
-    return html`<${Badge} tone=${tone} title=${[formatWhen(when), reply].filter(Boolean).join(' — ')}>${i18n('tasks.result.' + result)}<//>`;
+    return html`<${Badge} tone=${RUN_TONES[result] || 'secondary'} title=${[formatWhen(when), reply].filter(Boolean).join(' — ')}>${i18n('tasks.result.' + result)}<//>`;
 }

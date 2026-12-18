@@ -56,8 +56,10 @@ function NextRuns({ schedule }) {
     if (cron.split(/\s+/).length !== 5) return html`<span class="text-secondary">${i18n('tasks.cronIncomplete')}</span>`;
     if (!answer) return null;
     if (answer.error) return html`<span class="text-danger">${answer.error}</span>`;
-    return html`<code>${cron}</code> — ${i18n('tasks.nextRuns')}:
-        ${answer.next.map((when, index) => html`${index > 0 && ', '}<strong>${formatWhen(when)}</strong>`)}`;
+    // One line: htm drops whitespace that holds a newline, and the times
+    // would stick to the label.
+    return html`${i18n('tasks.nextRuns')}: ${answer.next.map((when, index) => html`${index > 0 && ', '}<strong>${formatWhen(when)}</strong>`)}
+        <code class="ms-2 text-secondary">${cron}</code>`;
 }
 
 function ScheduleField({ controls, set }) {
@@ -105,20 +107,22 @@ function Runs({ id }) {
     const wait = pending(runs, error);
     if (wait) return wait;
     if (!runs.length) return html`<p class="text-secondary">${i18n('tasks.runsEmpty')}</p>`;
-    return html`<div class="list-rows small">${runs.map(run => {
+    // Down a rail, each dot in its outcome's colour: the column of dots is
+    // the reliability at a glance.
+    return html`<ol class="task-runs small">${runs.map(run => {
         const text = run.error || run.reply || '';
-        return html`<div class="list-row d-block">
+        return html`<li class="task-run" style=${`--run-tone: var(--bs-${RUN_TONES[run.result] || 'secondary'})`}>
             <div class="d-flex flex-wrap gap-2 align-items-center">
                 <strong>${formatWhen(run.started)}</strong>
                 <${RunResult} result=${run.result} when=${run.started} reply=${text} />
                 <span class="text-secondary">${formatDuration(run.duration_s || 0)} · ${i18n('tasks.runsTools', { n: run.tool_calls || 0 })}</span>
                 ${run.manual && html`<span class="text-secondary">${i18n('tasks.runManual')}</span>`}
             </div>
-            ${run.budget_hit && html`<div class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i>
-                ${i18n('tasks.budgetHit', { limit: run.budget_hit })}</div>`}
-            ${text && html`<div class="text-break">${text}</div>`}
-        </div>`;
-    })}</div>`;
+            ${run.budget_hit && html`<div class="text-warning-emphasis">
+                <i class="bi bi-exclamation-triangle"></i> ${i18n('tasks.budgetHit', { limit: run.budget_hit })}</div>`}
+            ${text && html`<div class=${'task-run-text' + (run.error ? ' task-run-error' : '')}>${text}</div>`}
+        </li>`;
+    })}</ol>`;
 }
 
 /** The tool run before the agent is woken (Task.check): one of the agent's

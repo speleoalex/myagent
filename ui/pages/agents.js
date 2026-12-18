@@ -133,7 +133,7 @@ function Agents() {
         const tools = (agent.tools || []).length;
         return {
             key: agent.id, href, title: App.agentName(agent), group: 'installed',
-            lead: html`<img class="agent-avatar me-2" src=${App.avatarUrl(agent)} alt="" />`,
+            lead: html`<img class="agent-avatar" src=${App.avatarUrl(agent)} alt="" />`,
             detail: [agent.id, !agent.model_id || agent.model_id === 'default' ? i18n('agents.modelBadgeDefault') : agent.model_id,
                      tools === 1 ? i18n('agents.toolsBadgeOne') : i18n('agents.toolsBadge', { count: tools }),
                      I18n.native(agent.description)].filter(Boolean).join(' · '),

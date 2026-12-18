@@ -34,12 +34,17 @@ function Tasks() {
         // A disabled agent can hold tasks; nothing will run them.
         const asleep = agent && agent.enabled === false;
         const href = `#/tasks/edit/${encodeURIComponent(task.id)}`;
+        // The list is a timetable: the next run is a column of its own, a
+        // paused task says so in its place. A one-shot already run has none.
+        const next = task.enabled && whenParts(task.next_at);
         return {
             key: task.id, href, title: taskTitle(task),
-            detail: [agent ? App.agentName(agent) : task.agent_id, describeSchedule(task),
-                     task.enabled ? `${i18n('tasks.colNext')} ${formatWhen(task.next_at)}` : ''].filter(Boolean).join(' · '),
+            lead: html`<span class=${'task-when' + (next && !asleep ? '' : ' task-when-off')}>
+                ${next ? html`<strong>${next.time}</strong><span>${next.day}</span>`
+                    : task.enabled ? html`<strong>—</strong>`
+                    : html`<strong><i class="bi bi-pause-fill"></i></strong><span>${i18n('tasks.disabled')}</span>`}</span>`,
+            detail: [agent ? App.agentName(agent) : task.agent_id, describeSchedule(task)].filter(Boolean).join(' · '),
             badges: html`
-                ${!task.enabled && html`<${Badge}>${i18n('tasks.disabled')}<//>`}
                 ${asleep && html`<${Badge} tone="warning" title=${i18n('tasks.agentDisabledHint')}>${i18n('tasks.agentDisabled')}<//>`}
                 <${RunResult} result=${task.last_result} when=${task.last_run} reply=${task.last_reply}
                               running=${task.running_since} />`,
@@ -52,7 +57,7 @@ function Tasks() {
         };
     };
 
-    return html`<${List} icon="bi-alarm" title=${i18n('tasks.title')} add=${{ href: '#/tasks/edit', label: i18n('tasks.add') }}
+    return html`<${List} oneLine icon="bi-alarm" title=${i18n('tasks.title')} add=${{ href: '#/tasks/edit', label: i18n('tasks.add') }}
         rows=${tasks === undefined ? undefined : (tasks || []).map(row)} empty=${i18n('tasks.empty')} error=${failed?.message}
         hint=${i18n('tasks.intro')} />`;
 }

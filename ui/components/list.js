@@ -3,7 +3,7 @@
  *  @property {string} key
  *  @property {string} title
  *  @property {string} [href] what a click opens; a row without one only shows itself
- *  @property {Child} [lead] drawn before the title (an avatar)
+ *  @property {Child} [lead] a column before the title and the detail (an avatar, a time)
  *  @property {string} [detail] the second line, searched like the title
  *  @property {Child} [badges]
  *  @property {string} [group] the id of the heading it goes under
@@ -12,37 +12,66 @@
  *  @property {MenuAction} [button] the one thing a row without `href` is there for, as a button of its own
  */
 
+/** One row of a List: the link (lead, title and badges, detail), its button,
+ *  its menu. With `oneLine` the title is cut to one line, and a chevron, there
+ *  only when something was cut, unfolds it in place. The chevron sits outside
+ *  the link, which cannot hold a button.
+ *  @param {{ row: ListRow, oneLine?: boolean }} props */
+function ListRowView({ row, oneLine }) {
+    const title = useRef(/** @type {HTMLElement | null} */ (null));
+    const [open, setOpen] = useState(false);
+    const [cut, setCut] = useState(false);
+    // Measured while folded only (unfolded, nothing is cut, and the chevron
+    // must stay to fold it back), and again at every resize: a phone turned.
+    useLayoutEffect(() => {
+        const element = title.current;
+        if (!oneLine || open || !element) return;
+        const observer = new ResizeObserver(() => setCut(element.scrollWidth > element.clientWidth));
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [oneLine, open, row.title]);
+    const Main = row.href ? 'a' : 'div';
+    const edit = row.href && { label: i18n('common.edit'), icon: 'bi-pencil', ...row.open, onClick: () => { location.hash = row.href; } };
+    const toggle = i18n(open ? 'common.showLess' : 'common.showAll');
+    return html`<div class="list-row">
+        <${Main} class="list-row-main d-flex align-items-center column-gap-3" href=${row.href}>
+            ${row.lead}
+            <div class="list-row-text">
+                <div class="list-row-head"><strong ref=${title} class=${oneLine && !open ? 'text-truncate' : ''}>${row.title}</strong> ${row.badges}</div>
+                <div class="list-row-detail small text-secondary text-break">${row.detail}</div>
+            </div>
+        <//>
+        ${oneLine && (cut || open
+            ? html`<button type="button" class="btn btn-outline-secondary list-row-toggle" aria-expanded=${open}
+                           aria-label=${toggle} title=${toggle} onClick=${() => setOpen(!open)}>
+                <i class=${'bi ' + (open ? 'bi-chevron-up' : 'bi-chevron-down')}></i></button>`
+            : html`<span class="list-row-toggle"></span>`)}
+        ${row.button && html`<button type="button" class="btn btn-outline-primary text-nowrap" onClick=${row.button.onClick}>
+            <i class=${'bi ' + row.button.icon}></i> ${row.button.label}</button>`}
+        <${ActionMenu} actions=${[edit, ...(row.actions || [])]} />
+    </div>`;
+}
+
 /** The list every screen uses: the "add" button beside the title (or beside
  *  the pills, when the list is one of an area's `tabs`: the lit pill is the
  *  title then), a search box, and one row per thing. With `groups`
  *  ([[id, label, hint], ...]) the rows are split under headings by their
  *  `group`, the hint saying what can be done with that group. `rows`
  *  undefined = still loading; `error` is said in place of the rows; `hint`
- *  explains the list, under it.
+ *  explains the list, under it. `oneLine` cuts long titles to one line (a
+ *  task's title is a whole prompt), each unfolded by a click.
  *  @param {{ icon?: string, title?: string, tabs?: TabItem[], add?: { href: string, label: string },
  *            rows?: ListRow[], groups?: [id: string, label: string, hint?: string][], empty?: Child,
- *            error?: string, hint?: Child }} props */
-function List({ icon, title, tabs, add, rows, groups, empty, error, hint }) {
+ *            error?: string, hint?: Child, oneLine?: boolean }} props */
+function List({ icon, title, tabs, add, rows, groups, empty, error, hint, oneLine }) {
     const [filter, setFilter] = useState('');
     const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
     const shown = (rows || []).filter(row => {
         const text = `${row.title} ${row.detail}`.toLowerCase();
         return words.every(word => text.includes(word));
     });
-    const block = part => html`<div class="list-rows">
-        ${part.map(row => {
-            const Main = row.href ? 'a' : 'div';
-            const open = row.href && { label: i18n('common.edit'), icon: 'bi-pencil', ...row.open, onClick: () => { location.hash = row.href; } };
-            return html`<div class="list-row" key=${row.key}>
-                <${Main} class="list-row-main" href=${row.href}>
-                    ${row.lead}<strong>${row.title}</strong> ${row.badges}
-                    <div class="list-row-detail small text-secondary text-break">${row.detail}</div>
-                <//>
-                ${row.button && html`<button type="button" class="btn btn-outline-primary text-nowrap" onClick=${row.button.onClick}>
-                    <i class=${'bi ' + row.button.icon}></i> ${row.button.label}</button>`}
-                <${ActionMenu} actions=${[open, ...(row.actions || [])]} />
-            </div>`;
-        })}
+    const block = part => html`<div class=${'list-rows' + (oneLine ? ' list-one-line' : '')}>
+        ${part.map(row => html`<${ListRowView} key=${row.key} row=${row} oneLine=${oneLine} />`)}
     </div>`;
     const addButton = add && html`<a href=${add.href} class="btn btn-primary"><i class="bi bi-plus-lg"></i> ${add.label}</a>`;
     // One root element, not a fragment: Preact misplaces an element that
