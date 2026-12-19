@@ -270,7 +270,9 @@ def main():
             if extra > 0:
                 rows.append((fpath, f"  (+{extra} more in this file)"))
 
-    where = render_path(root, cwd) if root != cwd else "."
+    # The workspace itself is named in full, never ".": the model cannot tell
+    # which folder "." was, and keeps searching the wrong one.
+    where = render_path(root, cwd)
     searched = (f"{stats['files']} files searched" if not stats["hit_file_cap"]
                 else f"{MAX_FILES} files searched — scan limit reached, "
                      f"the tree is only partly covered")

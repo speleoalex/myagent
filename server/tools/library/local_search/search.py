@@ -1635,10 +1635,20 @@ def main():
         print("ERROR: 'query' is required", file=sys.stderr)
         sys.exit(1)
 
-    root = os.path.expanduser((args.get("path") or "").strip() or default_library_dir())
+    # Resolved, because every message below names it: with path "." the 4B
+    # got "No matches ... in ." seven times and never saw it was searching
+    # the workspace instead of the library.
+    root = os.path.abspath(os.path.expanduser(
+        (args.get("path") or "").strip() or default_library_dir()))
     if not os.path.exists(root):
         print(f"ERROR: search path not found: {root}", file=sys.stderr)
         sys.exit(1)
+    # Said only when nothing is found: a 'path' outside the library is the
+    # likely reason, and "search again" alone sent it back to the same folder.
+    library = os.path.abspath(default_library_dir())
+    elsewhere = (f" Without 'path' the search runs in {library}."
+                 if args.get("path") and os.path.isdir(library)
+                 and not (root + os.sep).startswith(library + os.sep) else "")
 
     lang = (args.get("lang") or "").strip().lower()
 
@@ -1656,7 +1666,7 @@ def main():
         zim_files = [(1, root)] if root.lower().endswith(".zim") else []
         text_files = [root] if ext in READABLE_EXTS else []
         pdf_files = [root] if ext in PDF_EXTS else []
-        text_root = os.path.dirname(root) or "."
+        text_root = os.path.dirname(root)
     else:
         zim_files = list(enumerate(list_zims(root), 1))
         text_files, pdf_files = collect_files(root)
@@ -1677,7 +1687,7 @@ def main():
 
     if not zim_files and not text_files and not pdf_files:
         print(f"No searchable files in {root} (supported: *.zim, *.pdf, "
-              f"{', '.join(sorted(TEXT_EXTS | OFFICE_EXTS))}).")
+              f"{', '.join(sorted(TEXT_EXTS | OFFICE_EXTS))}).{elsewhere}")
         return
 
     terms, phrase = parse_query(query)
@@ -1818,7 +1828,7 @@ def main():
         # asked an Italian question, where the answer was one translated query
         # away.
         print(f"No matches for \"{query}\" in {root} "
-              f"({scanned} file(s) searched). Search again now with fewer or "
+              f"({scanned} file(s) searched).{elsewhere} Search again now with fewer or "
               f"different terms, and in the language the documents are written "
               f"in — manuals are usually English.{skipped}{unsearchable}")
         return
