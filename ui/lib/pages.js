@@ -15,7 +15,9 @@ const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
 
 const Pages = {
     routes: {},
-    // True while a form holds unsaved changes (components/form-page.js).
+    // True while a form holds unsaved changes (components/form-page.js), or
+    // the address its views live under (FormPage `home`).
+    /** @type {boolean | string} */
     unsaved: false,
 
     /** Register a component under the path of the file that calls this.

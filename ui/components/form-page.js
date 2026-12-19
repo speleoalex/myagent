@@ -19,7 +19,9 @@ function useStay() {
  *  something changed, and Save leaves the page open.
  *  `dirty` says there are unsaved changes: leaving the page then asks first
  *  (App's hashchange handler reads Pages.unsaved, the browser asks on reload
- *  or close). `back` is the list the thing belongs to, where the button
+ *  or close). A page whose views have addresses under its own (the lists of
+ *  #/settings/privacy) gives it as `home`: moving among them keeps the draft,
+ *  so nothing is asked. `back` is the list the thing belongs to, where the button
  *  beside Save goes; a page with no list (the settings) gives `onDiscard`,
  *  which puts back what is stored. `tabs` are the pills of the area the page
  *  belongs to, drawn in the form's own column; a page that is itself one of
@@ -27,13 +29,13 @@ function useStay() {
  *  beside the title (a link to what the thing is used for); `actions` fill
  *  the "⋯" menu after it; delete lives there, away from Save. `loading`
  *  draws the frame alone, while the thing is being fetched.
- *  @param {{ title?: Child, tabs?: TabItem[], loading?: boolean, back?: string, dirty?: boolean,
+ *  @param {{ title?: Child, tabs?: TabItem[], loading?: boolean, back?: string, dirty?: boolean, home?: string,
  *            onSave?: () => unknown, onDiscard?: () => void, saveLabel?: string, aside?: Child,
  *            actions?: (MenuAction | Falsy)[], children?: Child }} props */
-function FormPage({ title, tabs, loading, back, dirty, onSave, onDiscard, saveLabel = i18n('common.save'), aside, actions = [], children }) {
+function FormPage({ title, tabs, loading, back, dirty, home, onSave, onDiscard, saveLabel = i18n('common.save'), aside, actions = [], children }) {
     const [saving, setSaving] = useState(false);
     useEffect(() => {
-        Pages.unsaved = dirty;
+        Pages.unsaved = dirty && (home || true);
         if (!dirty) return;
         const warn = event => event.preventDefault();
         window.addEventListener('beforeunload', warn);

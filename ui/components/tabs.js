@@ -1,5 +1,6 @@
-/** One pill: where it goes, the i18n key of its label, its icon.
- *  @typedef {[href: string, label: string, icon: string]} TabItem */
+/** One pill: where it goes, the i18n key of its label, its icon, and how
+ *  many things it holds, when that is worth showing.
+ *  @typedef {[href: string, label: string, icon: string, count?: number]} TabItem */
 
 /** The pill row of an area that holds several lists, drawn as one segmented
  *  control (.page-tabs: the lit pill is aria-current). The pill lit is the one
@@ -48,20 +49,20 @@ function Tabs({ items, children }) {
         const observer = new ResizeObserver(fit);
         [/** @type {HTMLElement} */ (row.parentElement), ...pills].forEach(element => observer.observe(element));
         return () => observer.disconnect();
-    }, [items, lit]);
+    }, [items.length, lit]);
     const out = items.filter((_, index) => index >= shown && index !== lit);
     // The menu leaves the row, which clips (.page-tabs): placed as fixed.
     return html`<nav class="d-flex flex-wrap gap-2 align-items-center mb-3">
         <div class="page-tabs" ref=${strip}>
-            ${items.map(([href, label, icon], index) => html`<a href=${href} aria-current=${index === lit ? 'page' : undefined}
+            ${items.map(([href, label, icon, count], index) => html`<a href=${href} aria-current=${index === lit ? 'page' : undefined}
                     class=${'btn' + (index >= shown && index !== lit ? ' page-tab-out' : '')}>
-                <i class=${'bi ' + icon}></i> ${i18n(label)}</a>`)}
+                <i class=${'bi ' + icon}></i> ${i18n(label)}${count !== undefined && html`<${Badge}>${count}<//>`}</a>`)}
             <div class=${'dropdown' + (out.length ? '' : ' page-tab-out')}>
                 <button type="button" class="btn" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}'
                         aria-label=${i18n('common.more')} title=${i18n('common.more')}><i class="bi bi-three-dots"></i></button>
                 <ul class="dropdown-menu dropdown-menu-end">
-                    ${out.map(([href, label, icon]) => html`<li><a class="dropdown-item" href=${href}>
-                        <i class=${'bi ' + icon}></i> ${i18n(label)}</a></li>`)}
+                    ${out.map(([href, label, icon, count]) => html`<li><a class="dropdown-item" href=${href}>
+                        <i class=${'bi ' + icon}></i> ${i18n(label)}${count !== undefined && html`<${Badge}>${count}<//>`}</a></li>`)}
                 </ul>
             </div>
         </div>

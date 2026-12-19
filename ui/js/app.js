@@ -28,7 +28,8 @@ const App = {
         // moves where "leave" goes, instead of stacking a second dialog.
         let leaving = null;
         window.addEventListener('hashchange', async (event) => {
-            if (!Pages.unsaved) return this.route();
+            const home = Pages.unsaved, path = location.hash.split('?')[0];
+            if (!home || (typeof home === 'string' && (path === home || path.startsWith(home + '/')))) return this.route();
             if (leaving) return void (leaving.to = location.href);
             leaving = { from: event.oldURL, to: location.href };
             const leave = await confirmDialog({

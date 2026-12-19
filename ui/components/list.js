@@ -52,6 +52,19 @@ function ListRowView({ row, oneLine }) {
     </div>`;
 }
 
+/** Whether `text` holds every word typed in a search box.
+ *  @param {string} text
+ *  @param {string} filter */
+const matchesFilter = (text, filter) =>
+    filter.toLowerCase().split(/\s+/).every(word => text.toLowerCase().includes(word));
+
+/** The search box over a list.
+ *  @param {{ value: string, onInput: (value: string) => void }} props */
+function SearchBox({ value, onInput }) {
+    return html`<input type="search" class="form-control" value=${value} placeholder=${i18n('common.search')}
+                       aria-label=${i18n('common.search')} onInput=${e => onInput(e.target.value)} />`;
+}
+
 /** The list every screen uses: the "add" button beside the title (or beside
  *  the pills, when the list is one of an area's `tabs`: the lit pill is the
  *  title then), a search box, and one row per thing. With `groups`
@@ -65,11 +78,7 @@ function ListRowView({ row, oneLine }) {
  *            error?: string, hint?: Child, oneLine?: boolean }} props */
 function List({ icon, title, tabs, add, rows, groups, empty, error, hint, oneLine }) {
     const [filter, setFilter] = useState('');
-    const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
-    const shown = (rows || []).filter(row => {
-        const text = `${row.title} ${row.detail}`.toLowerCase();
-        return words.every(word => text.includes(word));
-    });
+    const shown = (rows || []).filter(row => matchesFilter(`${row.title} ${row.detail}`, filter));
     const block = part => html`<div class=${'list-rows' + (oneLine ? ' list-one-line' : '')}>
         ${part.map(row => html`<${ListRowView} key=${row.key} row=${row} oneLine=${oneLine} />`)}
     </div>`;
@@ -81,8 +90,7 @@ function List({ icon, title, tabs, add, rows, groups, empty, error, hint, oneLin
             : html`<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
                 <h3 class="mb-0"><i class=${'bi ' + icon}></i> ${title}</h3>${addButton}
             </div>`}
-        <input type="search" class="form-control mb-3" value=${filter} placeholder=${i18n('common.search')}
-               aria-label=${i18n('common.search')} onInput=${e => setFilter(e.target.value)} />
+        <div class="mb-3"><${SearchBox} value=${filter} onInput=${setFilter} /></div>
         ${error ? html`<p class="text-danger">${error}</p>` : !rows && html`<${Spinner} />`}
         ${rows && !error && !shown.length && html`<p class="text-secondary">${rows.length ? i18n('common.noMatch') : empty}</p>`}
         ${groups ? groups.map(([id, label, about]) => {

@@ -1,7 +1,9 @@
 /* #/settings/privacy — what is masked on its way to a model (server/app/engine/
- * privacy.py): the dictionary, the address book, the method that finds what no
- * list names (engine/pii_detect.py), its proposals, and the Try box that shows
- * what would leave. Which models mask is each model's own choice, on its page.
+ * privacy.py): the address book, the method that finds what no list names
+ * (engine/pii_detect.py), the Try box that shows what would leave, and last
+ * the two lists that can grow long, the dictionary and the method's proposals
+ * (#/settings/privacy/suggestions). Which models mask is each model's own
+ * choice, on its page.
  */
 'use strict';   // keeps the functions below local to this block
 {
@@ -68,23 +70,68 @@ function MethodState({ method, ner, problem }) {
     return html`${notes.map(([tone, text]) => html`<div class=${'form-text mb-1 text-' + tone + '-emphasis'} key=${text}>${text}</div>`)}`;
 }
 
+/** The dictionary, every row edited in place and saved with the page. A row
+ *  just added is shown whatever the filter, and focused, which scrolls the
+ *  box to it.
+ *  @param {{ entries: PrivacyEntry[], kinds: string[], onChange: (entries: PrivacyEntry[]) => void }} props */
+function Dictionary({ entries, kinds, onChange }) {
+    const [filter, setFilter] = useState('');
+    const [added, setAdded] = useState(0);
+    const box = useRef(/** @type {HTMLElement | null} */ (null));
+    useEffect(() => { if (added) [...(box.current?.querySelectorAll('input') || [])].pop()?.focus(); }, [added]);
+    /** @param {number} index @param {Partial<PrivacyEntry> | null} patch null removes the row */
+    const change = (index, patch) => onChange(patch
+        ? entries.map((entry, at) => at === index ? { ...entry, ...patch } : entry)
+        : entries.filter((_, at) => at !== index));
+    const add = () => { onChange([...entries, { text: '', kind: 'NAME' }]); setFilter(''); setAdded(added + 1); };
+    const rows = entries.map((entry, index) => ({ entry, index }))
+        .filter(({ entry }) => !entry.text || matchesFilter(entry.text, filter));
+    return html`
+        <div class="d-flex gap-2 mb-2">
+            <${SearchBox} value=${filter} onInput=${setFilter} />
+            <button type="button" class="btn btn-outline-secondary text-nowrap" onClick=${add}>
+                <i class="bi bi-plus-lg"></i> ${i18n('privacy.addEntry')}</button>
+        </div>
+        <div class="scroll-box" ref=${box}>
+            ${rows.map(({ entry, index }) => html`<div class="input-group mb-2" key=${index}>
+                <input type="text" class="form-control" value=${entry.text} placeholder=${i18n('privacy.entryPlaceholder')}
+                       aria-label=${i18n('privacy.dictionary')} onInput=${e => change(index, { text: e.target.value })} />
+                <select class="form-select flex-grow-0 w-auto" value=${entry.kind} aria-label=${i18n('privacy.kind')}
+                        onChange=${e => change(index, { kind: e.target.value })}>
+                    ${kinds.map(kind => html`<option value=${kind}>${i18n('privacy.kind' + kind)}</option>`)}
+                </select>
+                <button type="button" class="btn btn-outline-secondary" title=${i18n('common.delete')}
+                        aria-label=${i18n('common.delete')} onClick=${() => change(index, null)}><i class="bi bi-x-lg"></i></button>
+            </div>`)}
+            ${entries.length > 0 && !rows.length && html`<p class="text-secondary mb-2">${i18n('common.noMatch')}</p>`}
+        </div>
+        <div class="form-text">${i18n('privacy.dictionaryHint')}</div>`;
+}
+
 /** The detectors' proposals: a value goes to the dictionary only when added here.
  *  @param {{ suggested: PrivacySuggestion[], onResolve: (entry: PrivacySuggestion, action: string) => void }} props */
 function Suggestions({ suggested, onResolve }) {
-    if (!suggested.length) return html`<p class="form-text mb-0">${i18n('privacy.noSuggestions')}</p>`;
-    return html`<ul class="list-group">${suggested.map(entry => html`
-        <li class="list-group-item d-flex flex-wrap align-items-center gap-2" key=${entry.text}>
-            <span class="flex-grow-1 text-break">${entry.text}
-                <${Badge} tone="light">${i18n('privacy.kind' + entry.kind)}<//>
-                <span class="small text-secondary ms-1">${i18n('privacy.seen', { n: entry.count })}</span></span>
-            <button type="button" class="btn btn-sm btn-outline-primary" onClick=${() => onResolve(entry, 'add')}>
-                <i class="bi bi-plus-lg"></i> ${i18n('privacy.addEntry')}</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" onClick=${() => onResolve(entry, 'ignore')}>
-                ${i18n('privacy.ignore')}</button>
-        </li>`)}</ul>`;
+    const [filter, setFilter] = useState('');
+    const shown = suggested.filter(entry => matchesFilter(entry.text, filter));
+    return html`
+        <p class="form-text mt-0">${i18n('privacy.suggestionsHint')}</p>
+        ${!suggested.length ? html`<p class="form-text mb-0">${i18n('privacy.noSuggestions')}</p>` : html`
+            <${SearchBox} value=${filter} onInput=${setFilter} />
+            ${!shown.length && html`<p class="text-secondary mt-2 mb-0">${i18n('common.noMatch')}</p>`}
+            <ul class="list-group scroll-box mt-2">${shown.map(entry => html`
+                <li class="list-group-item d-flex flex-wrap align-items-center gap-2" key=${entry.text}>
+                    <span class="flex-grow-1 text-break">${entry.text}
+                        <${Badge} tone="light">${i18n('privacy.kind' + entry.kind)}<//>
+                        <span class="small text-secondary ms-1">${i18n('privacy.seen', { n: entry.count })}</span></span>
+                    <button type="button" class="btn btn-sm btn-outline-primary" onClick=${() => onResolve(entry, 'add')}>
+                        <i class="bi bi-plus-lg"></i> ${i18n('privacy.addEntry')}</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onClick=${() => onResolve(entry, 'ignore')}>
+                        ${i18n('privacy.ignore')}</button>
+                </li>`)}</ul>`}`;
 }
 
-function Privacy() {
+/** @param {{ args: string[] }} props */
+function Privacy({ args }) {
     const [stored, setStored] = useState();
     const [draft, setDraft] = useState();
     const [models] = useApi('/models');
@@ -116,35 +163,25 @@ function Privacy() {
             App.toast(error.message, 'danger');
         }
     };
-    /** @param {number} index @param {Partial<PrivacyEntry> | null} patch null removes the row */
-    const change = (index, patch) => setDraft({ ...draft, dictionary: patch
-        ? draft.dictionary.map((entry, at) => at === index ? { ...entry, ...patch } : entry)
-        : draft.dictionary.filter((_, at) => at !== index) });
-    const add = () => setDraft({ ...draft, dictionary: [...draft.dictionary, { text: '', kind: 'NAME' }] });
     const set = (key, value) => setDraft({ ...draft, [key]: value });
     const dirty = JSON.stringify(editable(draft)) !== JSON.stringify(editable(stored));
     // Only a local chat model may find the data: a cloud one would receive it.
     const locals = (models || []).filter(m => (m.kind || 'chat') === 'chat' && !m.cloud);
+    // The two lists that can grow long go last, one at a time, each on an
+    // address of its own under the page's (FormPage `home`).
+    const proposals = args[0] === 'suggestions';
+    /** @type {TabItem[]} */
+    const lists = draft ? [['#/settings/privacy', 'privacy.dictionary', 'bi-book', draft.dictionary.length],
+                           ['#/settings/privacy/suggestions', 'privacy.suggestions', 'bi-lightbulb', stored.suggested.length]] : [];
+    // Opened on a list's address, the page shows that list.
+    const listsBlock = useRef(/** @type {HTMLElement | null} */ (null));
+    useEffect(() => { if (args.length) listsBlock.current?.scrollIntoView(); }, [!!draft]);
 
     return html`<${SettingsPage} ready=${!!stored} failed=${stored === null} dirty=${dirty} onSave=${save}
-                                 onDiscard=${() => setDraft(stored)}>
+                                 onDiscard=${() => setDraft(stored)} home="#/settings/privacy">
         ${draft && html`
             <${Section} icon="bi-incognito" title=${i18n('privacy.masking')}>
                 <p>${i18n('privacy.intro')} <a href="#/models">${i18n('privacy.introModels')}</a></p>
-                <div class="form-label">${i18n('privacy.dictionary')}</div>
-                ${draft.dictionary.map((entry, index) => html`<div class="input-group mb-2" key=${index}>
-                    <input type="text" class="form-control" value=${entry.text} placeholder=${i18n('privacy.entryPlaceholder')}
-                           aria-label=${i18n('privacy.dictionary')} onInput=${e => change(index, { text: e.target.value })} />
-                    <select class="form-select flex-grow-0 w-auto" value=${entry.kind} aria-label=${i18n('privacy.kind')}
-                            onChange=${e => change(index, { kind: e.target.value })}>
-                        ${draft.kinds.map(kind => html`<option value=${kind}>${i18n('privacy.kind' + kind)}</option>`)}
-                    </select>
-                    <button type="button" class="btn btn-outline-secondary" title=${i18n('common.delete')}
-                            aria-label=${i18n('common.delete')} onClick=${() => change(index, null)}><i class="bi bi-x-lg"></i></button>
-                </div>`)}
-                <button type="button" class="btn btn-outline-secondary mb-1" onClick=${add}>
-                    <i class="bi bi-plus-lg"></i> ${i18n('privacy.addEntry')}</button>
-                <div class="form-text mb-3">${i18n('privacy.dictionaryHint')}</div>
                 <${Switch} label=${i18n('privacy.contacts')} hint=${i18n('privacy.contactsHint')}
                            checked=${draft.contacts} onChange=${checked => set('contacts', checked)} />
             <//>
@@ -166,10 +203,6 @@ function Privacy() {
                 ${draft.detector !== 'rules' && html`<div class="mt-3"><${Switch} label=${i18n('privacy.places')}
                     hint=${i18n('privacy.placesHint')} checked=${draft.places} onChange=${checked => set('places', checked)} /></div>`}
             <//>
-            <${Section} icon="bi-lightbulb" title=${i18n('privacy.suggestions')}>
-                <p class="form-text mt-0">${i18n('privacy.suggestionsHint')}</p>
-                <${Suggestions} suggested=${stored.suggested} onResolve=${resolve} />
-            <//>
             <${Section} icon="bi-eye" title=${i18n('privacy.try')}>
                 <p class="form-text mt-0">${i18n('privacy.tryHint')}</p>
                 <${TryBox} />
@@ -179,7 +212,14 @@ function Privacy() {
                     ${['Media', 'Tools', 'Context', 'Quality', 'Images'].map(item =>
                         html`<li key=${item}>${i18n('privacy.limit' + item)}</li>`)}
                 </ul>
-            <//>`}
+            <//>
+            <div ref=${listsBlock}>
+                <${Tabs} items=${lists} />
+                <section class="page-section">${proposals
+                    ? html`<${Suggestions} suggested=${stored.suggested} onResolve=${resolve} />`
+                    : html`<${Dictionary} entries=${draft.dictionary} kinds=${draft.kinds}
+                                          onChange=${dictionary => set('dictionary', dictionary)} />`}</section>
+            </div>`}
     <//>`;
 }
 

@@ -63,14 +63,14 @@ function useSettings() {
  *  something gives `onSave`, and is a form like every other: nothing is
  *  written before Save. Editing the settings, it gives `s` (useSettings);
  *  one with a store of its own (privacy) gives `dirty`, `onDiscard` and
- *  `failed` itself. One made of actions (the API key, updates, restore
+ *  `failed` itself, and `home` (FormPage) if it has views. One made of actions (the API key, updates, restore
  *  points) gives none, and has no Save. `ready` false = still loading.
- *  @param {{ s?: ReturnType<typeof useSettings>, ready?: boolean, failed?: boolean, dirty?: boolean,
+ *  @param {{ s?: ReturnType<typeof useSettings>, ready?: boolean, failed?: boolean, dirty?: boolean, home?: string,
  *            onSave?: () => unknown, onDiscard?: () => void, children?: Child }} props */
-function SettingsPage({ s, ready = true, failed = s?.stored === null, dirty = s?.dirty, onSave, onDiscard = s?.discard, children }) {
+function SettingsPage({ s, ready = true, failed = s?.stored === null, dirty = s?.dirty, home, onSave, onDiscard = s?.discard, children }) {
     const body = failed ? html`<p class="text-danger">${i18n('settings.loadFailed')}</p>`
         : !ready ? html`<${Spinner} text=${i18n('common.loading')} />`
         : children;
-    return onSave ? html`<${FormPage} tabs=${SETTINGS_TABS} dirty=${!!dirty} onSave=${onSave} onDiscard=${onDiscard}>${body}<//>`
+    return onSave ? html`<${FormPage} tabs=${SETTINGS_TABS} dirty=${!!dirty} home=${home} onSave=${onSave} onDiscard=${onDiscard}>${body}<//>`
         : html`<div><${Tabs} items=${SETTINGS_TABS} />${body}</div>`;
 }
