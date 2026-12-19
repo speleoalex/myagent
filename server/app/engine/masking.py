@@ -28,6 +28,8 @@ import json
 import re
 import unicodedata
 
+from .reasoning import DELTA_FIELDS
+
 #: Kinds a dictionary entry may have. A closed list: the UI offers it, and a
 #: placeholder name must be a word the model reads as a category.
 DICTIONARY_KINDS = ("NAME", "ADDRESS", "ORG", "PLACE", "ID", "OTHER")
@@ -476,7 +478,7 @@ class Unmasker:
         if not isinstance(choice, dict) or not isinstance(choice.get("delta"), dict):
             return chunk
         delta = dict(choice["delta"])
-        for key in ("content", "reasoning_content"):
+        for key in ("content", *DELTA_FIELDS):
             if isinstance(delta.get(key), str) and delta[key]:
                 delta[key] = self._release(key, delta[key])
         if delta.get("tool_calls"):

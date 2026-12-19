@@ -25,7 +25,9 @@ _OPENS = tuple(_PAIRS)
 _CLOSES = tuple(_PAIRS.values())
 
 # Delta fields carrying reasoning the endpoint already split out for us.
-_DELTA_FIELDS = ("reasoning_content", "reasoning")
+# Also the fields the privacy Unmasker restores: one list, or a field read
+# here and not restored there streams placeholders into the chat.
+DELTA_FIELDS = ("reasoning_content", "reasoning")
 
 
 def _hold(text: str, tags: tuple[str, ...]) -> int:
@@ -67,7 +69,7 @@ class ReasoningSplitter:
 
     def feed(self, delta: dict) -> tuple[str, str, bool]:
         reasoning = ""
-        for field in _DELTA_FIELDS:
+        for field in DELTA_FIELDS:
             part = delta.get(field)
             if isinstance(part, str) and part:
                 reasoning += part
