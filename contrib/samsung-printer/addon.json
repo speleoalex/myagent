@@ -8,5 +8,5 @@
     "en": "Print documents on a Samsung C43x, or a similar AirPrint printer, straight over IPP without a driver; also reads its state, page counters and toner levels.",
     "it": "Stampa documenti su una Samsung C43x, o una stampante AirPrint simile, direttamente via IPP senza driver; legge anche stato, contatori e livelli del toner."
   },
-  "version": "1.1.0"
+  "version": "1.2.0"
 }

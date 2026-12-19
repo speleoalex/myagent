@@ -67,6 +67,7 @@
       "description": "IP address of the printer. Leave empty to find it on the network (mDNS), preferring Samsung printers."
     }
   ],
+  "volatile": {"action": ["status", "counters"]},
   "timeout": 180,
   "max_output": 10000
 }

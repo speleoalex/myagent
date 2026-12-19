@@ -26,5 +26,6 @@
     {"key": "local_key", "label": "Local key", "secret": true, "description": "16 characters. It changes every time the thermostat is paired again with the app."},
     {"key": "datapoints", "label": "Datapoints", "description": "Which datapoint is what, as name=number or name=number/divisor: power, target, current, then any other to show in the status. Leave empty to see the raw datapoints of the device."}
   ],
+  "volatile": {"action": ["status"]},
   "timeout": 30
 }
