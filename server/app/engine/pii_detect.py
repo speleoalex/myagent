@@ -131,18 +131,35 @@ def pieces(messages: list[dict]) -> list[str]:
     return list(out)
 
 
+#: Digits a value of these kinds needs at least: a detector labels pieces of
+#: numbers too, and a piece is found again in every date and price.
+_MIN_DIGITS = {"PHONE": 6, "VAT": 11, "CARD": 13}
+
+
 def accept(value: str, kind: str) -> bool:
-    """A finding worth masking. A single word for a NAME needs its capital
-    initial, as the words of a dictionary name do: in lower case it is far
-    more often a common word. An ID needs a digit (the 4B called a file name
-    a document number), an ADDRESS a letter (rizzo-pii called a year one)."""
-    if kind not in KINDS or len(value) < 2 or not any(c.isalnum() for c in value):
+    """A finding worth masking everywhere it is written. Each kind needs its
+    least shape: what falls short is a fragment, and a fragment found again
+    over the whole payload hits common words and numbers (on the Orin "12"
+    taken for an IBAN masked every December date, "Al" for a name every
+    "al"). A single word for a NAME needs its capital initial: in lower case
+    it is far more often a common word."""
+    if kind not in KINDS:
         return False
-    if kind == "ID":
-        return any(c.isdigit() for c in value)
-    if kind == "ADDRESS":
-        return any(c.isalpha() for c in value)
-    return not (kind == "NAME" and " " not in value and not value[0].isupper())
+    letters = sum(c.isalpha() for c in value)
+    digits = sum(c.isdigit() for c in value)
+    if kind == "ID":                # the 4B called a file name a document number
+        return digits > 0 and letters + digits >= 5
+    if kind in _MIN_DIGITS:
+        return digits >= _MIN_DIGITS[kind]
+    if kind == "IBAN":
+        return letters + digits >= 15
+    if kind == "TAXCODE":
+        return letters + digits >= 16
+    if kind == "EMAIL":
+        return "@" in value
+    if letters < 3:                 # NAME, ORG, PLACE, ADDRESS ("1987" was one)
+        return False
+    return not (kind == "NAME" and " " not in value.strip() and not value.strip()[0].isupper())
 
 
 # ------------------------------------------------------------------- find

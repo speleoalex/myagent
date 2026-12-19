@@ -121,7 +121,7 @@ class Recognizer:
     """What to look for, compiled once for a set of sources."""
 
     def __init__(self, secrets: list[str], entries: list[tuple[str, str]],
-                 ids: list[str] = ()):
+                 ids: list[str] = (), as_written: bool = False):
         # Found as written, with no word boundary. ``ids`` are a plugin's: a
         # handle as it sits inside a session id (``bot_name.surname_gmail.com``
         # carries a mail that is no longer an EMAIL).
@@ -132,6 +132,7 @@ class Recognizer:
         self.exact = sorted(exact.items(), key=lambda e: len(e[0]), reverse=True)
         whole: dict[str, str] = {}
         words: dict[str, str] = {}
+        written: dict[str, str] = {}
         phones: set[str] = set()
         for text, kind in entries:
             if kind == "PHONE":
@@ -142,15 +143,22 @@ class Recognizer:
             key = _collapse(fold(text)[0])
             if len(key) < 2:
                 continue
+            if as_written and " " not in key:
+                # A detector's single word, case and accents as it found
+                # them: "Stella" may be a name, "stella" is a star, and a
+                # "Bianca" found once must not take every "bianca".
+                written.setdefault(text.strip(), kind)
+                continue
             whole.setdefault(key, kind)
             if kind == "NAME" and " " in key:
                 for word in key.split():
                     # Particles (De, Di, La) are words of every sentence.
                     if len(word) >= 3:
                         words.setdefault(word, kind)
-        self._whole_kind, self._word_kind = whole, words
+        self._whole_kind, self._word_kind, self._written_kind = whole, words, written
         self._whole = _alternation(list(whole))
         self._words = _alternation(list(words))
+        self._written = _alternation(list(written))
         self._phones = _phone_alternation(sorted(phones))
 
     def spans(self, text: str) -> list[tuple[int, int, str, int]]:
@@ -170,6 +178,9 @@ class Recognizer:
         out: list[tuple[int, int, str, int]] = []
         if self._phones is not None:
             out += [(m.start(), m.end(), "PHONE", rank) for m in self._phones.finditer(text)]
+        if self._written is not None:
+            out += [(m.start(), m.end(), self._written_kind[m.group()], rank)
+                    for m in self._written.finditer(text)]
         if self._whole is None:
             return out
         folded, index = fold(text)
@@ -225,7 +236,7 @@ class Masker:
 
     def __init__(self, recognizer: Recognizer, detected=()):
         self.recognizer = recognizer
-        self.detected = Recognizer([], list(detected)) if detected else None
+        self.detected = Recognizer([], list(detected), as_written=True) if detected else None
         self.forward: dict[tuple[str, str], str] = {}
         self.reverse: dict[tuple[str, int], str] = {}
         # The source of each placeholder (SOURCES): the Try box shows it.

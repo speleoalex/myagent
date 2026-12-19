@@ -330,8 +330,9 @@ What the user sees, and what each feature does not cover, is in
   local chat model (`_ask`: a `ContextVar` keeps `masks()` false for that
   call, `LLMProvider.response_format` holds it to a JSON schema on local
   servers, and `parse` keeps only values really in the text). Its findings
-  enter `masking.mask` as rank 3, matched like dictionary entries over the
-  whole payload; `select` lets a span holding a higher-ranked one of its kind,
+  enter `masking.mask` as rank 3, matched over the whole payload like
+  dictionary entries, except that a single word is matched as written
+  (`Recognizer(as_written=True)`); `select` lets a span holding a higher-ranked one of its kind,
   or a detector span holding a dictionary one, take that rank. A detector that
   fails or hits its guard leaves the call to the rules and the dictionary:
   `context.mask_degraded` in the turn, `pii_detect.problem()` in

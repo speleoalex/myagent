@@ -79,11 +79,14 @@ text the first one wins, and between equals the longer match: an address like
    Telegram id, and their addresses as they appear inside the id of a
    channel's conversation (`bot_mario.rossi_example.com`, where the `@` is
    gone).
-4. **What a detector found**, when one is chosen (below): matched like the
-   dictionary over the whole conversation, so a name found in your last
-   message is masked in the earlier ones too. When a finding holds a
-   dictionary entry (`Mario Rossi` found, `Rossi` in the dictionary) the
-   finding wins, or `Mario` would go out in clear.
+4. **What a detector found**, when one is chosen (below): matched over the
+   whole conversation, so a name found in your last message is masked in the
+   earlier ones too. Several words are matched like the dictionary; a single
+   word only as it was found, capital letters included (`Stella` found does
+   not take every `stella`). What you add to the dictionary is matched
+   however it is written. When a finding holds a dictionary entry
+   (`Mario Rossi` found, `Rossi` in the dictionary) the finding wins, or
+   `Mario` would go out in clear.
 
 ### Finding names no list holds
 
@@ -108,10 +111,12 @@ rules and the dictionary, which always run:
 - Dates, times, ages, amounts and gender are never masked: they are what most
   tasks are about. Towns and provinces alone are masked only with *Also
   towns and provinces* on; inside an address they always are.
-- A single word is taken as a name only with a capital initial, a
-  document number only if it holds a digit, an address only if it holds a
-  letter. An answer that copies the text word by word, instead of listing
-  what is in it, is dropped whole.
+- A finding needs the least shape of its kind, or it is a fragment that
+  would be found again in common words and numbers: a name, place,
+  organization or address has at least three letters, a document number a
+  digit and five characters, a phone number six digits. A single word is
+  taken as a name only with a capital initial. An answer that copies the
+  text word by word, instead of listing what is in it, is dropped whole.
 - **When the detector fails** (model not downloaded yet, local server down,
   timeout) the call goes out with the rules and the dictionary, the answer
   in the chat says *the name detector did not read it all*, and *Settings →
