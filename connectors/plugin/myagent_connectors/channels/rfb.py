@@ -42,6 +42,13 @@ MOVE_PAUSE, HOLD = 0.2, 0.1
 # out as "acbbbbbbbbb", the release of b arriving after c. With 10 ms letters
 # went missing, from 20 ms none did: about ten characters a second.
 KEY_PAUSE = 0.05
+# A drag moves in steps with the button held: applications start a drag only
+# after some motion past a threshold (Qt: 10 px), and a web page's drag and
+# drop wants motion events over its drop zone. Then it moves this far either
+# side of the end and back before the release: Chrome drops where it last saw
+# the pointer, which lags, so a drop just inside a zone's edge landed outside
+# 3 times in 3, and inside 3 in 3 with these moves.
+DRAG_STEPS, DRAG_PAUSE, DRAG_WIGGLE = 10, 0.05, 4
 _RAW, _ZLIB, _CURSOR = 0, 6, -239
 _NONE, _VNC_AUTH = 1, 2
 # Pointer buttons as RFB numbers them; the wheel is two buttons.
@@ -206,6 +213,23 @@ class Session:
             await self.point(x, y, button)
             await asyncio.sleep(HOLD)
             await self.point(x, y)
+
+    async def drag(self, start: tuple[int, int], end: tuple[int, int], button: int = LEFT) -> None:
+        """Press ``button`` at ``start``, move to ``end`` in steps, a few
+        moves on the spot for the drop zone to notice, then release."""
+        await self.point(*start)
+        await asyncio.sleep(MOVE_PAUSE)
+        await self.point(*start, button)
+        await asyncio.sleep(HOLD)
+        for step in range(1, DRAG_STEPS + 1):
+            await self.point(start[0] + (end[0] - start[0]) * step // DRAG_STEPS,
+                             start[1] + (end[1] - start[1]) * step // DRAG_STEPS, button)
+            await asyncio.sleep(DRAG_PAUSE)
+        for side in (DRAG_WIGGLE, -DRAG_WIGGLE, 0):
+            await self.point(min(max(end[0] + side, 0), self.width - 1), end[1], button)
+            await asyncio.sleep(HOLD)
+        await asyncio.sleep(MOVE_PAUSE)
+        await self.point(*end)
 
     async def press(self, keysyms: list[int]) -> None:
         """Hold the keys down in order and release them the other way round:

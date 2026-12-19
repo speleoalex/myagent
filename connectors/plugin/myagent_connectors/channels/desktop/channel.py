@@ -11,12 +11,12 @@ binding and the way a picture reaches the model are the Device's. The
 binding's URL is the server's address (``vnc://host:5900``), its token the
 VNC password.
 
-One tool, ``<binding>_desktop``: an action (look, click, type, a key, a wheel
-turn), then a picture of the screen once it stops changing, with a ring where
-the action pointed (DeepSeek, missing its clicks by 100 px, never saw where
-they went). It answers with a picture, so a model that cannot see is never
-offered it, and it is declared ``attended``, so a turn nobody watches (a wake)
-is never offered it either (``_device_defs`` in the core).
+One tool, ``<binding>_desktop``: an action (look, click, a drag, type, a key,
+a wheel turn), then a picture of the screen once it stops changing, with a
+ring where the action pointed (DeepSeek, missing its clicks by 100 px, never
+saw where they went). It answers with a picture, so a model that cannot see
+is never offered it, and it is declared ``attended``, so a turn nobody
+watches (a wake) is never offered it either (``_device_defs`` in the core).
 
 The model points in thousandths of the picture, 0 to 1000 on each side,
 whatever the screen's size. Small vision models (Qwen3.5 4B, Gemma 4) point
@@ -52,14 +52,16 @@ TOOL = {
     "name": "desktop",
     "description": "The screen: a picture of it, taken after the action; a red ring marks where it pointed.",
     "parameters": {"type": "object", "properties": {
-        "action": {"type": "string", "enum": ["look", *CLICKS, "scroll", "type", "key"],
+        "action": {"type": "string", "enum": ["look", *CLICKS, "scroll", "drag", "type", "key"],
                    "description": "click, double_click, right_click, scroll at target or x, y; "
-                                  "type text; key text; look. Default: click given a point, else look"},
+                                  "drag from there to drop; type text; key text; look. "
+                                  "Default: click given a point, else look"},
         "target": {"type": "string", "description": "text on the screen to point at, more precise than x, y"},
         "x": {"type": "integer", "description": "0 left edge to 1000 right edge of the picture, not pixels"},
         "y": {"type": "integer", "description": "0 top edge to 1000 bottom edge of the picture, not pixels"},
         "text": {"type": "string",
                  "description": "type: the text. key: e.g. ctrl+s, Return. scroll: up or down"},
+        "drop": {"type": "string", "description": "drag: where to drop, x,y or text on the screen"},
     }},
     "returns": "image",
     "attended": True,
@@ -207,6 +209,7 @@ class DesktopConnector(DeviceConnector):
         if shutil.which("tesseract"):
             return [TOOL]
         properties = {k: v for k, v in TOOL["parameters"]["properties"].items() if k != "target"}
+        properties["drop"] = {**properties["drop"], "description": "drag: where to drop, x,y"}
         return [{**TOOL, "parameters": {**TOOL["parameters"], "properties": properties}}]
 
     async def _run_tool(self, name: str, arguments: dict) -> dict:
@@ -256,6 +259,10 @@ class DesktopConnector(DeviceConnector):
                                      if arguments.get("x") is None and not arguments.get("target")
                                      else await self._aim(session, arguments))
             await session.click(*self._pointer, wheel, SCROLL_NOTCHES)
+        elif action == "drag":
+            start = await self._aim(session, arguments)
+            point = self._pointer = await self._drop(session, arguments.get("drop"))
+            await session.drag(start, point)
         elif action in ("type", "key"):
             if not text:
                 raise Refused(f"{action} needs text")
@@ -292,6 +299,19 @@ class DesktopConnector(DeviceConnector):
             raise Refused(f'"{target}" not on screen')
         where = "; ".join(f"{x * SCALE // session.width},{y * SCALE // session.height}" for x, y in found[:10])
         raise Refused(f'"{target}" is on screen {len(found)} times, at x,y: {where}')
+
+    async def _drop(self, session: rfb.Session, drop) -> tuple[int, int]:
+        """Where a drag ends: ``drop`` as x,y in thousandths, or text on the
+        screen as for ``target``."""
+        drop = str(drop or "").strip()
+        # Two numbers and nothing but their names and punctuation are a point,
+        # however written: "520,300", "[520, 300]", DeepSeek's "x: 950, y: 400".
+        numbers = re.findall(r"\d+(?:\.\d+)?", drop)
+        if len(numbers) == 2 and set(re.sub(r"[\d.\s]", "", drop.lower())) <= set("xy:=,;()[]{}"):
+            return _screen_point(session, {"x": numbers[0], "y": numbers[1]})
+        if not _words(drop) or not shutil.which("tesseract"):
+            raise Refused("drag needs drop: x,y" + (" or text on the screen" if shutil.which("tesseract") else ""))
+        return await self._aim(session, {"target": drop})
 
     async def _repaint(self, session: rfb.Session) -> None:
         """Make the screen change and change back (see DETOUR), so the picture

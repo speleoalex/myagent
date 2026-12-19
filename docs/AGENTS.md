@@ -581,7 +581,7 @@ use its tools* the agents that may use it. The Test button logs in and shows
 the name the server gives itself.
 
 The model gets one tool, `office_desktop`. It looks at the screen, clicks,
-double-clicks, right-clicks, scrolls, types text or presses keys such as
+double-clicks, right-clicks, scrolls, drags, types text or presses keys such as
 `ctrl+s`, and every call answers with a picture of the whole screen once it
 has stopped changing after the action, reduced to 1,280 pixels on the longer
 side, with a red ring where a click or a scroll landed, so the model sees
@@ -598,6 +598,14 @@ that lists where each one is, so the model picks one by its x, y. Given
 together, x, y pick the nearer of several and stand in for text that is not
 on the screen. Without tesseract the argument is not offered.
 
+A drag starts where a click would, at `target` or x, y, and ends at `drop`:
+a point written `x,y` or, with tesseract, text on the screen. The tool
+presses the button, moves in steps with it held, moves a little on the spot
+so the place it drops on notices, and lets go. It moves a window by its
+title bar, a slider, a file onto a folder (a file manager then asks whether
+to move or copy, and the model clicks the answer) and an item a web page
+lets you drag.
+
 What to know:
 
 - **Only agents on a model that sees images get it.** The tool answers with
@@ -608,7 +616,8 @@ What to know:
 - **It is your session.** The agent moves your mouse and types into the
   window that has focus: touch the computer during a turn and you get in each
   other's way. It does whatever the model decides, and a model that misreads
-  the screen clicks the wrong thing. Choose a model that reads screens well
+  the screen clicks the wrong thing, or drags a file to the wrong folder.
+  Choose a model that reads screens well
   for agents that get this tool.
 - **Every look, click and key is a tool call.** Updating packages through
   Discover took a cloud model six; a small model takes more. Raise
