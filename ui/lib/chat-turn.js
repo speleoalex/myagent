@@ -42,6 +42,7 @@
  *  @property {string | null} agentId the agent named above the answer (labelAgents)
  *  @property {string | null} [turnAgent] who answered the turn
  *  @property {boolean} [guest] a notification another agent pushed in, signed
+ *  @property {string} [language] the language the user spoke to it in: it is read aloud in it
  *  @property {boolean} waiting
  *  @property {boolean} stopped
  *  @property {boolean} empty

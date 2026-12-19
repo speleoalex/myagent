@@ -694,10 +694,10 @@ if "$VENV/bin/python" -c "import onnxruntime, tokenizers, numpy" >/dev/null 2>&1
 fi
 
 # A Piper voice in this machine's language ($LANG), offered like the models
-# above: 60-110 MB from Hugging Face. More voices are files dropped next to it
-# (<name>.onnx + <name>.onnx.json from rhasspy/piper-voices); the chat reads in
-# the UI's language and uses the first voice, by name, of that language. Python
-# resolves the folder, because config.py is the one place that computes paths.
+# above: 20-140 MB from Hugging Face. Other voices, and which one reads each
+# language, are chosen in Settings -> General -> Voice. The download is
+# server/app/voices.py's, the same one the page uses: run from server/ so `app`
+# imports, as the service user so the files land in its MYAGENT_HOME.
 if "$VENV/bin/python" -c "import piper" >/dev/null 2>&1; then
     case "${LANG%%_*}" in
         it) VOICE="it_IT-paola-medium" ;;
@@ -706,42 +706,22 @@ if "$VENV/bin/python" -c "import piper" >/dev/null 2>&1; then
         es) VOICE="es_ES-davefx-medium" ;;
         *)  VOICE="en_US-lessac-medium" ;;
     esac
-    # argv: install dir, voice name, and "check" to only ask whether it is there.
-    FETCH_VOICE='
-import sys, urllib.request
-sys.path.insert(0, sys.argv[1] + "/server")
-from app import config
-name = sys.argv[2]
-target = config.VOICES_DIR / (name + ".onnx")
-if target.exists() or sys.argv[3:] == ["check"]:
-    sys.exit(0 if target.exists() else 1)
-locale, speaker, quality = name.split("-", 2)
-lang = locale.split("_")[0]
-base = ("https://huggingface.co/rhasspy/piper-voices/resolve/main/"
-        f"{lang}/{locale}/{speaker}/{quality}/{name}")
-config.VOICES_DIR.mkdir(parents=True, exist_ok=True)
-# The .json first and the .onnx through a .part: a voice is found by its .onnx,
-# so an interrupted download must never leave one behind.
-urllib.request.urlretrieve(base + ".onnx.json", str(target) + ".json")
-part = config.VOICES_DIR / (name + ".onnx.part")
-urllib.request.urlretrieve(base + ".onnx", str(part))
-part.rename(target)
-'
-    if MYAGENT_HOME="$STATE_HOME" "$VENV/bin/python" -c "$FETCH_VOICE" \
-            "$INSTALL_DIR" "$VOICE" check 2>/dev/null; then
+    voices_cli() {
+        if [ "$RUN_USER" != "$(id -un)" ]; then
+            (cd "$INSTALL_DIR/server" && sudo -u "$RUN_USER" MYAGENT_HOME="$STATE_HOME" \
+                "$VENV/bin/python" -m app.voices "$@")
+        else
+            (cd "$INSTALL_DIR/server" && MYAGENT_HOME="$STATE_HOME" \
+                "$VENV/bin/python" -m app.voices "$@")
+        fi
+    }
+    if voices_cli check "$VOICE" 2>/dev/null; then
         echo "  Voice $VOICE already present (spoken replies)."
     elif ask "Download the voice $VOICE for spoken replies (60-110 MB)?"; then
-        VOICE_OK=1
-        if [ "$RUN_USER" != "$(id -un)" ]; then
-            sudo -u "$RUN_USER" MYAGENT_HOME="$STATE_HOME" \
-                "$VENV/bin/python" -c "$FETCH_VOICE" "$INSTALL_DIR" "$VOICE" || VOICE_OK=""
-        else
-            MYAGENT_HOME="$STATE_HOME" \
-                "$VENV/bin/python" -c "$FETCH_VOICE" "$INSTALL_DIR" "$VOICE" || VOICE_OK=""
-        fi
-        [ -n "$VOICE_OK" ] || echo "  Could not fetch it — the chat reads with the browser's voice."
+        voices_cli download "$VOICE" \
+            || echo "  Could not fetch it — Settings -> General -> Voice retries; until then the browser's voice reads."
     else
-        echo "  Skipped: the chat reads replies with the browser's voice."
+        echo "  Skipped: Settings -> General -> Voice downloads voices; until then the browser's voice reads."
     fi
 fi
 

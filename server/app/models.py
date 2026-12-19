@@ -700,9 +700,12 @@ class TranscribeRequest(BaseModel):
 class SpeakRequest(BaseModel):
     """Text to read aloud (POST /api/chat/speak), already plain: the page
     strips the Markdown, because it also needs plain text for the browser's
-    own voice when the server has none for ``language`` (the UI's)."""
+    own voice when the server has none for ``language`` (the one the user
+    spoke, else the UI's). ``voice`` names an installed voice instead: the
+    Settings page trying one before it is chosen."""
     text: str
     language: str = ""
+    voice: str = ""
 
 
 class ChatRequest(BaseModel):
@@ -909,6 +912,10 @@ class Settings(BaseModel):
     # The agents' working directory (absolute path). Empty = the default under
     # MYAGENT_HOME; MYAGENT_WORKSPACE, when set, wins. See config.workspace_dir.
     workspace_dir: str = ""
+    # The Piper voice that reads each language, e.g. {"it": "it_IT-paola-medium"}.
+    # A language with no entry, or whose voice was deleted, is read by its
+    # first installed voice (app/voices.py).
+    voices: dict[str, str] = Field(default_factory=dict)
     # manage_code apply (app/tools/code_tools.py): a change over these is
     # refused. Guards against a change gone out of control, not limits on
     # what a capable model may do: settings.json only.

@@ -3,8 +3,10 @@
  *
  * A streamed reply is cut at sentence ends and each sentence is read as soon
  * as it is complete, so the first words play while the model is still
- * writing. The server's Piper voice (POST /api/chat/speak) when it has one
- * for the UI's language, the browser's own (speechSynthesis) otherwise: Piper
+ * writing. The language is the one the user spoke, for a reply to a voice
+ * message, else the UI's. The server's Piper voice (POST /api/chat/speak)
+ * when it has one for that language, the browser's own (speechSynthesis)
+ * otherwise: Piper
  * sounds the same on every device, the browser's voice ranges from good
  * (Android) to espeak (Linux), but it is always there.
  *
@@ -69,6 +71,8 @@ const Voice = {
     serverLanguages: [],
     // What is being read: a message key, or null. The page redraws on change.
     current: null,
+    // The language it is read in.
+    _language: '',
     onchange: null,
     _context: null,
     _sources: new Set(),
@@ -79,9 +83,9 @@ const Voice = {
     _buffer: '',
     _held: false,
 
-    /** Whether replies can be read here at all. */
-    available() {
-        return this._serverReads() || this._browserReads();
+    /** Whether replies in `language` can be read here at all. */
+    available(language = I18n.locale) {
+        return this._serverReads(language) || this._browserReads();
     },
 
     // A browser can expose speechSynthesis with no voice behind it (Chromium
@@ -91,8 +95,8 @@ const Voice = {
         return 'speechSynthesis' in window && speechSynthesis.getVoices().length > 0;
     },
 
-    _serverReads() {
-        return this.serverLanguages.includes(I18n.locale) && 'AudioContext' in window;
+    _serverReads(language = this._language) {
+        return this.serverLanguages.includes(language) && 'AudioContext' in window;
     },
 
     setEnabled(on) {
@@ -105,14 +109,18 @@ const Voice = {
     /** Call from a click: browsers (Safari above all) only let audio start
      *  from a gesture, and the sentences of a reply arrive long after it. */
     unlock() {
-        if (!this._serverReads()) return;
+        // The language of the reply is not known yet: a voice message is
+        // transcribed after the gesture.
+        if (!this.serverLanguages.length || !('AudioContext' in window)) return;
         this._context = this._context || new AudioContext();
         if (this._context.state === 'suspended') this._context.resume();
     },
 
-    /** A reply starts streaming: what feed() receives is read as `key`. */
-    begin(key) {
+    /** A reply starts streaming: what feed() receives is read as `key`, in
+     *  `language` (the UI's when not given). */
+    begin(key, language) {
         this.stop();
+        this._language = language || I18n.locale;
         this.unlock();
         this._setCurrent(key);
     },
@@ -167,9 +175,9 @@ const Voice = {
     },
 
     /** Read a finished reply (the listen button); again = stop. */
-    read(key, text) {
+    read(key, text, language) {
         if (this.current === key) return this.stop();
-        this.begin(key);
+        this.begin(key, language);
         this.feed(text);
         this.end();
     },
@@ -212,7 +220,7 @@ const Voice = {
         const audio = fetch(App.apiUrl('/chat/speak'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...App.authHeaders() },
-            body: JSON.stringify({ text: plain, language: I18n.locale }),
+            body: JSON.stringify({ text: plain, language: this._language }),
         }).then(response => (response.ok ? response.arrayBuffer() : null)).catch(() => null);
         this._chain = this._chain.then(() => audio).then(async data => {
             if (generation !== this._generation) return;
@@ -243,7 +251,7 @@ const Voice = {
     _browserSay(plain) {
         if (!this._browserReads()) return;
         const utterance = new SpeechSynthesisUtterance(plain);
-        utterance.lang = I18n.locale;
+        utterance.lang = this._language;
         const generation = this._generation;
         utterance.onend = () => { if (generation === this._generation) this._settle(); };
         speechSynthesis.speak(utterance);

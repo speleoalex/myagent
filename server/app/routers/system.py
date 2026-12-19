@@ -13,7 +13,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from app import config
+from app import config, voices
 from app.config import save_settings
 from app.engine import channel_turn, default_model, embedding, imagegen
 # Not the module: the /health route below is a function named health.
@@ -313,6 +313,14 @@ async def update_settings(new_settings: Settings, request: Request):
             status_code=400,
             detail=(f"Unknown timezone {tz!r}. Use an IANA name such as "
                     "'Europe/Rome', or leave it empty to follow this machine."))
+    # A voice name is only compared with the installed files, never joined to
+    # a path: this keeps settings.json readable, it does not guard the disk.
+    for lang, name in new_settings.voices.items():
+        if not re.fullmatch(r"[a-z]{2,3}", lang) or len(name) > 100 \
+                or voices.language_of(name) != lang:
+            raise HTTPException(
+                status_code=400,
+                detail=f"voices: {name!r} is not a voice for the language {lang!r}.")
     new_settings.timezone = tz
     new_settings.workspace_dir = _validated_workspace(new_settings.workspace_dir)
     new_settings.instance_name = name

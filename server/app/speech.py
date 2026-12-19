@@ -19,13 +19,14 @@ import importlib.util
 import io
 import json
 import os
+import re
 import signal
 import sys
 import threading
 import wave
 from pathlib import Path
 
-from app import config
+from app import config, voices
 from app.storage.attachments import store_attachment
 
 # The largest recording accepted, decoded. Same reasoning as the Telegram
@@ -65,6 +66,13 @@ async def transcribe(tool_registry, content: bytes, name: str,
     ``language`` is the one the speaker most likely uses; a confident
     detection of another wins. Raises RuntimeError when the transcription
     itself fails."""
+    return (await transcription(tool_registry, content, name, language))[0]
+
+
+async def transcription(tool_registry, content: bytes, name: str,
+                        language: str | None = None) -> tuple[str, str]:
+    """``transcribe``, plus the language the speech was transcribed in ("" when
+    unknown): the chat reads its reply in it, not in the UI's language."""
     path = store_attachment(content, name, "audio")
     if not path:
         raise RuntimeError("could not store the audio file")
@@ -73,10 +81,11 @@ async def transcribe(tool_registry, content: bytes, name: str,
     # matched to its request only by order.
     async with _worker_lock:
         out = await _ask_worker(tool_registry, request)
-    # Output is "# <name>\n\n_Audio transcription…_\n\n<text>": keep the text.
+    # Output is "# <name>\n\n_Audio transcription · language: xx_\n\n<text>".
     parts = out.split("\n\n", 2)
     text = (parts[2] if len(parts) > 2 else out).strip()
-    return "" if text == _NO_SPEECH else text
+    heard = re.search(r"language: ([a-z]{2,3})(?![a-z])", parts[1]) if len(parts) > 2 else None
+    return ("" if text == _NO_SPEECH else text), (heard.group(1) if heard else "")
 
 
 async def _ask_worker(tool_registry, request: dict) -> str:
@@ -154,39 +163,23 @@ _voice_lock = threading.Lock()
 _idle_timer: threading.Timer | None = None
 
 
-def voice_languages() -> list[str]:
-    """The languages a reply can be read in here: those with a Piper voice
-    installed, when the package is there too. Empty = the browser reads."""
-    if importlib.util.find_spec("piper") is None:
-        return []
-    return sorted({p.name.split("_")[0].lower()
-                   for p in config.VOICES_DIR.glob("*.onnx")})
-
-
-def _voice_for(language: str) -> Path | None:
-    """The first voice, by name, whose locale starts with ``language``
-    (it_IT-paola-medium for "it"). Piper names voices <lang>_<REGION>-..."""
-    lang = (language or "").split("-")[0].lower()
-    for path in sorted(config.VOICES_DIR.glob("*.onnx")):
-        if path.name.split("_")[0].lower() == lang:
-            return path
-    return None
-
-
-def _release_voice() -> None:
+def release_voice() -> None:
+    """Drop the loaded voice: the next sentence loads the voice it needs. Call
+    it after deleting a voice, so a deleted file does not stay in memory."""
     global _voice, _voice_path
     with _voice_lock:
         _voice, _voice_path = None, None
 
 
-def synthesize(text: str, language: str) -> bytes:
-    """``text`` read aloud as a WAV file, in the voice installed for
-    ``language``. Blocking (run it in a thread). Raises LookupError when no
-    voice speaks that language."""
+def synthesize(text: str, language: str, voice: str = "") -> bytes:
+    """``text`` read aloud as a WAV file, by ``voice`` when one is named (the
+    Settings page trying a voice), else by the voice that reads ``language``.
+    This call blocks, so run it in a thread. Raises LookupError when there is
+    no such voice."""
     global _voice, _voice_path, _idle_timer
-    path = _voice_for(language)
+    path = voices.path_of(voice) if voice else voices.voice_for(language)
     if path is None:
-        raise LookupError(f"no voice for language {language!r}")
+        raise LookupError(f"no voice {voice!r}" if voice else f"no voice for language {language!r}")
     buf = io.BytesIO()
     with _voice_lock:
         if _voice_path != path:
@@ -196,7 +189,7 @@ def synthesize(text: str, language: str) -> bytes:
             _voice.synthesize_wav(text, out)
         if _idle_timer is not None:
             _idle_timer.cancel()
-        _idle_timer = threading.Timer(VOICE_IDLE_S, _release_voice)
+        _idle_timer = threading.Timer(VOICE_IDLE_S, release_voice)
         _idle_timer.daemon = True
         _idle_timer.start()
     return buf.getvalue()

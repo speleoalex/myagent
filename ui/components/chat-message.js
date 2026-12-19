@@ -539,7 +539,7 @@ function AssistantMessage({ msg, name, avatar, actions, canRegenerate, onRegener
             <${Act} icon=${source ? 'eye' : 'markdown'} title=${i18n(source ? 'chat.viewRendered' : 'chat.viewMarkdown')} onClick=${() => setSource(!source)} />
             ${canRegenerate && html`<${Act} icon="arrow-clockwise" title=${i18n('chat.regenerate')} onClick=${onRegenerate} />`}
             ${canListen && html`<${Act} icon=${reading ? 'stop-fill' : 'volume-up'} title=${i18n(reading ? 'chat.listenStop' : 'chat.listen')}
-                                        onClick=${() => Voice.read(msg.key, answerText(msg))} />`}
+                                        onClick=${() => Voice.read(msg.key, answerText(msg), msg.language)} />`}
         </div>`}
     </div>`;
 }

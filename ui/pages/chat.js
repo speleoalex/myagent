@@ -26,7 +26,7 @@ const MAX_VOICE_SECONDS = 120;
 // (memoized on their props) are not redrawn for a new empty one.
 const NO_SKILLS = [];
 
-/* Messages written while an answer is still coming: {key, text, attachments, transcribed},
+/* Messages written while an answer is still coming: {key, text, attachments, transcribed, language},
  * sent one by one as each answer ends. Outside the component, so leaving the
  * page and coming back keeps them; they belong to the current chat. */
 const queue = [];
@@ -196,8 +196,10 @@ function Chat({ args }) {
         },
     });
     /** Stream one answer from `request()` (a fetch promise) into the chat. */
-    const runAnswer = async (request, controller, speak = false) => {
+    const runAnswer = async (request, controller, speak = false, language = '') => {
         const answer = newAnswer();
+        // The language the user spoke: the listen button reads in it too.
+        if (language) answer.language = language;
         pushMessage(answer);
         // A chat of this page: the agent picked answers, unless auto picks
         // it (then the stream names it). A watched session is labelled when
@@ -206,7 +208,7 @@ function Chat({ args }) {
             if (chat.agentId !== 'auto') answer.turnAgent = chat.agentId;
             labelAgents(chat.messages, chat.agentId === 'auto');
         }
-        if (speak) Voice.begin(answer.key);
+        if (speak) Voice.begin(answer.key, language);
         chat.stick = true;
         redraw();
         try {
@@ -226,12 +228,14 @@ function Chat({ args }) {
      *  where a reply is heard only once the thinking is over. null = the
      *  model's default. */
     const reasoningChoice = () => chat.reasoning ?? (chat.handsFree && chat.caps?.reasoning ? false : null);
-    const send = async (message, attachments = [], transcribed = false) => {
+    /** `language` is the one a voice message was spoken in: the reply is
+     *  read in it. */
+    const send = async (message, attachments = [], transcribed = false, language = '') => {
         if (chat.sending || !chat.loaded || viewing() || (!message && !attachments.length)) return;
         pushMessage({ role: 'user', key: messageKey(), text: message, attachments, transcribed, ts: localIso() });
         chat.sending = true;
         const controller = chat.turn = new AbortController();
-        const speak = (Voice.enabled || !!chat.handsFree) && Voice.available();
+        const speak = (Voice.enabled || !!chat.handsFree) && Voice.available(language || I18n.locale);
         await runAnswer(fetch(App.apiUrl('/chat/stream'), {
             method: 'POST', signal: controller.signal,
             headers: { 'Content-Type': 'application/json', ...App.authHeaders() },
@@ -240,7 +244,7 @@ function Chat({ args }) {
                 model_override: chat.modelOverride, reasoning: reasoningChoice(), mask: chat.mask, spoken: speak,
                 device: chat.caps?.device_tools ? DeviceTools.declaration() : null, tools: chat.tools,
             }),
-        }), controller, speak);
+        }), controller, speak, language);
         finishTurn(controller);
     };
     /** A turn still running for the current chat: replay it, follow the tail. */
@@ -539,7 +543,7 @@ function Chat({ args }) {
     const sendQueued = () => {
         if (chat.sending || !chat.loaded || viewing() || !queue.length) return;
         const next = queue.shift();
-        send(next.text, next.attachments, next.transcribed);
+        send(next.text, next.attachments, next.transcribed, next.language);
     };
     /** Stop the answer and send `draft` at once: first in the queue, then
      *  Stop, and the answer's end sends it. The part already written stays,
@@ -612,7 +616,7 @@ function Chat({ args }) {
         const result = await App.api('POST', '/chat/transcribe', { data, language: I18n.locale });
         const text = (result?.text || '').trim();
         if (!text) return null;
-        const draft = { key: messageKey(), text: skillText(text), transcribed: true,
+        const draft = { key: messageKey(), text: skillText(text), transcribed: true, language: result.language || '',
                         attachments: [{ name: `${i18n('chat.voiceFile')}.${extension}`, kind: 'audio', data, mime: blob.type.split(';')[0] }] };
         chat.skill = null;
         return draft;
@@ -622,7 +626,7 @@ function Chat({ args }) {
             const draft = await voiceDraft(blob, voice.recording.extension);
             if (!draft) return App.toast(i18n('chat.voiceNoSpeech'), 'warning');
             // Same road as a typed message: now, or after the answer coming.
-            if (!chat.sending && chat.loaded && !viewing()) send(draft.text, draft.attachments, true);
+            if (!chat.sending && chat.loaded && !viewing()) send(draft.text, draft.attachments, true, draft.language);
             else {
                 queue.push(draft);
                 chat.stick = true;

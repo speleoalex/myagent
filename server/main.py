@@ -72,7 +72,7 @@ from app.icon_tint import icon_bytes
 from app.plugins import load_plugins, start_plugins, stop_plugins
 from app.routers import (addons, agents, tools, llm_models, chat, mcp, system, sessions,
                          autonomy, files, index, memory, plugins, privacy as privacy_router,
-                         restore, skills, tasks)
+                         restore, skills, tasks, voices as voices_router)
 from app.engine import privacy
 from app.storage.attachments import remove_orphan_chat_files
 
@@ -387,6 +387,7 @@ app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
 app.include_router(mcp.router, prefix="/api/mcp", tags=["mcp"])
 app.include_router(sessions.router, prefix="/api/sessions", tags=["sessions"])
 app.include_router(privacy_router.router, prefix="/api/system/privacy", tags=["privacy"])
+app.include_router(voices_router.router, prefix="/api/system/voices", tags=["voices"])
 app.include_router(system.router, prefix="/api/system", tags=["system"])
 app.include_router(autonomy.router, prefix="/api/autonomy", tags=["autonomy"])
 app.include_router(index.router, prefix="/api/index", tags=["index"])

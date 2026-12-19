@@ -1339,11 +1339,31 @@ sentence from `POST /api/chat/speak` as soon as it is complete. The WAVs are
 scheduled back to back on one `AudioContext`, so the first sentence plays while
 the model is still writing and there is no gap between the next ones. The server
 reads with Piper (`piper-tts`, installed by `install.sh`) and a voice from
-`$MYAGENT_HOME/cache/voices` (offered by `install.sh` for the machine's
-language): the first voice, by name, of the UI's language. Without one, the
-page uses the browser's `speechSynthesis`, and only if the browser has a voice
-(Chromium on Linux may expose the API with none behind it, and an utterance
-there never ends). `capabilities.speak` lists the languages the server reads.
+`$MYAGENT_HOME/cache/voices`. The reply is read in the language the user spoke,
+when the turn was a voice message (`POST /api/chat/transcribe` returns the
+language whisper heard), else in the UI's: an Italian UI answered in English
+must not be read by an Italian voice. Without a server voice for that language,
+the page uses the browser's `speechSynthesis`, but only if the browser has a
+voice (Chromium on Linux may expose the API with none behind it, and an
+utterance there never ends). `capabilities.speak` lists the languages the
+server reads.
+
+Settings -> General -> Voice manages the voices (`app/voices.py`, routes under
+`/api/system/voices`). It lists the installed voices, plays a sample sentence
+(`/api/chat/speak` with `voice`) and deletes a voice. It also sets which voice
+reads each language, the `voices` setting saved with the page: without a choice,
+or when the chosen voice was deleted, the first voice by name reads, and the
+setting is not rewritten. *Add a voice* asks Hugging Face for the catalog
+(`rhasspy/piper-voices`, `voices.json`), only when the button is pressed: it is
+a request to a third party, so it never runs at startup or on a timer. The page
+filters the catalog by language and plays each voice's sample from Hugging
+Face, again only on a click. One voice downloads at a time, in the background,
+and the page polls the progress: a voice is 20-140 MB. Each voice downloads its
+`.onnx.json` first, then its `.onnx` through a `.part` file, so an interrupted
+download never leaves a voice that seems installed. `install.sh` offers the
+first voice through the same code (`python -m app.voices download <name>`). The
+voice satellite keeps its own copy, because a standalone client cannot import
+the app.
 
 Piper runs inside the server process, unlike whisper: loading a voice costs
 0.9 s and reading a sentence 0.07-0.3 s, so a subprocess per sentence would

@@ -7,7 +7,7 @@ import logging
 import re
 from functools import partial
 
-from app import config, skills, speech
+from app import config, skills, speech, voices
 from app.engine.agent_router import AUTO, invocation_agent, resolve_auto
 from app.engine.channel_turn import run_channel_turn
 from app.engine.session_turn import make_web_drive, mark_foreign_if_auto
@@ -312,7 +312,7 @@ async def chat_capabilities(request: Request, agent_id: str = "",
            "transcribe": speech.transcription_available(request.app.state.tool_registry),
            # Languages the server reads replies in; the page uses the browser's
            # voice for any other.
-           "speak": speech.voice_languages(),
+           "speak": voices.languages(),
            # Whether the composer offers the device's own tools (screen,
            # position, camera): the agent's switch. Auto picks the agent per
            # message, so there it is enough that one of them accepts.
@@ -464,7 +464,8 @@ async def chat_attachment(request: Request, name: str = "file") -> dict:
 async def chat_transcribe(req: TranscribeRequest, request: Request) -> dict:
     """A voice message from the chat's microphone, as text. The client then
     sends the turn with it, the recording attached and ``transcribed`` set.
-    ``text`` is "" when no speech was recognized."""
+    ``text`` is "" when no speech was recognized; ``language`` is the one it
+    was transcribed in, which the page reads the reply in."""
     registry = request.app.state.tool_registry
     if not speech.transcription_available(registry):
         raise HTTPException(503, "Speech transcription is not installed")
@@ -482,19 +483,19 @@ async def chat_transcribe(req: TranscribeRequest, request: Request) -> dict:
     ext = _VOICE_EXT.get(container.group(1).lower() if container else "", ".webm")
     privacy.from_session(request.app.state.sessions.get_current())  # see chat_attachment
     try:
-        text = await speech.transcribe(registry, content, "voice" + ext,
-                                      req.language.strip()[:8] or None)
+        text, heard = await speech.transcription(registry, content, "voice" + ext,
+                                                 req.language.strip()[:8] or None)
     except Exception as e:
         log.warning("Chat transcription failed: %s", e)
         raise HTTPException(502, "Transcription failed")
-    return {"text": text}
+    return {"text": text, "language": heard}
 
 
 @router.post("/speak")
 async def chat_speak(req: SpeakRequest) -> Response:
-    """Read ``text`` aloud with the server's Piper voice for ``language``:
-    the WAV the page plays. 404 when no voice speaks that language, so the
-    page falls back to the browser's own."""
+    """Read ``text`` aloud with the server's Piper voice for ``language``, or
+    with ``voice`` (Settings trying one): the WAV the page plays. 404 when there
+    is no such voice, so the page falls back to the browser's own."""
     text = req.text.strip()
     # Piper writes no audio for text without a letter or a digit, and an empty
     # WAV is an error to the browser's decoder rather than silence.
@@ -502,10 +503,10 @@ async def chat_speak(req: SpeakRequest) -> Response:
         raise HTTPException(400, "Nothing to read")
     if len(text) > speech.MAX_SPEAK_CHARS:
         raise HTTPException(413, "Text too long")
-    if not speech.voice_languages():
+    if not voices.languages():
         raise HTTPException(503, "Speech synthesis is not installed")
     try:
-        audio = await asyncio.to_thread(speech.synthesize, text, req.language)
+        audio = await asyncio.to_thread(speech.synthesize, text, req.language, req.voice)
     except LookupError as e:
         raise HTTPException(404, str(e))
     except Exception as e:

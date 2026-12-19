@@ -140,6 +140,149 @@ function ThisServer({ s, info }) {
     <//>`;
 }
 
+/** @typedef {{ name: string, language: string, size: number }} InstalledVoice
+ *  @typedef {{ name: string, language: string, quality: string, size: number | null, sample: string }} CatalogVoice */
+
+const VOICE_QUALITY = { x_low: 'settings.voiceQualityXLow', low: 'settings.voiceQualityLow',
+                        medium: 'settings.voiceQualityMedium', high: 'settings.voiceQualityHigh' };
+
+/** it_IT-paola-medium -> "Paola"; a voice dropped in by hand keeps its name.
+ *  @param {string} name */
+const voiceTitle = name => {
+    const speaker = name.split('-')[1];
+    return speaker ? speaker.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) : name;
+};
+
+/** it_IT-paola-medium -> "italiano (Italia) · media · 60.3 MB".
+ *  @param {string} name @param {number | null} size */
+function voiceDetail(name, size) {
+    const [locale, , quality] = name.split('-');
+    let language = '';
+    try {
+        language = new Intl.DisplayNames([I18n.locale], { type: 'language' }).of(locale.replace('_', '-')) || '';
+    } catch { /* not a Piper name */ }
+    return [language, VOICE_QUALITY[quality] && i18n(VOICE_QUALITY[quality]), size && formatBytes(size)]
+        .filter(Boolean).join(' · ');
+}
+
+/** The voices the server reads replies with: the installed ones, which one
+ *  reads each language (a setting, saved with the page), and new ones from
+ *  the catalog on Hugging Face, asked for only when the button is pressed.
+ *  @param {{ s: ReturnType<typeof useSettings> }} props */
+function Voices({ s }) {
+    const [state, reload] = useApi('/system/voices');
+    const [catalog, setCatalog] = useState(/** @type {CatalogVoice[] | null} */ (null));
+    const [asking, setAsking] = useState(false);
+    const [language, setLanguage] = useState(I18n.locale);
+    const player = useRef(/** @type {HTMLAudioElement | null} */ (null));
+    const seen = useRef('');
+    const job = state?.download || {};
+    const running = job.state === 'running';
+    useInterval(reload, running ? 1000 : 0);
+    useEffect(() => {
+        if (seen.current === 'running' && job.state === 'done') App.toast(i18n('settings.voiceDownloaded', { name: job.name }));
+        seen.current = job.state;
+    }, [job.state]);
+    if (!state) return null;
+
+    /** @type {InstalledVoice[]} */
+    const installed = state.installed;
+    const chosen = s.draft.voices || {};
+    // voice_for() in server/app/voices.py, on the draft: the chosen voice,
+    // else the first by name.
+    const reads = (/** @type {InstalledVoice} */ voice) => {
+        const names = installed.filter(other => other.language === voice.language).map(other => other.name);
+        return voice.name === (names.includes(chosen[voice.language]) ? chosen[voice.language] : names[0]);
+    };
+    const play = async (/** @type {string} */ source) => {
+        player.current?.pause();
+        const audio = player.current = new Audio(source);
+        if (source.startsWith('blob:')) audio.onended = () => URL.revokeObjectURL(source);
+        await audio.play().catch(error => App.toast(error.message, 'danger'));
+    };
+    // A sentence in the voice's own language when the UI has one.
+    const tryVoice = async (/** @type {string} */ name) => {
+        const text = I18n.translations[name.split('_')[0]]?.['settings.voiceSample'] || i18n('settings.voiceSample');
+        try {
+            const response = await fetch(App.apiUrl('/chat/speak'), {
+                method: 'POST', headers: { 'Content-Type': 'application/json', ...App.authHeaders() },
+                body: JSON.stringify({ text, voice: name }),
+            });
+            if (!response.ok) throw new Error(App.errorText(await response.text()) || `HTTP ${response.status}`);
+            await play(URL.createObjectURL(await response.blob()));
+        } catch (error) {
+            App.toast(error.message, 'danger');
+        }
+    };
+    const remove = async (/** @type {string} */ name) => {
+        if (!await confirmDialog({ text: i18n('settings.voiceConfirmDelete', { name }), action: i18n('common.delete'), danger: true })) return;
+        await App.api('DELETE', `/system/voices/${encodeURIComponent(name)}`).catch(error => App.toast(error.message, 'danger'));
+        reload();
+    };
+    const download = async (/** @type {string} */ name) => {
+        await App.api('POST', '/system/voices/download', { name }).catch(error => App.toast(error.message, 'danger'));
+        reload();
+    };
+    const toggleCatalog = async () => {
+        if (catalog) return setCatalog(null);
+        setAsking(true);
+        try {
+            setCatalog(await App.api('GET', '/system/voices/catalog'));
+        } catch (error) {
+            App.toast(error.message, 'danger');
+        }
+        setAsking(false);
+    };
+
+    const progress = job.total ? `${Math.floor(job.done * 100 / job.total)} %` : job.done ? formatBytes(job.done) : '';
+    const languageName = (/** @type {string} */ code) => new Intl.DisplayNames([I18n.locale], { type: 'language' }).of(code) || code;
+    const languages = catalog ? [...new Set(catalog.map(voice => voice.language))]
+        .sort((a, b) => languageName(a).localeCompare(languageName(b))) : [];
+    const shown = catalog?.filter(voice => voice.language === language) || [];
+    const has = (/** @type {string} */ name) => installed.some(voice => voice.name === name);
+
+    return html`<${Section} icon="bi-soundwave" title=${i18n('settings.voice')}>
+        <p class="form-text mt-0">${i18n(state.available ? 'settings.voiceHint' : 'settings.voiceNoPiper')}</p>
+        ${state.available && html`
+            <${PackageList} empty=${i18n('settings.voiceNone')} rows=${installed.map(voice => html`
+                <${PackageRow} key=${voice.name} title=${voiceTitle(voice.name)} detail=${voiceDetail(voice.name, voice.size)}
+                        badge=${reads(voice) && ['success', 'settings.voiceReads']}>
+                    ${!reads(voice) && html`<button type="button" class="btn btn-outline-primary"
+                            onClick=${() => s.set('voices', { ...chosen, [voice.language]: voice.name })}>${i18n('settings.voiceUse')}</button>`}
+                    <button type="button" class="btn btn-outline-secondary" onClick=${() => tryVoice(voice.name)}>
+                        <i class="bi bi-play-fill"></i> ${i18n('settings.voiceTry')}</button>
+                    <button type="button" class="btn btn-outline-danger" aria-label=${i18n('common.delete')} title=${i18n('common.delete')}
+                            onClick=${() => remove(voice.name)}><i class="bi bi-trash"></i></button>
+                <//>`)} />
+            ${running && html`<p class="small">${i18n('settings.voiceDownloading', { name: job.name, progress })}</p>`}
+            ${job.state === 'error' && html`<p class="small text-danger">${job.name}: ${job.error}</p>`}
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <button type="button" class="btn btn-outline-primary" disabled=${asking} onClick=${toggleCatalog}>
+                    <i class=${'bi ' + (catalog ? 'bi-x-lg' : 'bi-plus-lg')}></i> ${i18n(catalog ? 'common.close' : 'settings.voiceAdd')}</button>
+                ${asking ? html`<${Spinner} />`
+                    : !catalog && html`<span class="form-text mt-0">${i18n('settings.voiceAddHint')}</span>`}
+            </div>
+            ${catalog && html`<div class="inset mt-3">
+                <${Field} label=${i18n('settings.language')}>
+                    <select class="form-select" value=${language} onChange=${e => setLanguage(e.target.value)}>
+                        ${!languages.includes(language) && html`<option value=${language}>${languageName(language)}</option>`}
+                        ${languages.map(code => html`<option value=${code}>${languageName(code)}</option>`)}
+                    </select>
+                <//>
+                <${PackageList} empty=${i18n('settings.voiceNoneInLanguage')} rows=${shown.map(voice => html`
+                    <${PackageRow} key=${voice.name} title=${voiceTitle(voice.name)} detail=${voiceDetail(voice.name, voice.size)}
+                            badge=${has(voice.name) && ['success', 'settings.voiceInstalled']}>
+                        <button type="button" class="btn btn-outline-secondary" onClick=${() => play(voice.sample)}>
+                            <i class="bi bi-play-fill"></i> ${i18n('settings.voiceListen')}</button>
+                        ${!has(voice.name) && (running && job.name === voice.name
+                            ? html`<span class="small">${progress}</span>`
+                            : html`<button type="button" class="btn btn-outline-primary" disabled=${running}
+                                    onClick=${() => download(voice.name)}><i class="bi bi-download"></i> ${i18n('settings.voiceDownload')}</button>`)}
+                    <//>`)} />
+            </div>`}`}
+    <//>`;
+}
+
 function Settings() {
     const s = useSettings();
     const look = useLook();
@@ -162,7 +305,8 @@ function Settings() {
         ${ready && html`
             <${InstallApp} />
             <${Appearance} look=${look} />
-            <${ThisServer} s=${s} info=${info} />`}
+            <${ThisServer} s=${s} info=${info} />
+            <${Voices} s=${s} />`}
     <//>`;
 }
 
