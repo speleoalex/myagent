@@ -323,8 +323,10 @@ What the user sees, and what each feature does not cover, is in
 - **The detector** (`app/engine/pii_detect.py`), when the method is not
   `rules`, runs inside `privacy.mask_call` before masking: the payload in
   paragraphs (`pieces`), each read once per detector and cached by hash, by
-  rizzo-pii in-process (`pii_ner.py`, onnxruntime + tokenizers, files pinned
-  to one revision and checked by sha256 in `config.PII_MODEL_DIR`) and/or a
+  rizzo-pii in-process (`pii_ner.py`, onnxruntime + tokenizers; tokenizer
+  from one Hugging Face revision, model as an int8 quantization of it
+  published as a release asset, all checked by sha256 into
+  `config.PII_MODEL_DIR`) and/or a
   local chat model (`_ask`: a `ContextVar` keeps `masks()` false for that
   call, `LLMProvider.response_format` holds it to a JSON schema on local
   servers, and `parse` keeps only values really in the text). Its findings

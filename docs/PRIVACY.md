@@ -93,7 +93,7 @@ rules and the dictionary, which always run:
 | Method | What it adds | What it costs |
 |---|---|---|
 | Rules and dictionary only | nothing (the default) | nothing |
-| NER model | [rizzo-pii-0.3B](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B), a model for Italian personal data, run inside MyAgent on the CPU | 1.2 GB downloaded once, about 0.8 GB of memory while loaded; on a laptop CPU 20-50 ms per sentence, under a second for 6,000 characters |
+| NER model | [rizzo-pii-0.3B](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B), a model for Italian personal data, run inside MyAgent on the CPU | 340 MB downloaded once, about 0.7 GB of memory while loaded; on a laptop CPU 15-30 ms per sentence, under a second for 6,000 characters |
 | Local model | one of your local chat models reads each new text and lists the names, addresses, places, organizations and document numbers in it | with a 4B model on a laptop GPU about 3 seconds per sentence, 7 for 6,000 characters |
 | Both | the two together: they miss different things | the sum |
 
@@ -117,7 +117,11 @@ rules and the dictionary, which always run:
   Diagnostics* shows the reason until it works again.
 
 rizzo-pii downloads when you choose its method and save, or from
-`install.sh`. Its files are pinned to one revision and checked by sha256.
+`install.sh`: the tokenizer from one pinned revision on Hugging Face, the
+model as an int8 copy of that revision published with MyAgent's
+[releases](https://github.com/speleoalex/myagent/releases), a quarter of the
+original's size with the same findings on our tests. Every file is checked by
+sha256.
 
 **Proposals.** What a detector finds and the dictionary does not hold yet is
 listed under *Proposals*, with how many times it was seen. *Add* puts it in

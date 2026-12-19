@@ -1,10 +1,18 @@
 """rizzo-pii-0.3B in this process: the "ner" method of app.engine.pii_detect.
 
 A token classifier for personal data in Italian text (MIT, ModernBERT), run
-with onnxruntime and the tokenizers package, no torch. Its files come from one
-pinned revision, checked by sha256 while they download into
-config.PII_MODEL_DIR. Nothing is fetched unless the method is chosen in
-Settings -> Privacy or install.sh is told to (``--download`` below).
+with onnxruntime and the tokenizers package, no torch. Its files are pinned
+and checked by sha256 while they download into config.PII_MODEL_DIR. Nothing
+is fetched unless the method is chosen in Settings -> Privacy or install.sh is
+told to (``--download`` below).
+
+The model is a dynamic int8 quantization of the revision's onnx/model.onnx,
+published once as a release asset of MyAgent: the same findings as the
+1.2 GB original on our measure, 2-3 times faster, a quarter of the download.
+Quantizing needs the onnx package and about 6 GB of memory, which a small
+node has not; the result is deterministic, so a new REVISION means quantizing
+once (onnxruntime.quantization.quantize_dynamic, weight_type QInt8) and
+publishing a new asset. The release notes hold the command and the license.
 """
 from __future__ import annotations
 
@@ -22,14 +30,20 @@ log = logging.getLogger(__name__)
 
 REPO = "rizzoaiacademy/rizzo-pii-0.3B"
 REVISION = "c21b36ac2784f837737a408be9f5273ea48847e4"
-#: path in the repository -> (bytes, sha256)
+_HF = f"https://huggingface.co/{REPO}/resolve/{REVISION}/"
+_RELEASE = ("https://github.com/speleoalex/myagent/releases/download/"
+            "rizzo-pii-0.3B-int8-c21b36a/rizzo-pii-0.3B-int8.onnx")
+MODEL = "model.int8.onnx"
+#: file in PII_MODEL_DIR -> (url, bytes, sha256)
 FILES = {
-    "config.json": (3137, "6b9d5bdd4a194d40fb40c53fdc302e225514cd7940d97f657c4082454ee7e91b"),
-    "tokenizer.json": (34363286, "a0ab5772a8c5450f45a66c95985d6df2205bf09449ba7ff7bb46de034eaa118a"),
-    "onnx/model.onnx": (568606, "9d0fcfa86ec0751ecb737bb51d882be723c9998d4872137570bb4b5c5a02effe"),
-    "onnx/model.onnx_data": (1230259200, "dc7dbe401863292ebf1e7e396fd438424891b83fc6f2b877247b2550a7418b24"),
+    "config.json": (_HF + "config.json", 3137,
+                    "6b9d5bdd4a194d40fb40c53fdc302e225514cd7940d97f657c4082454ee7e91b"),
+    "tokenizer.json": (_HF + "tokenizer.json", 34363286,
+                       "a0ab5772a8c5450f45a66c95985d6df2205bf09449ba7ff7bb46de034eaa118a"),
+    MODEL: (_RELEASE, 308531918,
+            "2da2495b040f9df58941fb0443df5207384b02c695c2f2375db3a1b9ac2817d4"),
 }
-SIZE = sum(size for size, _ in FILES.values())
+SIZE = sum(size for _, size, _ in FILES.values())
 
 #: rizzo-pii's labels as masking kinds. DATE, TIME, AGE, AMOUNT and GENDER
 #: are left out on purpose: they are the substance of most tasks.
@@ -66,7 +80,7 @@ def packages_ok() -> bool:
 def ready() -> bool:
     return all((config.PII_MODEL_DIR / name).is_file()
                and (config.PII_MODEL_DIR / name).stat().st_size == size
-               for name, (size, _) in FILES.items())
+               for name, (_, size, _) in FILES.items())
 
 
 def status() -> dict:
@@ -87,8 +101,8 @@ def start_download() -> None:
 def download() -> None:
     error = None
     try:
-        for name, (size, sha256) in FILES.items():
-            _fetch(name, size, sha256)
+        for name, (url, size, sha256) in FILES.items():
+            _fetch(name, url, size, sha256)
     except Exception as e:      # the network, the disk, a checksum
         log.warning("privacy: rizzo-pii download failed: %r", e)
         error = str(e) or repr(e)
@@ -96,7 +110,7 @@ def download() -> None:
         _state.update(running=False, error=error)
 
 
-def _fetch(name: str, size: int, sha256: str) -> None:
+def _fetch(name: str, url: str, size: int, sha256: str) -> None:
     target = config.PII_MODEL_DIR / name
     if target.is_file() and target.stat().st_size == size:
         with _state_lock:
@@ -105,7 +119,6 @@ def _fetch(name: str, size: int, sha256: str) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_name(target.name + ".part")
     digest = hashlib.sha256()
-    url = f"https://huggingface.co/{REPO}/resolve/{REVISION}/{name}"
     with urllib.request.urlopen(url, timeout=60) as response, open(part, "wb") as out:
         while chunk := response.read(1 << 20):
             digest.update(chunk)
@@ -125,7 +138,7 @@ def _load():
     # Half the cores: the turn, the web server and a local model share them.
     options.intra_op_num_threads = max(1, (os.cpu_count() or 2) // 2)
     session = onnxruntime.InferenceSession(
-        str(config.PII_MODEL_DIR / "onnx" / "model.onnx"), options,
+        str(config.PII_MODEL_DIR / MODEL), options,
         providers=["CPUExecutionProvider"])
     tokenizer = Tokenizer.from_file(str(config.PII_MODEL_DIR / "tokenizer.json"))
     id2label = json.loads((config.PII_MODEL_DIR / "config.json").read_text())["id2label"]

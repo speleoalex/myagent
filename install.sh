@@ -673,12 +673,12 @@ if "$VENV/bin/python" -c "import onnxruntime, PIL, numpy" >/dev/null 2>&1; then
 fi
 
 # rizzo-pii, the privacy masking's in-process detector (Settings -> Privacy),
-# offered like the models above: 1.2 GB from one pinned revision, checked by
-# sha256. Choosing the method in Settings downloads it anyway; offering it here
-# only spares the wait. Run from server/ so `app` imports, as the service user.
+# offered like the models above: 340 MB, pinned and checked by sha256.
+# Choosing the method in Settings downloads it anyway; offering it here only
+# spares the wait. Run from server/ so `app` imports, as the service user.
 if "$VENV/bin/python" -c "import onnxruntime, tokenizers, numpy" >/dev/null 2>&1 \
-        && [ ! -f "${MYAGENT_CACHE:-$STATE_HOME/cache}/models/rizzo-pii/onnx/model.onnx_data" ]; then
-    if ask "Download rizzo-pii for the privacy masking now (1.2 GB)?"; then
+        && [ ! -f "${MYAGENT_CACHE:-$STATE_HOME/cache}/models/rizzo-pii/model.int8.onnx" ]; then
+    if ask "Download rizzo-pii for the privacy masking now (340 MB)?"; then
         PII_OK=1
         if [ "$RUN_USER" != "$(id -un)" ]; then
             (cd "$INSTALL_DIR/server" && sudo -u "$RUN_USER" MYAGENT_HOME="$STATE_HOME" \
