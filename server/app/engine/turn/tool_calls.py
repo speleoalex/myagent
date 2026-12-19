@@ -1,6 +1,6 @@
 """The shape of a tool call: its name, arguments and dedup key; whether a
 reply's text holds a call that did not parse; which calls of a reply were
-already made this turn.
+already made this turn, and which may be made again.
 """
 from __future__ import annotations
 
@@ -67,6 +67,24 @@ def tool_call_key(tc: dict) -> tuple[str, str]:
         return (name, json.dumps(args, sort_keys=True))
     except (json.JSONDecodeError, TypeError):
         return (name, str(raw))
+
+
+def answer_may_change(definition: dict | None, args: dict, result: str,
+                      device_tool: bool) -> bool:
+    """Whether running this call again could answer something else, so a
+    repeat is run instead of dropped (until it gets the same answer twice,
+    see ToolRound._run_calls). A failure: "busy, retry in 10 seconds" must not
+    become the final answer. A device tool: the screen a minute later is a
+    new question. A call its tool.json declares ``volatile``: ``true`` for the
+    whole tool, or argument values (``{"action": ["status"]}``), because the
+    printer that reads its status also prints, and a print must not repeat."""
+    if device_tool or result.lstrip().startswith("ERROR"):
+        return True
+    volatile = (definition or {}).get("volatile")
+    if isinstance(volatile, dict):
+        return any(isinstance(values, list) and args.get(name) in values
+                   for name, values in volatile.items())
+    return volatile is True
 
 
 def looks_like_tool_call(content: str, tool_defs: list[dict]) -> bool:

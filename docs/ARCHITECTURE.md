@@ -75,8 +75,11 @@ serves them.
 
 ## Executor details (`server/app/engine/executor.py`, `server/app/engine/turn/`)
 
-- **Tool-call deduplication** — identical consecutive tool calls are skipped
-  to prevent loops.
+- **Tool-call deduplication** — a call that already succeeded in the turn
+  with the same arguments is not run again, also with other calls in between
+  (A, B, A). A call whose answer can change runs again until it gets the same
+  answer twice: a failed call, a device tool, a call its tool declares
+  `volatile` ([TOOLS.md](TOOLS.md)).
 - **Two temperatures** — `temperature` for tool-calling decisions,
   `response_temperature` for the final answer. The switch happens only when no
   further tool call is possible (tool budget spent, or last iteration): after a

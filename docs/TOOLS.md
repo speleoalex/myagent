@@ -87,6 +87,7 @@ What lending reaches is in [SECURITY.md](SECURITY.md).
 | `delivery` | `false` | `true` = this tool produces a turn's artifact, so it is the one tool a turn out of budget may still call (see below) |
 | `keeps_running` | `false` | `true` = the tool leaves a process running between calls (`browser` and its Chrome). Such a tool cannot work in a [sandbox](SECURITY.md#sandboxed-agents), which kills everything a tool started when the call ends: a sandboxed agent that calls it gets an error |
 | `restore_point` | `false` | `true` = the tool changes MyAgent itself (`manage_tools`, `manage_agents`, `manage_code`, `manage_addons`, `manage_mcp`). Every turn of an agent that holds it takes a [restore point](CONFIGURATION.md#restore-points) before its first tool call, so whatever that turn changes, with this tool or with the shell, can be undone. In a turn from a messaging channel the tool is neither offered nor run, and it is never lent to a web chat ([Security](SECURITY.md)) |
+| `volatile` | `false` | the same call can answer something else later in the turn (a printer's status, a thermostat). `true` for every call of the tool, or argument values: `{"action": ["status"]}`. Such a call runs again when repeated, until it gets the same answer twice; any other call that succeeded is not run twice with the same arguments. Never list an action with side effects: `print` would print twice |
 | `config` | none | settings the user fills in on the Tools page (servers, accounts, passwords); see below |
 | `needs` | none | setup without which the tool can only fail: `library` (a non-empty library, or the agent's own folder) or `image_model` (an image model chosen in Settings). While it is missing the tool is left out of the agent directory that Auto and `call_agent` read, and an agent with no other tool is not offered at all. The agent's own turn still gets the tool, whose error says what to set up |
 
@@ -566,8 +567,8 @@ What to know:
 - **The screen is shared until you stop it**, from its label, the menu or the
   browser's own button, and never survives a page reload. Position and camera
   come back on after a reload, because the browser remembers their permission.
-- **A device tool is never treated as a repeated call.** The screen a minute
-  later is a new question.
+- **A device tool runs again when called again.** The screen a minute later
+  is a new question. Only the same answer twice stops the repeats.
 - **A picture stays in front of the model for one round**, then it is replaced
   by a placeholder, so a long turn does not carry it at every step. The model
   can ask for a new one.

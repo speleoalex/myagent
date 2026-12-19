@@ -35,8 +35,12 @@ class TurnState:
     total_tool_calls: int = 0
     # Rich recursive trace (full results + sub-agents).
     trace_steps: list[dict] = field(default_factory=list)
-    # (name, args) keys already run.
+    # (name, args) keys already run: a repeat is dropped before it runs.
     executed_calls: set[tuple] = field(default_factory=set)
+    # The last answer of each key whose answer may change (a failure, a
+    # device tool, a volatile call): the same answer twice puts the key in
+    # executed_calls.
+    last_answers: dict[tuple, str] = field(default_factory=dict)
     # Keys the demotion pass has granted ONE re-execution to, because their
     # result is no longer in the payload (see _fit_context), plus the keys
     # that already used their grant and must not be demoted again.

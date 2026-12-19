@@ -17,8 +17,8 @@ from app.engine import embedding, imagegen, prompts, trace
 from app.engine.turn.limits import budget_warn_at
 from app.engine.turn.permissions import FROM_CHANNEL, changes_myagent
 from app.engine.turn.state import TurnState
-from app.engine.turn.tool_calls import (ACTIVATE_TOOLS, parsed_args, tool_call_args,
-                                        tool_call_key, tool_call_name)
+from app.engine.turn.tool_calls import (ACTIVATE_TOOLS, answer_may_change, parsed_args,
+                                        tool_call_args, tool_call_key, tool_call_name)
 from app.storage.sessions import DELEGATION_TOOL, now_iso as _now_iso
 from app.tools import resources as resource_channel
 from app.tools.registry import ToolRegistry
@@ -167,16 +167,15 @@ class ToolRound:
             if self._device_tools.get(func_name) == "image":
                 turn.round_images += step_resources
 
-            # A call that FAILED has not been answered, so it must stay
-            # retryable: a dedup on (name, args) alone made a tool's own
-            # "busy, retry in 10 seconds" the final answer. The turn's
-            # max_tool_calls is what bounds the retries.
-            #
-            # A device tool reads the world as it is now (the screen, the
-            # position): the same call a minute later is a new question.
-            if (not result.lstrip().startswith("ERROR")
-                    and func_name not in self._device_tools):
-                turn.executed_calls.add(tool_call_key(tc))
+            # A call whose answer may change stays runnable until it gets the
+            # same answer twice: that is the loop, not the world changing.
+            key = tool_call_key(tc)
+            if (not answer_may_change(self.tool_registry.get_definition(func_name),
+                                      func_args, result, func_name in self._device_tools)
+                    or turn.last_answers.get(key) == result):
+                turn.executed_calls.add(key)
+            else:
+                turn.last_answers[key] = result
             result = self._result_notes(turn, func_name, result,
                                         call_idx == len(tool_calls) - 1, callable_defs)
             # Rich trace step (full result + the sub-agent trace
