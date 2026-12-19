@@ -220,9 +220,12 @@ h1, h2, h3, h4, h5, h6,
 }
 /* components/tabs.js: the lists of one area as a segmented control, the lit
    one raised onto a surface. One row always: the pills that do not fit go in
-   its "⋯" menu, which the component places as fixed, since the row clips. */
+   its "⋯" menu, which the component places as fixed, since the row clips.
+   The row is as wide as the sections under it (up to the list's "add"
+   button), the menu at its end. */
 .page-tabs {
     display: flex;
+    flex-grow: 1;
     position: relative;
     max-width: 100%;
     overflow: hidden;
@@ -230,6 +233,9 @@ h1, h2, h3, h4, h5, h6,
     padding: 0.25rem;
     border-radius: calc(var(--bs-border-radius) + 0.25rem);
     background: var(--bs-tertiary-bg);
+}
+.page-tabs > .dropdown {
+    margin-left: auto;
 }
 /* A pill in the menu stays in the row, unseen, so it can be measured. */
 .page-tabs .page-tab-out {
