@@ -187,7 +187,14 @@ async def _run(method: str, key: tuple, texts: list[str], compute, found: dict,
         if len(results) < len(missing):
             degraded = True
         for text, pairs in results.items():
-            pairs = tuple((v, k) for v, k in pairs if accept(v, k))
+            kept = tuple((v, k) for v, k in pairs if accept(v, k))
+            # More refused than kept: the model copied the text, word by
+            # word, instead of listing what is in it (the 4B on the Orin, on
+            # a line of code). Nothing in it is trusted.
+            if len(pairs) - len(kept) > max(3, len(kept)):
+                trace.log(f"privacy detect: {len(pairs)} values, the text copied: dropped")
+                kept = ()
+            pairs = kept
             _cache[keys[text]] = pairs
             for value, kind in pairs:
                 fresh.setdefault(value, kind)

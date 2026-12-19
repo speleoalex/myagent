@@ -480,9 +480,12 @@ INTROSPECTION = (
 
 #: The local model that finds personal data for the privacy masking
 #: (engine/pii_detect.py). One line: the answer is also held to a JSON schema
-#: where the server takes one, and checked against the text either way.
+#: where the server takes one, and checked against the text either way. The
+#: empty answer is spelled out: without it the 4B on the Orin, given a line of
+#: code, listed every word of it as a name (10 wrong values on 12 sentences,
+#: 1 with it; on the laptop 2 and 4).
 PII_DETECT = (
     "Copy from the user's text every name of a person, street address, place, "
     'organization and document number. JSON only: {"found": [{"text": "...", '
-    '"kind": "NAME|ADDRESS|PLACE|ORG|ID"}]}'
+    '"kind": "NAME|ADDRESS|PLACE|ORG|ID"}]} Nothing found: {"found": []}'
 )
