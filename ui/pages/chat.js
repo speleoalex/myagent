@@ -22,14 +22,9 @@ const PASTE_AS_FILE = 4000;
 // A voice message stops by itself here: whisper on a CPU takes about a third of
 // the recording's length, and a forgotten microphone should not cost minutes.
 const MAX_VOICE_SECONDS = 120;
-// What MediaRecorder can produce, in order of preference: Chrome and Firefox
-// record webm/opus, Safari mp4/aac. The name's extension follows the container.
-const VOICE_TYPES = [['audio/webm;codecs=opus', 'webm'], ['audio/ogg;codecs=opus', 'ogg'], ['audio/mp4', 'm4a']];
 // The skills before GET /chat/inject answers: one list, so the messages
 // (memoized on their props) are not redrawn for a new empty one.
 const NO_SKILLS = [];
-// The browser lets a page open the microphone only on https or localhost.
-const canRecord = () => window.isSecureContext && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
 
 /* Messages written while an answer is still coming: {key, text, attachments, transcribed},
  * sent one by one as each answer ends. Outside the component, so leaving the
@@ -104,7 +99,7 @@ function Chat({ args }) {
             agents: undefined, models: [], sessions: undefined, current: null,
             agentId: 'auto', urlAgentApplied: null, modelOverride: null, reasoning: null, mask: null, caps: null,
             messages: [], sessionId: null, storedAgent: '', live: false, sending: false,
-            attachments: [], pasted: 0, text: '', historyOpen: false, dragging: false, voice: null,
+            attachments: [], pasted: 0, text: '', historyOpen: false, dragging: false, voice: null, handsFree: null,
             turn: null, watch: null, stick: true, view: null, loaded: false,
             // The "+": the tools switched on for the chat, the skill picked
             // for the next message, GET /chat/inject, which panel is open,
@@ -149,6 +144,7 @@ function Chat({ args }) {
     const dropStreams = () => {
         clearTimeout(chat.jobsTimer);
         chat.jobsTimer = null;
+        stopHandsFree();
         Voice.stop();
         chat.turn?.abort();
         chat.turn = null;
@@ -226,18 +222,22 @@ function Chat({ args }) {
         if (Voice.current === answer.key) Voice.end();
         return answer;
     };
+    /** The lightbulb as sent: the chat's choice, else off while hands-free,
+     *  where a reply is heard only once the thinking is over. null = the
+     *  model's default. */
+    const reasoningChoice = () => chat.reasoning ?? (chat.handsFree && chat.caps?.reasoning ? false : null);
     const send = async (message, attachments = [], transcribed = false) => {
         if (chat.sending || !chat.loaded || viewing() || (!message && !attachments.length)) return;
         pushMessage({ role: 'user', key: messageKey(), text: message, attachments, transcribed, ts: localIso() });
         chat.sending = true;
         const controller = chat.turn = new AbortController();
-        const speak = Voice.enabled && Voice.available();
+        const speak = (Voice.enabled || !!chat.handsFree) && Voice.available();
         await runAnswer(fetch(App.apiUrl('/chat/stream'), {
             method: 'POST', signal: controller.signal,
             headers: { 'Content-Type': 'application/json', ...App.authHeaders() },
             body: JSON.stringify({
                 agent_id: chat.agentId, message, attachments: attachments.map(forSend), transcribed,
-                model_override: chat.modelOverride, reasoning: chat.reasoning, mask: chat.mask, spoken: speak,
+                model_override: chat.modelOverride, reasoning: reasoningChoice(), mask: chat.mask, spoken: speak,
                 device: chat.caps?.device_tools ? DeviceTools.declaration() : null, tools: chat.tools,
             }),
         }), controller, speak);
@@ -576,57 +576,51 @@ function Chat({ args }) {
      * `transcribed` tells the model the text may be misheard. */
 
     const record = async () => {
-        if (chat.voice || viewing()) return;
+        if (chat.voice || chat.handsFree || viewing()) return;
         // A gesture: the spoken reply to this message plays long after it.
         Voice.unlock();
-        const type = VOICE_TYPES.find(([mime]) => MediaRecorder.isTypeSupported(mime));
         let stream;
         try {
-            stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+            stream = await Microphone.open();
         } catch (error) {
             App.toast(i18n('chat.voiceDenied', { error: error.message || error.name }), 'danger');
             return;
         }
-        // 32 kbps is plenty for speech, as voice notes use; Chrome's default of
-        // 128 kbps made every message four times heavier in the session file.
-        const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 32000, ...(type ? { mimeType: type[0] } : {}) });
-        const chunks = [];
-        const voice = chat.voice = { state: 'recording', recorder, started: Date.now(), cancelled: false,
-                                     extension: type ? type[1] : 'webm', ticker: setInterval(redraw, 1000), limit: null };
-        recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-        recorder.onstop = () => {
-            stream.getTracks().forEach(track => track.stop());
-            clearInterval(voice.ticker);
-            if (voice.cancelled) return;
-            transcribe(voice, new Blob(chunks, { type: recorder.mimeType || (type ? type[0] : 'audio/webm') }));
-        };
-        recorder.start();
-        voice.limit = setTimeout(() => stopVoice(false), MAX_VOICE_SECONDS * 1000);
+        const voice = chat.voice = { state: 'recording', stream, recording: Microphone.record(stream), started: Date.now(),
+                                     ticker: setInterval(redraw, 1000), limit: setTimeout(() => stopVoice(false), MAX_VOICE_SECONDS * 1000) };
         redraw();
     };
     /** Stop recording: `cancel` throws the recording away. */
-    const stopVoice = cancel => {
+    const stopVoice = async cancel => {
         const voice = chat.voice;
         if (!voice || voice.state !== 'recording') return;
         clearTimeout(voice.limit);
-        voice.cancelled = cancel;
+        clearInterval(voice.ticker);
         if (cancel) chat.voice = null;
         else voice.state = 'transcribing';
-        voice.recorder.stop();
         redraw();
+        const blob = await voice.recording.finish();
+        stopStream(voice.stream);
+        if (!cancel) transcribe(voice, blob);
+    };
+    /** The voice message `blob` holds: its transcript, the recording
+     *  attached. null when nothing was said. */
+    const voiceDraft = async (blob, extension) => {
+        const data = await readDataUrl(blob);
+        // The UI's language as a hint: whisper misreads short clips
+        // ("Ciao!" came out as Portuguese) unless told what to expect.
+        const result = await App.api('POST', '/chat/transcribe', { data, language: I18n.locale });
+        const text = (result?.text || '').trim();
+        if (!text) return null;
+        const draft = { key: messageKey(), text: skillText(text), transcribed: true,
+                        attachments: [{ name: `${i18n('chat.voiceFile')}.${extension}`, kind: 'audio', data, mime: blob.type.split(';')[0] }] };
+        chat.skill = null;
+        return draft;
     };
     const transcribe = async (voice, blob) => {
         try {
-            const data = await readDataUrl(blob);
-            // The UI's language as a hint: whisper misreads short clips
-            // ("Ciao!" came out as Portuguese) unless told what to expect.
-            const result = await App.api('POST', '/chat/transcribe', { data, language: I18n.locale });
-            const text = (result?.text || '').trim();
-            if (!text) return App.toast(i18n('chat.voiceNoSpeech'), 'warning');
-            const mime = blob.type.split(';')[0];
-            const draft = { key: messageKey(), text: skillText(text), transcribed: true,
-                            attachments: [{ name: `${i18n('chat.voiceFile')}.${voice.extension}`, kind: 'audio', data, mime }] };
-            chat.skill = null;
+            const draft = await voiceDraft(blob, voice.recording.extension);
+            if (!draft) return App.toast(i18n('chat.voiceNoSpeech'), 'warning');
             // Same road as a typed message: now, or after the answer coming.
             if (!chat.sending && chat.loaded && !viewing()) send(draft.text, draft.attachments, true);
             else {
@@ -637,6 +631,65 @@ function Chat({ args }) {
             App.toast(i18n('chat.voiceFailed', { error: error.message }), 'danger');
         } finally {
             if (chat.voice === voice) chat.voice = null;
+            redraw();
+        }
+    };
+
+    /* ---- hands-free ----------------------------------------------------
+     * The microphone stays open (lib/microphone.js) and every utterance is a
+     * voice message, sent at once and answered aloud. Talking over the reply
+     * holds it: if something was said, the reply stops and what was said
+     * goes next; if not (a cough, a door), the reply goes on. */
+
+    const handsFree = async () => {
+        if (chat.handsFree) return stopHandsFree();
+        if (chat.voice || viewing()) return;
+        // A gesture: the replies play long after it.
+        Voice.unlock();
+        // The lightbulb goes off (reasoningChoice) and comes back as it was,
+        // unless switched on meanwhile.
+        const hands = chat.handsFree = { listener: null, transcribing: 0, reasoning: chat.reasoning };
+        chat.reasoning = null;
+        redraw();
+        try {
+            hands.listener = await Microphone.listen({
+                speaking: () => Voice.playing(),
+                onSpeech: () => Voice.hold(),
+                onUtterance: (blob, extension) => heard(hands, blob, extension),
+                onChange: redraw,
+                onEnd: stopHandsFree,
+            });
+        } catch (error) {
+            if (chat.handsFree === hands) stopHandsFree();
+            return App.toast(i18n('chat.voiceDenied', { error: error.message || error.name }), 'danger');
+        }
+        // Switched off while the browser was asking for the microphone.
+        if (chat.handsFree !== hands) hands.listener.stop();
+        redraw();
+    };
+    const stopHandsFree = () => {
+        if (!chat.handsFree) return;
+        chat.handsFree.listener?.stop();
+        chat.reasoning ??= chat.handsFree.reasoning;
+        chat.handsFree = null;
+        Voice.resume();
+        redraw();
+    };
+    const heard = async (hands, blob, extension) => {
+        hands.transcribing++;
+        redraw();
+        try {
+            const draft = await voiceDraft(blob, extension);
+            // Switched off meanwhile: what was heard is not sent.
+            if (chat.handsFree !== hands) return;
+            if (!draft) return Voice.resume();
+            Voice.stop();
+            interrupt(draft);
+        } catch (error) {
+            Voice.resume();
+            App.toast(i18n('chat.voiceFailed', { error: error.message }), 'danger');
+        } finally {
+            hands.transcribing--;
             redraw();
         }
     };
@@ -777,7 +830,7 @@ function Chat({ args }) {
     const pinned = !!(caps?.pinned && caps.model_id);
     // The default is down and another model stands in for it.
     const fallback = !chat.modelOverride && caps?.fallback_note;
-    const reasoningOn = chat.reasoning ?? caps?.reasoning_default ?? true;
+    const reasoningOn = reasoningChoice() ?? caps?.reasoning_default ?? true;
     // The shield (server/app/engine/privacy.py): the chat's own choice, else
     // the model's flag, and a model set to "always" is not talked out of it.
     // On Auto with no model picked, the model is known only once the message
@@ -797,7 +850,12 @@ function Chat({ args }) {
     const lastAsked = [...visible].reverse().find(message => message.role === 'user');
     const hasDraft = !!(chat.text.trim() || chat.attachments.length || chat.skill);
     const voice = chat.voice;
-    const showMic = !readOnly && !!caps?.transcribe && canRecord();
+    const hands = chat.handsFree;
+    const showMic = !readOnly && !!caps?.transcribe && Microphone.available();
+    const handsState = !hands?.listener ? null
+        : hands.listener.state === 'hearing' ? 'Hearing'
+        : hands.transcribing ? 'Transcribing'
+        : Voice.current !== null ? 'Speaking' : 'Listening';
     const canListen = Voice.available();
     // The device's own tools, when the agent accepts them. Those that are on
     // are labels above the box: what is being shared must always be in sight.
@@ -935,6 +993,10 @@ function Chat({ args }) {
             </div>`}
             ${!readOnly && mediaUnmasked && html`<div class="form-text text-warning-emphasis mt-0 mb-2">
                 <i class="bi bi-exclamation-triangle"></i> ${i18n('chat.maskMedia')}</div>`}
+            ${handsState && html`<${NoticeBar} icon=${handsState === 'Hearing' ? 'bi-mic-fill voice-recording' : 'bi-headset'}
+                    text=${i18n('chat.handsFree' + handsState)}>
+                <button type="button" class="btn btn-sm btn-outline-danger" onClick=${stopHandsFree}>${i18n('chat.handsFreeEnd')}</button>
+            <//>`}
             <div class="input-group chat-composer">
                 <${InjectMenu} open=${slash.length ? 'slash' : chat.menu} data=${chat.inject} query=${chat.text.slice(1)}
                     active=${Math.min(chat.slashActive, slash.length - 1)} chatTools=${chat.tools} disabled=${readOnly} name=${name}
@@ -945,7 +1007,10 @@ function Chat({ args }) {
                         attach: () => { chat.menu = null; redraw(); fileInput.current.click(); },
                         pickSkill, toggleTool, toggleDevice,
                     }} />
-                ${showMic && (!voice
+                ${showMic && Microphone.canListen() && html`<button type="button"
+                        class=${'btn ' + (hands ? 'btn-outline-primary active' : 'btn-outline-secondary')} aria-pressed=${!!hands} disabled=${!!voice}
+                        title=${i18n('chat.handsFreeTitle')} aria-label=${i18n('chat.handsFree')} onClick=${handsFree}><i class="bi bi-headset"></i></button>`}
+                ${showMic && !hands && (!voice
                     ? html`<button class="btn btn-outline-secondary" type="button" title=${i18n('chat.voiceTitle')} aria-label=${i18n('chat.voiceTitle')}
                                    onClick=${record}><i class="bi bi-mic"></i></button>`
                     : voice.state === 'recording'

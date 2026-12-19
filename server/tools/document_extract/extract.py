@@ -11,6 +11,10 @@ linked inline in the Markdown — never inlined as base64, so the output stays
 small and a vision step can open the files afterwards. Audio is transcribed to
 plain text (faster-whisper is imported lazily, only when an audio file is
 processed, so the other formats keep working without it).
+
+`extract.py --serve` is the server's transcriber (app/speech.py): it keeps
+whisper loaded and answers one JSON line per request, {"path", "language"} ->
+{"text"} or {"error"}, until stdin closes.
 """
 import base64
 import hashlib
@@ -22,6 +26,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
@@ -961,6 +966,49 @@ def pick_language(detected: str, probability: float, preferred: str | None,
     return preferred
 
 
+_whisper = None
+
+
+def whisper_model():
+    """The whisper model, loaded once per process: once per call for the tool,
+    once until it stops for --serve."""
+    global _whisper
+    if _whisper is None:
+        try:
+            from faster_whisper import WhisperModel
+        except Exception as e:
+            err(f"faster-whisper is not installed ({e}) — it is required to "
+                f"transcribe audio. It ships with the connectors plugin; to install "
+                f"it on its own: <app>/server/.venv/bin/pip install faster-whisper")
+        model_size = os.environ.get("MYAGENT_WHISPER_MODEL", "small")
+        # Every core: ctranslate2 takes 4 by default, and on the i7-1360P (16)
+        # a 3 s sentence went from 5.7 s to 4.2 s with all of them.
+        _whisper = WhisperModel(model_size, device="cpu", compute_type="int8",
+                                cpu_threads=os.cpu_count() or 0)
+    return _whisper
+
+
+def serve() -> None:
+    """Transcribe one request per stdin line until stdin closes. stdout carries
+    only the replies: anything else printed goes to stderr, the server's log,
+    a native library writing to fd 1 included."""
+    replies = os.fdopen(os.dup(1), "w")
+    os.dup2(2, 1)
+    sys.stdout = sys.stderr
+    for line in sys.stdin:
+        try:
+            request = json.loads(line)
+            with tempfile.TemporaryDirectory(prefix="myagent_transcribe_") as tmp:
+                reply = {"text": extract_audio(Path(request["path"]), Path(tmp),
+                                               request.get("language"))}
+        # SystemExit: err() for a missing faster-whisper. The worker answers
+        # and stays, the message is already on stderr.
+        except (Exception, SystemExit) as e:
+            reply = {"error": f"{type(e).__name__}: {e}"}
+        replies.write(json.dumps(reply) + "\n")
+        replies.flush()
+
+
 def extract_audio(path: Path, out_dir: Path, language: str | None) -> str:
     """Transcribe an audio file to text with faster-whisper. Any codec is first
     normalized to 16 kHz mono WAV via ffmpeg so we don't depend on the Whisper
@@ -974,15 +1022,7 @@ def extract_audio(path: Path, out_dir: Path, language: str | None) -> str:
         if rc == 0 and wav.exists():
             audio_path = str(wav)
 
-    try:
-        from faster_whisper import WhisperModel
-    except Exception as e:
-        err(f"faster-whisper is not installed ({e}) — it is required to "
-            f"transcribe audio. It ships with the connectors plugin; to install "
-            f"it on its own: <app>/server/.venv/bin/pip install faster-whisper")
-
-    model_size = os.environ.get("MYAGENT_WHISPER_MODEL", "small")
-    model = WhisperModel(model_size, device="cpu", compute_type="int8")
+    model = whisper_model()
     # The VAD filter drops what is not speech before whisper sees it. Without it
     # whisper does not return nothing on silence, it returns a stock phrase
     # from its training subtitles ("Sottotitoli e revisione a cura di QTSS",
@@ -1007,6 +1047,8 @@ def extract_audio(path: Path, out_dir: Path, language: str | None) -> str:
 
 
 def main():
+    if sys.argv[1:] == ["--serve"]:
+        return serve()
     try:
         args = json.loads(sys.stdin.read() or "{}")
     except json.JSONDecodeError:

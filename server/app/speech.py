@@ -3,17 +3,24 @@ message (the chat's microphone, ``POST /api/chat/transcribe``, the voice
 satellite and Telegram voice notes, through the connectors plugin), and from
 text for the chat's spoken replies (``POST /api/chat/speak``).
 
-The work is done by the bundled ``document_extract`` tool, which the registry
-runs as a subprocess with a timeout and a guaranteed kill: faster-whisper sits
-on a heavy native library (ctranslate2), and a segfault in the server process
-would take down every chat. Called directly rather than through an agent's
-granted tools, because this is transport plumbing, like the executor writing
-attachments to disk, not something a model decided to do.
+The transcription is the ``document_extract`` tool's (``extract_audio``), run
+as ``extract.py --serve``: a process of its own that keeps whisper loaded
+between messages. Its own, because faster-whisper sits on a heavy native
+library (ctranslate2), and a segfault in the server process would take down
+every chat. Started directly rather than through an agent's granted tools,
+because this is transport plumbing, like the executor writing attachments to
+disk, not something a model decided to do.
 """
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import importlib.util
 import io
+import json
+import os
+import signal
+import sys
 import threading
 import wave
 from pathlib import Path
@@ -39,6 +46,19 @@ def transcription_available(tool_registry) -> bool:
             and importlib.util.find_spec("faster_whisper") is not None)
 
 
+# Loading whisper and starting its process were 3 s of the 7 s a sentence
+# took (i7-1360P, whisper small, 3 s of speech): a hands-free conversation paid
+# them at every sentence. The worker is dropped after this long unused, for the
+# Orin, where about 1 GB is free with the LLM loaded.
+WHISPER_IDLE_S = 600
+# The tool's own timeout. Past it the worker is stuck: killed, with ffmpeg.
+TRANSCRIBE_TIMEOUT_S = 300
+
+_worker: asyncio.subprocess.Process | None = None
+_worker_lock = asyncio.Lock()
+_worker_idle: asyncio.TimerHandle | None = None
+
+
 async def transcribe(tool_registry, content: bytes, name: str,
                      language: str | None = None) -> str:
     """The text spoken in ``content``, or "" when no speech was recognized.
@@ -48,16 +68,72 @@ async def transcribe(tool_registry, content: bytes, name: str,
     path = store_attachment(content, name, "audio")
     if not path:
         raise RuntimeError("could not store the audio file")
-    args = {"path": path}
-    if language:
-        args["language"] = language
-    out = await tool_registry.execute("document_extract", args)
-    if out.startswith("ERROR"):
-        raise RuntimeError(out[:200])
+    request = {"path": str(config.workspace_dir() / path), "language": language}
+    # One at a time: whisper already uses every core, and a reply line is
+    # matched to its request only by order.
+    async with _worker_lock:
+        out = await _ask_worker(tool_registry, request)
     # Output is "# <name>\n\n_Audio transcription…_\n\n<text>": keep the text.
     parts = out.split("\n\n", 2)
     text = (parts[2] if len(parts) > 2 else out).strip()
     return "" if text == _NO_SPEECH else text
+
+
+async def _ask_worker(tool_registry, request: dict) -> str:
+    global _worker
+    if _worker_idle is not None:
+        _worker_idle.cancel()
+    try:
+        if _worker is None or _worker.returncode is not None:
+            _worker = await _start_worker(tool_registry)
+        _worker.stdin.write(json.dumps(request).encode() + b"\n")
+        await _worker.stdin.drain()
+        line = await asyncio.wait_for(_worker.stdout.readline(), TRANSCRIBE_TIMEOUT_S)
+        reply = json.loads(line) if line else {"error": "the transcriber stopped (see the server log)"}
+    except (asyncio.TimeoutError, OSError, ValueError) as e:
+        _stop_worker()
+        raise RuntimeError(f"transcription failed: {e or 'timed out'}") from e
+    except BaseException:
+        # Cancelled: the reply still to come would answer the next request.
+        _stop_worker()
+        raise
+    if not line:
+        _stop_worker()
+    else:
+        _schedule_idle_stop()
+    if "error" in reply:
+        raise RuntimeError(reply["error"][:200])
+    return reply["text"]
+
+
+async def _start_worker(tool_registry) -> asyncio.subprocess.Process:
+    """``extract.py --serve`` from where the registry finds the tool, so a
+    user's copy of it is the one that runs, with the tools' environment. Its
+    stderr is the server's: a crash shows in the server log. A session of its
+    own, so a kill takes its ffmpeg too."""
+    folder = tool_registry.tool_dir("document_extract")
+    script = Path(folder) / "extract.py" if folder else None
+    if script is None or not script.exists():
+        raise RuntimeError("document_extract not found")
+    return await asyncio.create_subprocess_exec(
+        sys.executable, str(script), "--serve",
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+        env={**os.environ, **tool_registry.tool_env_for_index()},
+        # A reply is one line: an hour of voice note is some 300 KB of text.
+        start_new_session=True, limit=4 * 1024 * 1024)
+
+
+def _schedule_idle_stop() -> None:
+    global _worker_idle
+    _worker_idle = asyncio.get_running_loop().call_later(WHISPER_IDLE_S, _stop_worker)
+
+
+def _stop_worker() -> None:
+    global _worker
+    proc, _worker = _worker, None
+    if proc is not None and proc.returncode is None:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
 
 
 # ------------------------------------------------------------------ synthesis

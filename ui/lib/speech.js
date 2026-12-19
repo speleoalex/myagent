@@ -12,6 +12,9 @@
  * scheduled back to back so there is no gap between them. Nothing here can be
  * taken back once heard: `clear_tokens` (what streamed was thought, not
  * answer) can only silence what is still queued.
+ *
+ * Hands-free, someone talking over the reply holds it (`hold()`): it goes on
+ * where it was if they said nothing after all, and stops if they did.
  */
 
 // --------------------------------------------------------------- markup
@@ -74,6 +77,7 @@ const Voice = {
     _pending: 0,
     _generation: 0,
     _buffer: '',
+    _held: false,
 
     /** Whether replies can be read here at all. */
     available() {
@@ -143,6 +147,25 @@ const Voice = {
         this._setCurrent(key);
     },
 
+    /** Sound is coming out, or queued to: what a microphone may hear back. */
+    playing() {
+        return this._sources.size > 0 || ('speechSynthesis' in window && speechSynthesis.speaking);
+    },
+
+    /** Hold what is being read until resume() or stop(). */
+    hold() {
+        this._held = true;
+        this._context?.suspend();
+        if ('speechSynthesis' in window) speechSynthesis.pause();
+    },
+
+    resume() {
+        if (!this._held) return;
+        this._held = false;
+        this._context?.resume();
+        if ('speechSynthesis' in window) speechSynthesis.resume();
+    },
+
     /** Read a finished reply (the listen button); again = stop. */
     read(key, text) {
         if (this.current === key) return this.stop();
@@ -160,6 +183,8 @@ const Voice = {
         this._sources.clear();
         this._endsAt = 0;
         if ('speechSynthesis' in window) speechSynthesis.cancel();
+        // Chrome leaves the next utterance paused after pause() + cancel().
+        this.resume();
         this._setCurrent(null);
     },
 

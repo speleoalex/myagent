@@ -1301,8 +1301,15 @@ at once: the transcript is the message, the recording rides along as an audio
 attachment and `transcribed: true` buys the model the `SECTION_VOICE` note
 (answer, or ask to repeat, never guess). One transcription path serves the
 chat, the voice satellite and Telegram: `app/speech.py`, which runs the
-`document_extract` tool as a subprocess, with whisper's VAD filter on (without
-it, silence comes back as a stock subtitle line). The caller sends the
+`document_extract` tool's transcription (`extract.py --serve`) as a process of
+its own that keeps whisper loaded between messages, with whisper's VAD filter
+on (without it, silence comes back as a stock subtitle line). One request at a
+time, one JSON line each way; a crash, a timeout (300 s) or a cancelled request
+kills the worker and the next request starts another, and 10 minutes unused
+(`WHISPER_IDLE_S`) drop it, for the Orin's memory. Starting the process and
+loading the model were about 2.5 s of every message; whisper also gets every
+core, where ctranslate2 takes 4 by default. On an i7-1360P a 3 s sentence went
+from 8.2 s to 4.9 s, 5.5 s for the first one after a pause. The caller sends the
 language the speaker most likely uses (the chat its UI language, Telegram the
 sender's app language, the satellite its configured one) as a hint, not a
 command: whisper forced into the wrong language translates instead of
@@ -1351,6 +1358,35 @@ model asked for "an audio reply" went looking for a way to make one: a cloud
 model ran espeak from the shell in 3 runs of 3, none with the current wording. A voice satellite turn sets it too. `call_agent` does not pass
 it on: a sub-agent's reply goes to its caller, not to a speaker. `clear_tokens`
 can only silence what is still queued; a sentence already heard stays heard.
+
+### Hands-free conversation
+
+The headset button in the chat keeps the microphone open: every utterance is a
+voice message, sent by itself, and its reply is read aloud whatever the *read
+replies* switch says. Everything happens in the page (`Microphone.listen` in
+`ui/lib/microphone.js`); the server sees ordinary voice messages. An
+AudioWorklet measures the level every 50 ms, on the audio thread because a
+background tab runs timers once a second. Speech is 150 ms above a threshold,
+the end of it 700 ms below (the satellite's `silence_ms`). The threshold is
+twice the recent peaks of what was not speech, never under -40 dBFS. A
+`MediaRecorder` runs all the time and starts over after 3 s without speech, so
+an utterance keeps the syllable spoken before the level crossed the threshold;
+the silence in front of it is dropped by whisper's VAD filter.
+
+A reply read aloud comes back through the microphone, as much as the browser's
+echo cancellation leaves of it. The first second of sound from the speakers
+only raises the floor, so the reply's echo does not count as speech and a voice
+louder than it does. Talking over the reply holds it (`Voice.hold()` suspends
+the `AudioContext`, or pauses `speechSynthesis`): if the transcript has words,
+the reply stops and the utterance is sent at once (the answer still being
+written is stopped as by *stop and send*); if it is empty (a cough, a door),
+the reply goes on where it was. Leaving the chat, or switching to another one,
+ends hands-free.
+
+Hands-free switches the lightbulb off: a reasoning model is heard only once it
+has finished thinking, which with the 4B model took over 20 s. Switched back on
+by hand it stays on, and when hands-free ends the chat's own choice comes back,
+unless it was changed meanwhile.
 
 ### Installable (PWA)
 
