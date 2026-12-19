@@ -219,20 +219,24 @@ h1, h2, h3, h4, h5, h6,
     margin-inline: auto;
 }
 /* components/tabs.js: the lists of one area as a segmented control, the lit
-   one raised onto a surface. One row always: where the labels do not fit (a
-   phone, a long language) it scrolls instead of wrapping into a block. */
+   one raised onto a surface. One row always: the pills that do not fit go in
+   its "⋯" menu, which the component places as fixed, since the row clips. */
 .page-tabs {
     display: flex;
+    position: relative;
     max-width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
+    overflow: hidden;
     gap: 0.25rem;
     padding: 0.25rem;
     border-radius: calc(var(--bs-border-radius) + 0.25rem);
     background: var(--bs-tertiary-bg);
 }
-.page-tabs::-webkit-scrollbar {
-    display: none;
+/* A pill in the menu stays in the row, unseen, so it can be measured. */
+.page-tabs .page-tab-out {
+    position: absolute;
+    top: 0;
+    left: 0;
+    visibility: hidden;
 }
 .page-tabs .btn {
     flex: none;
@@ -244,7 +248,13 @@ h1, h2, h3, h4, h5, h6,
     --bs-btn-active-border-color: transparent;
     --bs-btn-padding-x: 0.85rem;
 }
+/* The lit pill is never in the menu: where even it and "⋯" do not fit, its
+   label is cut. */
 .page-tabs .btn[aria-current="page"] {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: var(--bs-emphasis-color);
     font-weight: 650;
     background: var(--surface);

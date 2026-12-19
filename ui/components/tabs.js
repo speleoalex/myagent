@@ -15,15 +15,55 @@ function Tabs({ items, children }) {
     const active = items.map(([href]) => href)
         .filter(href => here === href || here.startsWith(href + '/'))
         .sort((a, b) => b.length - a.length)[0];
-    // The row scrolls where it does not fit: the lit pill is brought into it.
+    const lit = items.findIndex(([href]) => href === active);
+    // One row always: the pills from `shown` on that do not fit go in the
+    // "⋯" menu, the lit one excepted, since it is the page's title.
+    const [shown, setShown] = useState(items.length);
     const strip = useRef(/** @type {HTMLElement | null} */ (null));
-    useEffect(() => {
-        strip.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }, [active]);
+    useLayoutEffect(() => {
+        const row = /** @type {HTMLElement} */ (strip.current);
+        const pills = /** @type {HTMLElement[]} */ ([...row.children]);
+        const more = /** @type {HTMLElement} */ (pills.pop());
+        const fit = () => {
+            const style = getComputedStyle(row);
+            const gap = parseFloat(style.columnGap);
+            // Every pill is measured at its full width, the lit one too
+            // while its label is cut; the pills out of the row are still
+            // there (.page-tab-out), so they keep a width.
+            const widths = pills.map(pill => gap + Math.max(pill.getBoundingClientRect().width,
+                pill.scrollWidth + pill.offsetWidth - pill.clientWidth));
+            let room = /** @type {HTMLElement} */ (row.parentElement).clientWidth + gap
+                - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            if (widths.reduce((sum, width) => sum + width, 0) <= room) return setShown(pills.length);
+            room -= more.offsetWidth + gap + (widths[lit] || 0);
+            let count = 0;
+            for (; count < pills.length; count++) {
+                if (count === lit) continue;
+                if (widths[count] > room) break;
+                room -= widths[count];
+            }
+            setShown(count);
+        };
+        // The row's width, and the pills' when fonts or the language change.
+        const observer = new ResizeObserver(fit);
+        [/** @type {HTMLElement} */ (row.parentElement), ...pills].forEach(element => observer.observe(element));
+        return () => observer.disconnect();
+    }, [items, lit]);
+    const out = items.filter((_, index) => index >= shown && index !== lit);
+    // The menu leaves the row, which clips (.page-tabs): placed as fixed.
     return html`<nav class="d-flex flex-wrap gap-2 align-items-center mb-3">
         <div class="page-tabs" ref=${strip}>
-            ${items.map(([href, label, icon]) => html`<a href=${href} aria-current=${href === active ? 'page' : undefined} class="btn">
+            ${items.map(([href, label, icon], index) => html`<a href=${href} aria-current=${index === lit ? 'page' : undefined}
+                    class=${'btn' + (index >= shown && index !== lit ? ' page-tab-out' : '')}>
                 <i class=${'bi ' + icon}></i> ${i18n(label)}</a>`)}
+            <div class=${'dropdown' + (out.length ? '' : ' page-tab-out')}>
+                <button type="button" class="btn" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}'
+                        aria-label=${i18n('common.more')} title=${i18n('common.more')}><i class="bi bi-three-dots"></i></button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    ${out.map(([href, label, icon]) => html`<li><a class="dropdown-item" href=${href}>
+                        <i class=${'bi ' + icon}></i> ${i18n(label)}</a></li>`)}
+                </ul>
+            </div>
         </div>
         ${children && html`<span class="ms-auto">${children}</span>`}
     </nav>`;

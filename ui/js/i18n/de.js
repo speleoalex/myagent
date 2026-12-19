@@ -58,6 +58,7 @@ I18n.translations.de = {
     'common.tomorrow': 'morgen',
     'common.showAll': 'Alles anzeigen',
     'common.showLess': 'Weniger anzeigen',
+    'common.more': 'Mehr',
     'common.minutesSeconds': '{m} min {s} s',
     'common.seconds': '{s} s',
     'common.enable': 'Aktivieren',

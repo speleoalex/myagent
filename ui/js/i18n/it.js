@@ -57,6 +57,7 @@ I18n.translations.it = {
     'common.tomorrow': 'domani',
     'common.showAll': 'Mostra tutto',
     'common.showLess': 'Mostra meno',
+    'common.more': 'Altro',
     'common.minutesSeconds': '{m} min {s} s',
     'common.seconds': '{s} s',
     'common.enable': 'Attiva',

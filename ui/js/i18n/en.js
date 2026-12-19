@@ -57,6 +57,7 @@ I18n.translations.en = {
     'common.tomorrow': 'tomorrow',
     'common.showAll': 'Show all',
     'common.showLess': 'Show less',
+    'common.more': 'More',
     'common.minutesSeconds': '{m} min {s} s',
     'common.seconds': '{s} s',
     'common.enable': 'Enable',
