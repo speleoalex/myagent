@@ -19,6 +19,7 @@ from app.engine.reasoning import ReasoningSplitter
 from app.engine.turn.history import (clean_conversation, flatten_content, newest_turns,
                                      split_history)
 from app.engine.turn.permissions import invocation_refusal
+from app.engine.turn.claimed_files import traced_unbacked_files
 from app.engine.turn.state import ModelReply, TurnState
 from app.engine.turn.tool_calls import drop_repeats
 from app.engine.turn.tool_round import step_summary
@@ -460,6 +461,10 @@ class Loop:
             final_text = prompts.NO_FINAL_RESPONSE
         if turn.iterations >= self.agent.max_iterations and not self.budget_hit:
             self.budget_hit = "max_iterations"
+        trace_out = self._build_trace(final_text, turn.iterations, turn.trace_steps)
+        unbacked = traced_unbacked_files(turn, final_text)
+        if unbacked:
+            trace_out["unbacked_files"] = unbacked
 
         response = ChatResponse(
             reply=final_text,
@@ -467,7 +472,7 @@ class Loop:
             conversation=self._conversation_out(turn),
             iterations=turn.iterations,
             tool_results=[step_summary(s) for s in turn.trace_steps],
-            trace=self._build_trace(final_text, turn.iterations, turn.trace_steps),
+            trace=trace_out,
             # "masked": the private values of the last call (app.engine.
             # privacy), greyed out in the chat and counted under the reply;
             # "mask_degraded": its detector could not read it all.

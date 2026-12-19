@@ -80,6 +80,12 @@ serves them.
   (A, B, A). A call whose answer can change runs again until it gets the same
   answer twice: a failed call, a device tool, a call its tool declares
   `volatile` ([TOOLS.md](TOOLS.md)).
+- **Files the answer names** — after a turn in which a tool ran, a file the
+  final answer names that is not on disk, and that no tool call of the turn
+  named, is recorded as `unbacked_files` in the turn's trace (and in the debug
+  log). Only recorded: sent back to the model, it fired on answers that just
+  explained a file and caught nothing on the 4B
+  (`server/app/engine/turn/claimed_files.py`).
 - **Two temperatures** — `temperature` for tool-calling decisions,
   `response_temperature` for the final answer. The switch happens only when no
   further tool call is possible (tool budget spent, or last iteration): after a
