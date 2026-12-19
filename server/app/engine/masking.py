@@ -4,7 +4,7 @@ Pure functions, no I/O: app.engine.privacy decides WHEN to mask and gathers
 WHAT to look for (secrets, the dictionary, the address book); this module finds
 it and swaps it.
 
-Three sources, in order of precedence (a text two of them claim goes to the
+Four sources, in order of precedence (a text two of them claim goes to the
 first, and between equals to the longer match; a span already taken is not
 scanned again, so a mail holding a dictionary name is one EMAIL):
 
@@ -12,7 +12,10 @@ scanned again, so a mail holding a dictionary name is one EMAIL):
   1  formats with a check digit (IBAN, codice fiscale, partita IVA, card) or a
      strict shape (mail, phone, GPS pair)
   2  the user's dictionary: whole words, case and accents ignored; a NAME of
-     several words also word by word, then only with a capital initial
+     several words also word by word, then only with a capital initial; a
+     PHONE by its digits, whatever the separators
+  3  what a detector found in this payload (app.engine.pii_detect), matched
+     like the dictionary: found once, masked everywhere
 
 Every distinct WRITTEN form gets its own placeholder, numbered in order of
 first appearance across the whole payload. Forms and not entries, so a value
@@ -28,13 +31,18 @@ import json
 import re
 import unicodedata
 
+from . import pii_formats
 from .reasoning import DELTA_FIELDS
 
 #: Kinds a dictionary entry may have. A closed list: the UI offers it, and a
 #: placeholder name must be a word the model reads as a category.
-DICTIONARY_KINDS = ("NAME", "ADDRESS", "ORG", "PLACE", "ID", "OTHER")
-_FORMAT_KINDS = ("SECRET", "EMAIL", "PHONE", "IBAN", "TAXCODE", "VAT", "CARD", "GPS")
+DICTIONARY_KINDS = ("NAME", "ADDRESS", "ORG", "PLACE", "ID", "PHONE", "OTHER")
+_FORMAT_KINDS = ("SECRET", "EMAIL", "IBAN", "TAXCODE", "VAT", "CARD", "GPS")
 _KINDS = "|".join(DICTIONARY_KINDS + _FORMAT_KINDS)
+
+#: Where a placeholder came from, by rank: what the Try box shows.
+SOURCES = ("secret", "format", "dictionary", "detector")
+DETECTED = 3
 
 #: A secret shorter than this is common text, not a credential.
 MIN_SECRET = 8
@@ -50,156 +58,6 @@ PLACEHOLDER = re.compile(
 
 def has_placeholder(text: str) -> bool:
     return bool(PLACEHOLDER.search(text or ""))
-
-
-# ------------------------------------------------------------------ formats
-
-_EMAIL = re.compile(
-    r"(?<![\w.+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])")
-_URL_CREDENTIALS = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://([^\s:/@]+:[^\s/@]+)@")
-_IBAN = re.compile(
-    r"\b[A-Z]{2}\d{2}(?:[A-Z0-9]{11,30}|(?: [A-Z0-9]{4}){2,7}(?: [A-Z0-9]{1,4})?)\b")
-_OMOCODE = "0-9LMNPQRSTUVlmnpqrstuv"
-_TAXCODE = re.compile(
-    rf"\b[A-Za-z]{{6}}[{_OMOCODE}]{{2}}[A-EHLMPRSTa-ehlmprst][{_OMOCODE}]{{2}}"
-    rf"[A-Za-z][{_OMOCODE}]{{3}}[A-Za-z]\b")
-_VAT = re.compile(r"(?<![\w])(IT ?)?(\d{11})(?!\w)")
-_VAT_CONTEXT = re.compile(r"(?i)(p\.?\s?iva|partita\s+iva|\bvat\b|\biva\b)")
-# Digits in one run, or grouped as printed on a card: 4-4-4-4(-3), Amex
-# 4-6-5, Diners 4-6-4. A 5-8 split is an id, not a card.
-_CARD = re.compile(
-    r"(?<![\d\w])(?:\d{13,19}|\d{4}([ -])\d{4}\1\d{4}\1\d{4}(?:\1\d{3})?"
-    r"|\d{4}([ -])\d{6}\2\d{4,5})(?![\d\w])")
-# (first digits low, high, lengths) of the networks. One number in ten passes
-# Luhn by chance: without these a memory chunk id (20261216214258) was a card.
-_MAESTRO = tuple(range(13, 20))
-_CARD_RANGES = (
-    (4, 4, (13, 16, 19)),                                   # Visa
-    (51, 55, (16,)), (2221, 2720, (16,)),                   # Mastercard
-    (34, 34, (15,)), (37, 37, (15,)),                       # American Express
-    (300, 305, (14,)), (36, 36, (14,)), (38, 39, (14, 16)),  # Diners
-    (6011, 6011, (16, 19)), (644, 649, (16, 19)), (65, 65, (16, 19)),  # Discover
-    (3528, 3589, (16, 19)),                                 # JCB
-    (62, 62, (16, 17, 18, 19)),                             # UnionPay
-    (50, 50, _MAESTRO), (56, 58, _MAESTRO), (639, 639, _MAESTRO), (67, 67, _MAESTRO),
-)
-# International (+code), Italian mobile, landline with a separator after the
-# area code. Nothing looser: an order number, a date or a row of decimals
-# (``345.678 901.234``) must not match.
-_PHONE = re.compile(
-    r"(?<![\w+.,])(?:\+\d{1,3}[ .-]?(?:\(?\d{1,4}\)?[ .-]?){2,5}\d{2,4}"
-    r"|3\d{2}[ .-]?\d{3}[ .-]?\d{3,4}|0\d{1,3}[ -]\d{5,8})(?!\w|[.,]\d)")
-_GPS = re.compile(r"(?<![\w.])(-?\d{1,2}\.(\d{4,}))\s*,\s*(-?\d{1,3}\.(\d{4,}))(?![\w.])")
-# Four decimals (about 11 m) are a pair of coordinates only with a sign of it
-# just before: a bracket, a map URL (@ or =), or a word. Alone they may be a
-# row of decimals; five or more need nothing.
-_GPS_CONTEXT = re.compile(
-    r"(?i)(?:[(\[@=]|\b(?:gps|lat|lng|lon|latitude|longitude|latitudine|longitudine"
-    r"|coord\w*|posizione|position|location)\b[^\n]{0,20})\s*$")
-
-
-def _iban_ok(text: str) -> bool:
-    s = text.replace(" ", "")
-    if not 15 <= len(s) <= 34:
-        return False
-    moved = s[4:] + s[:4]
-    digits = "".join(str(int(c, 36)) for c in moved)
-    return int(digits) % 97 == 1
-
-
-_CF_ODD = dict(zip("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ",
-                   [1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 1, 0, 5, 7, 9, 13, 15, 17, 19,
-                    21, 2, 4, 18, 20, 11, 3, 6, 8, 12, 14, 16, 10, 22, 25, 24, 23]))
-
-
-def _taxcode_ok(text: str) -> bool:
-    s = text.upper()
-    total = 0
-    for i, c in enumerate(s[:15]):
-        if i % 2 == 0:                  # odd position, counted from 1
-            total += _CF_ODD[c]
-        else:
-            total += int(c) if c.isdigit() else ord(c) - 65
-    return chr(65 + total % 26) == s[15]
-
-
-def _vat_ok(digits: str) -> bool:
-    d = [int(c) for c in digits]
-    odd = sum(d[0:10:2])
-    even = sum(x * 2 - 9 if x * 2 > 9 else x * 2 for x in d[1:10:2])
-    return (10 - (odd + even) % 10) % 10 == d[10]
-
-
-def _luhn_ok(digits: str) -> bool:
-    total = 0
-    for i, c in enumerate(reversed(digits)):
-        n = int(c)
-        if i % 2:
-            n = n * 2 - 9 if n * 2 > 9 else n * 2
-        total += n
-    return total % 10 == 0
-
-
-def _card_ok(digits: str) -> bool:
-    return _luhn_ok(digits) and any(
-        len(digits) in lengths and low <= int(digits[:len(str(low))]) <= high
-        for low, high, lengths in _CARD_RANGES)
-
-
-def _in_url(text: str, start: int) -> bool:
-    """Whether ``start`` falls inside a URL: its word holds ``://``."""
-    return "://" in re.search(r"\S*$", text[max(0, start - 300):start]).group()
-
-
-def _phone_ok(text: str) -> bool:
-    digits = re.sub(r"\D", "", text)
-    if text.startswith("+"):
-        return 8 <= len(digits) <= 15
-    if text.startswith("3"):
-        return 9 <= len(digits) <= 10
-    return 6 <= len(digits) <= 11
-
-
-def _format_spans(text: str) -> list[tuple[int, int, str, int]]:
-    out: list[tuple[int, int, str, int]] = []
-    for m in _URL_CREDENTIALS.finditer(text):
-        out.append((m.start(1), m.end(1), "SECRET", 0))
-    for m in _EMAIL.finditer(text):
-        out.append((m.start(), m.end(), "EMAIL", 1))
-    for m in _IBAN.finditer(text):
-        value, end = m.group(), m.end()
-        # A grouped IBAN may have swallowed a following word: drop groups
-        # from the end until the check digits agree.
-        while value and not _iban_ok(value):
-            cut = value.rfind(" ")
-            if cut < 0:
-                value = ""
-                break
-            value = value[:cut]
-            end = m.start() + len(value)
-        if value:
-            out.append((m.start(), end, "IBAN", 1))
-    for m in _TAXCODE.finditer(text):
-        if _taxcode_ok(m.group()):
-            out.append((m.start(), m.end(), "TAXCODE", 1))
-    for m in _VAT.finditer(text):
-        before = text[max(0, m.start() - 30):m.start()]
-        if _vat_ok(m.group(2)) and (m.group(1) or _VAT_CONTEXT.search(before)):
-            out.append((m.start(), m.end(), "VAT", 1))
-    for m in _CARD.finditer(text):
-        # In a URL a digit run is a path or query id (a listing), not a card.
-        if _card_ok(re.sub(r"\D", "", m.group())) and not _in_url(text, m.start()):
-            out.append((m.start(), m.end(), "CARD", 1))
-    for m in _PHONE.finditer(text):
-        if _phone_ok(m.group()):
-            out.append((m.start(), m.end(), "PHONE", 1))
-    for m in _GPS.finditer(text):
-        lat, lon = float(m.group(1)), float(m.group(3))
-        precise = min(len(m.group(2)), len(m.group(4))) >= 5
-        if (abs(lat) <= 90 and abs(lon) <= 180 and (abs(lat) >= 1 or abs(lon) >= 1)
-                and (precise or _GPS_CONTEXT.search(text[max(0, m.start() - 30):m.start()]))):
-            out.append((m.start(), m.end(), "GPS", 1))
-    return out
 
 
 # --------------------------------------------------------------- dictionary
@@ -234,6 +92,31 @@ def _alternation(keys: list[str]) -> re.Pattern | None:
     return re.compile(r"(?<![\w-])(?:" + "|".join(branches) + r")(?![\w-])")
 
 
+def phone_digits(text: str) -> str:
+    """The digits a phone number is found by. Without the Italian prefix
+    (``+39``, ``0039``): a text writes it or not, and the rest must match
+    either way. Another country's prefix stays, optional in the text only
+    before it (``+44 20...`` and ``0044 20...``)."""
+    digits = re.sub(r"\D", "", text)
+    head = text.strip()
+    if head.startswith("+39"):
+        return digits[2:]
+    if head.startswith("0039"):
+        return digits[4:]
+    return digits
+
+
+def _phone_alternation(numbers: list[str]) -> re.Pattern | None:
+    """Every number by its digits, with up to two separators between two of
+    them: ``345 67 89 012``, ``(010) 123456`` and ``345.6789012`` are one
+    number. Never inside a longer run of digits or letters."""
+    if not numbers:
+        return None
+    branches = [r"[ .\-/()]{0,2}".join(n) for n in sorted(numbers, key=len, reverse=True)]
+    return re.compile(r"(?<![\w+])(?:(?:\+|00)\s?(?:39[ .\-]?)?)?(?:"
+                      + "|".join(branches) + r")(?!\w)")
+
+
 class Recognizer:
     """What to look for, compiled once for a set of sources."""
 
@@ -249,7 +132,13 @@ class Recognizer:
         self.exact = sorted(exact.items(), key=lambda e: len(e[0]), reverse=True)
         whole: dict[str, str] = {}
         words: dict[str, str] = {}
+        phones: set[str] = set()
         for text, kind in entries:
+            if kind == "PHONE":
+                digits = phone_digits(text)
+                if len(digits) >= 6:
+                    phones.add(digits)
+                continue
             key = _collapse(fold(text)[0])
             if len(key) < 2:
                 continue
@@ -262,6 +151,7 @@ class Recognizer:
         self._whole_kind, self._word_kind = whole, words
         self._whole = _alternation(list(whole))
         self._words = _alternation(list(words))
+        self._phones = _phone_alternation(sorted(phones))
 
     def spans(self, text: str) -> list[tuple[int, int, str, int]]:
         """Every candidate ``(start, end, kind, rank)``; overlaps included,
@@ -272,7 +162,14 @@ class Recognizer:
             while start >= 0:
                 out.append((start, start + len(value), kind, 0))
                 start = text.find(value, start + len(value))
-        out += _format_spans(text)
+        return out + pii_formats.spans(text) + self.entry_spans(text)
+
+    def entry_spans(self, text: str, rank: int = 2) -> list[tuple[int, int, str, int]]:
+        """The entries' matches alone, at ``rank``: the dictionary's (2), or
+        a detector's findings (3, a Recognizer of their own)."""
+        out: list[tuple[int, int, str, int]] = []
+        if self._phones is not None:
+            out += [(m.start(), m.end(), "PHONE", rank) for m in self._phones.finditer(text)]
         if self._whole is None:
             return out
         folded, index = fold(text)
@@ -282,26 +179,40 @@ class Recognizer:
 
         for m in self._whole.finditer(folded):
             start, end = original(m)
-            out.append((start, end, self._whole_kind[_collapse(m.group())], 2))
+            out.append((start, end, self._whole_kind[_collapse(m.group())], rank))
         if self._words is not None:
             for m in self._words.finditer(folded):
                 start, end = original(m)
                 if text[start].isupper():
-                    out.append((start, end, self._word_kind[m.group()], 2))
+                    out.append((start, end, self._word_kind[m.group()], rank))
         return out
 
 
 def select(spans: list[tuple[int, int, str, int]],
-           taken: list[tuple[int, int]]) -> list[tuple[int, int, str]]:
+           taken: list[tuple[int, int]]) -> list[tuple[int, int, str, int]]:
     """Non-overlapping spans, by rank, then length, then position. ``taken``
-    are spans that must stay as they are (placeholders already written)."""
+    are spans that must stay as they are (placeholders already written).
+
+    One exception: a span holding a higher-ranked one takes its rank when
+    both are of one kind (``0039 345...`` from the dictionary holds the
+    mobile number the format found), and a detector's span always takes a
+    dictionary's. Else ``Rossi`` in the dictionary would beat ``Mario Rossi``
+    found by a detector, and ``Mario`` would leave in clear."""
+    def rank(span):
+        start, end, kind, r = span
+        return min((r2 for s2, e2, k2, r2 in spans
+                    if r2 < r and start <= s2 and e2 <= end and e2 - s2 < end - start
+                    and (k2 == kind or (r == DETECTED and r2 == 2))), default=r)
+
     chosen: list[tuple[int, int]] = list(taken)
-    out: list[tuple[int, int, str]] = []
-    for start, end, kind, _ in sorted(spans, key=lambda s: (s[3], s[0] - s[1], s[0])):
+    out: list[tuple[int, int, str, int]] = []
+    for span in sorted(((s, e, k, rank((s, e, k, r))) for s, e, k, r in spans),
+                       key=lambda s: (s[3], s[0] - s[1], s[0])):
+        start, end = span[0], span[1]
         if end <= start or any(start < e and s < end for s, e in chosen):
             continue
         chosen.append((start, end))
-        out.append((start, end, kind))
+        out.append(span)
     return sorted(out)
 
 
@@ -309,12 +220,16 @@ def select(spans: list[tuple[int, int, str, int]],
 
 class Masker:
     """One payload's placeholders: assigned in order of first appearance,
-    never a number already written in it."""
+    never a number already written in it. ``detected``: the values a
+    detector found in this payload, as (value, kind) pairs."""
 
-    def __init__(self, recognizer: Recognizer):
+    def __init__(self, recognizer: Recognizer, detected=()):
         self.recognizer = recognizer
+        self.detected = Recognizer([], list(detected)) if detected else None
         self.forward: dict[tuple[str, str], str] = {}
         self.reverse: dict[tuple[str, int], str] = {}
+        # The source of each placeholder (SOURCES): the Try box shows it.
+        self.sources: dict[str, str] = {}
         self.reserved: set[int] = set()
         # The values replaced, in order (a dict as an ordered set).
         self.found: dict[str, None] = {}
@@ -325,7 +240,7 @@ class Masker:
             self.reserved.add(int(m.group(2) or m.group(4)))
         return text
 
-    def _placeholder(self, kind: str, value: str) -> str:
+    def _placeholder(self, kind: str, value: str, rank: int) -> str:
         key = (kind, value)
         if key not in self.forward:
             while self._next in self.reserved:
@@ -334,18 +249,22 @@ class Masker:
             self._next += 1
             self.forward[key] = f"[{kind}_{n}]"
             self.reverse[(kind, n)] = value
+            self.sources[self.forward[key]] = SOURCES[rank]
         return self.forward[key]
 
     def text(self, text: str) -> str:
         if not text:
             return text
         taken = [m.span() for m in PLACEHOLDER.finditer(text)]
-        chosen = select(self.recognizer.spans(text), taken)
+        spans = self.recognizer.spans(text)
+        if self.detected is not None:
+            spans += self.detected.entry_spans(text, DETECTED)
+        chosen = select(spans, taken)
         if not chosen:
             return text
         parts, last = [], 0
-        for start, end, kind in chosen:
-            parts += [text[last:start], self._placeholder(kind, text[start:end])]
+        for start, end, kind, rank in chosen:
+            parts += [text[last:start], self._placeholder(kind, text[start:end], rank)]
             self.found[text[start:end]] = None
             last = end
         parts.append(text[last:])
@@ -433,11 +352,11 @@ def _with_note(messages: list[dict]) -> list[dict]:
 
 
 def mask(messages: list[dict], tools: list[dict] | None,
-         recognizer: Recognizer) -> tuple[list[dict], list[dict] | None, "Unmasker"]:
+         recognizer: Recognizer, detected=()) -> tuple[list[dict], list[dict] | None, "Unmasker"]:
     """``(messages, tools, unmasker)``: copies with the private data replaced,
     and what puts it back into the answer. The inputs are never touched: they
     are the turn's own history and the registry's cached definitions."""
-    masker = Masker(recognizer)
+    masker = Masker(recognizer, detected)
     # Two passes: every number already written anywhere is reserved before
     # the first one is handed out.
     for m in messages:

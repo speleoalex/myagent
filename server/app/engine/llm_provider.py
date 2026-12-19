@@ -28,6 +28,9 @@ DROPPABLE_PARAMS = (
     # advance (no API declares it), so a refusal has to degrade to "don't ask"
     # rather than fail the turn.
     "reasoning_effort", "thinking",
+    # A constrained answer (app.engine.pii_detect): without it the answer is
+    # parsed anyway, so a server that refuses it loses nothing.
+    "response_format",
 )
 
 # What an endpoint refuses doesn't change between turns, and a provider
@@ -245,6 +248,9 @@ class LLMProvider:
         # pure latency for them. None means "say nothing either way" and is
         # what every caller written before the switch existed means.
         self.reasoning: bool | None = model_config.reasoning
+        # A JSON schema the answer must follow, sent to local servers only
+        # (llama.cpp turns it into a grammar). None for every chat call.
+        self.response_format: dict | None = None
         # (supported, kwarg) from the probe, resolved lazily like _max_out.
         self._reasoning: tuple[bool, str] | None = None
         # Payload fields this endpoint has already rejected (see _PARAM_FIXES).
@@ -276,6 +282,7 @@ class LLMProvider:
     # masked in its messages or put back into its answer; empty when it went
     # out as it was. The chat greys them out and counts them.
     last_masked: tuple[str, ...] = ()
+    last_mask_degraded: bool = False
 
     @staticmethod
     def _sanitize_messages(messages: list[dict]) -> list[dict]:
@@ -621,6 +628,8 @@ class LLMProvider:
         template_args = self.config.options.get("chat_template_kwargs")
         if self.backend.local and isinstance(template_args, dict):
             payload["chat_template_kwargs"] = dict(template_args)
+        if self.backend.local and self.response_format:
+            payload["response_format"] = self.response_format
 
         self.backend.shape(payload, self.config)
 
@@ -793,14 +802,18 @@ class LLMProvider:
         """Every model call, whoever makes it. Masking (app.engine.privacy)
         happens HERE, once, before the split between HTTP and the CLI: so the
         trace records what actually left, and nothing upstream changes."""
-        masked = privacy.mask_call(self.config, messages, tools)
+        masked = await privacy.mask_call(self.config, messages, tools)
         self.last_masked = ()
+        self.last_mask_degraded = False
         if masked is None:
             async with aclosing(self._stream(messages, tools, temperature)) as chunks:
                 async for chunk in chunks:
                     yield chunk
             return
-        messages, tools, unmasker = masked
+        messages, tools, unmasker, degraded = masked
+        # A detector that did not answer: the call left with the rules and
+        # the dictionary only, and the chat says so under the reply.
+        self.last_mask_degraded = degraded
         try:
             async with aclosing(self._stream(messages, tools, temperature)) as chunks:
                 async for chunk in chunks:

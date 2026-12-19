@@ -477,3 +477,12 @@ INTROSPECTION = (
     "why and fix it or tell the user. If the user should know something, tell "
     "them. If work is missing, schedule it. Otherwise reply exactly: NOOP"
 )
+
+#: The local model that finds personal data for the privacy masking
+#: (engine/pii_detect.py). One line: the answer is also held to a JSON schema
+#: where the server takes one, and checked against the text either way.
+PII_DETECT = (
+    "Copy from the user's text every name of a person, street address, place, "
+    'organization and document number. JSON only: {"found": [{"text": "...", '
+    '"kind": "NAME|ADDRESS|PLACE|ORG|ID"}]}'
+)

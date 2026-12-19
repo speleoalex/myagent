@@ -92,6 +92,7 @@ function SystemStatus() {
     return html`<div>
         ${health !== undefined && html`<${Check} ok=${!!health}>${i18n(health ? 'settings.apiOk' : 'settings.apiError')}<//>`}
         ${problems?.model && html`<${Check} ok=${false}>${i18n('settings.defaultModelProblem', { detail: problems.model })}<//>`}
+        ${problems?.privacy && html`<${Check} ok=${false}>${i18n('settings.privacyProblem', { detail: problems.privacy })}<//>`}
         ${problems?.tools.map(tool => html`<${Check} ok=${false}>
             ${i18n('settings.toolFailing', { tool: tool.tool, count: tool.count })}
             <div class="small text-secondary text-break ms-4">${tool.error}</div><//>`)}

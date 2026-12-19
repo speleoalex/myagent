@@ -1,0 +1,276 @@
+"""Personal data no list names, found by the detector chosen in Settings ->
+Privacy (docs/PRIVACY.md).
+
+app.engine.privacy calls ``find`` for a masked call when the method is not
+"rules". What comes back are (value, kind) pairs for masking's rank 3,
+matched like dictionary entries over the WHOLE payload: a name found in one
+message is masked in every other one, the older messages included.
+
+Two detectors with one shape: "ner", rizzo-pii in this process
+(app.engine.pii_ner), and "llm", a local model chosen by the user (the 4B);
+"both" is their union, since they miss different things. Each piece of text
+(a paragraph) is read once per detector and cached by its hash: the history
+is a stable prefix, and a system prompt whose date line changed is not read
+again whole.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import re
+from collections import OrderedDict
+from contextvars import ContextVar
+
+from app.engine import pii_ner, prompts, trace
+
+log = logging.getLogger(__name__)
+
+METHODS = ("rules", "ner", "llm", "both")
+#: The kinds a detector may give: the dictionary's, and the formats rizzo-pii
+#: also labels (they count only where the rules found nothing).
+KINDS = ("NAME", "ADDRESS", "PLACE", "ORG", "ID", "PHONE", "EMAIL",
+         "IBAN", "TAXCODE", "VAT", "CARD")
+PIECE_CHARS = 2000          # a paragraph longer than this is cut at sentences
+LLM_BATCH_CHARS = 6000      # text in one call to the local model
+#: New text the local model reads for one masked call. A guard, not a design
+#: limit: what is left over goes out with the rules and the dictionary only,
+#: and the next call reads it.
+LLM_CALL_CHARS = 12000
+LLM_TIMEOUT = 120
+
+_SCHEMA = {"type": "json_schema", "json_schema": {"name": "found", "schema": {
+    "type": "object", "required": ["found"], "properties": {"found": {
+        "type": "array", "items": {
+            "type": "object", "required": ["text", "kind"], "properties": {
+                "text": {"type": "string"},
+                "kind": {"enum": ["NAME", "ADDRESS", "PLACE", "ORG", "ID"]}}}}}}}}
+
+_DETECTING: ContextVar[bool] = ContextVar("myagent_pii_detecting", default=False)
+_cache: OrderedDict[tuple, tuple[tuple[str, str], ...]] = OrderedDict()
+_CACHE_SIZE = 20000
+_llm_lock = asyncio.Lock()
+_problems: dict[str, str] = {}
+
+
+def detecting() -> bool:
+    """True inside the local model's own call: that call must not be masked,
+    or with the chat's shield on the detector would mask its own input."""
+    return _DETECTING.get()
+
+
+def problem() -> str | None:
+    """Why the last attempt of a detector failed, until one succeeds."""
+    return "; ".join(_problems.values()) or None
+
+
+def _failed(method: str, reason: str) -> None:
+    if _problems.get(method) != reason:
+        log.warning("privacy: detector %s: %s", method, reason)
+    _problems[method] = reason
+
+
+# ------------------------------------------------------------------ pieces
+
+_PARAGRAPH = re.compile(r"\n\s*\n")
+
+
+def _strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, list):
+        for v in value:
+            yield from _strings(v)
+    elif isinstance(value, dict):
+        for v in value.values():
+            yield from _strings(v)
+
+
+def _texts(messages: list[dict]):
+    for m in messages:
+        content = m.get("content")
+        if isinstance(content, str):
+            yield content
+        elif isinstance(content, list):
+            yield from (p.get("text") or "" for p in content
+                        if isinstance(p, dict) and p.get("type") == "text")
+        for call in m.get("tool_calls") or []:
+            arguments = (call.get("function") or {}).get("arguments")
+            try:
+                arguments = json.loads(arguments) if isinstance(arguments, str) else arguments
+            except ValueError:
+                pass
+            yield from _strings(arguments)
+
+
+def _cut(paragraph: str):
+    """``paragraph`` in pieces of at most PIECE_CHARS, cut after a sentence,
+    else at a space: slices of the text as written, nothing left out."""
+    start = 0
+    while len(paragraph) - start > PIECE_CHARS:
+        window = paragraph[start:start + PIECE_CHARS]
+        cut = max(window.rfind(". "), window.rfind("? "), window.rfind("! "), window.rfind("\n"))
+        if cut <= 0:
+            cut = window.rfind(" ")
+        cut = cut + 1 if cut > 0 else PIECE_CHARS
+        yield paragraph[start:start + cut]
+        start += cut
+    yield paragraph[start:]
+
+
+def pieces(messages: list[dict]) -> list[str]:
+    """The payload's text in paragraphs of at most PIECE_CHARS, each once."""
+    out: dict[str, None] = {}
+    for text in _texts(messages):
+        for paragraph in _PARAGRAPH.split(text):
+            for piece in _cut(paragraph):
+                piece = piece.strip()
+                if any(c.isalpha() for c in piece):
+                    out[piece] = None
+    return list(out)
+
+
+def accept(value: str, kind: str) -> bool:
+    """A finding worth masking. A single word for a NAME needs its capital
+    initial, as the words of a dictionary name do: in lower case it is far
+    more often a common word. An ID needs a digit (the 4B called a file name
+    a document number), an ADDRESS a letter (rizzo-pii called a year one)."""
+    if kind not in KINDS or len(value) < 2 or not any(c.isalnum() for c in value):
+        return False
+    if kind == "ID":
+        return any(c.isdigit() for c in value)
+    if kind == "ADDRESS":
+        return any(c.isalpha() for c in value)
+    return not (kind == "NAME" and " " not in value and not value[0].isupper())
+
+
+# ------------------------------------------------------------------- find
+
+async def find(messages: list[dict], method: str, places: bool, model=None):
+    """``(found, fresh, degraded)``: the (value, kind) pairs in this payload,
+    those among them seen in text read for the first time (the proposals
+    for the dictionary), and whether a detector could not read it all."""
+    texts = pieces(messages)
+    found: dict[str, str] = {}
+    fresh: dict[str, str] = {}
+    degraded = False
+    if method in ("ner", "both"):
+        degraded |= await _run("ner", ("ner", pii_ner.REVISION), texts, _ner, found, fresh)
+    if method in ("llm", "both"):
+        if model is None:
+            _failed("llm", "no local model chosen, or it is not local anymore")
+            degraded = True
+        else:
+            async def ask(missing):
+                return await _llm(model, missing)
+            degraded |= await _run("llm", ("llm", model.id), texts, ask, found, fresh)
+    keep = [(v, k) for v, k in found.items() if places or k != "PLACE"]
+    return keep, [(v, k) for v, k in fresh.items() if places or k != "PLACE"], degraded
+
+
+async def _run(method: str, key: tuple, texts: list[str], compute, found: dict,
+               fresh: dict) -> bool:
+    """One detector over the pieces, the cached ones for free. True when it
+    could not read them all."""
+    keys = {t: (*key, hashlib.sha1(t.encode()).hexdigest()) for t in texts}
+    missing = [t for t in texts if keys[t] not in _cache]
+    degraded = False
+    if missing:
+        try:
+            results = await compute(missing)
+        except Exception as e:      # a model that does not answer, a broken file
+            _failed(method, str(e) or repr(e))
+            results, degraded = {}, True
+        else:
+            _problems.pop(method, None)
+        if len(results) < len(missing):
+            degraded = True
+        for text, pairs in results.items():
+            pairs = tuple((v, k) for v, k in pairs if accept(v, k))
+            _cache[keys[text]] = pairs
+            for value, kind in pairs:
+                fresh.setdefault(value, kind)
+        while len(_cache) > _CACHE_SIZE:
+            _cache.popitem(last=False)
+    for text in texts:
+        for value, kind in _cache.get(keys[text], ()):
+            found.setdefault(value, kind)
+        if keys[text] in _cache:
+            _cache.move_to_end(keys[text])
+    return degraded
+
+
+async def _ner(missing: list[str]) -> dict[str, list]:
+    if not pii_ner.packages_ok():
+        raise RuntimeError("onnxruntime, tokenizers or numpy missing")
+    if not pii_ner.ready():
+        pii_ner.start_download()
+        raise RuntimeError("rizzo-pii is not downloaded yet")
+    results = await asyncio.to_thread(pii_ner.find, missing)
+    return dict(zip(missing, results))
+
+
+# --------------------------------------------------------- the local model
+
+async def _llm(model, missing: list[str]) -> dict[str, list]:
+    """What the local model finds, per piece. Within LLM_CALL_CHARS: the
+    pieces past it are left out, read by the next call."""
+    batches, batch, size = [], [], 0
+    for text in missing:
+        if size + len(text) > LLM_CALL_CHARS:
+            break
+        if batch and sum(map(len, batch)) + len(text) > LLM_BATCH_CHARS:
+            batches.append(batch)
+            batch = []
+        batch.append(text)
+        size += len(text)
+    if batch:
+        batches.append(batch)
+    out: dict[str, list] = {}
+    async with _llm_lock:           # one slot on a local server: one at a time
+        for batch in batches:
+            pairs = await _ask(model, "\n\n".join(batch))
+            for text in batch:
+                out[text] = [(v, k) for v, k in pairs if v in text]
+    return out
+
+
+async def _ask(model, text: str) -> list[tuple[str, str]]:
+    from app.engine.llm_provider import LLMProvider
+    provider = LLMProvider(model)
+    provider.trace_label = "privacy detect"
+    provider.reasoning = False
+    provider.response_format = _SCHEMA
+    answer = ""
+
+    async def collect():
+        nonlocal answer
+        async for chunk in provider.chat_completion_stream(
+                [{"role": "system", "content": prompts.PII_DETECT},
+                 {"role": "user", "content": text}], temperature=0):
+            answer += ((chunk.get("choices") or [{}])[0].get("delta") or {}).get("content") or ""
+
+    token = _DETECTING.set(True)
+    try:
+        await asyncio.wait_for(collect(), LLM_TIMEOUT)
+    except asyncio.TimeoutError:
+        raise RuntimeError(f"{model.id} did not answer within {LLM_TIMEOUT} s") from None
+    finally:
+        _DETECTING.reset(token)
+        await provider.close()
+    return parse(answer, text)
+
+
+def parse(answer: str, text: str) -> list[tuple[str, str]]:
+    """The model's findings that are really in ``text``: a value it made up
+    or rewrote is dropped, whatever it says. An answer that does not parse is
+    nothing found, and a line in the trace."""
+    try:
+        data = json.loads(answer[answer.find("{"):answer.rfind("}") + 1])
+        items = data["found"]
+        pairs = [(str(i["text"]).strip(), str(i["kind"]).upper()) for i in items]
+    except (ValueError, KeyError, TypeError):
+        trace.log(f"privacy detect: unreadable answer: {answer[:200]!r}")
+        return []
+    return [(v, k) for v, k in pairs if v and v in text]

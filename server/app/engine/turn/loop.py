@@ -469,10 +469,12 @@ class Loop:
             tool_results=[step_summary(s) for s in turn.trace_steps],
             trace=self._build_trace(final_text, turn.iterations, turn.trace_steps),
             # "masked": the private values of the last call (app.engine.
-            # privacy), greyed out in the chat and counted under the reply.
+            # privacy), greyed out in the chat and counted under the reply;
+            # "mask_degraded": its detector could not read it all.
             context=({**turn.ctx_state, "peak_used": turn.ctx_peak, "demoted": turn.ctx_demoted,
                       **({"masked": list(self.provider.last_masked)}
-                         if self.provider.last_masked else {})}
+                         if self.provider.last_masked else {}),
+                      **({"mask_degraded": True} if self.provider.last_mask_degraded else {})}
                      if turn.ctx_state else None),
         )
         yield {"type": "done", "data": response.model_dump()}

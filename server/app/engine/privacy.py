@@ -19,13 +19,18 @@ call follows its own flag.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
+import threading
+import time
 from contextvars import ContextVar
 from dataclasses import dataclass
 
 from app import config
-from app.engine import masking
+from app.engine import masking, pii_detect, pii_ner
+from app.locality import model_in_cloud
+from app.models import ModelConfig
 from app.storage.sessions import read_json, write_json
 
 log = logging.getLogger(__name__)
@@ -64,7 +69,10 @@ def temporary() -> str | None:
 
 def masks(model_config) -> bool:
     """Whether a call to this model goes out masked. The one rule:
-    ``always`` wins, then the chat's shield if touched, then the model."""
+    ``always`` wins, then the chat's shield if touched, then the model.
+    Never the detector's own call to a local model (pii_detect)."""
+    if pii_detect.detecting():
+        return False
     flag = getattr(model_config, "masking", "off")
     if flag == "always":
         return True
@@ -74,10 +82,18 @@ def masks(model_config) -> bool:
 
 # ------------------------------------------------------------- the settings
 
+#: Proposals kept for Settings -> Privacy, the newest first.
+MAX_SUGGESTED = 300
+#: save, suggest and resolve read, change and write the one file; suggest
+#: runs in a thread during a turn, while the page may be saving.
+_write_lock = threading.Lock()
+
+
 def _defaults() -> dict:
     # The address book is on by default: whoever filled it named exactly the
     # people a conversation is about.
-    return {"dictionary": [], "contacts": True}
+    return {"dictionary": [], "contacts": True, "detector": "rules",
+            "detector_model": "", "places": False, "suggested": [], "ignored": []}
 
 
 def load() -> dict:
@@ -87,6 +103,13 @@ def load() -> dict:
         out["contacts"] = bool(data.get("contacts", True))
         out["dictionary"] = [e for e in data.get("dictionary") or []
                              if isinstance(e, dict) and e.get("text")]
+        if data.get("detector") in pii_detect.METHODS:
+            out["detector"] = data["detector"]
+        out["detector_model"] = str(data.get("detector_model") or "")
+        out["places"] = bool(data.get("places"))
+        out["suggested"] = [e for e in data.get("suggested") or []
+                            if isinstance(e, dict) and e.get("text")]
+        out["ignored"] = [str(x) for x in data.get("ignored") or [] if x]
     return out
 
 
@@ -102,15 +125,101 @@ def check_entry(entry: dict) -> dict:
         raise ValueError(f"'{text}': quotes and backslashes are not allowed")
     if kind not in masking.DICTIONARY_KINDS:
         raise ValueError(f"unknown kind '{kind}'")
+    if kind == "PHONE" and (re.search(r"[^\d\s+().\-/]", text)
+                            or not 6 <= len(masking.phone_digits(text)) <= 15):
+        raise ValueError(f"'{text}': a phone number is 6 to 15 digits")
     return {"text": text, "kind": kind}
 
 
+def _model_data(model_id: str) -> dict | None:
+    stores = getattr(_state, "stores", None)
+    return stores.models.get(model_id) if stores is not None and model_id else None
+
+
+def _check_detector(data: dict) -> None:
+    """The method and its model, or ValueError. Only a LOCAL model may find
+    the data: a cloud one would receive what it must hide."""
+    if data["detector"] not in pii_detect.METHODS:
+        raise ValueError(f"unknown method '{data['detector']}'")
+    if data["detector"] not in ("llm", "both"):
+        return
+    model = _model_data(data["detector_model"])
+    if model is None:
+        raise ValueError("choose the local model that finds the data")
+    if model_in_cloud(model):
+        raise ValueError(f"'{model.get('name') or model.get('id')}' is not a local model")
+
+
 def save(data: dict) -> dict:
+    """The user's settings. Proposals and ignored values are the server's:
+    kept as stored, changed only through ``resolve``."""
     out = {"contacts": bool(data.get("contacts", True)),
-           "dictionary": [check_entry(e) for e in data.get("dictionary") or []]}
-    config.PRIVACY_FILE.parent.mkdir(parents=True, exist_ok=True)
-    write_json(config.PRIVACY_FILE, out, mode=0o600)
+           "dictionary": [check_entry(e) for e in data.get("dictionary") or []],
+           "detector": str(data.get("detector") or "rules"),
+           "detector_model": str(data.get("detector_model") or ""),
+           "places": bool(data.get("places"))}
+    _check_detector(out)
+    with _write_lock:
+        stored = load()
+        out.update(suggested=stored["suggested"], ignored=stored["ignored"])
+        _write(out)
+    if out["detector"] in ("ner", "both"):
+        pii_ner.start_download()
     return out
+
+
+def _write(data: dict) -> None:
+    config.PRIVACY_FILE.parent.mkdir(parents=True, exist_ok=True)
+    write_json(config.PRIVACY_FILE, data, mode=0o600)
+
+
+def _key(text: str) -> str:
+    return masking.fold(" ".join(text.split()))[0]
+
+
+def suggest(found: list[tuple[str, str]]) -> None:
+    """Values a detector found in text read for the first time, kept as
+    proposals for the dictionary: counted, never added by themselves (a
+    wrong one in the dictionary would be masked forever, everywhere)."""
+    with _write_lock:
+        data = load()
+        known = {_key(e["text"]) for e in data["dictionary"]} | {_key(x) for x in data["ignored"]}
+        if data["contacts"]:
+            known |= {_key(n) for n in _connectors().get("names") or []}
+        by_key = {_key(e["text"]): e for e in data["suggested"]}
+        now = config.now_local().isoformat(timespec="seconds")
+        changed = False
+        for value, kind in found:
+            key = _key(value)
+            if key in known or kind not in masking.DICTIONARY_KINDS:
+                continue
+            entry = by_key.setdefault(key, {"text": value, "kind": kind, "count": 0})
+            entry.update(count=int(entry.get("count") or 0) + 1, last=now)
+            changed = True
+        if changed:
+            data["suggested"] = sorted(by_key.values(), key=lambda e: e.get("last") or "",
+                                       reverse=True)[:MAX_SUGGESTED]
+            _write(data)
+
+
+def resolve(text: str, action: str) -> dict:
+    """A proposal accepted into the dictionary (``add``) or set aside for
+    good (``ignore``). Returns the settings as stored."""
+    if action not in ("add", "ignore"):
+        raise ValueError(f"unknown action '{action}'")
+    with _write_lock:
+        data = load()
+        key = _key(text)
+        entry = next((e for e in data["suggested"] if _key(e["text"]) == key), None)
+        if entry is None:
+            raise ValueError(f"'{text}' is not among the proposals")
+        data["suggested"] = [e for e in data["suggested"] if e is not entry]
+        if action == "add":
+            data["dictionary"].append(check_entry(entry))
+        else:
+            data["ignored"].append(entry["text"])
+        _write(data)
+    return data
 
 
 # --------------------------------------------------------------- the sources
@@ -174,16 +283,17 @@ def _connectors() -> dict:
 _cache: tuple[tuple, masking.Recognizer] | None = None
 
 
-def recognizer() -> masking.Recognizer:
+def recognizer(settings: dict | None = None) -> masking.Recognizer:
     """What to look for now. Rebuilt only when a source changed: the sources
     are read on every masked call, the patterns compiled once per change."""
     global _cache
-    settings = load()
+    settings = settings or load()
     entries = [(e["text"], e["kind"]) for e in settings["dictionary"]]
     ids: list[str] = []
     if settings["contacts"]:
         plugin = _connectors()
         entries += [(name, "NAME") for name in plugin.get("names") or [] if name]
+        entries += [(phone, "PHONE") for phone in plugin.get("phones") or [] if phone]
         ids = [i for i in plugin.get("ids") or [] if i]
     secrets = _secrets()
     key = (tuple(secrets), tuple(entries), tuple(ids))
@@ -192,20 +302,47 @@ def recognizer() -> masking.Recognizer:
     return _cache[1]
 
 
+def _detector_model(settings: dict) -> ModelConfig | None:
+    """The local model of the "llm" method, checked again on every call: a
+    model whose address changed may have become a cloud one."""
+    model = _model_data(settings["detector_model"])
+    if model is None or model_in_cloud(model):
+        return None
+    return ModelConfig(**model)
+
+
+async def _detect(settings: dict, messages: list[dict]):
+    if settings["detector"] == "rules":
+        return [], [], False
+    return await pii_detect.find(messages, settings["detector"], settings["places"],
+                                 _detector_model(settings))
+
+
 # ------------------------------------------------------------------ the wire
 
-def mask_call(model_config, messages: list[dict], tools: list[dict] | None):
+async def mask_call(model_config, messages: list[dict], tools: list[dict] | None):
     """``None`` when this call goes out as it is (nothing read, nothing
     scanned: with masking off a call is byte for byte what it was), else
-    ``(messages, tools, unmasker)``."""
+    ``(messages, tools, unmasker, degraded)``: ``degraded`` when the chosen
+    detector could not read the whole payload."""
     if not masks(model_config):
         return None
-    return masking.mask(messages, tools, recognizer())
+    settings = load()
+    detected, fresh, degraded = await _detect(settings, messages)
+    if fresh and not temporary():
+        await asyncio.to_thread(suggest, fresh)
+    return (*masking.mask(messages, tools, recognizer(settings), detected), degraded)
 
 
-def preview(text: str) -> dict:
+async def preview(text: str) -> dict:
     """What ``text`` would look like on its way to a masked model: the Try
-    box of the Privacy settings."""
-    masker = masking.Masker(recognizer())
+    box of the Privacy settings. Each placeholder with its source, and how
+    long the detector took."""
+    settings = load()
+    started = time.monotonic()
+    detected, _fresh, degraded = await _detect(settings, [{"role": "user", "content": text}])
+    took = round((time.monotonic() - started) * 1000)
+    masker = masking.Masker(recognizer(settings), detected)
     masker.reserve(text)
-    return {"text": masker.text(text), "count": len(masker.reverse)}
+    return {"text": masker.text(text), "count": len(masker.reverse),
+            "sources": masker.sources, "ms": took, "degraded": degraded}

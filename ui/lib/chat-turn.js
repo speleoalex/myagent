@@ -35,7 +35,7 @@
  *  @property {(TextPart | ToolsPart)[]} flow
  *  @property {string} reasoning
  *  @property {boolean} reasoningLive
- *  @property {{ demoted?: number, masked?: string[] } | null} context
+ *  @property {{ demoted?: number, masked?: string[], mask_degraded?: boolean } | null} context
  *  @property {Delivered[]} resources
  *  @property {ReadSource[]} sources
  *  @property {string | null} ts

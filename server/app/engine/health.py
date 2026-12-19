@@ -8,7 +8,7 @@ them itself, and the Tasks page shows them.
 from __future__ import annotations
 
 from app import config, restore_points
-from app.engine import default_model
+from app.engine import default_model, pii_detect
 
 # Failures in a row before a tool counts as broken: one failure is often the
 # model's arguments, three in a row rarely are.
@@ -18,13 +18,14 @@ FAILING_AFTER = 3
 async def report(models_store, tool_registry) -> dict:
     """``model``: why the default model is not the one configured (it falls
     back, or nothing answers), None when it is. ``tools``: the tools failing
-    FAILING_AFTER times in a row or more."""
+    FAILING_AFTER times in a row or more. ``privacy``: why the detector of
+    the privacy masking failed last time, None when it works."""
     try:
         _cfg, model = await default_model.resolve_default(
             models_store, config.settings.default_model_id)
     except ValueError as e:
         model = str(e)
-    return {"model": model,
+    return {"model": model, "privacy": pii_detect.problem(),
             "tools": [{"tool": tid, "count": count, "error": error}
                       for tid, count, error in tool_registry.failing(FAILING_AFTER)]}
 
@@ -34,6 +35,8 @@ async def problem_lines(models_store, tool_registry, since: str) -> list[str]:
     after ``since`` (a stored timestamp: the self-check's previous run)."""
     found = await report(models_store, tool_registry)
     lines = [f"- default model: {found['model']}"] if found["model"] else []
+    if found["privacy"]:
+        lines.append(f"- privacy masking detector: {found['privacy']}")
     lines += [f"- tool '{t['tool']}' failed {t['count']} times in a row. Last error: {t['error']}"
               for t in found["tools"]]
     last = restore_points.trial_status()["last_rollback"]

@@ -1,48 +1,117 @@
 /* #/settings/privacy — what is masked on its way to a model (server/app/engine/
- * privacy.py): the dictionary, the address book, and the Try box that shows
+ * privacy.py): the dictionary, the address book, the method that finds what no
+ * list names (engine/pii_detect.py), its proposals, and the Try box that shows
  * what would leave. Which models mask is each model's own choice, on its page.
  */
 'use strict';   // keeps the functions below local to this block
 {
 /** @typedef {{ text: string, kind: string }} PrivacyEntry */
+/** @typedef {{ text: string, kind: string, count: number, last?: string }} PrivacySuggestion */
+/** @typedef {{ packages: boolean, ready: boolean, size: number, running: boolean, done: number, error: string | null }} NerStatus */
+
+const MB = bytes => Math.round(bytes / 1e6);
+const usesNer = method => method === 'ner' || method === 'both';
+const usesModel = method => method === 'llm' || method === 'both';
+/** What the user edits: the rest (proposals, the detector's state) is the server's. */
+const editable = d => d && ({ dictionary: d.dictionary, contacts: d.contacts, detector: d.detector,
+                              detector_model: d.detector_model, places: d.places });
 
 /** The Try box: a text as a masking model would receive it. Asks the server,
- *  so it shows the dictionary as saved, with the formats and the secrets. */
+ *  so it shows the dictionary and the method as saved, with the formats and
+ *  the secrets, and where each placeholder comes from. */
 function TryBox() {
     const [text, setText] = useState('');
     const [result, setResult] = useState(null);
+    const [busy, setBusy] = useState(false);
     const run = async () => {
+        setBusy(true);
         try {
             setResult(await App.api('POST', '/system/privacy/preview', { text }));
         } catch (error) {
             App.toast(error.message, 'danger');
+        } finally {
+            setBusy(false);
         }
     };
+    const sources = Object.entries(result?.sources || {});
     return html`
         <textarea class="form-control mb-2" rows="4" value=${text} placeholder=${i18n('privacy.tryPlaceholder')}
                   aria-label=${i18n('privacy.try')} onInput=${e => { setText(e.target.value); setResult(null); }}></textarea>
-        <button type="button" class="btn btn-outline-secondary" disabled=${!text.trim()} onClick=${run}>
-            <i class="bi bi-eye"></i> ${i18n('privacy.tryButton')}</button>
+        <button type="button" class="btn btn-outline-secondary" disabled=${!text.trim() || busy} onClick=${run}>
+            <i class=${'bi ' + (busy ? 'bi-hourglass-split' : 'bi-eye')}></i> ${i18n('privacy.tryButton')}</button>
         ${result && html`<div class="mt-3">
-            <div class="form-text mb-1">${i18n('privacy.tryResult', { n: result.count })}</div>
-            <pre class="inset mb-0 text-wrap">${result.text}</pre>
+            <div class="form-text mb-1">${i18n('privacy.tryResult', { n: result.count })}
+                ${result.ms > 0 && ' ' + i18n('privacy.tryTime', { ms: result.ms })}</div>
+            <pre class="inset mb-2 text-wrap">${result.text}</pre>
+            ${sources.length > 0 && html`<div class="small">${sources.map(([placeholder, source]) =>
+                html`<span class="me-2 text-nowrap" key=${placeholder}><code>${placeholder}</code>
+                    <${Badge} tone="light">${i18n('privacy.source_' + source)}<//></span>`)}</div>`}
+            ${result.degraded && html`<div class="form-text text-warning-emphasis">
+                <i class="bi bi-exclamation-triangle"></i> ${i18n('privacy.degraded')}</div>`}
         </div>`}`;
+}
+
+/** What the chosen method needs and whether it has it: rizzo-pii's files,
+ *  the local model, the last failure.
+ *  @param {{ method: string, ner: NerStatus, problem: string | null }} props */
+function MethodState({ method, ner, problem }) {
+    const notes = [];
+    if (usesNer(method)) {
+        if (!ner.packages) notes.push(['danger', i18n('privacy.nerPackages')]);
+        else if (ner.running) notes.push(['secondary', i18n('privacy.nerDownloading', { pct: Math.round(100 * ner.done / ner.size) })]);
+        else if (ner.ready) notes.push(['success', i18n('privacy.nerReady', { mb: MB(ner.size) })]);
+        else notes.push(['warning', ner.error ? i18n('privacy.nerError', { detail: ner.error })
+                                              : i18n('privacy.nerMissing', { mb: MB(ner.size) })]);
+    }
+    if (usesModel(method)) notes.push(['secondary', i18n('privacy.modelSlot')]);
+    if (problem && method !== 'rules') notes.push(['warning', i18n('privacy.problem', { detail: problem })]);
+    return html`${notes.map(([tone, text]) => html`<div class=${'form-text mb-1 text-' + tone + '-emphasis'} key=${text}>${text}</div>`)}`;
+}
+
+/** The detectors' proposals: a value goes to the dictionary only when added here.
+ *  @param {{ suggested: PrivacySuggestion[], onResolve: (entry: PrivacySuggestion, action: string) => void }} props */
+function Suggestions({ suggested, onResolve }) {
+    if (!suggested.length) return html`<p class="form-text mb-0">${i18n('privacy.noSuggestions')}</p>`;
+    return html`<ul class="list-group">${suggested.map(entry => html`
+        <li class="list-group-item d-flex flex-wrap align-items-center gap-2" key=${entry.text}>
+            <span class="flex-grow-1 text-break">${entry.text}
+                <${Badge} tone="light">${i18n('privacy.kind' + entry.kind)}<//>
+                <span class="small text-secondary ms-1">${i18n('privacy.seen', { n: entry.count })}</span></span>
+            <button type="button" class="btn btn-sm btn-outline-primary" onClick=${() => onResolve(entry, 'add')}>
+                <i class="bi bi-plus-lg"></i> ${i18n('privacy.addEntry')}</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" onClick=${() => onResolve(entry, 'ignore')}>
+                ${i18n('privacy.ignore')}</button>
+        </li>`)}</ul>`;
 }
 
 function Privacy() {
     const [stored, setStored] = useState();
     const [draft, setDraft] = useState();
-    useEffect(() => {
-        App.api('GET', '/system/privacy').then(data => { setStored(data); setDraft(data); }, () => setStored(null));
-    }, []);
+    const [models] = useApi('/models');
+    const load = () => App.api('GET', '/system/privacy');
+    useEffect(() => { load().then(data => { setStored(data); setDraft(data); }, () => setStored(null)); }, []);
+    // While rizzo-pii downloads: its progress, not the user's edits.
+    useInterval(() => load().then(data => setStored(s => ({ ...s, ner: data.ner, problem: data.problem })), () => {}),
+                stored?.ner?.running ? 2000 : 0);
     // Rows left empty are not entries: dropped on save rather than refused.
     const save = async () => {
         const dictionary = draft.dictionary.filter(entry => entry.text.trim());
         try {
-            const saved = await App.api('PUT', '/system/privacy', { ...draft, dictionary });
+            const saved = await App.api('PUT', '/system/privacy', { ...editable(draft), dictionary });
             setStored(saved);
             setDraft(saved);
             App.toast(i18n('common.saved'));
+        } catch (error) {
+            App.toast(error.message, 'danger');
+        }
+    };
+    /** @param {PrivacySuggestion} entry @param {string} action */
+    const resolve = async (entry, action) => {
+        try {
+            const saved = await App.api('POST', '/system/privacy/suggestions', { text: entry.text, action });
+            setStored(saved);
+            setDraft(d => ({ ...d, dictionary: action === 'add'
+                ? [...d.dictionary, { text: entry.text, kind: entry.kind }] : d.dictionary }));
         } catch (error) {
             App.toast(error.message, 'danger');
         }
@@ -52,7 +121,10 @@ function Privacy() {
         ? draft.dictionary.map((entry, at) => at === index ? { ...entry, ...patch } : entry)
         : draft.dictionary.filter((_, at) => at !== index) });
     const add = () => setDraft({ ...draft, dictionary: [...draft.dictionary, { text: '', kind: 'NAME' }] });
-    const dirty = JSON.stringify(draft) !== JSON.stringify(stored);
+    const set = (key, value) => setDraft({ ...draft, [key]: value });
+    const dirty = JSON.stringify(editable(draft)) !== JSON.stringify(editable(stored));
+    // Only a local chat model may find the data: a cloud one would receive it.
+    const locals = (models || []).filter(m => (m.kind || 'chat') === 'chat' && !m.cloud);
 
     return html`<${SettingsPage} ready=${!!stored} failed=${stored === null} dirty=${dirty} onSave=${save}
                                  onDiscard=${() => setDraft(stored)}>
@@ -74,7 +146,29 @@ function Privacy() {
                     <i class="bi bi-plus-lg"></i> ${i18n('privacy.addEntry')}</button>
                 <div class="form-text mb-3">${i18n('privacy.dictionaryHint')}</div>
                 <${Switch} label=${i18n('privacy.contacts')} hint=${i18n('privacy.contactsHint')}
-                           checked=${draft.contacts} onChange=${checked => setDraft({ ...draft, contacts: checked })} />
+                           checked=${draft.contacts} onChange=${checked => set('contacts', checked)} />
+            <//>
+            <${Section} icon="bi-search" title=${i18n('privacy.method')}>
+                <p class="form-text mt-0">${i18n('privacy.methodHint')}</p>
+                <${Field} label=${i18n('privacy.methodLabel')}>
+                    <select class="form-select" value=${draft.detector} onChange=${e => set('detector', e.target.value)}>
+                        ${draft.methods.map(method => html`<option value=${method}>${i18n('privacy.method_' + method)}</option>`)}
+                    </select>
+                <//>
+                ${usesModel(draft.detector) && html`<${Field} label=${i18n('privacy.model')} hint=${i18n('privacy.modelHint')}>
+                    <select class="form-select" value=${draft.detector_model} onChange=${e => set('detector_model', e.target.value)}>
+                        <option value="">${i18n('privacy.chooseModel')}</option>
+                        ${locals.map(m => html`<option value=${m.id}>${localityMark(m)}${m.name} (${m.provider})</option>`)}
+                    </select>
+                <//>`}
+                <${MethodState} method=${draft.detector} ner=${stored.ner}
+                               problem=${draft.detector === stored.detector ? stored.problem : null} />
+                ${draft.detector !== 'rules' && html`<div class="mt-3"><${Switch} label=${i18n('privacy.places')}
+                    hint=${i18n('privacy.placesHint')} checked=${draft.places} onChange=${checked => set('places', checked)} /></div>`}
+            <//>
+            <${Section} icon="bi-lightbulb" title=${i18n('privacy.suggestions')}>
+                <p class="form-text mt-0">${i18n('privacy.suggestionsHint')}</p>
+                <${Suggestions} suggested=${stored.suggested} onResolve=${resolve} />
             <//>
             <${Section} icon="bi-eye" title=${i18n('privacy.try')}>
                 <p class="form-text mt-0">${i18n('privacy.tryHint')}</p>

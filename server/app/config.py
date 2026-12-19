@@ -232,6 +232,8 @@ CACHE_DIR = _runtime_dir("MYAGENT_CACHE", "cache")
 # Piper voices (<name>.onnx + <name>.onnx.json) the chat reads replies with.
 # Downloaded models like the others in the cache: deleting one costs a fetch.
 VOICES_DIR = CACHE_DIR / "voices"
+# rizzo-pii, the in-process detector of the privacy masking (engine/pii_ner.py).
+PII_MODEL_DIR = CACHE_DIR / "models" / "rizzo-pii"
 
 # What a tool must remember from one run to the next (ids already seen, a
 # cursor), one subfolder per tool, handed to it as MYAGENT_STATE_DIR. Not the

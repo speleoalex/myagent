@@ -569,6 +569,17 @@ if ! "$VENV/bin/python" -c "import onnxruntime, PIL" >/dev/null 2>&1; then
     fi
 fi
 
+# tokenizers: with onnxruntime and numpy, what rizzo-pii runs on (the privacy
+# masking's in-process detector, server/app/engine/pii_ner.py). Same rule: a
+# few MB that complete OUR install; the model is the download, offered below.
+if ! "$VENV/bin/python" -c "import tokenizers" >/dev/null 2>&1; then
+    echo "  Installing tokenizers (privacy masking: names found in this process)..."
+    if ! "$VENV/bin/pip" install -q tokenizers; then
+        echo "  tokenizers could not be installed — the privacy masking keeps its rules"
+        echo "  and dictionary. Retry: $VENV/bin/pip install tokenizers"
+    fi
+fi
+
 # piper-tts: the chat reads replies aloud with it (POST /api/chat/speak). Same
 # rule as onnxruntime, which it runs on: wheels that only complete OUR install,
 # so installed; the voice is the download, and that is offered below. Without
@@ -658,6 +669,27 @@ if "$VENV/bin/python" -c "import onnxruntime, PIL, numpy" >/dev/null 2>&1; then
         [ -n "$BG_OK" ] || echo "  Could not fetch it now — the first remove_background call will try again."
     else
         echo "  Skipped: the first remove_background call downloads it (about a minute)."
+    fi
+fi
+
+# rizzo-pii, the privacy masking's in-process detector (Settings -> Privacy),
+# offered like the models above: 1.2 GB from one pinned revision, checked by
+# sha256. Choosing the method in Settings downloads it anyway; offering it here
+# only spares the wait. Run from server/ so `app` imports, as the service user.
+if "$VENV/bin/python" -c "import onnxruntime, tokenizers, numpy" >/dev/null 2>&1 \
+        && [ ! -f "${MYAGENT_CACHE:-$STATE_HOME/cache}/models/rizzo-pii/onnx/model.onnx_data" ]; then
+    if ask "Download rizzo-pii for the privacy masking now (1.2 GB)?"; then
+        PII_OK=1
+        if [ "$RUN_USER" != "$(id -un)" ]; then
+            (cd "$INSTALL_DIR/server" && sudo -u "$RUN_USER" MYAGENT_HOME="$STATE_HOME" \
+                "$VENV/bin/python" -m app.engine.pii_ner --download) || PII_OK=""
+        else
+            (cd "$INSTALL_DIR/server" && MYAGENT_HOME="$STATE_HOME" \
+                "$VENV/bin/python" -m app.engine.pii_ner --download) || PII_OK=""
+        fi
+        [ -n "$PII_OK" ] || echo "  Could not fetch it now — choosing the method in Settings retries."
+    else
+        echo "  Skipped: choosing it in Settings -> Privacy downloads it."
     fi
 fi
 

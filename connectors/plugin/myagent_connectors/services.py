@@ -11,6 +11,7 @@ Alessandro on Telegram"* into an actual chat id — see ``resolve_recipients``.
 from __future__ import annotations
 
 import asyncio
+import re
 from dataclasses import dataclass
 
 from fastapi import HTTPException, Request
@@ -25,6 +26,9 @@ from myagent_connectors.models import Binding, Contact
 from myagent_connectors.storage import GrantStore
 
 STATE_KEY = "connectors"
+# A handle that is a phone number: international, as a phone channel writes
+# it. A bare run of digits is a Telegram id, masked as an id instead.
+_PHONE = re.compile(r"\+\d[\d .\-()]{6,20}")
 
 # How many candidates an error message lists. The address book can grow, and this
 # text goes into a model's context — same reasoning as the executor's cap on the
@@ -110,20 +114,23 @@ class Connectors:
 
     def privacy_sources(self) -> dict:
         """What the core masks on its way to a model (app.engine.privacy):
-        the address book's names, the bots' credentials, and each handle as
-        it sits inside a session id when that differs from the handle (a
-        mail, which the core masks as written but not without its ``@``).
-        Read by the core through app.state, so the dependency stays
-        plugin -> core."""
+        the address book's names, the bots' credentials, the handles that are
+        phone numbers (found by their digits), numeric handles (a Telegram id)
+        and each handle as it sits inside a session id when that differs from
+        the handle (a mail, which the core masks as written but not without
+        its ``@``). Read by the core through app.state, so the dependency
+        stays plugin -> core."""
         secrets = []
         for b in self._bindings():
             secrets += [b.token, b.password]
         contacts = self._contacts()
-        ids = {session_form(h) for c in contacts for h in c.handles.values()
-               if h and session_form(h) != str(h)}
+        handles = [str(h).strip() for c in contacts for h in c.handles.values() if h]
+        ids = {session_form(h) for h in handles if session_form(h) != h}
+        ids |= {h for h in handles if h.isdigit()}
+        phones = {h for h in handles if _PHONE.fullmatch(h)}
         return {"names": [c.name for c in contacts if c.name],
                 "secrets": [s for s in secrets if s],
-                "ids": sorted(ids)}
+                "ids": sorted(ids), "phones": sorted(phones)}
 
     @staticmethod
     def _messaging_types() -> list[dict]:
