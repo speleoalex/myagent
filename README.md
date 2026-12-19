@@ -182,6 +182,11 @@ small model went wrong. Where each one goes:
 Created by **Alessandro Vernassa**
 ([@speleoalex](https://github.com/speleoalex)).
 
+Thanks to **Simone Rizzo** ([Rizzo AI Academy](https://www.rizzoaiacademy.com/))
+for [rizzo-pii](https://github.com/Rizzo-AI-Academy/rizzo-pii), the open model
+for Italian personal data that the privacy masking can run on the CPU
+([details](docs/PRIVACY.md)).
+
 ## License
 
 [MIT](LICENSE). The UI bundles [Bootstrap](https://getbootstrap.com) and

@@ -190,6 +190,11 @@ un turno in cui un modello piccolo ha sbagliato. Dove va ciascuno:
 Ideato e realizzato da **Alessandro Vernassa**
 ([@speleoalex](https://github.com/speleoalex)).
 
+Grazie a **Simone Rizzo** ([Rizzo AI Academy](https://www.rizzoaiacademy.com/))
+per [rizzo-pii](https://github.com/Rizzo-AI-Academy/rizzo-pii), il modello
+aperto per i dati personali in italiano che l'offuscamento può far girare
+sulla CPU ([dettagli](docs/PRIVACY.md)).
+
 ## Licenza
 
 [MIT](LICENSE). La UI include [Bootstrap](https://getbootstrap.com) e Bootstrap
