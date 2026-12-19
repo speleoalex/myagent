@@ -205,6 +205,18 @@ What a tool does is the device's business: MyAgent passes on the arguments the
 model wrote. A tool that acts (opens a valve, unlocks a door) deserves the
 care of a satellite's shell, and its shared key travels in clear the same way.
 
+A [Desktop channel](AGENTS.md#a-computers-desktop-over-vnc) gives its agents
+a computer's screen, mouse and keyboard over VNC: an agent with it can do on
+that computer whatever the user logged in there can. The VNC server there
+answers anyone who has the password, not only MyAgent; VNC encrypts neither
+the password (of which it reads 8 characters) nor the screen. Let a firewall open its port
+to the MyAgent host only, and never to the internet. The tool is declared
+`attended`: a scheduled task or an autonomous wake is never offered it, nor
+are the agents and jobs they start, so it acts only while somebody is
+watching. Do not count on a password prompt as the brake: whatever that
+session may do without one (on KDE neon, updating Flatpak applications and
+scheduling system updates), the agent may do as well.
+
 ## API key
 
 By default the API has no authentication. Before exposing it beyond localhost,

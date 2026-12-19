@@ -1,7 +1,8 @@
 """A device on the network that offers its own tools to agents.
 
 The Device channel is this class and nothing else; the voice satellite is the
-same device with a voice added (``channels/satellite``). It lives here, not
+same device with a voice added (``channels/satellite``), the Desktop channel
+the same device reached over VNC (``channels/desktop``). It lives here, not
 in a channel folder, because channels are loaded from their folders under
 names of their own: one could not import another.
 
@@ -81,11 +82,16 @@ class DeviceConnector(BaseConnector):
             return None
 
         async def carry(name: str, arguments: dict) -> dict:
-            return await self._device_call(
-                "POST", "/tool", {"name": name[len(prefix) + 1:], "arguments": arguments},
-                timeout=TOOL_TIMEOUT)
+            return await self._run_tool(name[len(prefix) + 1:], arguments)
 
         return DeviceTools(declared, carry)
+
+    async def _run_tool(self, name: str, arguments: dict) -> dict:
+        """Run one of the device's tools, under its own name. The transport is
+        all a subclass changes (the Desktop channel speaks VNC): who gets the
+        tools and how they are named stay here."""
+        return await self._device_call(
+            "POST", "/tool", {"name": name, "arguments": arguments}, timeout=TOOL_TIMEOUT)
 
     async def _offered_tools(self) -> list:
         if not self.binding.url:

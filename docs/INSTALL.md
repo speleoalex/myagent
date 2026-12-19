@@ -109,6 +109,7 @@ dependencies are present:
 |---|---|---|
 | Web search & browsing | `web_search`, `browse_web`, `web_research`, `browser` | Node.js + Chrome/Chromium (`PUPPETEER_EXECUTABLE_PATH` honored). `browser` keeps its profile in `~/myagent/state/browser` |
 | Document extraction (PDF, images) | `document_extract` | `poppler-utils`, `tesseract`, `pandoc` (each optional) |
+| Clicking on-screen text by name in a [Desktop channel](AGENTS.md#a-computers-desktop-over-vnc) | the channel's `<id>_desktop`, argument `target` | `tesseract` on the MyAgent host; without it the model points with x, y |
 | Sandbox for an agent's tools (*Run its tools in a sandbox*) | every tool the agent calls | Linux: `bubblewrap`. macOS: nothing, `sandbox-exec` is built in. See [SECURITY.md](SECURITY.md#sandboxed-agents) |
 | Offline Wikipedia archives | `local_search`, `local_read` | `libzim`, installed by `install.sh` (`.zim` files only — Markdown/text notes need nothing). To repair it by hand: `server/.venv/bin/pip install libzim` |
 | Speech to text (audio files, the chat's microphone, Telegram voice notes, voice satellites) | `document_extract` | `ffmpeg` + `faster-whisper` (installed with the connectors plugin). The microphone button appears only when both are there, and only on `https://` or `localhost`: browsers open the microphone in a secure context only. |

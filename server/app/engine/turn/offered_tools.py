@@ -44,6 +44,7 @@ class OfferedTools:
     provider: LLMProvider
     tool_registry: ToolRegistry
     external: bool
+    unattended: bool
     chat_tools: list[str]
     _lent: set[str]
     device: DeviceTools | None
@@ -114,9 +115,10 @@ class OfferedTools:
         came from (Agent.device_tools), then those of the always-reachable
         devices in ``remote``, which offer them to this agent already.
 
-        A tool of the server wins a name collision, then the first device, and
-        a tool that answers with a picture is offered only to a model that can
-        see it."""
+        A tool of the server wins a name collision, then the first device. A
+        tool that answers with a picture is offered only to a model that can
+        see it, and one declared ``attended`` (it acts on a screen) only to a
+        turn someone is watching."""
         self._device_tools, self._device_of = {}, {}
         vision = getattr(self.model_config, "supports_vision", True)
         own = [self.device] if self.device and self.agent.device_tools else []
@@ -125,7 +127,8 @@ class OfferedTools:
             for d in device.definitions():
                 if (d["id"] in self._device_of
                         or self.tool_registry.get_definition(d["id"]) is not None
-                        or (not vision and d["returns"] == "image")):
+                        or (not vision and d["returns"] == "image")
+                        or (self.unattended and d["attended"])):
                     continue
                 self._device_of[d["id"]] = device
                 self._device_tools[d["id"]] = d["returns"]

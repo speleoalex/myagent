@@ -1,0 +1,22 @@
+{
+  "type": "desktop",
+  "label": "Desktop (VNC)",
+  "icon": "bi-display",
+  "module": "channel.py",
+  "class": "DesktopConnector",
+  "inbound": false,
+  "labels": {
+    "token": "connectors.desktop.tokenLabel"
+  },
+  "hints": {
+    "token": "connectors.desktop.tokenHint",
+    "url": "connectors.desktop.urlHint"
+  },
+  "url": {
+    "example": "vnc://192.168.1.70:5900",
+    "required": true
+  },
+  "device": {
+    "agents": true
+  }
+}

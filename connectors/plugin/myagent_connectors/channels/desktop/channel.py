@@ -1,0 +1,302 @@
+"""Desktop channel: a computer's screen, reached over VNC.
+
+The computer runs any VNC server (krfb, x11vnc, wayvnc, macOS Screen Sharing,
+TightVNC...). Nothing of MyAgent is installed there, and that is what makes
+the channel the same on every platform: MyAgent is the client
+(``channels/rfb.py``).
+
+A Device channel (``channels/remote_device.py``) with VNC as its transport:
+the agents it serves (``Binding.agents``), the tool name prefixed with the
+binding and the way a picture reaches the model are the Device's. The
+binding's URL is the server's address (``vnc://host:5900``), its token the
+VNC password.
+
+One tool, ``<binding>_desktop``: an action (look, click, type, a key, a wheel
+turn), then a picture of the screen. It answers with a picture, so a model
+that cannot see is never offered it, and it is declared ``attended``, so a
+turn nobody watches (a wake) is never offered it either (``_device_defs`` in
+the core).
+
+The model points in thousandths of the picture, 0 to 1000 on each side,
+whatever the screen's size. Small vision models (Qwen3.5 4B, Gemma 4) point
+that way whatever they are told, and clicked the taskbar when read as pixels;
+the larger ones (DeepSeek, Kimi) point in pixels but follow the description.
+
+Or it names the text to click (``target``), found by tesseract on the MyAgent
+host: the small model, that missed a 36 x 18 button five times running, does
+not have to point at all. Without tesseract the argument is not offered.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import io
+import logging
+import re
+import shutil
+import unicodedata
+
+from PIL import Image
+
+from myagent_connectors.channels import rfb
+from myagent_connectors.channels.base import Unreachable
+from myagent_connectors.channels.remote_device import DeviceConnector
+
+log = logging.getLogger("connectors.desktop")
+
+CLICKS = {"click": (rfb.LEFT, 1), "double_click": (rfb.LEFT, 2), "right_click": (rfb.RIGHT, 1)}
+WHEEL = {"up": rfb.WHEEL_UP, "down": rfb.WHEEL_DOWN}
+TOOL = {
+    "name": "desktop",
+    "description": "The screen: a picture of it, taken after the action.",
+    "parameters": {"type": "object", "properties": {
+        "action": {"type": "string", "enum": ["look", *CLICKS, "scroll", "type", "key"],
+                   "description": "click, double_click, right_click, scroll at target or x, y; "
+                                  "type text; key text; look. Default: click given a point, else look"},
+        "target": {"type": "string", "description": "text on the screen to point at, instead of x, y"},
+        "x": {"type": "integer", "description": "0 left edge to 1000 right edge of the picture, not pixels"},
+        "y": {"type": "integer", "description": "0 top edge to 1000 bottom edge of the picture, not pixels"},
+        "text": {"type": "string",
+                 "description": "type: the text. key: e.g. ctrl+s, Return. scroll: up or down"},
+    }},
+    "returns": "image",
+    "attended": True,
+}
+# The longer side of the picture the model gets, as for the chat's own
+# pictures (FRAME_SIDE in ui/lib/device-tools.js).
+FRAME_SIDE = 1280
+# A screen the power saving switched off is black to any capture, and moving
+# the pointer wakes it. The first frame came torn 2 s after (a laptop, KDE
+# Wayland, krfb).
+WAKE_WAIT = 3.0
+# From an action to the picture of its effect: a menu opening, a key echoed.
+# Something slower (an application starting) is the model's next look.
+SETTLE = 1.0
+# Wheel notches per scroll: about a screenful of a list.
+SCROLL_NOTCHES = 5
+# The scale of x and y.
+SCALE = 1000
+# Before each picture the pointer goes this far right of where the tool left
+# it, and back, a pause each way. KWin left krfb with the picture of a menu
+# half open (9 times in 10, the application launcher, animations on or off)
+# until something else on the screen changed: a hover coming and going is that
+# change (23 in 24).
+DETOUR, DETOUR_WAIT = 60, 0.5
+# OCR of ``target``: the screen in grey, twice as large up to this width (small
+# labels), black or white at the first threshold, at the second only when the
+# first finds nothing. Measured on 75 labels of a Plasma desktop and a web page:
+# 25 of the launcher's 31 on the plain screen, 71 at 140, 74 at 140 then 120.
+# At 140 the border of a small button sticks to its text ("Prugnal"); 120
+# alone loses other labels (KolourPaint).
+OCR_ZOOM_BELOW, OCR_THRESHOLDS = 2500, (140, 120)
+OCR_TIMEOUT = 30.0
+
+
+class Refused(Exception):
+    """Arguments the tool cannot act on, worded for the model."""
+
+
+def _dark(image) -> bool:
+    """Black but for a few pixels, such as a cursor the server paints in."""
+    histogram = image.convert("L").histogram()
+    return sum(histogram[17:]) < image.width * image.height // 1000
+
+
+def _data_uri(image) -> str:
+    image = image.copy()
+    image.thumbnail((FRAME_SIDE, FRAME_SIDE))
+    out = io.BytesIO()
+    image.save(out, "JPEG", quality=85)
+    return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode("ascii")
+
+
+def _words(text: str) -> list[str]:
+    """Lower case, no accents, no punctuation: the screen and the model write
+    the same label differently ("Editor’s Choice", "Search…")."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+    return [w for w in (re.sub(r"[\W_]", "", w) for w in plain.split()) if w]
+
+
+async def _find(image, target: str) -> list[tuple[int, int]]:
+    """The screen points where ``target`` is written: the middle of each run
+    of its words, in order, on one line of text."""
+    wanted = _words(target)
+    zoom = 2 if image.width < OCR_ZOOM_BELOW else 1
+    grey = image.convert("L").resize((image.width * zoom, image.height * zoom), Image.Resampling.LANCZOS)
+    for threshold in OCR_THRESHOLDS:
+        found = []
+        for words in (await _lines(grey.point(lambda v: 255 if v > threshold else 0))).values():
+            for i in range(len(words) - len(wanted) + 1):
+                run = words[i:i + len(wanted)]
+                if [w[0] for w in run] == wanted:
+                    left, top = min(w[1] for w in run), min(w[2] for w in run)
+                    right, bottom = max(w[1] + w[3] for w in run), max(w[2] + w[4] for w in run)
+                    found.append(((left + right) // 2 // zoom, (top + bottom) // 2 // zoom))
+        if found:
+            return found
+    return []
+
+
+async def _lines(page) -> dict[tuple, list]:
+    """The words tesseract reads on ``page``, by line of text: each one with
+    its left, top, width and height."""
+    png = io.BytesIO()
+    page.save(png, "PNG")
+    proc = await asyncio.create_subprocess_exec(
+        "tesseract", "stdin", "stdout", "--psm", "11", "tsv",
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(png.getvalue()), OCR_TIMEOUT)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.wait()
+        raise Refused(f"reading the screen took over {OCR_TIMEOUT:.0f} s: use x, y")
+    lines: dict[tuple, list] = {}
+    for row in out.decode("utf-8", "replace").splitlines()[1:]:
+        cells = row.split("\t")
+        words = _words(cells[11]) if len(cells) == 12 else []
+        if words:  # keyed by block, paragraph, line
+            lines.setdefault(tuple(cells[2:5]), []).append((words[0], *map(int, cells[6:10])))
+    return lines
+
+
+def _screen_point(session: rfb.Session, arguments: dict) -> tuple[int, int]:
+    """``x``, ``y`` in thousandths of the picture, as a point of the screen."""
+    try:
+        x, y = int(float(arguments["x"])), int(float(arguments["y"]))
+    except (KeyError, TypeError, ValueError):
+        raise Refused(f"{arguments.get('action')} needs x and y")
+    if not (0 <= x <= SCALE and 0 <= y <= SCALE):
+        raise Refused(f"x, y go from 0 to {SCALE}")
+    return (min(x * session.width // SCALE, session.width - 1),
+            min(y * session.height // SCALE, session.height - 1))
+
+
+class DesktopConnector(DeviceConnector):
+    type = "desktop"
+    # Where this tool last left the pointer, as a point of the screen.
+    _pointer: tuple[int, int] | None = None
+
+    async def _offered_tools(self) -> list:
+        if not self.binding.url:
+            return []
+        if shutil.which("tesseract"):
+            return [TOOL]
+        properties = {k: v for k, v in TOOL["parameters"]["properties"].items() if k != "target"}
+        return [{**TOOL, "parameters": {**TOOL["parameters"], "properties": properties}}]
+
+    async def _run_tool(self, name: str, arguments: dict) -> dict:
+        if name != TOOL["name"]:
+            return {"error": f"no tool {name!r} on this desktop"}
+        try:
+            session = await self._session()
+            try:
+                await self._act(session, arguments)
+                await self._repaint(session)
+                return {"image": _data_uri(await self._look(session))}
+            finally:
+                await session.close()
+        except (Unreachable, rfb.VncError, Refused) as e:
+            # The reason, not the generic "could not be reached": a wrong
+            # password and a computer switched off call for different answers.
+            return {"error": str(e)}
+
+    async def _act(self, session: rfb.Session, arguments: dict) -> None:
+        """Do what ``arguments`` ask, then give the screen time to show it."""
+        action = arguments.get("action")
+        text = str(arguments.get("text") or "")
+        if not action:
+            # Qwen3.5 4B left the action out, 30 calls running: x, y with a
+            # description in text, which means a click; or only text
+            # ("ctrl+alt+t", "discover"), where a silent look let it believe
+            # the key was pressed.
+            if arguments.get("target") or arguments.get("x") is not None:
+                action = "click"
+            elif text:
+                raise Refused("text needs action type or key")
+            else:
+                action = "look"
+        if action == "look":
+            return
+        if action in CLICKS:
+            button, times = CLICKS[action]
+            self._pointer = await self._aim(session, arguments)
+            await session.click(*self._pointer, button, times)
+        elif action == "scroll":
+            wheel = WHEEL.get(text.strip().lower())
+            if wheel is None:
+                raise Refused("scroll needs text up or down")
+            self._pointer = ((session.width // 2, session.height // 2)
+                             if arguments.get("x") is None and not arguments.get("target")
+                             else await self._aim(session, arguments))
+            await session.click(*self._pointer, wheel, SCROLL_NOTCHES)
+        elif action in ("type", "key"):
+            if not text:
+                raise Refused(f"{action} needs text")
+            keys = list(text) if action == "type" else [k.strip() for k in text.split("+")]
+            codes = [rfb.keysym(k) for k in keys]
+            if None in codes:
+                raise Refused(f"unknown key in {text!r}")
+            if action == "key":
+                await session.press(codes)
+            else:
+                for code in codes:
+                    await session.press([code])
+        else:
+            raise Refused(f"unknown action {action!r}")
+        await asyncio.sleep(SETTLE)
+
+    async def _aim(self, session: rfb.Session, arguments: dict) -> tuple[int, int]:
+        """The screen point an action aims at: its ``target`` read on the
+        screen, its ``x``, ``y``, or the two together."""
+        target = str(arguments.get("target") or "").strip()
+        if not target or not _words(target) or not shutil.which("tesseract"):
+            return _screen_point(session, arguments)
+        found = await _find(await session.frame(), target)
+        if len(found) == 1:
+            return found[0]
+        if arguments.get("x") is not None:
+            # x, y as well: they choose among several, and stand in for a
+            # target that is a description rather than text on the screen
+            # (DeepSeek wrote "menu icon bottom left" with the icon's x, y).
+            x, y = _screen_point(session, arguments)
+            return min(found, key=lambda p: (p[0] - x) ** 2 + (p[1] - y) ** 2, default=(x, y))
+        if not found:
+            raise Refused(f'"{target}" not on screen')
+        where = "; ".join(f"{x * SCALE // session.width},{y * SCALE // session.height}" for x, y in found[:10])
+        raise Refused(f'"{target}" is on screen {len(found)} times, at x,y: {where}')
+
+    async def _repaint(self, session: rfb.Session) -> None:
+        """Make the screen change and change back (see DETOUR), so the picture
+        is today's. Nothing while the tool has not placed the pointer yet."""
+        if self._pointer is None:
+            return
+        x, y = self._pointer
+        await session.point(min(x + DETOUR, session.width - 2), y)
+        await asyncio.sleep(DETOUR_WAIT)
+        await session.point(x, y)
+        await asyncio.sleep(DETOUR_WAIT)
+
+    async def _look(self, session: rfb.Session):
+        image = await session.frame()
+        if _dark(image):
+            log.info("desktop %s: the screen is dark, waking it", self.binding.id)
+            # A hand on the mouse: the pointer ends in the middle of the screen.
+            await session.point(session.width // 2, session.height // 2)
+            self._pointer = (session.width // 2 + 1, session.height // 2)
+            await session.point(*self._pointer)
+            await asyncio.sleep(WAKE_WAIT)
+            image = await session.frame()
+        return image
+
+    async def _session(self) -> rfb.Session:
+        try:
+            return await rfb.connect(self.binding.url, self.binding.token)
+        except (OSError, asyncio.TimeoutError) as e:
+            raise self._unreachable(e)
+
+    async def verify(self) -> dict:
+        """The Test button: log in and read the name the server gives itself."""
+        session = await self._session()
+        await session.close()
+        return {"name": session.name or self.binding.url}

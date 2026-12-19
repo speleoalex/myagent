@@ -718,9 +718,16 @@ user-facing side and the wire contract are in
   satellite's, decides first whether it serves the agent (`serves()`), so an
   offline device delays only its own agents; then it lists the device's tools
   with `GET /tools`, cached for a minute, and carries a call as `POST /tool`.
+  The Desktop channel (`channels/desktop/`: one tool with an `action`
+  argument, points in thousandths of the picture or a `target` text that
+  tesseract finds on the screen) is the same connector with VNC as the
+  transport: it replaces `_offered_tools()`, `_run_tool()` and `verify()`,
+  and its VNC client is `channels/rfb.py`.
 - `AgentExecutor._device_defs()` adds the definitions after the agent's own:
   the turn's device first, when `Agent.device_tools` is on, then the remote
-  ones. They are never
+  ones. It drops a tool that `returns` an image when the model has no vision,
+  and one declared `attended` when the turn is `unattended` (a wake, and the
+  sub-agents and jobs it starts). They are never
   behind the lazy-tools gate. `_launch` sends a call to the device
   that declared it instead of the registry.
 - `call_agent` hands the device to the called agent, whose own flag decides.

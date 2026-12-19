@@ -2,7 +2,8 @@
 
 Bridge between messaging services (Telegram, email, a voice satellite — others
 tomorrow) and your agents, and between your agents and the devices that offer
-them their own tools ([Device channel](../docs/AGENTS.md#devices-that-offer-their-own-tools)).
+them their own tools ([Device channel](../docs/AGENTS.md#devices-that-offer-their-own-tools)),
+a computer's screen, mouse and keyboard over VNC included ([Desktop channel](../docs/AGENTS.md#a-computers-desktop-over-vnc)).
 It is an **optional plugin**: not part of the core install, because the
 core works offline and this is the part that needs the internet.
 

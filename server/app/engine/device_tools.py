@@ -9,7 +9,10 @@ Two kinds of device. The chat page declares its tools with the message that
 opens a turn, and only that turn gets them, if the agent has device tools. A
 device of the connectors plugin is always reachable, so its tools go to every
 turn of the agents its channel serves (``remote_devices``): a satellite serves
-the agents with device tools, a Device channel the agents it names.
+the agents with device tools, a Device channel the agents it names. A tool
+declared ``attended`` is left out of the unattended turns (a wake, and the
+sub-agents and jobs it starts): one that acts on a screen does it only while
+somebody is watching.
 
 How a call travels belongs to whoever builds the ``DeviceTools``, which is
 handed the function that carries it. ``DeviceCalls`` is that function for the
@@ -54,6 +57,7 @@ class DeviceTools:
             "description": truncate_description(tool.get("description")),
             "parameters": sanitize_schema(tool.get("parameters")),
             "returns": tool.get("returns"),
+            "attended": bool(tool.get("attended")),
         } for tool in declared]
         self._carry = carry
 

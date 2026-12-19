@@ -163,10 +163,12 @@ class AgentExecutor(EarlierTurns, ContextFit, SystemPrompt, OfferedTools, Permis
         # reply is only logged and a file produced by a tool reaches the user
         # ONLY through notify_user(attachments=[...]). Set by the caller that
         # knows (AutonomyService._wake) and propagated to sub-agents by
-        # call_agent_handler. It changes what the tool results CLAIM, never
-        # what runs: "already displayed in the chat" is true of a web chat and
-        # of a messaging channel, and is what talked the model out of
-        # attaching the file it had just drawn (tools/resources.py:_note).
+        # call_agent_handler and to the jobs. It changes what the tool results
+        # CLAIM: "already displayed in the chat" is true of a web chat and of
+        # a messaging channel, and is what talked the model out of attaching
+        # the file it had just drawn (tools/resources.py:_note). And it takes
+        # away the device tools declared `attended` (_device_defs): a tool
+        # that acts on a screen does it only while somebody watches.
         self.unattended: bool = False
         # A turn from outside: a messaging channel (channel_turn), a job it
         # launched, an agent it called. The tools that change MyAgent itself

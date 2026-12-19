@@ -434,7 +434,7 @@ a microcontroller included:
 
 | Request | Answer |
 |---|---|
-| `GET /tools` | `{"tools": [...]}`, each with `name`, `description` and `parameters` (JSON Schema), as in a [`tool.json`](TOOLS.md#tooljson) |
+| `GET /tools` | `{"tools": [...]}`, each with `name`, `description` and `parameters` (JSON Schema), as in a [`tool.json`](TOOLS.md#tooljson). Optional: `"returns": "image"`, and `"attended": true` for a tool that only a turn somebody watches may get (no scheduled task, no autonomous wake) |
 | `POST /tool` with `{"name", "arguments"}` | `{"result": "text"}` or `{"error": "text"}`; a tool declared with `"returns": "image"` answers `{"image": "data:image/png;base64,..."}` |
 | `GET /health` | `{"name": "..."}`, for the test button of the channel form |
 
@@ -560,6 +560,82 @@ measurement, use a scheduled task with a
 [check](AUTONOMY.md#checks-wake-the-agent-only-when-there-is-something-to-do).
 A check runs one of the agent's folder tools, not a device tool: write a small
 [tool](TOOLS.md) that asks the device and prints only what is out of range.
+
+### A computer's desktop, over VNC
+
+The *Desktop (VNC)* channel gives agents the screen, mouse and keyboard of a
+computer on your network. The computer runs a VNC server and nothing of
+MyAgent: MyAgent is the VNC client, so any system will do.
+
+| Computer | VNC server |
+|---|---|
+| KDE Plasma (Wayland) | `krfb` |
+| Any X11 desktop | `x11vnc` |
+| Sway, Hyprland, Raspberry Pi OS | `wayvnc` |
+| macOS | Screen Sharing, with *VNC viewers may control screen with password* |
+| Windows | TightVNC, UltraVNC or TigerVNC |
+
+**Channels → New channel**, type *Desktop (VNC)*: an id such as `office`, the
+address `vnc://<computer>:5900`, the VNC password, and under *Agents that can
+use its tools* the agents that may use it. The Test button logs in and shows
+the name the server gives itself.
+
+The model gets one tool, `office_desktop`. It looks at the screen, clicks,
+double-clicks, right-clicks, scrolls, types text or presses keys such as
+`ctrl+s`, and every call answers with a picture of the whole screen taken a
+second after the action, reduced to 1,280 pixels on the longer side. The
+model points in thousandths of the picture, 0 to 1000 on each side: small
+vision models point that way anyway, larger ones follow the tool's
+description. Once the tool has clicked, the pointer steps aside and back
+before each picture: the move makes the VNC server send a fresh one.
+
+Small models point poorly at small things, so the model can name what to
+click instead: with `tesseract` on the MyAgent host, `target` takes the text
+written on a button, menu entry or link, and the tool reads the screen, finds
+it and clicks its middle. Text found more than once comes back as an error
+that lists where each one is, so the model picks one by its x, y. Given
+together, x, y pick the nearer of several and stand in for text that is not
+on the screen. Without tesseract the argument is not offered.
+
+What to know:
+
+- **Only agents on a model that sees images get it.** The tool answers with
+  a picture, and a model without vision is not offered it.
+- **Only while somebody is watching.** A chat, a messaging channel and a
+  satellite get the tool; a scheduled task, an autonomous wake and the agents
+  and jobs they start do not.
+- **It is your session.** The agent moves your mouse and types into the
+  window that has focus: touch the computer during a turn and you get in each
+  other's way. It does whatever the model decides, and a model that misreads
+  the screen clicks the wrong thing. Choose a model that reads screens well
+  for agents that get this tool.
+- **Every look, click and key is a tool call.** Updating packages through
+  Discover took a cloud model six; a small model takes more. Raise
+  *Max tool calls* on the agents that get this tool: the default of 5 ends
+  the turn halfway.
+- **A password prompt holds it, when there is one.** The agent does not know
+  your passwords, and in the tests a cloud model stopped at the prompt and
+  asked for it. What your session may do without a password, the agent may
+  do too: on KDE neon, for example, Discover updates Flatpak applications and
+  schedules system updates for the next restart without asking for one.
+- **A screen in power saving is black** to any capture. When the picture is
+  black, the tool moves the pointer to the middle of the screen, as a hand on
+  the mouse would, and looks again 3 seconds later.
+- **VNC encrypts nothing** and reads only the first 8 characters of the
+  password. Keep the computer on your LAN or a VPN, and let a firewall open
+  the port to the MyAgent host only.
+- **The picture goes to the agent's model.** With a cloud model, whatever is
+  on the screen goes to that provider.
+- **KDE Plasma under Wayland** asks the person at the computer to allow
+  remote control every time krfb starts. For a computer nobody sits at,
+  allow it once for good, from the desktop session:
+  `flatpak permission-set kde-authorized remote-desktop org.kde.krfb yes`.
+  Then start krfb at login with an autostart entry named
+  `org.kde.krfb.desktop` that runs `krfb --nodialog` (the name is how the
+  permission recognises it), and turn on *Unattended access* with its
+  password in krfb's settings. On a computer that logs in by itself, also
+  tick *Do not store passwords using KDE wallet*: a wallet left locked would
+  hide the password from krfb.
 
 ## Writing your own agents
 
