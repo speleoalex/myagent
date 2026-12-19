@@ -317,8 +317,24 @@ What the user sees, and what each feature does not cover, is in
   (`config/privacy.json`) and, from the connectors plugin, its optional
   `privacy_sources()`: address-book names, bot tokens and passwords, and
   `ids`, each handle as written inside a session id when that differs
-  from the handle. Secrets and ids are found as written, with no word
-  boundary.
+  from the handle, plus numeric handles, and `phones`, the handles that are
+  phone numbers. Secrets and ids are found as written, with no word
+  boundary; a dictionary `PHONE` by its digits (`masking.phone_digits`).
+- **The detector** (`app/engine/pii_detect.py`), when the method is not
+  `rules`, runs inside `privacy.mask_call` before masking: the payload in
+  paragraphs (`pieces`), each read once per detector and cached by hash, by
+  rizzo-pii in-process (`pii_ner.py`, onnxruntime + tokenizers, files pinned
+  to one revision and checked by sha256 in `config.PII_MODEL_DIR`) and/or a
+  local chat model (`_ask`: a `ContextVar` keeps `masks()` false for that
+  call, `LLMProvider.response_format` holds it to a JSON schema on local
+  servers, and `parse` keeps only values really in the text). Its findings
+  enter `masking.mask` as rank 3, matched like dictionary entries over the
+  whole payload; `select` lets a span holding a higher-ranked one of its kind,
+  or a detector span holding a dictionary one, take that rank. A detector that
+  fails or hits its guard leaves the call to the rules and the dictionary:
+  `context.mask_degraded` in the turn, `pii_detect.problem()` in
+  `health.report`. Values found in text read for the first time become
+  proposals in `privacy.json` (`privacy.suggest`), never from a temporary chat.
 - **A temporary chat** is a flag on the session. `SessionStore` holds a
   re-entrant lock around "is it still current?" and the write that follows,
   so a turn ending after the chat was closed cannot write it back; `persist`
@@ -1383,6 +1399,7 @@ one the navbar shows) rendered white on a blue gradient.
 | LLM communication (what all providers share) | `server/app/engine/llm_provider.py` |
 | Model providers, one module each | `server/app/engine/providers/` |
 | Masking (finding and swapping private data, restoring the stream) and the turn's privacy choice | `server/app/engine/masking.py`, `server/app/engine/privacy.py` |
+| What masking looks for: formats with a check digit; detectors (rizzo-pii, a local model) | `server/app/engine/pii_formats.py`; `server/app/engine/pii_detect.py`, `server/app/engine/pii_ner.py` |
 | Context window / capability probe | `server/app/engine/model_probe.py` |
 | Default-model fallback (never persisted) | `server/app/engine/default_model.py` |
 | Automatic agent selection (classifier, foreign-history flag) | `server/app/engine/agent_router.py` |

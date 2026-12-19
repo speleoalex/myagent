@@ -46,7 +46,7 @@ jobs it starts.
 
 ### What is masked
 
-Three sources, in this order of precedence. When two of them claim the same
+Four sources, in this order of precedence. When two of them claim the same
 text the first one wins, and between equals the longer match: an address like
 `mario.rossi@example.com` is one `EMAIL`, even with `Rossi` in the dictionary.
 
@@ -66,15 +66,66 @@ text the first one wins, and between equals the longer match: an address like
    `coordinate`). Dates, versions, order numbers, ids and rows of decimal
    numbers are left alone.
 3. **Your dictionary**, in *Settings → Privacy*: names, addresses,
-   organizations, places, identifiers, each with its kind. Matched as whole
-   words, ignoring case and accents. A name of several words also masks each
-   of its words of three letters or more when written with a capital, so the
-   surname alone is masked too. `-` and `_` count as part of a word: an
-   identifier like `assistente-alessandro` stays as it is. The switch *Also
-   mask the names in the channels' address book* adds the contacts known to
-   the Telegram and email channels (on by default), and their addresses as
-   they appear inside the id of a channel's conversation
-   (`bot_mario.rossi_example.com`, where the `@` is gone).
+   organizations, places, identifiers, phone numbers, each with its kind.
+   Matched as whole words, ignoring case and accents. A name of several words
+   also masks each of its words of three letters or more when written with a
+   capital, so the surname alone is masked too. A phone number is found by its
+   digits, whatever the separators and with or without `+39` or `0039`
+   (`345 67 89 012` and `+39 345.678.9012` are the same number). `-` and `_`
+   count as part of a word: an identifier like `assistente-alessandro` stays
+   as it is. The switch *Also mask the names in the channels' address book*
+   adds the contacts known to the messaging channels (on by default): their
+   names, the handles that are phone numbers, numeric handles such as a
+   Telegram id, and their addresses as they appear inside the id of a
+   channel's conversation (`bot_mario.rossi_example.com`, where the `@` is
+   gone).
+4. **What a detector found**, when one is chosen (below): matched like the
+   dictionary over the whole conversation, so a name found in your last
+   message is masked in the earlier ones too. When a finding holds a
+   dictionary entry (`Mario Rossi` found, `Rossi` in the dictionary) the
+   finding wins, or `Mario` would go out in clear.
+
+### Finding names no list holds
+
+*Settings → Privacy → Finding data no list holds* adds a detector to the
+rules and the dictionary, which always run:
+
+| Method | What it adds | What it costs |
+|---|---|---|
+| Rules and dictionary only | nothing (the default) | nothing |
+| NER model | [rizzo-pii-0.3B](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B), a model for Italian personal data, run inside MyAgent on the CPU | 1.2 GB downloaded once, about 0.8 GB of memory while loaded; on a laptop CPU 20-50 ms per sentence, under a second for 6,000 characters |
+| Local model | one of your local chat models reads each new text and lists the names, addresses, places, organizations and document numbers in it | with a 4B model on a laptop GPU about 3 seconds per sentence, 7 for 6,000 characters |
+| Both | the two together: they miss different things | the sum |
+
+- Only a **local** model can be chosen: a cloud model would receive exactly
+  the data it is asked to hide. A model whose address changes to a cloud
+  one stops being used.
+- Each piece of text is read **once**: the conversation's history costs
+  nothing on the next calls. The local model reads at most about 12,000
+  characters of new text per call; the rest waits for the next call.
+- If the local model is the same one that answers, it uses its only slot and
+  the answer starts its prefill again from scratch.
+- Dates, times, ages, amounts and gender are never masked: they are what most
+  tasks are about. Towns and provinces alone are masked only with *Also
+  towns and provinces* on; inside an address they always are.
+- A single word is taken as a name only with a capital initial, a
+  document number only if it holds a digit, an address only if it holds a
+  letter.
+- **When the detector fails** (model not downloaded yet, local server down,
+  timeout) the call goes out with the rules and the dictionary, the answer
+  in the chat says *the name detector did not read it all*, and *Settings →
+  Diagnostics* shows the reason until it works again.
+
+rizzo-pii downloads when you choose its method and save, or from
+`install.sh`. Its files are pinned to one revision and checked by sha256.
+
+**Proposals.** What a detector finds and the dictionary does not hold yet is
+listed under *Proposals*, with how many times it was seen. *Add* puts it in
+the dictionary, where it is masked always, also with *Rules and dictionary
+only*; *Ignore* drops it for good. Nothing is added by itself, and nothing is
+proposed from a temporary chat.
+
+### Placeholders
 
 Each form as written gets its own placeholder (`Nicolò` and `nicolo` are two),
 so every value comes back exactly as it was written. Placeholder numbers that
@@ -87,7 +138,9 @@ Tool names and descriptions are your configuration and stay as they are.
 ### Checking it
 
 - *Settings → Privacy → Try*: paste a text and see it as a model that masks
-  would receive it. It uses the saved dictionary.
+  would receive it. It uses the saved dictionary and method, says where each
+  placeholder comes from (secret, format, dictionary, detector) and how long
+  the detector took.
 - In the chat, the values the model did not see are greyed out, in your
   message and in the answer, and the answer says how many: *N private values
   masked for the model*. They are the values of that turn: masked in what
@@ -105,8 +158,9 @@ Tool names and descriptions are your configuration and stay as they are.
   the query of a web search, an HTTP request, a cloud MCP server all see the
   real data. Masking protects what the *model* reads.
 - **The context.** Job, town, habits and writing style can identify a person
-  without a name. Names that are neither in the dictionary nor in the address
-  book pass as they are.
+  without a name. Without a detector, names that are neither in the
+  dictionary nor in the address book pass as they are; with one, a name it
+  misses still passes.
 - **Quality.** A model cannot reason about a value it does not see: sorting
   contacts by surname, the domain of a mail, the distance between two
   addresses.
@@ -167,8 +221,10 @@ possible while an answer is being written.
 |---|---|
 | The model's setting | `ModelConfig.masking`: `off`, `on`, `always` |
 | The chat's shield | `mask: true \| false \| null` in `POST /api/chat` and `POST /api/chat/stream`, kept with the chat |
-| Dictionary and address-book switch | `GET` / `PUT /api/system/privacy` (`{dictionary: [{text, kind}], contacts}`), stored in `~/myagent/config/privacy.json` (0600). An entry with quotes or a backslash is refused: a value is put back inside JSON |
-| The Try box | `POST /api/system/privacy/preview` `{text}` → `{text, count}` |
+| Dictionary, address-book switch, method | `GET` / `PUT /api/system/privacy` (`{dictionary: [{text, kind}], contacts, detector: rules\|ner\|llm\|both, detector_model, places}`), stored in `~/myagent/config/privacy.json` (0600). An entry with quotes or a backslash is refused: a value is put back inside JSON. A `detector_model` that is not local is refused |
+| Proposals | listed in `suggested` by `GET`; `POST /api/system/privacy/suggestions` `{text, action: add\|ignore}` |
+| The Try box | `POST /api/system/privacy/preview` `{text}` → `{text, count, sources, ms, degraded}` |
+| rizzo-pii | `~/myagent/cache/models/rizzo-pii/`; `python -m app.engine.pii_ner --download` from `server/` |
 | New temporary chat | `POST /api/sessions/new` `{agent_id, temporary: true}` |
 | Keep this chat | `POST /api/sessions/current/keep` (409 while an answer is being written) |
 
