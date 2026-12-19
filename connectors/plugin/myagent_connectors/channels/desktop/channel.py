@@ -12,10 +12,11 @@ binding's URL is the server's address (``vnc://host:5900``), its token the
 VNC password.
 
 One tool, ``<binding>_desktop``: an action (look, click, type, a key, a wheel
-turn), then a picture of the screen. It answers with a picture, so a model
-that cannot see is never offered it, and it is declared ``attended``, so a
-turn nobody watches (a wake) is never offered it either (``_device_defs`` in
-the core).
+turn), then a picture of the screen once it stops changing, with a ring where
+the action pointed (DeepSeek, missing its clicks by 100 px, never saw where
+they went). It answers with a picture, so a model that cannot see is never
+offered it, and it is declared ``attended``, so a turn nobody watches (a wake)
+is never offered it either (``_device_defs`` in the core).
 
 The model points in thousandths of the picture, 0 to 1000 on each side,
 whatever the screen's size. Small vision models (Qwen3.5 4B, Gemma 4) point
@@ -34,9 +35,10 @@ import io
 import logging
 import re
 import shutil
+import time
 import unicodedata
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageDraw
 
 from myagent_connectors.channels import rfb
 from myagent_connectors.channels.base import Unreachable
@@ -48,12 +50,12 @@ CLICKS = {"click": (rfb.LEFT, 1), "double_click": (rfb.LEFT, 2), "right_click": 
 WHEEL = {"up": rfb.WHEEL_UP, "down": rfb.WHEEL_DOWN}
 TOOL = {
     "name": "desktop",
-    "description": "The screen: a picture of it, taken after the action.",
+    "description": "The screen: a picture of it, taken after the action; a red ring marks where it pointed.",
     "parameters": {"type": "object", "properties": {
         "action": {"type": "string", "enum": ["look", *CLICKS, "scroll", "type", "key"],
                    "description": "click, double_click, right_click, scroll at target or x, y; "
                                   "type text; key text; look. Default: click given a point, else look"},
-        "target": {"type": "string", "description": "text on the screen to point at, instead of x, y"},
+        "target": {"type": "string", "description": "text on the screen to point at, more precise than x, y"},
         "x": {"type": "integer", "description": "0 left edge to 1000 right edge of the picture, not pixels"},
         "y": {"type": "integer", "description": "0 top edge to 1000 bottom edge of the picture, not pixels"},
         "text": {"type": "string",
@@ -72,6 +74,15 @@ WAKE_WAIT = 3.0
 # From an action to the picture of its effect: a menu opening, a key echoed.
 # Something slower (an application starting) is the model's next look.
 SETTLE = 1.0
+# A picture comes in strips, over a second for 1920 x 1080 (krfb sends the
+# whole screen even when asked only for what changed), so one taken while a
+# window opens is half old, half new: two in a DeepSeek session of 80 calls,
+# each misleading it. Pictures are taken until two in a row agree but for this
+# share of their pixels (a blinking text cursor: 0.001 %), or for this long.
+STEADY_SHARE, STEADY_MAX = 0.001, 6.0
+# The ring around where the action pointed: its radius, a fraction of the
+# screen's longer side.
+RING = 80
 # Wheel notches per scroll: about a screenful of a list.
 SCROLL_NOTCHES = 5
 # The scale of x and y.
@@ -102,8 +113,21 @@ def _dark(image) -> bool:
     return sum(histogram[17:]) < image.width * image.height // 1000
 
 
-def _data_uri(image) -> str:
+def _changed(before, after) -> float:
+    """The share of the pixels that differ between two pictures."""
+    histogram = ImageChops.difference(before.convert("L"), after.convert("L")).histogram()
+    return sum(histogram[1:]) / (before.width * before.height)
+
+
+def _data_uri(image, point: tuple[int, int] | None = None) -> str:
     image = image.copy()
+    if point:
+        # Red with white on both sides, so it shows on any colour.
+        x, y = point
+        radius = max(image.size) // RING
+        draw = ImageDraw.Draw(image)
+        draw.ellipse((x - radius - 2, y - radius - 2, x + radius + 2, y + radius + 2), outline="white", width=8)
+        draw.ellipse((x - radius, y - radius, x + radius, y + radius), outline="red", width=4)
     image.thumbnail((FRAME_SIDE, FRAME_SIDE))
     out = io.BytesIO()
     image.save(out, "JPEG", quality=85)
@@ -191,9 +215,9 @@ class DesktopConnector(DeviceConnector):
         try:
             session = await self._session()
             try:
-                await self._act(session, arguments)
+                point = await self._act(session, arguments)
                 await self._repaint(session)
-                return {"image": _data_uri(await self._look(session))}
+                return {"image": _data_uri(await self._look(session), point)}
             finally:
                 await session.close()
         except (Unreachable, rfb.VncError, Refused) as e:
@@ -201,8 +225,9 @@ class DesktopConnector(DeviceConnector):
             # password and a computer switched off call for different answers.
             return {"error": str(e)}
 
-    async def _act(self, session: rfb.Session, arguments: dict) -> None:
-        """Do what ``arguments`` ask, then give the screen time to show it."""
+    async def _act(self, session: rfb.Session, arguments: dict) -> tuple[int, int] | None:
+        """Do what ``arguments`` ask, then give the screen time to show it.
+        The screen point it acted at, if it pointed."""
         action = arguments.get("action")
         text = str(arguments.get("text") or "")
         if not action:
@@ -217,18 +242,19 @@ class DesktopConnector(DeviceConnector):
             else:
                 action = "look"
         if action == "look":
-            return
+            return None
+        point = None
         if action in CLICKS:
             button, times = CLICKS[action]
-            self._pointer = await self._aim(session, arguments)
+            point = self._pointer = await self._aim(session, arguments)
             await session.click(*self._pointer, button, times)
         elif action == "scroll":
             wheel = WHEEL.get(text.strip().lower())
             if wheel is None:
                 raise Refused("scroll needs text up or down")
-            self._pointer = ((session.width // 2, session.height // 2)
-                             if arguments.get("x") is None and not arguments.get("target")
-                             else await self._aim(session, arguments))
+            point = self._pointer = ((session.width // 2, session.height // 2)
+                                     if arguments.get("x") is None and not arguments.get("target")
+                                     else await self._aim(session, arguments))
             await session.click(*self._pointer, wheel, SCROLL_NOTCHES)
         elif action in ("type", "key"):
             if not text:
@@ -245,6 +271,7 @@ class DesktopConnector(DeviceConnector):
         else:
             raise Refused(f"unknown action {action!r}")
         await asyncio.sleep(SETTLE)
+        return point
 
     async def _aim(self, session: rfb.Session, arguments: dict) -> tuple[int, int]:
         """The screen point an action aims at: its ``target`` read on the
@@ -287,7 +314,12 @@ class DesktopConnector(DeviceConnector):
             await session.point(*self._pointer)
             await asyncio.sleep(WAKE_WAIT)
             image = await session.frame()
-        return image
+        deadline = time.monotonic() + STEADY_MAX
+        while True:
+            later = await session.frame()
+            if _changed(image, later) <= STEADY_SHARE or time.monotonic() > deadline:
+                return later
+            image = later
 
     async def _session(self) -> rfb.Session:
         try:
