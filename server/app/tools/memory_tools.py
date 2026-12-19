@@ -131,7 +131,12 @@ async def memory_note_handler(content: str = "", keywords=None, topic: str = "",
     if err:
         return err
     if privacy.temporary():
-        return "ERROR: temporary chat. Nothing is saved."
+        # Offered in a temporary chat too, to refuse here. Measured on the 4B
+        # (2026-12-19): without the tool, "save it in your memory" became a
+        # file_write in 3 runs of 3, a file that outlives the chat; with it,
+        # no file in 8 runs. A system-prompt note on top made the replies
+        # worse ("saved" in 3 runs of 4), so there is none.
+        return "NOT saved: temporary chat, memory is off. Tell the user this will be forgotten. Do not save it anywhere else."
     if not (content or "").strip():
         return "ERROR: 'content' is required"
     if isinstance(keywords, str):

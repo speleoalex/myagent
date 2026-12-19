@@ -22,7 +22,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from app import skills
-from app.engine import privacy, prompts, trace
+from app.engine import prompts, trace
 from app.engine.turn.permissions import lendable
 from app.engine.turn.state import TurnState
 from app.engine.turn.tool_calls import ACTIVATE_TOOLS
@@ -76,10 +76,6 @@ class OfferedTools:
         # tool can be held through a wildcard that `held` does not expand.
         known = {d["id"] for d in tool_defs}
         tool_defs += [d for d in lent_defs if d["id"] not in known]
-        if privacy.temporary():
-            # A temporary chat writes nothing to memory: not offered at all,
-            # so a small model spends no tokens and no decision on it.
-            tool_defs = [d for d in tool_defs if d["id"] != "memory_note"]
         # Agent.lazy_tools: the CONNECTION stays eager (ensure_mcp above runs on
         # the whole grant — a server that is down must be known now, not
         # halfway through the turn), only the VISIBILITY is deferred. Inert

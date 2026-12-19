@@ -57,8 +57,13 @@ def _safe_session_id(prefix: str, chat_id) -> str:
     myagent validates session ids against ``^[A-Za-z0-9][A-Za-z0-9._-]*$``, so
     we sanitize the chat id (group chat ids are negative) and guarantee an
     alphanumeric first char via the prefix."""
-    raw = f"{prefix}_{chat_id}"
-    return _UNSAFE.sub("_", raw)
+    return f"{_UNSAFE.sub('_', prefix)}_{session_form(chat_id)}"
+
+
+def session_form(chat_id) -> str:
+    """A chat id as written inside a session key: a mail loses its ``@``, so
+    the privacy masking is told this form too (Services.privacy_sources)."""
+    return _UNSAFE.sub("_", str(chat_id))
 
 
 def redact(text: str, *secrets: str) -> str:

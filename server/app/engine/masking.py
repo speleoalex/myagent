@@ -65,14 +65,37 @@ _TAXCODE = re.compile(
     rf"[A-Za-z][{_OMOCODE}]{{3}}[A-Za-z]\b")
 _VAT = re.compile(r"(?<![\w])(IT ?)?(\d{11})(?!\w)")
 _VAT_CONTEXT = re.compile(r"(?i)(p\.?\s?iva|partita\s+iva|\bvat\b|\biva\b)")
-_CARD = re.compile(r"(?<![\d\w])[2-6](?:\d[ -]?){11,17}\d(?![\d\w])")
+# Digits in one run, or grouped as printed on a card: 4-4-4-4(-3), Amex
+# 4-6-5, Diners 4-6-4. A 5-8 split is an id, not a card.
+_CARD = re.compile(
+    r"(?<![\d\w])(?:\d{13,19}|\d{4}([ -])\d{4}\1\d{4}\1\d{4}(?:\1\d{3})?"
+    r"|\d{4}([ -])\d{6}\2\d{4,5})(?![\d\w])")
+# (first digits low, high, lengths) of the networks. One number in ten passes
+# Luhn by chance: without these a memory chunk id (20261216214258) was a card.
+_MAESTRO = tuple(range(13, 20))
+_CARD_RANGES = (
+    (4, 4, (13, 16, 19)),                                   # Visa
+    (51, 55, (16,)), (2221, 2720, (16,)),                   # Mastercard
+    (34, 34, (15,)), (37, 37, (15,)),                       # American Express
+    (300, 305, (14,)), (36, 36, (14,)), (38, 39, (14, 16)),  # Diners
+    (6011, 6011, (16, 19)), (644, 649, (16, 19)), (65, 65, (16, 19)),  # Discover
+    (3528, 3589, (16, 19)),                                 # JCB
+    (62, 62, (16, 17, 18, 19)),                             # UnionPay
+    (50, 50, _MAESTRO), (56, 58, _MAESTRO), (639, 639, _MAESTRO), (67, 67, _MAESTRO),
+)
 # International (+code), Italian mobile, landline with a separator after the
 # area code. Nothing looser: an order number, a date or a row of decimals
 # (``345.678 901.234``) must not match.
 _PHONE = re.compile(
     r"(?<![\w+.,])(?:\+\d{1,3}[ .-]?(?:\(?\d{1,4}\)?[ .-]?){2,5}\d{2,4}"
     r"|3\d{2}[ .-]?\d{3}[ .-]?\d{3,4}|0\d{1,3}[ -]\d{5,8})(?!\w|[.,]\d)")
-_GPS = re.compile(r"(?<![\w.])(-?\d{1,2}\.\d{5,})\s*,\s*(-?\d{1,3}\.\d{5,})(?![\w.])")
+_GPS = re.compile(r"(?<![\w.])(-?\d{1,2}\.(\d{4,}))\s*,\s*(-?\d{1,3}\.(\d{4,}))(?![\w.])")
+# Four decimals (about 11 m) are a pair of coordinates only with a sign of it
+# just before: a bracket, a map URL (@ or =), or a word. Alone they may be a
+# row of decimals; five or more need nothing.
+_GPS_CONTEXT = re.compile(
+    r"(?i)(?:[(\[@=]|\b(?:gps|lat|lng|lon|latitude|longitude|latitudine|longitudine"
+    r"|coord\w*|posizione|position|location)\b[^\n]{0,20})\s*$")
 
 
 def _iban_ok(text: str) -> bool:
@@ -117,6 +140,17 @@ def _luhn_ok(digits: str) -> bool:
     return total % 10 == 0
 
 
+def _card_ok(digits: str) -> bool:
+    return _luhn_ok(digits) and any(
+        len(digits) in lengths and low <= int(digits[:len(str(low))]) <= high
+        for low, high, lengths in _CARD_RANGES)
+
+
+def _in_url(text: str, start: int) -> bool:
+    """Whether ``start`` falls inside a URL: its word holds ``://``."""
+    return "://" in re.search(r"\S*$", text[max(0, start - 300):start]).group()
+
+
 def _phone_ok(text: str) -> bool:
     digits = re.sub(r"\D", "", text)
     if text.startswith("+"):
@@ -153,15 +187,17 @@ def _format_spans(text: str) -> list[tuple[int, int, str, int]]:
         if _vat_ok(m.group(2)) and (m.group(1) or _VAT_CONTEXT.search(before)):
             out.append((m.start(), m.end(), "VAT", 1))
     for m in _CARD.finditer(text):
-        digits = re.sub(r"\D", "", m.group())
-        if 13 <= len(digits) <= 19 and _luhn_ok(digits):
+        # In a URL a digit run is a path or query id (a listing), not a card.
+        if _card_ok(re.sub(r"\D", "", m.group())) and not _in_url(text, m.start()):
             out.append((m.start(), m.end(), "CARD", 1))
     for m in _PHONE.finditer(text):
         if _phone_ok(m.group()):
             out.append((m.start(), m.end(), "PHONE", 1))
     for m in _GPS.finditer(text):
-        lat, lon = float(m.group(1)), float(m.group(2))
-        if abs(lat) <= 90 and abs(lon) <= 180 and (abs(lat) >= 1 or abs(lon) >= 1):
+        lat, lon = float(m.group(1)), float(m.group(3))
+        precise = min(len(m.group(2)), len(m.group(4))) >= 5
+        if (abs(lat) <= 90 and abs(lon) <= 180 and (abs(lat) >= 1 or abs(lon) >= 1)
+                and (precise or _GPS_CONTEXT.search(text[max(0, m.start() - 30):m.start()]))):
             out.append((m.start(), m.end(), "GPS", 1))
     return out
 
@@ -201,9 +237,16 @@ def _alternation(keys: list[str]) -> re.Pattern | None:
 class Recognizer:
     """What to look for, compiled once for a set of sources."""
 
-    def __init__(self, secrets: list[str], entries: list[tuple[str, str]]):
-        self.secrets = sorted({s for s in secrets if s and len(s) >= MIN_SECRET},
-                              key=len, reverse=True)
+    def __init__(self, secrets: list[str], entries: list[tuple[str, str]],
+                 ids: list[str] = ()):
+        # Found as written, with no word boundary. ``ids`` are a plugin's: a
+        # handle as it sits inside a session id (``bot_name.surname_gmail.com``
+        # carries a mail that is no longer an EMAIL).
+        exact = {s: "SECRET" for s in secrets if s and len(s) >= MIN_SECRET}
+        for value in ids:
+            if value and len(value) >= MIN_SECRET:
+                exact.setdefault(value, "ID")
+        self.exact = sorted(exact.items(), key=lambda e: len(e[0]), reverse=True)
         whole: dict[str, str] = {}
         words: dict[str, str] = {}
         for text, kind in entries:
@@ -224,11 +267,11 @@ class Recognizer:
         """Every candidate ``(start, end, kind, rank)``; overlaps included,
         ``select`` resolves them."""
         out: list[tuple[int, int, str, int]] = []
-        for secret in self.secrets:
-            start = text.find(secret)
+        for value, kind in self.exact:
+            start = text.find(value)
             while start >= 0:
-                out.append((start, start + len(secret), "SECRET", 0))
-                start = text.find(secret, start + len(secret))
+                out.append((start, start + len(value), kind, 0))
+                start = text.find(value, start + len(value))
         out += _format_spans(text)
         if self._whole is None:
             return out

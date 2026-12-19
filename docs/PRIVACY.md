@@ -59,9 +59,12 @@ text the first one wins, and between equals the longer match: an address like
 2. **Formats** with a check digit or a strict shape: mail address, phone
    number (international, Italian mobile, landline with a separator after the
    area code), IBAN, Italian tax code, Italian VAT number (with the `IT`
-   prefix or a VAT word just before it), payment card, a pair of GPS
-   coordinates with at least five decimals. Dates, versions, order numbers and
-   rows of decimal numbers are left alone.
+   prefix or a VAT word just before it), payment card (a number of a real
+   card network, in one run or grouped as on a card, not inside a URL), a pair
+   of GPS coordinates with at least five decimals, or four with a sign just
+   before (a bracket, `@` or `=` in a map link, a word such as `GPS`, `lat`,
+   `coordinate`). Dates, versions, order numbers, ids and rows of decimal
+   numbers are left alone.
 3. **Your dictionary**, in *Settings → Privacy*: names, addresses,
    organizations, places, identifiers, each with its kind. Matched as whole
    words, ignoring case and accents. A name of several words also masks each
@@ -69,7 +72,9 @@ text the first one wins, and between equals the longer match: an address like
    surname alone is masked too. `-` and `_` count as part of a word: an
    identifier like `assistente-alessandro` stays as it is. The switch *Also
    mask the names in the channels' address book* adds the contacts known to
-   the Telegram and email channels (on by default).
+   the Telegram and email channels (on by default), and their addresses as
+   they appear inside the id of a channel's conversation
+   (`bot_mario.rossi_example.com`, where the `@` is gone).
 
 Each form as written gets its own placeholder (`Nicolò` and `nicolo` are two),
 so every value comes back exactly as it was written. Placeholder numbers that
@@ -117,8 +122,8 @@ not go into memory*.
 While it is open:
 
 - it is not in the history;
-- the agent reads its memory but writes nothing into it: `memory_note` is not
-  offered and is refused, and memory compaction leaves the chat alone;
+- the agent reads its memory but writes nothing into it: `memory_note`
+  answers that nothing is saved, and memory compaction leaves the chat alone;
 - the debug trace writes one line, `temporary chat: not traced`, instead of
   the turn;
 - `recall_conversation` from another chat does not find it;

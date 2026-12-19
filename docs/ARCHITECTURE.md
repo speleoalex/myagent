@@ -315,7 +315,10 @@ What the user sees, and what each feature does not cover, is in
 - **The sources are read at call time** by `privacy.recognizer()`, which
   recompiles only when one changed: the stored secrets, the dictionary
   (`config/privacy.json`) and, from the connectors plugin, its optional
-  `privacy_sources()` (address-book names, bot tokens and passwords).
+  `privacy_sources()`: address-book names, bot tokens and passwords, and
+  `ids`, each handle as written inside a session id when that differs
+  from the handle. Secrets and ids are found as written, with no word
+  boundary.
 - **A temporary chat** is a flag on the session. `SessionStore` holds a
   re-entrant lock around "is it still current?" and the write that follows,
   so a turn ending after the chat was closed cannot write it back; `persist`

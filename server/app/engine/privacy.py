@@ -180,12 +180,15 @@ def recognizer() -> masking.Recognizer:
     global _cache
     settings = load()
     entries = [(e["text"], e["kind"]) for e in settings["dictionary"]]
+    ids: list[str] = []
     if settings["contacts"]:
-        entries += [(name, "NAME") for name in _connectors().get("names") or [] if name]
+        plugin = _connectors()
+        entries += [(name, "NAME") for name in plugin.get("names") or [] if name]
+        ids = [i for i in plugin.get("ids") or [] if i]
     secrets = _secrets()
-    key = (tuple(secrets), tuple(entries))
+    key = (tuple(secrets), tuple(entries), tuple(ids))
     if _cache is None or _cache[0] != key:
-        _cache = (key, masking.Recognizer(secrets, entries))
+        _cache = (key, masking.Recognizer(secrets, entries, ids))
     return _cache[1]
 
 

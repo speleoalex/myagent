@@ -18,7 +18,7 @@ from fastapi import HTTPException, Request
 from app.storage.store import JsonStore
 
 from myagent_connectors.channels import registry
-from myagent_connectors.channels.base import _safe_session_id
+from myagent_connectors.channels.base import _safe_session_id, session_form
 from myagent_connectors.channels.manager import ConnectorManager
 from myagent_connectors.core import CoreClient
 from myagent_connectors.models import Binding, Contact
@@ -110,13 +110,20 @@ class Connectors:
 
     def privacy_sources(self) -> dict:
         """What the core masks on its way to a model (app.engine.privacy):
-        the address book's names, and the bots' credentials. Read by the core
-        through app.state, so the dependency stays plugin -> core."""
+        the address book's names, the bots' credentials, and each handle as
+        it sits inside a session id when that differs from the handle (a
+        mail, which the core masks as written but not without its ``@``).
+        Read by the core through app.state, so the dependency stays
+        plugin -> core."""
         secrets = []
         for b in self._bindings():
             secrets += [b.token, b.password]
-        return {"names": [c.name for c in self._contacts() if c.name],
-                "secrets": [s for s in secrets if s]}
+        contacts = self._contacts()
+        ids = {session_form(h) for c in contacts for h in c.handles.values()
+               if h and session_form(h) != str(h)}
+        return {"names": [c.name for c in contacts if c.name],
+                "secrets": [s for s in secrets if s],
+                "ids": sorted(ids)}
 
     @staticmethod
     def _messaging_types() -> list[dict]:
