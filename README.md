@@ -4,21 +4,35 @@
 
 MyAgent is a personal AI assistant that lives on a small computer of your own
 (a Jetson Orin, a mini PC, a Mac) instead of in someone else's cloud. It is
-built to work with a small AI model running on that same computer, so it keeps
-working with no internet connection. Connect it to a larger model, local or in
-the cloud, and the same assistant takes on harder work.
+built for a small AI model, 4 billion parameters, running on that same
+computer, so it keeps working with no internet connection. Connect it to a
+larger model, local or in the cloud, and the same assistant takes on harder
+work.
 
 ![MyAgent — a local AI agent in a rugged, silent, reliable box](docs/images/myagent-case.jpg)
 
 ## What it does
 
-- **Works offline, on modest hardware.** The reference setup is a Jetson Orin
-  Nano with 8 GB of memory. On it the assistant writes about 18 tokens per
-  second, faster than most people read
+- **Works offline, on modest hardware.** On a Jetson Orin Nano with 8 GB of
+  memory, or on a laptop GPU with 4 GB of video memory, the assistant writes
+  18 to 20 tokens per second, faster than most people read
   ([hardware](docs/INSTALL.md#hardware)).
 - **Answers from a library on your disk.** A full Wikipedia, manuals on
   medicine, first aid, repair and agriculture, and your own documents, quoted
   with their source ([the library](library/README.md)).
+- **Several agents, each with its own job.** A librarian, a coder, a system
+  administrator, an illustrator and the ones you create, each with its own
+  instructions, tools and model. They answer in the chat, on Telegram and by
+  email, and can hand long work to one another in the background while you
+  keep talking ([agents](docs/AGENTS.md)).
+- **Cloud models when you need them, with personal data masked.** Each agent
+  can use its own model: llama.cpp, Ollama, an OpenAI-compatible service,
+  Claude. Switch masking on and names, addresses, phone numbers, tax codes,
+  IBANs and stored secrets reach a cloud model as placeholders, found on your
+  own machine (for Italian text also by
+  [rizzo-pii](https://github.com/Rizzo-AI-Academy/rizzo-pii)); the answer
+  comes back with the real values
+  ([privacy](docs/PRIVACY.md#masking-personal-data-for-a-model)).
 - **Works while you are away.** Reminders, recurring jobs and checks that
   write to you on Telegram, by email or from a speaker when something happens
   ([autonomous agents](docs/AUTONOMY.md)).
@@ -37,8 +51,6 @@ the cloud, and the same assistant takes on harder work.
   The assistant can write tools itself, and can change its own code: every
   change can be undone ([tools](docs/TOOLS.md),
   [restore points](docs/CONFIGURATION.md#restore-points)).
-- **Uses the model you choose.** llama.cpp, Ollama, OpenAI-compatible services,
-  Claude. A different one for each agent, if you like.
 
 The whole list is in [docs/FEATURES.md](docs/FEATURES.md).
 
@@ -71,7 +83,7 @@ You need **Python 3.10+** and **one AI model server**. If you have neither,
 [Ollama](https://ollama.com) is the shortest path:
 
 ```bash
-ollama pull qwen3          # any model that can use tools will do
+ollama pull qwen3:4b       # 2.5 GB; any model that can use tools will do
 
 curl -fsSL https://raw.githubusercontent.com/speleoalex/myagent/main/install.sh | bash
 ```
@@ -102,9 +114,9 @@ what makes MyAgent usable where a connection is missing or not allowed: a
 boat, a mountain hut, a lab cut off from the network, a practice whose
 documents must not leave the building.
 
-When you do use a cloud model, it can receive names, addresses and secrets as
-placeholders and answer with the real values put back; and a temporary chat
-leaves nothing behind when it ends ([details](docs/PRIVACY.md)).
+When you do use a cloud model, the masking described above can keep personal
+data out of it, and a temporary chat leaves nothing behind when it ends
+([details](docs/PRIVACY.md)).
 
 ## Security
 
@@ -149,9 +161,11 @@ MyAgent is a small project with one maintainer. OpenClaw, Hermes Agent, Agent
 Zero, Project NOMAD and Khoj are larger, and each is stronger at what it is
 built for: more messaging channels, phone apps, registries of ready-made
 skills, a community. What MyAgent puts together is a stated minimum that is
-tested (a small model on an 8 GB board), an offline path that includes the
-library and the pictures, and very little to install. The comparison, project
-by project, with what MyAgent lacks:
+tested (a 4B model, on an 8 GB board or a 4 GB GPU), an offline path that
+includes the library and the pictures, and very little to install. In the
+author's tests, OpenClaw and other agent harnesses were not usable with a 4B
+model: MyAgent is built around that size. The comparison, project by project,
+with what MyAgent lacks:
 [docs/DESIGN.md](docs/DESIGN.md#next-to-similar-projects).
 
 ## Documentation

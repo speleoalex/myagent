@@ -114,6 +114,11 @@ far a 4B model gets when changing MyAgent's own code is still being measured:
 the mechanism (restore point, timed trial, undo) is the same for every model.
 
 What is uncommon to find together: a stated minimum that is tested (a 4B model
-on an 8 GB board), an offline path that includes the library and the pictures,
-tools that are plain folders in any language, no Docker, Node or database
-needed by the core, and changes to its own code that can be undone.
+on an 8 GB board or a 4 GB GPU), an offline path that includes the library and
+the pictures, tools that are plain folders in any language, no Docker, Node or
+database needed by the core, and changes to its own code that can be undone.
+
+None of the agent projects above (OpenClaw, Hermes Agent, Agent Zero, Khoj)
+states a minimum model. In the author's
+tests, OpenClaw and other agent harnesses were not usable with a 4B model:
+MyAgent is built around that size.

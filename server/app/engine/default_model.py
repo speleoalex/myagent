@@ -168,7 +168,7 @@ def _no_backend_error(tried: list[str]) -> str:
     return (
         "No LLM backend is answering (tried: "
         + ", ".join(tried or ["nothing configured"])
-        + "). Start Ollama ('ollama serve' then 'ollama pull qwen3') or a "
+        + "). Start Ollama ('ollama serve' then 'ollama pull qwen3:4b') or a "
           "llama.cpp server, or add a remote model under Models."
     )
 

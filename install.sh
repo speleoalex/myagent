@@ -1115,7 +1115,7 @@ LLM_TEXT="${LLM_INFO#*|}"
 if [ "$LLM_STATE" = "ok" ]; then
     echo "  [ok] LLM backend          ($LLM_TEXT)"
 elif [ "$LLM_STATE" = "empty" ]; then
-    echo "  [--] LLM backend          ($LLM_TEXT — run 'ollama pull qwen3')"
+    echo "  [--] LLM backend          ($LLM_TEXT — run 'ollama pull qwen3:4b')"
 elif has ollama || [ -d "/Applications/Ollama.app" ]; then
     echo "  [--] LLM backend          (Ollama installed but not running — run 'ollama serve')"
 else
@@ -1295,7 +1295,7 @@ esac
 if [ "$LLM_STATE" != "ok" ]; then
     echo ""
     echo "No LLM backend yet — MyAgent needs one to answer. Either:"
-    echo "  Ollama:    install from https://ollama.com, then 'ollama pull qwen3'"
+    echo "  Ollama:    install from https://ollama.com, then 'ollama pull qwen3:4b'"
     echo "  llama.cpp: llama-server -m <model.gguf> --port 8080 --jinja"
     echo "Or add a remote API key under Models once the UI is open."
 fi
