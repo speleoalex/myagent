@@ -1029,17 +1029,24 @@ function Chat({ args }) {
                           onInput=${event => { chat.text = event.target.value; chat.slashActive = 0; redraw(); }} onKeyDown=${keys} onPaste=${paste}></textarea>
                 ${caps && !readOnly && html`<button type="button" class=${'btn ' + (maskOn ? 'btn-outline-success active' : 'btn-outline-secondary')}
                         aria-pressed=${!!maskOn} title=${i18n('chat.mask' + maskState)} aria-label=${i18n('chat.mask')}
-                        onClick=${() => {
-                            // Not disabled: a disabled button shows no title, and on a phone the toast is the only way to say why.
-                            if (maskAlways) return App.toast(i18n('chat.maskAlways'));
+                        onClick=${event => {
+                            // Not disabled: a disabled button shows no title, and on a phone the flash is the only way to say why.
+                            if (maskAlways) return App.flash(event.currentTarget, i18n('chat.maskAlways'));
                             chat.mask = !maskOn; redraw();
+                            App.flash(event.currentTarget, i18n(chat.mask ? 'chat.maskNowOn' : 'chat.maskNowOff'));
                         }}><i class=${'bi ' + { Always: 'bi-shield-lock-fill', On: 'bi-shield-fill-check', Follows: 'bi-shield', Off: 'bi-shield-slash' }[maskState]}></i></button>`}
                 ${caps?.reasoning && !readOnly && html`<button type="button" class=${'btn ' + (reasoningOn ? 'btn-outline-warning active' : 'btn-outline-secondary')}
                         aria-pressed=${reasoningOn} title=${i18n('chat.reasoningTitle')} aria-label=${i18n('chat.reasoning')}
-                        onClick=${() => { chat.reasoning = !reasoningOn; redraw(); }}><i class=${'bi ' + (reasoningOn ? 'bi-lightbulb-fill' : 'bi-lightbulb')}></i></button>`}
+                        onClick=${event => {
+                            chat.reasoning = !reasoningOn; redraw();
+                            App.flash(event.currentTarget, i18n(chat.reasoning ? 'chat.reasoningNowOn' : 'chat.reasoningNowOff'));
+                        }}><i class=${'bi ' + (reasoningOn ? 'bi-lightbulb-fill' : 'bi-lightbulb')}></i></button>`}
                 ${canListen && !readOnly && html`<button type="button" class=${'btn ' + (Voice.enabled ? 'btn-outline-primary active' : 'btn-outline-secondary')}
                         aria-pressed=${Voice.enabled} title=${i18n('chat.readRepliesTitle')} aria-label=${i18n('chat.readReplies')}
-                        onClick=${() => { Voice.setEnabled(!Voice.enabled); redraw(); }}><i class=${'bi ' + (Voice.enabled ? 'bi-volume-up-fill' : 'bi-volume-mute')}></i></button>`}
+                        onClick=${event => {
+                            Voice.setEnabled(!Voice.enabled); redraw();
+                            App.flash(event.currentTarget, i18n(Voice.enabled ? 'chat.readRepliesNowOn' : 'chat.readRepliesNowOff'));
+                        }}><i class=${'bi ' + (Voice.enabled ? 'bi-volume-up-fill' : 'bi-volume-mute')}></i></button>`}
                 ${!chat.sending
                     ? html`<button type="button" class="btn btn-primary" aria-label=${i18n('chat.send')} disabled=${readOnly || uploading()} onClick=${submit}><i class="bi bi-send"></i></button>`
                     : !hasDraft

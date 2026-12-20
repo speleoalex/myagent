@@ -510,6 +510,27 @@ const App = {
         setTimeout(() => document.getElementById(id)?.remove(), 3000);
     },
 
+    /** A few words above the control just used: the state a switch is now in.
+     *  Not a toast, which lands bottom-right on the chat's own buttons; not a
+     *  Bootstrap Tooltip on the control, which takes its `title` away and puts
+     *  back a stale one after Preact has changed it.
+     *  @param {Element} target @param {string} message */
+    flash(target, message) {
+        document.getElementById('app-flash')?.remove();
+        const tip = document.createElement('div');
+        tip.id = 'app-flash';
+        tip.className = 'tooltip show position-fixed pe-none';
+        tip.setAttribute('role', 'status');
+        tip.innerHTML = '<div class="tooltip-inner"></div>';
+        /** @type {HTMLElement} */ (tip.firstChild).textContent = message;
+        document.body.append(tip);
+        const box = target.getBoundingClientRect();
+        const left = box.left + box.width / 2 - tip.offsetWidth / 2;
+        tip.style.left = Math.max(8, Math.min(left, innerWidth - tip.offsetWidth - 8)) + 'px';
+        tip.style.top = Math.max(8, box.top - tip.offsetHeight - 6) + 'px';
+        setTimeout(() => tip.remove(), 2000);
+    },
+
     esc(str) {
         const div = document.createElement('div');
         div.textContent = str;
