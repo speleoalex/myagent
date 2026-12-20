@@ -53,7 +53,9 @@ function useSettings() {
     };
     return {
         stored, draft, saves, save,
-        dirty: JSON.stringify(draft) !== JSON.stringify(stored),
+        // Nothing loaded is nothing to save: a server that did not answer
+        // left `stored` null and `draft` undefined, two different strings.
+        dirty: !!stored && JSON.stringify(draft) !== JSON.stringify(stored),
         set: (key, value) => setDraft(current => ({ ...current, [key]: value })),
         discard: () => setDraft(stored),
     };

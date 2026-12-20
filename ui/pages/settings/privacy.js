@@ -164,7 +164,8 @@ function Privacy({ args }) {
         }
     };
     const set = (key, value) => setDraft({ ...draft, [key]: value });
-    const dirty = JSON.stringify(editable(draft)) !== JSON.stringify(editable(stored));
+    // Nothing loaded is nothing to save (as useSettings).
+    const dirty = !!stored && JSON.stringify(editable(draft)) !== JSON.stringify(editable(stored));
     // Only a local chat model may find the data: a cloud one would receive it.
     const locals = (models || []).filter(m => (m.kind || 'chat') === 'chat' && !m.cloud);
     // The two lists that can grow long go last, one at a time, each on an
