@@ -583,13 +583,18 @@ the name the server gives itself.
 The model gets one tool, `office_desktop`. It looks at the screen, clicks,
 double-clicks, right-clicks, scrolls, drags, types text or presses keys such as
 `ctrl+s`, and every call answers with a picture of the whole screen once it
-has stopped changing after the action, reduced to 1,280 pixels on the longer
-side, with a red ring where a click or a scroll landed, so the model sees
-where it pointed. The model points in thousandths of the picture, 0 to 1000
-on each side: small vision models point that way anyway, larger ones follow
-the tool's description. A faint grid on the picture, a line every 100
-numbered along the top and left edges, lets the model read a point's x and
-y instead of guessing them. Once the tool has clicked, the pointer steps aside
+has stopped changing after the action, with a red ring where a click or a
+scroll landed, so the model sees where it pointed. The picture is a square of
+1,000 by 1,000 pixels: the screen, reduced to 1,000 pixels on its longer
+side, at the top, and black below it. The model points in the picture's
+pixels, which are also its thousandths: small vision models point in
+thousandths of the picture whatever they are told, larger ones in its pixels,
+and on a 1,280 by 720 picture a cloud model mixed the two, clicking far above
+what it meant every few clicks; on the square both read the same. A faint
+grid over the screen, a line every 100 pixels numbered along the top and
+left edges, lets the model read a point's x and y instead of guessing them.
+Text much smaller than usual (a 10-pixel label on a 1080p screen) can be too
+small to read at that size. Once the tool has clicked, the pointer steps aside
 and back before each picture: the move makes the VNC server send a fresh one.
 
 Small models point poorly at small things, so the model can name what to

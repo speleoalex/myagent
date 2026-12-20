@@ -723,7 +723,7 @@ user-facing side and the wire contract are in
   offline device delays only its own agents; then it lists the device's tools
   with `GET /tools`, cached for a minute, and carries a call as `POST /tool`.
   The Desktop channel (`channels/desktop/`: one tool with an `action`
-  argument, points in thousandths of the picture or a `target` text that
+  argument, points in pixels of a 1000 x 1000 picture or a `target` text that
   tesseract finds on the screen) is the same connector with VNC as the
   transport: it replaces `_offered_tools()`, `_run_tool()` and `verify()`,
   and its VNC client is `channels/rfb.py`.

@@ -14,16 +14,19 @@ VNC password.
 One tool, ``<binding>_desktop``: an action (look, click, a drag, type, a key,
 a wheel turn), then a picture of the screen once it stops changing, with a
 ring where the action pointed (DeepSeek, missing its clicks by 100 px, never
-saw where they went) and a grid numbered in thousandths, so a model reads
-where things are instead of guessing (DeepSeek, mid turn, pointed in the
-picture's pixels). It answers with a picture, so a model that cannot see
+saw where they went) and a numbered grid, so a model reads where things are
+instead of guessing. It answers with a picture, so a model that cannot see
 is never offered it, and it is declared ``attended``, so a turn nobody
 watches (a wake) is never offered it either (``_device_defs`` in the core).
 
-The model points in thousandths of the picture, 0 to 1000 on each side,
-whatever the screen's size. Small vision models (Qwen3.5 4B, Gemma 4) point
-that way whatever they are told, and clicked the taskbar when read as pixels;
-the larger ones (DeepSeek, Kimi) point in pixels but follow the description.
+The picture is a square of 1000 x 1000 pixels, the screen at its top and
+black below it (beside it, for a screen taller than wide), so that a point's
+pixels and its thousandths of the picture are the same two numbers. Small
+vision models (Qwen3.5 4B, Gemma 4) point in thousandths whatever they are
+told, and clicked the taskbar when read as pixels; DeepSeek, told thousandths
+of a 1280 x 720 picture, gave its pixels for y every few clicks, 72 % of the
+way down to the thing, five times in a row with the miss marked on the
+picture. Either reading is now right.
 
 Or it names the text to click (``target``), found by tesseract on the MyAgent
 host: the small model, that missed a 36 x 18 button five times running, does
@@ -60,8 +63,8 @@ TOOL = {
                                   "drag from there to drop; type text; key text; look. "
                                   "Default: click given a point, else look"},
         "target": {"type": "string", "description": "text on the screen to point at, more precise than x, y"},
-        "x": {"type": "integer", "description": "0 left edge to 1000 right edge of the picture, not pixels"},
-        "y": {"type": "integer", "description": "0 top edge to 1000 bottom edge of the picture, not pixels"},
+        "x": {"type": "integer", "description": "pixels of the picture from its left edge"},
+        "y": {"type": "integer", "description": "pixels of the picture from its top edge"},
         "text": {"type": "string",
                  "description": "type: the text. key: e.g. ctrl+s, Return. scroll: up or down"},
         "drop": {"type": "string", "description": "drag: where to drop, x,y or text on the screen"},
@@ -69,9 +72,6 @@ TOOL = {
     "returns": "image",
     "attended": True,
 }
-# The longer side of the picture the model gets, as for the chat's own
-# pictures (FRAME_SIDE in ui/lib/device-tools.js).
-FRAME_SIDE = 1280
 # A screen the power saving switched off is black to any capture, and moving
 # the pointer wakes it. The first frame came torn 2 s after (a laptop, KDE
 # Wayland, krfb).
@@ -88,13 +88,12 @@ STEADY_SHARE, STEADY_MAX = 0.001, 6.0
 # The ring around where the action pointed: its radius, a fraction of the
 # screen's longer side.
 RING = 80
-# The grid on the picture: a faint line every GRID thousandths, numbered along
-# the top and left edges, drawn inside the picture so that 0 to 1000 stays its
-# whole width and height, which is how Qwen and Gemma point anyway.
+# The grid on the screen's part of the picture: a faint line every GRID
+# pixels, numbered along the top and left edges, drawn inside the picture.
 GRID, GRID_COLOUR, GRID_FONT = 100, (255, 0, 255, 90), 13
 # Wheel notches per scroll: about a screenful of a list.
 SCROLL_NOTCHES = 5
-# The scale of x and y.
+# The side of the square picture, in pixels: the scale of x and y.
 SCALE = 1000
 # Before each picture the pointer goes this far right of where the tool left
 # it, and back, a pause each way. KWin left krfb with the picture of a menu
@@ -137,22 +136,27 @@ def _data_uri(image, point: tuple[int, int] | None = None) -> str:
         draw = ImageDraw.Draw(image)
         draw.ellipse((x - radius - 2, y - radius - 2, x + radius + 2, y + radius + 2), outline="white", width=8)
         draw.ellipse((x - radius, y - radius, x + radius, y + radius), outline="red", width=4)
-    image.thumbnail((FRAME_SIDE, FRAME_SIDE))
-    image = _grid(image)
+    image.thumbnail((SCALE, SCALE))
+    picture = Image.new("RGB", (SCALE, SCALE))
+    picture.paste(_grid(image))
     out = io.BytesIO()
-    image.save(out, "JPEG", quality=85)
+    picture.save(out, "JPEG", quality=85)
     return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode("ascii")
 
 
 def _grid(image):
-    """``image`` with the grid drawn over it."""
+    """``image``, the screen reduced to the picture's scale, with the grid
+    drawn over it."""
     layer = Image.new("RGBA", image.size)
     draw, font = ImageDraw.Draw(layer), ImageFont.load_default(size=GRID_FONT)
     for value in range(GRID, SCALE, GRID):
-        x, y = value * image.width // SCALE, value * image.height // SCALE
-        draw.line((x, 0, x, image.height), fill=GRID_COLOUR)
-        draw.line((0, y, image.width, y), fill=GRID_COLOUR)
-        for corner in ((x + 2, 1), (1, y + 1)):
+        lines = []
+        if value < image.width:
+            lines.append(((value, 0, value, image.height), (value + 2, 1)))
+        if value < image.height:
+            lines.append(((0, value, image.width, value), (1, value + 1)))
+        for line, corner in lines:
+            draw.line(line, fill=GRID_COLOUR)
             draw.rectangle(draw.textbbox(corner, str(value), font=font), fill=(255, 255, 255, 200))
             draw.text(corner, str(value), fill=(128, 0, 128, 255), font=font)
     return Image.alpha_composite(image.convert("RGBA"), layer).convert("RGB")
@@ -208,16 +212,23 @@ async def _lines(page) -> dict[tuple, list]:
     return lines
 
 
+def _side(session: rfb.Session) -> int:
+    """The screen's longer side: the picture's SCALE pixels, in pixels of the
+    screen."""
+    return max(session.width, session.height)
+
+
 def _screen_point(session: rfb.Session, arguments: dict) -> tuple[int, int]:
-    """``x``, ``y`` in thousandths of the picture, as a point of the screen."""
+    """``x``, ``y``, pixels of the picture, as a point of the screen."""
     try:
         x, y = int(float(arguments["x"])), int(float(arguments["y"]))
     except (KeyError, TypeError, ValueError):
         raise Refused(f"{arguments.get('action')} needs x and y")
-    if not (0 <= x <= SCALE and 0 <= y <= SCALE):
-        raise Refused(f"x, y go from 0 to {SCALE}")
-    return (min(x * session.width // SCALE, session.width - 1),
-            min(y * session.height // SCALE, session.height - 1))
+    side = _side(session)
+    width, height = session.width * SCALE // side, session.height * SCALE // side
+    if not (0 <= x <= width and 0 <= y <= height):
+        raise Refused(f"x goes from 0 to {width}, y from 0 to {height}")
+    return min(x * side // SCALE, session.width - 1), min(y * side // SCALE, session.height - 1)
 
 
 class DesktopConnector(DeviceConnector):
@@ -319,11 +330,12 @@ class DesktopConnector(DeviceConnector):
             return min(found, key=lambda p: (p[0] - x) ** 2 + (p[1] - y) ** 2, default=(x, y))
         if not found:
             raise Refused(f'"{target}" not on screen')
-        where = "; ".join(f"{x * SCALE // session.width},{y * SCALE // session.height}" for x, y in found[:10])
+        side = _side(session)
+        where = "; ".join(f"{x * SCALE // side},{y * SCALE // side}" for x, y in found[:10])
         raise Refused(f'"{target}" is on screen {len(found)} times, at x,y: {where}')
 
     async def _drop(self, session: rfb.Session, drop) -> tuple[int, int]:
-        """Where a drag ends: ``drop`` as x,y in thousandths, or text on the
+        """Where a drag ends: ``drop`` as x,y of the picture, or text on the
         screen as for ``target``."""
         drop = str(drop or "").strip()
         # Two numbers and nothing but their names and punctuation are a point,
