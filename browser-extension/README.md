@@ -1,0 +1,16 @@
+# MyAgent browser extension
+
+MyAgent's chat in the side panel of a Chromium-based browser, with the tab
+you are looking at as its tools: the agent opens pages, reads them, clicks
+links and fills in forms.
+
+Installation and use: [docs/TOOLS.md → The browser extension](../docs/TOOLS.md#the-browser-extension).
+
+| File | What it does |
+|---|---|
+| `sidepanel.js` | the chat in a frame, the five tools and the handshake that lends them to it |
+| `page.js` | injected into the tab: reads the page with numbered elements, clicks, writes |
+| `settings.js`, `options.js` | MyAgent's address |
+| `background.js` | the toolbar button opens the panel |
+
+The chat's side of the handshake is in `ui/lib/device-tools.js`.

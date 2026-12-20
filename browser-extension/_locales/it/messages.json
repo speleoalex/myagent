@@ -1,0 +1,26 @@
+{
+  "name": {
+    "message": "MyAgent"
+  },
+  "description": {
+    "message": "Chatta con un agente MyAgent nel pannello laterale: può aprire, leggere e usare la pagina della tua scheda."
+  },
+  "open": {
+    "message": "Apri MyAgent"
+  },
+  "serverLabel": {
+    "message": "Indirizzo di MyAgent"
+  },
+  "serverHint": {
+    "message": "L'indirizzo a cui apri MyAgent. Su un altro computer serve HTTPS."
+  },
+  "save": {
+    "message": "Salva"
+  },
+  "saved": {
+    "message": "Salvato."
+  },
+  "badAddress": {
+    "message": "Non è un indirizzo web (http:// o https://)."
+  }
+}

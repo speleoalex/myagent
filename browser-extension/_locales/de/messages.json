@@ -1,0 +1,26 @@
+{
+  "name": {
+    "message": "MyAgent"
+  },
+  "description": {
+    "message": "Chatte in der Seitenleiste mit einem MyAgent-Agenten: Er kann die Seite in deinem Tab öffnen, lesen und bedienen."
+  },
+  "open": {
+    "message": "MyAgent öffnen"
+  },
+  "serverLabel": {
+    "message": "Adresse von MyAgent"
+  },
+  "serverHint": {
+    "message": "Die Adresse, unter der du MyAgent öffnest. Auf einem anderen Computer braucht es HTTPS."
+  },
+  "save": {
+    "message": "Speichern"
+  },
+  "saved": {
+    "message": "Gespeichert."
+  },
+  "badAddress": {
+    "message": "Keine Webadresse (http:// oder https://)."
+  }
+}

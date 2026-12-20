@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>MyAgent</title>
+    <style>
+        :root { color-scheme: light dark; }
+        body { font: 14px system-ui, sans-serif; margin: 16px; min-width: 320px; }
+        input { display: block; width: 100%; box-sizing: border-box; margin: 6px 0; padding: 8px; font: inherit; }
+        button { min-height: 44px; padding: 0 18px; font: inherit; }
+        p { opacity: .75; }
+    </style>
+</head>
+<body>
+    <label for="server" data-i18n="serverLabel"></label>
+    <input id="server" type="url" placeholder="http://127.0.0.1:8888">
+    <p data-i18n="serverHint"></p>
+    <button id="save" data-i18n="save"></button>
+    <span id="status" role="status"></span>
+    <script src="settings.js"></script>
+    <script src="options.js"></script>
+</body>
+</html>

@@ -587,7 +587,9 @@ The device declares, the server calls, the device answers:
    that are on, in the shape of a `tool.json`. `returns: "image"` marks a tool
    that answers with a picture. The definitions are cleaned like an MCP
    server's (schema flattened, description capped), and a server tool with the
-   same name wins.
+   same name wins. An optional `replaces: [names]` sets those server tools
+   aside for the turn, when the device does the same job: it can only take
+   tools away.
 2. **Call.** When the model calls one, the turn's event stream carries
    `{"type": "device_call", "data": {id, device, tool, arguments, open}}`.
    The device named in `device` answers. `open` is false once the call is
@@ -599,6 +601,61 @@ The device declares, the server calls, the device answers:
 To add a tool to the chat page, add an entry to `DEVICE_TOOL_LIST` in
 `ui/lib/device-tools.js`: a definition for the model, `available()`,
 `enable()` (where the browser's permission is asked) and `run()`.
+
+### The browser extension
+
+`browser-extension/` in the repository is an extension for Chromium-based
+browsers (Chrome, Chromium, Edge, Brave, version 116 or later). Its toolbar
+button opens MyAgent's chat in the browser's side panel, and that chat can
+use the tab you are looking at: open an address, read the page, click links
+and buttons, fill in forms, take a picture of it. You ask in words ("sign me
+up with my name and email", "what does this page say about prices?") and the
+agent goes on by itself until it is done.
+
+To install it:
+
+1. Open `chrome://extensions`, switch on *Developer mode*, click *Load
+   unpacked* and choose the `browser-extension` folder of your MyAgent
+   checkout.
+2. If MyAgent is not at `http://127.0.0.1:8888`, set its address in the
+   extension's options (right click on its button → *Options*). From another
+   computer it must be HTTPS ([INSTALL.md](INSTALL.md)).
+3. In the form of the agent you want to use, switch on *Can use the tools of
+   the user's device*, and pick that agent in the panel's chat. *Auto* works
+   only when it picks an agent with that switch on.
+
+In the panel the label **Browser tab** above the message box shows the tools
+are on. Its **×**, or the **+** menu, switches them off. The agent gets five
+tools:
+
+| Tool | What it does |
+|---|---|
+| `open_page` | opens an address in the tab, then reads the page |
+| `read_page` | the page as text, with links, buttons and fields numbered `[1]`, `[2]`... A long page comes in parts (`part`); `find` keeps only the lines with a word |
+| `click` | clicks a numbered element, then reads the page |
+| `type_text` | writes in a numbered field, or picks an option of a list; with `submit` sends the form and reads the page |
+| `look_at_page` | a picture of the visible part of the page (vision models only) |
+
+While the label is on, the agent's own browsers on the server (`browser`,
+`browse_web`) are set aside for that turn: a small model offered two browsers
+picks the wrong one and mixes up their element numbers. The agent points at
+elements by number, never by position: a 4B model fills a form this way. The element it acts on is outlined in orange for a moment,
+so you can follow what it does.
+
+What to know:
+
+- **It works in your browser, logged in as you.** Mail, bank and shops are
+  open to the agent just as they are to you. Watch what it does, and stop
+  the turn when it goes where it should not. See
+  [SECURITY.md](SECURITY.md#device-tools).
+- **It works on the tab shown in the panel's window.** A link that opens a
+  new tab moves the agent there.
+- **Some pages are closed to extensions**: `chrome://` pages, the extension
+  stores, the PDF viewer. The agent is told so.
+- **Clicks and keys are not a real user's.** A page that accepts only real
+  input (some editors and captchas) does not react to them.
+- **Only the panel has these tools.** Telegram, scheduled tasks and other
+  chats do not reach the browser.
 
 ### Tools of a satellite
 

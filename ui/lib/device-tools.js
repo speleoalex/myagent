@@ -7,6 +7,10 @@
  * (`declaration()`), the server adds them to the model's, and a call comes
  * back as a `device_call` event on the turn's stream (`answer()`).
  *
+ * In the side panel of the browser extension (browser-extension/ in the
+ * repository) this page also has the tools of the user's tab: open, read,
+ * click, write, look. The extension lends them at a handshake, with the port
+ * their calls go through, and opening the panel was the consent.
  */
 
 /** @typedef {Object} DeviceTool
@@ -21,8 +25,12 @@
  *  @property {(off: () => void) => Promise<unknown>} enable asks the permission; `off` is called if the tool
  *      goes off by itself
  *  @property {() => void} disable
- *  @property {(args: Record<string, any>) => Promise<{ result?: string, image?: string }>} run `image` is a
- *      data: URI; a rejection becomes the error the model is told
+ *  @property {(args: Record<string, any>, name: string) => Promise<{ result?: string, image?: string, error?: string }>} run
+ *      `image` is a data: URI; a rejection becomes the error the model is told. `name` tells the tools of
+ *      a group apart
+ *  @property {{ name: string, description: string, parameters?: object, returns?: string }[]} [tools] a group:
+ *      one switch for these tools, declared in its place
+ *  @property {string[]} [replaces] server tools set aside while it is on: the same job, done here
  */
 
 const DEVICE_ID_KEY = 'myagent_device_id';
@@ -62,7 +70,7 @@ const currentPosition = () => new Promise((resolve, reject) =>
 // On a phone the camera that looks at the world, on a laptop the only one.
 const openCamera = () => navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
 
-/** @type {(DeviceTool & { stream?: MediaStream })[]} */
+/** @type {(DeviceTool & { stream?: MediaStream, port?: MessagePort })[]} */
 const DEVICE_TOOL_LIST = [
     {
         name: 'look_at_screen', icon: 'bi-display', label: 'chat.deviceScreen', returns: 'image',
@@ -108,6 +116,26 @@ const DEVICE_TOOL_LIST = [
             } finally {
                 stopStream(stream);
             }
+        },
+    },
+    {
+        // The tools of the user's tab, lent by the browser extension (below).
+        name: 'browser', icon: 'bi-window', label: 'chat.deviceBrowser', description: '',
+        tools: [], port: null,
+        // The server's own browsers: a small model offered two picks the
+        // wrong one, and mixes their element numbers.
+        replaces: ['browser', 'browse_web'],
+        available() {
+            return !!this.port;
+        },
+        async enable() {},
+        disable() {},
+        run(args, name) {
+            return new Promise(resolve => {
+                const reply = new MessageChannel();
+                reply.port1.onmessage = event => resolve(event.data || { error: 'no answer' });
+                this.port.postMessage({ name, args }, [reply.port2]);
+            });
         },
     },
 ];
@@ -165,21 +193,22 @@ const DeviceTools = {
     },
     /** What goes with a message: null when nothing is on. */
     declaration() {
-        const tools = this.active().map(tool => ({
+        const active = this.active();
+        const tools = active.flatMap(tool => tool.tools || [{
             name: tool.name, description: tool.description,
             parameters: { type: 'object', properties: {} }, returns: tool.returns || null,
-        }));
-        return tools.length ? { id: this.id, tools } : null;
+        }]);
+        return tools.length ? { id: this.id, tools, replaces: active.flatMap(tool => tool.replaces || []) } : null;
     },
     /** Run the tool a `device_call` event asks for and send the answer back.
      *  A call that is closed (a replayed turn) or meant for another browser
      *  is not ours to answer. */
     async answer(call) {
         if (!call.open || call.device !== this.id) return;
-        const tool = this.active().find(each => each.name === call.tool);
+        const tool = this.active().find(each => each.name === call.tool || each.tools?.some(one => one.name === call.tool));
         let body;
         try {
-            body = tool ? await tool.run(call.arguments || {}) : { error: 'not available' };
+            body = tool ? await tool.run(call.arguments || {}, call.tool) : { error: 'not available' };
         } catch (error) {
             // NotAllowedError (media) and code 1 (position): the permission went.
             body = { error: error.name === 'NotAllowedError' || error.code === 1 ? 'user declined' : 'not available' };
@@ -194,3 +223,21 @@ try {
         if (tool.remembered && remembered.includes(tool.name)) DeviceTools._on.add(tool.name);
     }
 } catch { /* a broken entry is "nothing on" */ }
+
+/* The extension's side panel holds this page in a frame. Only an extension
+ * page can be that parent: a web page that framed the chat has an http(s)
+ * origin, and gets no tools of the user's tab. */
+if (window.parent !== window) {
+    window.addEventListener('message', event => {
+        const browser = DEVICE_TOOL_LIST.find(tool => tool.name === 'browser');
+        if (event.source !== window.parent || !/^(chrome|moz)-extension:\/\//.test(event.origin)
+            || event.data?.type !== 'myagent-extension' || !Array.isArray(event.data.tools) || !event.ports[0]) return;
+        browser.port = event.ports[0];
+        browser.tools = event.data.tools;
+        // Its own id: a tab of MyAgent in the same browser may share this
+        // page's storage, and must not take the calls meant for the panel.
+        DeviceTools.id = deviceId() + '-panel';
+        DeviceTools._set(browser, true);
+    });
+    window.parent.postMessage({ type: 'myagent-ready' }, '*');
+}

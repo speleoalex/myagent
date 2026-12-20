@@ -1110,6 +1110,7 @@ I18n.translations.en = {
     'chat.deviceScreen': "Screen",
     'chat.deviceLocation': "GPS position",
     'chat.deviceCamera': "Camera",
+    'chat.deviceBrowser': "Browser tab",
     'chat.deviceRefused': "{tool} stays off: the browser did not give the permission.",
     'chat.deviceCloud': "The model that answers runs in the cloud: what you share leaves this machine.",
     'chat.inputPlaceholder': 'Type a message...',

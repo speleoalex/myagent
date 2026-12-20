@@ -1110,6 +1110,7 @@ I18n.translations.it = {
     'chat.deviceScreen': "Schermo",
     'chat.deviceLocation': "Posizione GPS",
     'chat.deviceCamera': "Webcam",
+    'chat.deviceBrowser': "Scheda del browser",
     'chat.deviceRefused': "{tool} resta spento: il browser non ha dato il permesso.",
     'chat.deviceCloud': "Il modello che risponde è nel cloud: ciò che condividi esce da questa macchina.",
     'chat.inputPlaceholder': 'Scrivi un messaggio...',

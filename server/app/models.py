@@ -676,6 +676,10 @@ class DeviceDeclaration(BaseModel):
     that answers: it is not a credential."""
     id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
     tools: list[DeviceTool] = Field(default=[], max_length=16)
+    # Server tools the device stands in for during the turn: the browser
+    # extension's tab sets the server's own browser aside, so a small model is
+    # not offered two browsers. It can only take tools away from the turn.
+    replaces: list[str] = Field(default=[], max_length=16)
 
 
 class DeviceResult(BaseModel):

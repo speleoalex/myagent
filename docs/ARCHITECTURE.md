@@ -734,6 +734,12 @@ user-facing side and the wire contract are in
   sub-agents and jobs it starts). They are never
   behind the lazy-tools gate. `_launch` sends a call to the device
   that declared it instead of the registry.
+- `DeviceDeclaration.replaces` names server tools the turn's device stands in
+  for: `_turn_tool_defs` drops them from the agent's definitions (visibility
+  only, like the lazy gate). The chat's `browser` group, the tools of the
+  browser extension (`browser-extension/`, lent to the chat through a
+  `MessagePort` when it runs in the extension's side panel), sets aside
+  `browser` and `browse_web`.
 - `call_agent` hands the device to the called agent, whose own flag decides.
 - A picture comes back through the resource channel, so the user sees it, and
   reaches the model in a turn-control user message that is flattened to

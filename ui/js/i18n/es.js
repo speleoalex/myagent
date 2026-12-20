@@ -1111,6 +1111,7 @@ I18n.translations.es = {
     'chat.deviceScreen': 'Pantalla',
     'chat.deviceLocation': 'Posición GPS',
     'chat.deviceCamera': 'Cámara',
+    'chat.deviceBrowser': "Pestaña del navegador",
     'chat.deviceRefused': '{tool} sigue desactivado: el navegador no dio el permiso.',
     'chat.deviceCloud': 'El modelo que responde se ejecuta en la nube: lo que compartes sale de esta máquina.',
     'chat.inputPlaceholder': 'Escribe un mensaje...',

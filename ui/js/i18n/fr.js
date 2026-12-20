@@ -1111,6 +1111,7 @@ I18n.translations.fr = {
     'chat.deviceScreen': 'Écran',
     'chat.deviceLocation': 'Position GPS',
     'chat.deviceCamera': 'Caméra',
+    'chat.deviceBrowser': "Onglet du navigateur",
     'chat.deviceRefused': '{tool} reste désactivé : le navigateur n\'a pas donné l\'autorisation.',
     'chat.deviceCloud': 'Le modèle qui répond tourne dans le cloud : ce que vous partagez sort de cette machine.',
     'chat.inputPlaceholder': 'Écrivez un message...',

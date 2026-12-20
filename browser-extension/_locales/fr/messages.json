@@ -1,0 +1,26 @@
+{
+  "name": {
+    "message": "MyAgent"
+  },
+  "description": {
+    "message": "Discutez avec un agent MyAgent dans le panneau latéral : il peut ouvrir, lire et utiliser la page de votre onglet."
+  },
+  "open": {
+    "message": "Ouvrir MyAgent"
+  },
+  "serverLabel": {
+    "message": "Adresse de MyAgent"
+  },
+  "serverHint": {
+    "message": "L'adresse à laquelle vous ouvrez MyAgent. Sur un autre ordinateur, il faut HTTPS."
+  },
+  "save": {
+    "message": "Enregistrer"
+  },
+  "saved": {
+    "message": "Enregistré."
+  },
+  "badAddress": {
+    "message": "Ce n'est pas une adresse web (http:// ou https://)."
+  }
+}

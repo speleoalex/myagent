@@ -1111,6 +1111,7 @@ I18n.translations.de = {
     'chat.deviceScreen': 'Bildschirm',
     'chat.deviceLocation': 'GPS-Position',
     'chat.deviceCamera': 'Kamera',
+    'chat.deviceBrowser': "Browser-Tab",
     'chat.deviceRefused': '{tool} bleibt aus: Der Browser hat die Berechtigung nicht erteilt.',
     'chat.deviceCloud': 'Das antwortende Modell läuft in der Cloud: Was du teilst, verlässt diesen Rechner.',
     'chat.inputPlaceholder': 'Nachricht eingeben...',

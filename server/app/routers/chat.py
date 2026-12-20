@@ -255,7 +255,8 @@ async def chat_stream(req: ChatRequest, request: Request):
         executor.device = DeviceTools(
             [tool.model_dump() for tool in req.device.tools],
             partial(request.app.state.device_calls.ask,
-                    lambda event: live.get(sid).emit(event), req.device.id))
+                    lambda event: live.get(sid).emit(event), req.device.id),
+            req.device.replaces)
 
     cancel_compaction(sid)  # same reason as in chat() above
     executor.reply_to = reply_address("web", sid)

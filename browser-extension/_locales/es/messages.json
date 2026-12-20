@@ -1,0 +1,26 @@
+{
+  "name": {
+    "message": "MyAgent"
+  },
+  "description": {
+    "message": "Chatea con un agente de MyAgent en el panel lateral: puede abrir, leer y usar la página de tu pestaña."
+  },
+  "open": {
+    "message": "Abrir MyAgent"
+  },
+  "serverLabel": {
+    "message": "Dirección de MyAgent"
+  },
+  "serverHint": {
+    "message": "La dirección en la que abres MyAgent. En otro ordenador necesita HTTPS."
+  },
+  "save": {
+    "message": "Guardar"
+  },
+  "saved": {
+    "message": "Guardado."
+  },
+  "badAddress": {
+    "message": "No es una dirección web (http:// o https://)."
+  }
+}

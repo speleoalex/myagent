@@ -26,7 +26,7 @@ import base64
 import binascii
 import logging
 import uuid
-from typing import Awaitable, Callable
+from typing import Awaitable, Callable, Iterable
 
 from app.mcp.naming import clean_text, sanitize_schema, truncate_description
 from app.storage.attachments import store_resource
@@ -48,7 +48,7 @@ Carrier = Callable[[str, dict], Awaitable[dict]]
 class DeviceTools:
     """The device of one turn: what it declared and the way to call it."""
 
-    def __init__(self, declared: list[dict], carry: Carrier):
+    def __init__(self, declared: list[dict], carry: Carrier, replaces: Iterable[str] = ()):
         # Third-party text on its way to the prompt: the same cleaning an MCP
         # server's definitions get.
         self._definitions = [{
@@ -60,6 +60,7 @@ class DeviceTools:
             "attended": bool(tool.get("attended")),
         } for tool in declared]
         self._carry = carry
+        self.replaces = frozenset(replaces)
 
     def definitions(self) -> list[dict]:
         return list(self._definitions)

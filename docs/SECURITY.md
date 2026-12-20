@@ -181,6 +181,12 @@ and only while it is on. The tools run in your browser, so the
 - **Who can declare a tool.** Any client holding the API key can send its own
   definitions. That is nothing new: the same key already lets it create tools
   on the server.
+- **The browser extension acts as you.** In its side panel the agent opens,
+  reads, clicks and fills in pages in your logged-in browser, so a page can
+  carry instructions that make it click or send something. Only the chat in
+  the panel gets these tools, and only while its *Browser tab* label is on.
+  The chat accepts them only from an extension page: a website that frames
+  MyAgent gets nothing. Use it with an agent and a task you are watching.
 
 A satellite's tools are different in one way that matters: they reach the
 agent from **any** turn, including scheduled tasks and Telegram, with nobody

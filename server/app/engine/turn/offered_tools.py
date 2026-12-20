@@ -71,6 +71,12 @@ class OfferedTools:
         tool_defs = self.tool_registry.get_definitions_for_agent(self.agent.tools)
         if self.external:
             tool_defs = [d for d in tool_defs if not d.get("restore_point")]
+        if self.device and self.agent.device_tools and self.device.replaces:
+            # The device's own stands in for these (DeviceDeclaration.replaces).
+            aside = [d["id"] for d in tool_defs if d["id"] in self.device.replaces]
+            tool_defs = [d for d in tool_defs if d["id"] not in self.device.replaces]
+            if aside:
+                trace.log(f"  SET ASIDE for the device: {', '.join(aside)}")
         remote = self.tool_registry.remote_devices
         tool_defs += self._device_defs(await remote(self.agent) if remote else [])
         # In the turn's definitions, so _may_call lets them run. Once: an MCP

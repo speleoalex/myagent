@@ -1,0 +1,26 @@
+{
+  "name": {
+    "message": "MyAgent"
+  },
+  "description": {
+    "message": "Chat with a MyAgent agent in the side panel; it can open, read and use the page in your tab."
+  },
+  "open": {
+    "message": "Open MyAgent"
+  },
+  "serverLabel": {
+    "message": "MyAgent address"
+  },
+  "serverHint": {
+    "message": "The address you open MyAgent at. On another computer it needs HTTPS."
+  },
+  "save": {
+    "message": "Save"
+  },
+  "saved": {
+    "message": "Saved."
+  },
+  "badAddress": {
+    "message": "Not a web address (http:// or https://)."
+  }
+}
