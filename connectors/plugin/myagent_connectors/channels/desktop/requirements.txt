@@ -1,7 +1,8 @@
 # The VNC client of the Desktop channel (channels/rfb.py).
-# pillow: the screen becomes a JPEG for the model.
+# pillow: the screen becomes a JPEG for the model; 10.1 for a font of a
+# chosen size, the grid's numbers.
 # cryptography: the DES of VNC authentication. It is often in the venv already,
 # pulled in by something else, but nothing guarantees it (a node without it was
 # found on 2026-12-19).
-pillow
+pillow>=10.1
 cryptography

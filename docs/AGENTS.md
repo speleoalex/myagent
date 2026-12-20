@@ -587,7 +587,9 @@ has stopped changing after the action, reduced to 1,280 pixels on the longer
 side, with a red ring where a click or a scroll landed, so the model sees
 where it pointed. The model points in thousandths of the picture, 0 to 1000
 on each side: small vision models point that way anyway, larger ones follow
-the tool's description. Once the tool has clicked, the pointer steps aside
+the tool's description. A faint grid on the picture, a line every 100
+numbered along the top and left edges, lets the model read a point's x and
+y instead of guessing them. Once the tool has clicked, the pointer steps aside
 and back before each picture: the move makes the VNC server send a fresh one.
 
 Small models point poorly at small things, so the model can name what to

@@ -14,7 +14,9 @@ VNC password.
 One tool, ``<binding>_desktop``: an action (look, click, a drag, type, a key,
 a wheel turn), then a picture of the screen once it stops changing, with a
 ring where the action pointed (DeepSeek, missing its clicks by 100 px, never
-saw where they went). It answers with a picture, so a model that cannot see
+saw where they went) and a grid numbered in thousandths, so a model reads
+where things are instead of guessing (DeepSeek, mid turn, pointed in the
+picture's pixels). It answers with a picture, so a model that cannot see
 is never offered it, and it is declared ``attended``, so a turn nobody
 watches (a wake) is never offered it either (``_device_defs`` in the core).
 
@@ -38,7 +40,7 @@ import shutil
 import time
 import unicodedata
 
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from myagent_connectors.channels import rfb
 from myagent_connectors.channels.base import Unreachable
@@ -50,7 +52,8 @@ CLICKS = {"click": (rfb.LEFT, 1), "double_click": (rfb.LEFT, 2), "right_click": 
 WHEEL = {"up": rfb.WHEEL_UP, "down": rfb.WHEEL_DOWN}
 TOOL = {
     "name": "desktop",
-    "description": "The screen: a picture of it, taken after the action; a red ring marks where it pointed.",
+    "description": "The screen: a picture of it, taken after the action, a grid numbering x and y; "
+                   "a red ring marks where it pointed.",
     "parameters": {"type": "object", "properties": {
         "action": {"type": "string", "enum": ["look", *CLICKS, "scroll", "drag", "type", "key"],
                    "description": "click, double_click, right_click, scroll at target or x, y; "
@@ -85,6 +88,10 @@ STEADY_SHARE, STEADY_MAX = 0.001, 6.0
 # The ring around where the action pointed: its radius, a fraction of the
 # screen's longer side.
 RING = 80
+# The grid on the picture: a faint line every GRID thousandths, numbered along
+# the top and left edges, drawn inside the picture so that 0 to 1000 stays its
+# whole width and height, which is how Qwen and Gemma point anyway.
+GRID, GRID_COLOUR, GRID_FONT = 100, (255, 0, 255, 90), 13
 # Wheel notches per scroll: about a screenful of a list.
 SCROLL_NOTCHES = 5
 # The scale of x and y.
@@ -131,9 +138,24 @@ def _data_uri(image, point: tuple[int, int] | None = None) -> str:
         draw.ellipse((x - radius - 2, y - radius - 2, x + radius + 2, y + radius + 2), outline="white", width=8)
         draw.ellipse((x - radius, y - radius, x + radius, y + radius), outline="red", width=4)
     image.thumbnail((FRAME_SIDE, FRAME_SIDE))
+    image = _grid(image)
     out = io.BytesIO()
     image.save(out, "JPEG", quality=85)
     return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode("ascii")
+
+
+def _grid(image):
+    """``image`` with the grid drawn over it."""
+    layer = Image.new("RGBA", image.size)
+    draw, font = ImageDraw.Draw(layer), ImageFont.load_default(size=GRID_FONT)
+    for value in range(GRID, SCALE, GRID):
+        x, y = value * image.width // SCALE, value * image.height // SCALE
+        draw.line((x, 0, x, image.height), fill=GRID_COLOUR)
+        draw.line((0, y, image.width, y), fill=GRID_COLOUR)
+        for corner in ((x + 2, 1), (1, y + 1)):
+            draw.rectangle(draw.textbbox(corner, str(value), font=font), fill=(255, 255, 255, 200))
+            draw.text(corner, str(value), fill=(128, 0, 128, 255), font=font)
+    return Image.alpha_composite(image.convert("RGBA"), layer).convert("RGB")
 
 
 def _words(text: str) -> list[str]:
