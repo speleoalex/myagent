@@ -1115,6 +1115,8 @@ I18n.translations.en = {
     'chat.inputPlaceholder': 'Type a message...',
     'chat.stop': 'Stop generating',
     'chat.queued': 'Queued: sent when the answer ends',
+    'chat.offline': 'Connection lost: the chat picks up again by itself as soon as the server answers.',
+    'chat.offlineRetry': 'Retry now',
     'chat.queue': 'Queue (Enter): sent when the answer ends',
     'chat.stopAndSend': 'Stop the answer and send now',
     'chat.unqueue': 'Remove from the queue',

@@ -402,14 +402,15 @@ function applyEvent(answer, state, event, on) {
  *  after each chunk, `on.error(text)` and `on.notice(text)` for the messages
  *  that sit beside the answer, `on.auto()` true when the agent is picked per
  *  message, `on.event(event)` (optional) for every top-level event as it
- *  arrives. Resolves to 'idle' when an attach found nothing running. */
+ *  arrives. Resolves to 'idle' when an attach found nothing running; a read
+ *  that fails throws marked `lost` (App.markLost). */
 async function readAnswerStream(response, answer, on) {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     const state = { text: null, tools: null, lastTools: null, subs: new Map(), errored: false, idle: false };
     let buffer = '';
     for (;;) {
-        const { done, value } = await reader.read();
+        const { done, value } = await reader.read().catch(App.markLost);
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split('\n');

@@ -472,13 +472,24 @@ const App = {
             headers: { 'Content-Type': raw ? 'application/octet-stream' : 'application/json', ...this.authHeaders() },
         };
         if (body) opts.body = raw ? body : JSON.stringify(body);
-        const res = await fetch(this.apiUrl(path), opts);
+        const res = await fetch(this.apiUrl(path), opts).catch(this.markLost);
         if (res.status === 401) this._handleUnauthorized();
         if (!res.ok) {
             const text = await res.text();
             throw new Error(this.errorText(text) || `HTTP ${res.status}`);
         }
         return res.json();
+    },
+
+    /** Rethrow what a fetch or a stream read threw, marked `lost`: the
+     * connection failed, not the request. An answer of the server, or a bug
+     * of the page, is never marked, so a page can wait for the network
+     * without waiting on an error that would come back.
+     * @param {any} error
+     * @returns {never} */
+    markLost(error) {
+        if (error.name !== 'AbortError') error.lost = true;
+        throw error;
     },
 
     /** The human part of a failed response. FastAPI answers `{"detail": …}`, and

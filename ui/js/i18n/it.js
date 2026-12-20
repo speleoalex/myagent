@@ -1115,6 +1115,8 @@ I18n.translations.it = {
     'chat.inputPlaceholder': 'Scrivi un messaggio...',
     'chat.stop': 'Ferma la generazione',
     'chat.queued': 'In coda: parte quando la risposta finisce',
+    'chat.offline': 'Connessione persa: la chat riprende da sola appena il server risponde.',
+    'chat.offlineRetry': 'Riprova ora',
     'chat.queue': 'Accoda (Invio): parte quando la risposta finisce',
     'chat.stopAndSend': 'Interrompi la risposta e invia subito',
     'chat.unqueue': 'Togli dalla coda',

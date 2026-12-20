@@ -100,7 +100,7 @@ function Chat({ args }) {
             agentId: 'auto', urlAgentApplied: null, modelOverride: null, reasoning: null, mask: null, caps: null,
             messages: [], sessionId: null, storedAgent: '', live: false, sending: false,
             attachments: [], pasted: 0, text: '', historyOpen: false, dragging: false, voice: null, handsFree: null,
-            turn: null, watch: null, stick: true, view: null, loaded: false,
+            turn: null, watch: null, stick: true, view: null, loaded: false, offline: null,
             // The "+": the tools switched on for the chat, the skill picked
             // for the next message, GET /chat/inject, which panel is open,
             // and the `/` list's highlighted row and the text it was closed at.
@@ -130,7 +130,8 @@ function Chat({ args }) {
     const viewing = () => !!chat.sessionId;
 
     const loadSessions = async () => {
-        chat.sessions = await App.api('GET', '/sessions').catch(() => []);
+        // Unreachable keeps the list shown: an empty one would say the chats are gone.
+        chat.sessions = await App.api('GET', '/sessions').catch(() => chat.sessions || []);
         redraw();
     };
     const setCurrentMeta = session => {
@@ -144,7 +145,6 @@ function Chat({ args }) {
     const dropStreams = () => {
         clearTimeout(chat.jobsTimer);
         chat.jobsTimer = null;
-        stopHandsFree();
         Voice.stop();
         chat.turn?.abort();
         chat.turn = null;
@@ -211,14 +211,17 @@ function Chat({ args }) {
         if (speak) Voice.begin(answer.key, language);
         chat.stick = true;
         redraw();
+        let response = null;
         try {
-            const response = await request;
+            response = await request.catch(App.markLost);
             if (!response.ok) throw new Error(App.errorText(await response.text()) || `HTTP ${response.status}`);
             await readAnswerStream(response, answer, hooks(answer));
         } catch (error) {
             answer.waiting = false;
             if (!answerText(answer) && !answer.flow.length) answer.hidden = true;
-            if (error.name !== 'AbortError' && !controller.attach) hooks(answer).error(error.message);
+            // No response at all: the message may never have reached the server.
+            if (error.lost) lostConnection(response ? null : controller.draft);
+            else if (error.name !== 'AbortError' && !controller.attach) hooks(answer).error(error.message);
             answer.rev++;
         }
         if (Voice.current === answer.key) Voice.end();
@@ -232,9 +235,12 @@ function Chat({ args }) {
      *  read in it. */
     const send = async (message, attachments = [], transcribed = false, language = '') => {
         if (chat.sending || !chat.loaded || viewing() || (!message && !attachments.length)) return;
-        pushMessage({ role: 'user', key: messageKey(), text: message, attachments, transcribed, ts: localIso() });
+        const asked = { role: 'user', key: messageKey(), text: message, attachments, transcribed, ts: localIso() };
+        pushMessage(asked);
         chat.sending = true;
-        const controller = chat.turn = new AbortController();
+        // What goes back to the queue if the connection takes it (lostConnection).
+        const controller = chat.turn = Object.assign(new AbortController(),
+            { draft: { key: asked.key, text: message, attachments, transcribed, language } });
         const speak = (Voice.enabled || !!chat.handsFree) && Voice.available(language || I18n.locale);
         await runAnswer(fetch(App.apiUrl('/chat/stream'), {
             method: 'POST', signal: controller.signal,
@@ -325,11 +331,64 @@ function Chat({ args }) {
                 continue;
             }
             await runAnswer(fetch(App.apiUrl(`/chat/stream/attach?${query}`), { signal: token.signal, headers: App.authHeaders() }), token);
-            if (chat.watch !== token) return;
+            // Lost: the page starts watching again once it is back.
+            if (chat.watch !== token || chat.offline) return;
             const session = await App.api('GET', '/sessions/' + encodeURIComponent(id)).catch(() => null);
             if (session) chat.messages = messagesFromSession(session);
             redraw();
         }
+    };
+
+    /* ---- connection ----------------------------------------------------
+     * The network goes (wifi, a laptop asleep, the server restarting) and the
+     * server goes on with the turn. The page waits until the server answers
+     * again, then loads again in place: a turn still running is attached to,
+     * one that ended is read from the chat. A message the connection took
+     * before the server answered goes back to the queue. */
+
+    /** `draft`: the message of a request that got no response. */
+    const lostConnection = (draft = null) => {
+        if (draft) {
+            chat.messages = chat.messages.filter(message => message.key !== draft.key);
+            // The server may have stored it all the same: showCurrent looks.
+            queue.unshift({ ...draft, unsure: true });
+        }
+        // Until the page has loaded again, what is sent waits in the queue.
+        chat.loaded = false;
+        if (!chat.offline) {
+            const offline = chat.offline = { delay: 1000, timer: null, retry: null };
+            offline.retry = async () => {
+                clearTimeout(offline.timer);
+                // Below 500 is the server itself; a proxy says 502 while it is away.
+                const reached = await fetch(App.apiUrl('/chat/live'), { headers: App.authHeaders() })
+                    .then(response => response.status < 500, () => false);
+                if (chat.offline !== offline) return;
+                if (!reached) {
+                    clearTimeout(offline.timer);
+                    offline.delay = Math.min(offline.delay * 2, 15000);
+                    offline.timer = setTimeout(offline.retry, offline.delay);
+                    return;
+                }
+                endOffline();
+                loadPage();
+            };
+            // Not `online` alone: it knows nothing of a VPN or of the server restarting.
+            addEventListener('online', offline.retry);
+            offline.timer = setTimeout(offline.retry, offline.delay);
+        }
+        redraw();
+    };
+    const endOffline = () => {
+        if (!chat.offline) return;
+        clearTimeout(chat.offline.timer);
+        removeEventListener('online', chat.offline.retry);
+        chat.offline = null;
+    };
+    /** A load that failed: null, and when the connection is what failed,
+     *  the page waits for it. */
+    const failed = error => {
+        if (error.lost) lostConnection();
+        return null;
     };
 
     /* ---- views --------------------------------------------------------- */
@@ -357,8 +416,10 @@ function Chat({ args }) {
         const view = newView();
         chat.sessionId = null;
         chat.live = false;
-        let session = await App.api('GET', '/sessions/current').catch(() => null) || { messages: [] };
-        if (chat.view !== view) return;
+        let session = await App.api('GET', '/sessions/current').catch(failed);
+        // Unreachable: what is shown stays until the page loads again.
+        if (chat.view !== view || chat.offline) return;
+        session ||= { messages: [] };
         // An agent in the address asks for the chat with it, once per arrival:
         // afterwards the session's agent wins again, so a new chat or another
         // agent picked on the same address stays. A chat in auto mode is
@@ -380,6 +441,14 @@ function Chat({ args }) {
         chat.mask = session.mask !== undefined ? session.mask : null;
         chat.tools = session.tools_on || [];
         chat.messages = messagesFromSession(session);
+        // A message the connection took on its way: not sent twice when the
+        // server did store it (it stores a message before answering).
+        const head = queue[0];
+        if (head?.unsure) {
+            head.unsure = false;
+            const asked = [...(session.messages || [])].reverse().find(message => message.role === 'user');
+            if (asked?.text === head.text) queue.shift();
+        }
         chat.loaded = true;
         setCurrentMeta(session);
         chat.stick = true;
@@ -394,8 +463,8 @@ function Chat({ args }) {
     };
     const showStored = async id => {
         const view = newView();
-        const session = await App.api('GET', '/sessions/' + encodeURIComponent(id)).catch(() => null);
-        if (chat.view !== view) return;
+        const session = await App.api('GET', '/sessions/' + encodeURIComponent(id)).catch(failed);
+        if (chat.view !== view || chat.offline) return;
         // A link to a chat that is gone lands on the current one, and the
         // address says so.
         if (!session) return location.replace('#/chat');
@@ -415,20 +484,28 @@ function Chat({ args }) {
         watchJobs();
     };
 
+    /** What the page needs first. A new agent list shows the chat again (the
+     *  effects below follow it): also how the page comes back after the
+     *  connection. */
+    const loadPage = () => Promise.all([
+        App.api('GET', '/agents?selectable=true').catch(failed),
+        // Image generators and embedders share the store and cannot chat.
+        App.api('GET', '/models').catch(() => []),
+        loadSessions(),
+    ]).then(([agents, models]) => {
+        if (chat.offline) return;
+        chat.agents = agents || [];
+        chat.models = models.filter(model => (model.kind || 'chat') === 'chat');
+        redraw();
+    });
+
     useEffect(() => {
         Voice.onchange = DeviceTools.onchange = redraw;
-        Promise.all([
-            App.api('GET', '/agents?selectable=true').catch(() => []),
-            // Image generators and embedders share the store and cannot chat.
-            App.api('GET', '/models').catch(() => []),
-            loadSessions(),
-        ]).then(([agents, models]) => {
-            chat.agents = agents;
-            chat.models = models.filter(model => (model.kind || 'chat') === 'chat');
-            redraw();
-        });
+        loadPage();
         return () => {
+            stopHandsFree();
             dropStreams();
+            endOffline();
             stopVoice(true);
             Voice.onchange = DeviceTools.onchange = null;
         };
@@ -436,8 +513,15 @@ function Chat({ args }) {
 
     useEffect(() => {
         if (!chat.agents?.length) return;
+        // Another chat ends hands-free and closes the history; the same chat
+        // loaded again (a new agent list, after the connection) keeps them.
+        const shown = `${shownId}/${urlAgent}/${reloads}`;
+        if (chat.shown !== shown) {
+            stopHandsFree();
+            chat.historyOpen = false;
+        }
+        chat.shown = shown;
         dropStreams();
-        chat.historyOpen = false;
         if (shownId) {
             // Coming back from a stored chat is a new arrival for the agent
             // in the address.
@@ -812,7 +896,12 @@ function Chat({ args }) {
 
     /* ---- view ---------------------------------------------------------- */
 
-    if (chat.agents === undefined) return html`<div class="text-center mt-5"><span class="spinner-border"></span></div>`;
+    // The server out of reach, with a way to try now (a server restarting
+    // sends no `online` event, and the wait between tries grows).
+    const offlineBar = chat.offline && html`<${NoticeBar} icon="bi-wifi-off" text=${i18n('chat.offline')}>
+        <button type="button" class="btn btn-sm btn-outline-secondary" onClick=${chat.offline.retry}>${i18n('chat.offlineRetry')}</button>
+    <//>`;
+    if (chat.agents === undefined) return html`<div class="text-center mt-5">${offlineBar || html`<span class="spinner-border"></span>`}</div>`;
     if (!chat.agents.length) {
         return html`<div class="text-center mt-5">
             <h4>${i18n('chat.noAgents')}</h4>
@@ -997,6 +1086,7 @@ function Chat({ args }) {
             </div>`}
             ${!readOnly && mediaUnmasked && html`<div class="form-text text-warning-emphasis mt-0 mb-2">
                 <i class="bi bi-exclamation-triangle"></i> ${i18n('chat.maskMedia')}</div>`}
+            ${offlineBar}
             ${handsState && html`<${NoticeBar} icon=${handsState === 'Hearing' ? 'bi-mic-fill voice-recording' : 'bi-headset'}
                     text=${i18n('chat.handsFree' + handsState)}>
                 <button type="button" class="btn btn-sm btn-outline-danger" onClick=${stopHandsFree}>${i18n('chat.handsFreeEnd')}</button>

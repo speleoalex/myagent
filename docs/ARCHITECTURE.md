@@ -240,7 +240,11 @@ serves them.
 - **Live runs** — generation is decoupled from the HTTP client
   (`server/app/engine/live.py`): you can close the tab, re-attach to the
   stream later, or stop a run. In-flight runs live in memory only; finished
-  turns are persisted by the session store.
+  turns are persisted by the session store. When the connection drops, the
+  chat page waits for the server (the browser's `online` event, and retries
+  from 1 to 15 s), then reloads in place and re-attaches; a message that got
+  no response goes back to the queue, and is not sent again if the server
+  had stored it (`lostConnection` in `ui/pages/chat.js`).
 
 ## Model providers
 

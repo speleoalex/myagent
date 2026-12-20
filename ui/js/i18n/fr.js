@@ -1116,6 +1116,8 @@ I18n.translations.fr = {
     'chat.inputPlaceholder': 'Écrivez un message...',
     'chat.stop': 'Arrêter la génération',
     'chat.queued': 'En file d\'attente : envoyé à la fin de la réponse',
+    'chat.offline': 'Connexion perdue : la discussion reprend d\'elle-même dès que le serveur répond.',
+    'chat.offlineRetry': 'Réessayer',
     'chat.queue': 'Mettre en file (Entrée) : envoyé à la fin de la réponse',
     'chat.stopAndSend': 'Arrêter la réponse et envoyer maintenant',
     'chat.unqueue': 'Retirer de la file',

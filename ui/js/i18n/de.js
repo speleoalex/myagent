@@ -1116,6 +1116,8 @@ I18n.translations.de = {
     'chat.inputPlaceholder': 'Nachricht eingeben...',
     'chat.stop': 'Generierung stoppen',
     'chat.queued': 'In der Warteschlange: wird gesendet, wenn die Antwort endet',
+    'chat.offline': 'Verbindung verloren: Der Chat macht von selbst weiter, sobald der Server antwortet.',
+    'chat.offlineRetry': 'Jetzt erneut versuchen',
     'chat.queue': 'Einreihen (Enter): wird gesendet, wenn die Antwort endet',
     'chat.stopAndSend': 'Antwort stoppen und jetzt senden',
     'chat.unqueue': 'Aus der Warteschlange entfernen',
