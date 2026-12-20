@@ -4,6 +4,8 @@ MyAgent's chat in the side panel of a Chromium-based browser, with the tab
 you are looking at as its tools: the agent opens pages, reads them, clicks
 links and fills in forms.
 
+![MyAgent's chat in the side panel: asked for the first Beatles album, the agent opens its Wikipedia page in the tab](extension.png)
+
 Installation and use: [docs/TOOLS.md → The browser extension](../docs/TOOLS.md#the-browser-extension).
 
 | File | What it does |
