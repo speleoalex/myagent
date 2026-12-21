@@ -17,6 +17,12 @@
     // server/app/engine/device_tools.py), the header included.
     const PART_SIZE = 3500;
     const NAME_SIZE = 80;
+    // A page drawn by its scripts is empty, or half drawn, when the browser
+    // calls it loaded: it is read once it has been still for QUIET, at most
+    // DRAWN_WITHIN after its first text, and TEXT_WITHIN while it shows none.
+    const QUIET = 400;
+    const DRAWN_WITHIN = 3000;
+    const TEXT_WITHIN = 8000;
     const OPTIONS_SHOWN = 12;
     const SKIPPED = new Set(['script', 'style', 'noscript', 'template', 'svg', 'math', 'canvas',
         'iframe', 'object', 'embed', 'head']);
@@ -24,6 +30,10 @@
     const ROLES = { button: 'button', link: 'link', checkbox: 'checkbox', radio: 'radio', switch: 'checkbox',
         tab: 'tab', menuitem: 'button', option: 'option', textbox: 'field', searchbox: 'field', combobox: 'field' };
     const PRESSED = new Set(['submit', 'button', 'reset', 'image']);
+    // Whatever kindOf numbers by its tag or role: an element that holds one of
+    // these is a container, not a control.
+    const INTERACTIVE = 'a[href], button, summary, select, textarea, input:not([type=hidden]), [contenteditable], '
+        + Object.keys(ROLES).map(role => `[role=${role}]`).join(', ');
     // A field whose type the model needs, to write the right thing in it.
     const TYPED = new Set(['date', 'time', 'datetime-local', 'month', 'week', 'number', 'email', 'tel',
         'url', 'password', 'file', 'color', 'range']);
@@ -47,9 +57,32 @@
             if (PRESSED.has(el.type)) return 'button';
             return el.type === 'checkbox' || el.type === 'radio' ? el.type : 'field';
         }
-        return ROLES[el.getAttribute('role')]
-            || (el.isContentEditable && !el.parentElement?.isContentEditable ? 'field' : null);
+        if (el.isContentEditable && !el.parentElement?.isContentEditable) return 'field';
+        const role = ROLES[el.getAttribute('role')];
+        // A role on a wrapper (a menu item around its submenu, a combobox
+        // around its input) is not the control: what it holds is. Numbered
+        // whole, a menu hid its entries and took the click where no handler
+        // was.
+        if (role) return el.querySelector(INTERACTIVE) ? null : role;
+        return pressable(el) ? 'button' : null;
     }
+
+    /** A plain element the page made clickable with a handler, as menus built
+     *  of divs are: the pointer cursor is the only sign. Only where the cursor
+     *  starts (or right under a role that was passed over) and only with a
+     *  short name of its own, so a clickable card stays text with its links. */
+    function pressable(el) {
+        const parent = el.parentElement;
+        if (!parent || el.localName === 'label') return false;
+        if (!el.hasAttribute('onclick')) {
+            if (getComputedStyle(el).cursor !== 'pointer') return false;
+            if (getComputedStyle(parent).cursor === 'pointer' && !ROLES[parent.getAttribute('role')]) return false;
+        }
+        return !el.querySelector(INTERACTIVE) && el.innerText.trim().length <= NAME_SIZE && !!nameOf(el, 'button');
+    }
+
+    // The words an icon carries instead of text.
+    const hint = el => el && (el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('alt'));
 
     function nameOf(el, kind) {
         const labelledBy = (el.getAttribute('aria-labelledby') || '').split(/\s+/)
@@ -60,7 +93,10 @@
             || [...(el.labels || [])].map(label => label.innerText).join(' ')
             || (el.localName === 'input' && PRESSED.has(el.type) ? el.value || el.alt : '')
             || ownText || el.getAttribute('placeholder') || el.getAttribute('title')
-            || el.querySelector('img[alt]')?.alt || el.getAttribute('name'), NAME_SIZE);
+            || hint(el.querySelector('[aria-label], [title], img[alt]')) || el.querySelector('title')?.textContent
+            || el.getAttribute('name')
+            // A link with no words at all: where it goes is all there is to say.
+            || (kind === 'link' ? el.getAttribute('href') : ''), NAME_SIZE);
     }
 
     function describe(el, kind, number) {
@@ -89,9 +125,12 @@
         elements = [];
         lines = [];
         let line = '';
-        const flush = () => {
+        // A list item's dash waits for the block the item is made of, and is
+        // dropped with an empty item: alone on a line it only cost tokens.
+        const flush = (opening = false) => {
             const text = line.replace(/\s+/g, ' ').trim();
-            if (text) lines.push(text);
+            if (opening && text === '-') return;
+            if (text && text !== '-') lines.push(text);
             line = '';
         };
         // A label's text is already the name of its field: read once.
@@ -105,14 +144,14 @@
             const style = getComputedStyle(node);
             if (style.display === 'none' || style.visibility === 'hidden') return;
             const block = BLOCK.test(style.display);
-            if (block || node.localName === 'br') flush();
+            if (block || node.localName === 'br') flush(true);
             const kind = kindOf(node);
             if (kind) {
                 elements.push(node);
                 line += ` ${describe(node, kind, elements.length)} `;
             } else {
                 if (/^h[1-6]$/.test(node.localName)) line += '#'.repeat(Number(node.localName[1])) + ' ';
-                else if (style.display === 'list-item') line += '- ';
+                else if (style.display === 'list-item' && line.trim() !== '-') line += '- ';
                 else if (style.display === 'table-cell' && line.trim()) line += ' | ';
                 const label = labelled || (node.localName === 'label' && !!node.control);
                 for (const child of childrenOf(node)) walk(child, label);
@@ -121,6 +160,26 @@
         };
         if (document.body) walk(document.body);
         flush();
+    }
+
+    /** Resolves when the page has stopped drawing itself (see QUIET). */
+    function settled() {
+        return new Promise(resolve => {
+            const start = Date.now();
+            let changed = start;
+            const observer = new MutationObserver(() => { changed = Date.now(); });
+            observer.observe(document, { childList: true, subtree: true, characterData: true });
+            let drawn = 0;
+            const check = () => {
+                const now = Date.now();
+                if (!drawn && document.body?.innerText.trim()) drawn = now;
+                const done = drawn ? now - changed >= QUIET || now - drawn >= DRAWN_WITHIN : now - start >= TEXT_WITHIN;
+                if (!done) return setTimeout(check, 100);
+                observer.disconnect();
+                resolve();
+            };
+            check();
+        });
     }
 
     /** The lines in parts that each fit a tool result; a longer line is cut. */
@@ -141,11 +200,14 @@
         return out;
     }
 
-    function page({ part, find } = {}) {
+    async function page({ part, find } = {}) {
         const index = Math.max(1, Number(part) || 1);
         // A later part is cut from the reading its first part came from, so
         // the numbers agree with what the model has already seen.
-        if (index === 1 || find || !lines.length) read();
+        if (index === 1 || find || !lines.length) {
+            if (!find) await settled();
+            read();
+        }
         const head = ['OK', 'Page: ' + squeeze(document.title, 200), 'URL: ' + squeeze(location.href, 300)];
         if (find) {
             const needle = String(find).toLowerCase();
@@ -158,7 +220,10 @@
         if (all.length > 1) {
             head.push(`Part ${index} of ${all.length}` + (index < all.length ? `: read_page part=${index + 1} for the next` : ''));
         }
-        return { result: [...head, all[index - 1] || '(no text)'].join('\n') };
+        // Said in full: a bare "(no text)" left the model guessing between a
+        // page still loading, an empty one and a refusal.
+        const empty = `(no text after ${TEXT_WITHIN / 1000} s: still loading, or a page of pictures)`;
+        return { result: [...head, all[index - 1] || empty].join('\n') };
     }
 
     function numbered(number) {

@@ -626,13 +626,14 @@ To install it:
    only when it picks an agent with that switch on.
 
 In the panel the label **Browser tab** above the message box shows the tools
-are on. Its **×**, or the **+** menu, switches them off. The agent gets five
+are on. Its **×**, or the **+** menu, switches them off. The agent gets six
 tools:
 
 | Tool | What it does |
 |---|---|
 | `open_page` | opens an address in the tab, then reads the page |
-| `read_page` | the page as text, with links, buttons and fields numbered `[1]`, `[2]`... A long page comes in parts (`part`); `find` keeps only the lines with a word |
+| `go_back` | goes back to the page before, then reads it |
+| `read_page` | the page as text, with links, buttons and fields numbered `[1]`, `[2]`... (also the clickable texts of menus built by scripts). It waits for a page drawn by its scripts to stop changing. A long page comes in parts (`part`); `find` keeps only the lines with a word |
 | `click` | clicks a numbered element, then reads the page |
 | `type_text` | writes in a numbered field, or picks an option of a list; with `submit` sends the form and reads the page |
 | `look_at_page` | a picture of the visible part of the page (vision models only) |

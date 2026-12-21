@@ -12,7 +12,7 @@ in the Chrome Web Store: [STORE.md](STORE.md).
 
 | File | What it does |
 |---|---|
-| `sidepanel.js` | the chat in a frame, the five tools and the handshake that lends them to it |
+| `sidepanel.js` | the chat in a frame, the six tools and the handshake that lends them to it |
 | `page.js` | injected into the tab: reads the page with numbered elements, clicks, writes |
 | `settings.js`, `options.js` | MyAgent's address |
 | `background.js` | the toolbar button opens the panel |

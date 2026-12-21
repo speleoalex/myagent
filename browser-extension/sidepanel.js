@@ -21,6 +21,10 @@ const TOOLS = [
         parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
     },
     {
+        name: 'go_back', description: 'Go back to the page the tab showed before this one, then read it.',
+        parameters: { type: 'object', properties: {} },
+    },
+    {
         name: 'read_page',
         description: "The page open in the user's browser tab: its text, with links, buttons and fields numbered [1], [2]...",
         parameters: {
@@ -88,24 +92,38 @@ async function inPage(tab, action, args) {
  *  did. The tab is asked again, since a click may have opened another. */
 async function pageAfter() {
     await sleep(500);
-    const tab = await targetTab();
-    for (const end = Date.now() + LOAD_TIMEOUT; tab && Date.now() < end; await sleep(250)) {
-        const now = await chrome.tabs.get(tab.id).catch(() => null);
-        if (!now || now.status === 'complete') break;
+    let tab, page;
+    // Twice: a redirect takes the page away while it is being read.
+    for (let attempt = 0; attempt < 2; attempt++) {
+        tab = await targetTab();
+        let now = tab;
+        for (const end = Date.now() + LOAD_TIMEOUT; now && Date.now() < end; await sleep(250)) {
+            now = await chrome.tabs.get(tab.id).catch(() => null);
+            if (!now || now.status === 'complete') break;
+        }
+        // The address has not answered and the tab still shows the page
+        // before: read as it was, that page came back as OK.
+        if (now?.pendingUrl) return { error: `no answer from ${now.pendingUrl}: the tab still shows ${now.url}` };
+        page = await inPage(tab, 'read', {});
+        const after = page.error && tab && await chrome.tabs.get(tab.id).catch(() => null);
+        if (!after || (after.status === 'complete' && after.url === now?.url)) break;
     }
-    const page = await inPage(tab, 'read', {});
     if (page.error !== CLOSED) return page;
     // The action was done, and only its page cannot be read. Told ERROR after
     // open_page had taken the tab to the extension store, a model spent 25
     // more calls trying to get there.
-    const { url } = await chrome.tabs.get(tab.id);
+    // A page of the browser itself has no address an extension may see.
+    const { url = 'about:blank' } = await chrome.tabs.get(tab.id);
     return { result: `OK\nURL: ${url}\nNOT readable: ${CLOSED}` };
 }
 
 function webAddress(text) {
     const value = String(text || '').trim();
     try {
-        const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : 'https://' + value);
+        const whole = /^[a-z][a-z0-9+.-]*:\/\//i.test(value);
+        const url = new URL(whole ? value : 'https://' + value);
+        // A bare word is not an address: "true" was opened as https://true.
+        if (!whole && url.hostname !== 'localhost' && !url.hostname.includes('.')) return null;
         return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
     } catch {
         return null;
@@ -134,6 +152,16 @@ const RUN = {
         if (!address) return { error: 'not a web address: ' + url };
         const tab = await targetTab();
         await (tab ? chrome.tabs.update(tab.id, { url: address }) : chrome.tabs.create({ url: address }));
+        return pageAfter();
+    },
+    async go_back() {
+        const tab = await targetTab();
+        if (!tab) return { error: 'no page is open' };
+        try {
+            await chrome.tabs.goBack(tab.id);
+        } catch {
+            return { error: 'no page before this one' };
+        }
         return pageAfter();
     },
     read_page: async args => inPage(await targetTab(), 'read', args),
