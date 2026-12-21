@@ -1288,14 +1288,18 @@ inside an `` html`...` `` template, the props it hands a component included,
 is a string to it and goes unchecked.
 
 Assistant answers go through a small hand-rolled Markdown renderer in
-`chat.js`. LaTeX math (`$…$`, `$$…$$`, `\(…\)`, `\[…\]`) is rendered by KaTeX,
+`ui/lib/markdown.js`. LaTeX math (`$…$`, `$$…$$`, `\(…\)`, `\[…\]`) is rendered by KaTeX,
 vendored in `ui/vendor/katex/` — **MathML output only**, so no stylesheet and
 no font files ship with it and the browser draws the formula. Math is lifted
 out of the *unescaped* source before the Markdown pass (KaTeX needs raw LaTeX)
 and substituted back as MathML at the end; fenced blocks and code spans are
 skipped, so a `$` inside code stays a dollar sign, and an unterminated
-delimiter — the normal state mid-stream — is left as literal text. Rendered
-formulas are memoized because `renderMarkdown` re-runs on every streamed token.
+delimiter — the normal state mid-stream — is left as literal text. Models also
+write LaTeX with no delimiters at all (`si scrive 5,\overline{324}`): a word
+holding a command of two or more letters is tried as inline math, and kept
+only if KaTeX parses all of it, so a Windows path or half a formula stays text.
+Rendered formulas are memoized because `Markdown.render` re-runs on every
+streamed token.
 
 The UI does not have to be served by MyAgent: it is plain static HTML with
 relative asset paths, so any web server can host it, and `App.serverBase`

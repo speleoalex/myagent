@@ -30,16 +30,17 @@ const Markdown = {
         if (typeof katex === 'undefined' || !/[$\\]/.test(text)) return text;
         let out = '';
         let i = 0;
+        // Where the current word starts, in `text` and in `out`: a bare
+        // formula replaces the whole word, part of which is already in `out`.
+        let word = 0, wordOut = 0;
+        const placeholder = (html, display) => `\x02${math.push({ html, display }) - 1}\x02`;
         while (i < text.length) {
-            if (text.startsWith('```', i)) {
-                const end = text.indexOf('```', i + 3);
-                const stop = end === -1 ? text.length : end + 3;
-                out += text.slice(i, stop); i = stop; continue;
-            }
-            if (text[i] === '`') {
-                const end = text.indexOf('`', i + 1);
-                const stop = end === -1 ? text.length : end + 1;
-                out += text.slice(i, stop); i = stop; continue;
+            if (text.startsWith('```', i) || text[i] === '`') {
+                const fence = text.startsWith('```', i) ? '```' : '`';
+                const end = text.indexOf(fence, i + fence.length);
+                const stop = end === -1 ? text.length : end + fence.length;
+                out += text.slice(i, stop); i = stop;
+                word = i; wordOut = out.length; continue;
             }
             if (text[i] === '\\' && text[i + 1] === '$') { out += '$'; i += 2; continue; }
             const delim = this._MATH_DELIMS.find(d => text.startsWith(d[0], i));
@@ -48,14 +49,54 @@ const Markdown = {
                 const span = this._mathBody(text, i + open.length, close, display);
                 const html = span && this._renderMath(span.body, display);
                 if (html) {
-                    out += `\x02${math.push({ html, display }) - 1}\x02`;
+                    out += placeholder(html, display);
                     i = span.end;
-                    continue;
+                    word = i; wordOut = out.length; continue;
+                }
+            }
+            if (text[i] === '\\' && /^[A-Za-z]{2}/.test(text.slice(i + 1, i + 3))) {
+                const bare = this._bareMath(text, word, i);
+                // Written like prose, so a comma after a digit is a decimal
+                // comma ("0,\overline{3}"): `{,}` keeps it inside the number,
+                // where a bare `,` is a separator followed by a space.
+                const tex = text.slice(bare.start, bare.end).replace(/(\d),(?=[\d\\])/g, '$1{,}');
+                const html = this._renderMath(tex, false, true);
+                if (html) {
+                    out = out.slice(0, wordOut) + text.slice(word, bare.start) + placeholder(html, false);
+                    i = bare.end;
+                    word = i; wordOut = out.length; continue;
                 }
             }
             out += text[i]; i++;
+            if (/[\s|]/.test(text[i - 1])) { word = i; wordOut = out.length; }
         }
         return out;
+    },
+
+    // LaTeX written with NO delimiters ("si scrive 5,\overline{324}"), which
+    // models do: the word around the command, `at`, is the candidate formula.
+    // A word ends at whitespace or a table pipe, except inside braces
+    // ("\frac{a + b}{2}" is one formula), and never crosses a line. Markdown
+    // and prose punctuation hugging it stay outside. Returns {start, end}.
+    _bareMath(text, from, at) {
+        let end = at, depth = 0;
+        for (; end < text.length && text[end] !== '\n'; end++) {
+            const c = text[end];
+            if (c === '{') depth++;
+            else if (c === '}') depth--;
+            else if (depth <= 0 && /[\s|`$]/.test(c)) break;
+        }
+        let start = from;
+        while (start < at && /[(\["'*_]/.test(text[start])) start++;
+        // A closing bracket is punctuation only when nothing inside opens it.
+        const opener = { ')': '(', ']': '[' };
+        while (end > at) {
+            const c = text[end - 1], inside = text.slice(start, end - 1);
+            const stray = opener[c] && inside.split(opener[c]).length <= inside.split(c).length;
+            if (!stray && !/[.,;:!?"'*]/.test(c)) break;
+            end--;
+        }
+        return { start, end };
     },
 
     // Locate the closing delimiter and return {body, end}, or null when this is
@@ -88,21 +129,24 @@ const Markdown = {
     _mathCache: new Map(),
     _MATH_CACHE_MAX: 300,
 
-    _renderMath(tex, display) {
-        const key = (display ? 'D' : 'I') + tex;
+    // `bare`: a formula found without delimiters. It renders only if KaTeX
+    // parses ALL of it, so a Windows path ("C:\Users") or half a formula
+    // mid-stream stays literal text instead of turning red.
+    _renderMath(tex, display, bare = false) {
+        const key = (bare ? 'B' : display ? 'D' : 'I') + tex;
         if (this._mathCache.has(key)) return this._mathCache.get(key);
-        const html = this._renderMathUncached(tex, display);
+        const html = this._renderMathUncached(tex, display, bare);
         if (this._mathCache.size >= this._MATH_CACHE_MAX) this._mathCache.clear();
         this._mathCache.set(key, html);
         return html;
     },
 
-    _renderMathUncached(tex, display) {
+    _renderMathUncached(tex, display, bare) {
         try {
             const html = katex.renderToString(tex, {
                 output: 'mathml',     // no CSS, no fonts: the browser renders it
                 displayMode: display,
-                throwOnError: false,  // bad LaTeX shows in red, never breaks the turn
+                throwOnError: bare,   // delimited bad LaTeX shows in red, never breaks the turn
                 trust: false,         // \href / \includegraphics stay disabled
                 strict: false,
             });
