@@ -1135,6 +1135,7 @@ I18n.translations.fr = {
     'chat.contextTitle': '{used} tokens estimés sur {window} ({reserve} réservés aux schémas des outils et à la réponse ; fenêtre : {source})',
     'chat.reasoning': 'Raisonnement',
     'chat.reasoningLive': 'Raisonnement...',
+    'chat.drafting': 'Génération...',
     'chat.reasoningTitle': 'Laisser le modèle raisonner avant de répondre. Mieux pour les questions difficiles, beaucoup plus lent — et de toute façon, cela n\'entre jamais dans l\'historique de la conversation.',
     'chat.reasoningNowOn': "Raisonnement activé",
     'chat.reasoningNowOff': "Raisonnement désactivé",

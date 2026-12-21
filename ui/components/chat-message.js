@@ -125,13 +125,43 @@ async function copyText(text) {
 /** @param {{ ts?: string }} props */
 const Time = ({ ts }) => html`<div class="msg-time" title=${ts ? String(ts).replace('T', ' ') : ''}>${formatClock(ts)}</div>`;
 
-/** The model's chain of thought: plain text, folded, above the answer.
- *  @param {{ text: string, live?: boolean }} props */
-const Reasoning = ({ text, live }) => text && html`
-    <details class=${'msg-reasoning' + (live ? ' reasoning-live' : '')}>
-        <summary><i class="bi bi-lightbulb"></i> <span class="rs-label">${i18n(live ? 'chat.reasoningLive' : 'chat.reasoning')}</span></summary>
+/** Plain text folded under a label that pulses while it grows.
+ *  @param {{ text: string, live?: boolean, icon: string, label: string, className?: string }} props */
+const Folded = ({ text, live, icon, label, className = '' }) => text && html`
+    <details class=${'msg-reasoning ' + className + (live ? ' reasoning-live' : '')}>
+        <summary><i class=${'bi bi-' + icon}></i> <span class="rs-label">${label}</span></summary>
         <div class="reasoning-body">${text}</div>
     </details>`;
+
+/** The model's chain of thought, above the answer.
+ *  @param {{ text: string, live?: boolean }} props */
+const Reasoning = ({ text, live }) => html`<${Folded} text=${text} live=${live} icon="lightbulb"
+    label=${i18n(live ? 'chat.reasoningLive' : 'chat.reasoning')} />`;
+
+/* Where a tool call the model writes as text begins: a line opening a JSON
+ * object keyed "name" or "function" (bare, fenced or in a list), or call
+ * markup (<tool_call>, Claude's <function_calls> and <invoke>). The server
+ * knows it for a call only once the reply is complete (toolcall_parser.py),
+ * then takes the text back with clear_tokens; until then its unclosed fence,
+ * drawn as Markdown, spilled the whole JSON into the answer. A final answer
+ * that only looks like one is folded just while it streams. */
+const CALL_START = /^[ \t]*(?:```\w*\s*)?\[?\s*\{\s*"(?:name|function)"\s*:|<tool_call>|<(?:[\w-]+:)?(?:function_calls|invoke)\b/m;
+// A last line that may still become one ("```json", '{"na'): held back until
+// it is known, or the fence flashes as text before it folds.
+const CALL_MAYBE = /^[ \t]*(?:`{1,3}\w*\s*)?\[?\s*(?:\{\s*(?:"\w*"?\s*)?)?(?![\s\S])/m;
+
+/** A text of an answer, or a sub-agent's reply: Markdown, and while it is
+ *  written a tool call in it is folded from where it starts.
+ *  @param {{ holder: Parameters<typeof markdownOf>[0], text: string, live?: boolean,
+ *            masked?: readonly string[], className?: string }} props */
+function AnswerText({ holder, text, live, masked = NO_MASKED, className = 'msg-content' }) {
+    const start = live ? text.search(CALL_START) : -1;
+    const end = start >= 0 ? start : live ? text.search(CALL_MAYBE) : -1;
+    const prose = end < 0 ? text : text.slice(0, end);
+    return html`
+        ${prose.trim() && html`<div class=${className} dangerouslySetInnerHTML=${{ __html: markdownOf(holder, prose, masked) }} />`}
+        ${start >= 0 && html`<${Folded} text=${text.slice(start)} live icon="braces" label=${i18n('chat.drafting')} className="msg-draft" />`}`;
+}
 
 /** One of the small buttons under a message.
  *  @param {{ icon: string, title: string, onClick: () => void }} props */
@@ -182,7 +212,7 @@ function SubAgent({ sub, name }) {
         <div class="sub-agent-head"><i class="bi bi-robot"></i> ${i18n(sub.live ? 'chat.subAgentLive' : 'chat.subAgent', { name: name(sub.agentId) })}</div>
         <${Reasoning} text=${sub.reasoning} />
         <${ToolRound} items=${sub.items} name=${name} />
-        ${sub.reply && html`<div class="sub-agent-reply msg-content" dangerouslySetInnerHTML=${{ __html: markdownOf(sub, sub.reply) }} />`}
+        ${sub.reply && html`<${AnswerText} holder=${sub} text=${sub.reply} live=${sub.live} className="sub-agent-reply msg-content" />`}
     </div>`;
 }
 
@@ -519,7 +549,7 @@ function AssistantMessage({ msg, name, avatar, actions, canRegenerate, onRegener
         <div class="msg-flow">
             ${msg.flow.map((part, index) => part.type === 'tools'
                 ? html`<div class="tool-calls" key=${index}><${ToolRound} items=${part.calls} name=${name} /></div>`
-                : !source && html`<div class="msg-content" key=${index} dangerouslySetInnerHTML=${{ __html: markdownOf(part, part.text, masked) }} />`)}
+                : !source && html`<${AnswerText} key=${index} holder=${part} text=${part.text} live=${part.live} masked=${masked} />`)}
             ${source && html`<pre class="md-source">${answerText(msg)}</pre>`}
             ${msg.empty && html`<div class="msg-content"><em class="text-secondary">${i18n('chat.noResponse')}</em></div>`}
             ${msg.stopped && html`<div class="text-secondary small fst-italic mt-1">${i18n('chat.stopped')}</div>`}

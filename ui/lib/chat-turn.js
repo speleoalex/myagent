@@ -24,8 +24,9 @@
  *              items: (ToolCallData | { error: string })[], rendered?: string, renderedFrom?: string }} SubAgentData */
 
 /** One piece of an answer's body. `rendered` is the text's Markdown, kept
- *  until the text changes (components/chat-message.js).
- *  @typedef {{ type: 'text', text: string, rendered?: string, renderedFrom?: string }} TextPart
+ *  until the text changes (components/chat-message.js); `live` while the
+ *  model is still writing it.
+ *  @typedef {{ type: 'text', text: string, live?: boolean, rendered?: string, renderedFrom?: string }} TextPart
  *  @typedef {{ type: 'tools', calls: ToolCallData[] }} ToolsPart */
 
 /** @typedef {Object} Answer
@@ -316,7 +317,7 @@ function applyEvent(answer, state, event, on) {
     // never spans two model calls, since a call only continues after tools.
     const text = () => {
         if (!state.text) {
-            state.text = { type: 'text', text: '' };
+            state.text = { type: 'text', text: '', live: true };
             answer.flow.push(state.text);
             state.tools = null;
         }
@@ -326,6 +327,7 @@ function applyEvent(answer, state, event, on) {
         if (!state.tools) {
             state.tools = state.lastTools = { type: 'tools', calls: [] };
             answer.flow.push(state.tools);
+            if (state.text) state.text.live = false;
             state.text = null;
         }
         return state.tools;
@@ -427,7 +429,10 @@ async function readAnswerStream(response, answer, on) {
     }
     answer.waiting = false;
     answer.reasoningLive = false;
-    for (const part of answer.flow) if (part.type === 'tools') endCalls(part.calls);
+    for (const part of answer.flow) {
+        if (part.type === 'tools') endCalls(part.calls);
+        else part.live = false;
+    }
     if (state.idle) answer.hidden = true;
     else if (!state.errored && !answer.stopped && !answerText(answer)) answer.empty = true;
     answer.rev++;

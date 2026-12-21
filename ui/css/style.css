@@ -1125,6 +1125,12 @@ details.page-section[open] > summary::before {
     max-height: 300px;
     overflow: auto;
 }
+/* A tool call the model is writing as text (AnswerText): code, not prose. */
+.msg-draft .reasoning-body {
+    font-family: var(--bs-font-monospace);
+    font-style: normal;
+    font-size: 0.78rem;
+}
 
 /* Interleaved answer flow: .msg-content text segments and .tool-calls groups
    appended in turn order (text → tools → text → …) inside the answer */

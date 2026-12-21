@@ -119,6 +119,11 @@ serves them.
   prose, not executed with empty arguments. For the same reason agent system
   prompts should not re-document their tools with hand-written JSON examples:
   the platform documents tools in whichever protocol is active.
+  A call written as text is recognised only once the reply is complete, and
+  then taken back from the chat with `clear_tokens`; while it streams, the chat
+  folds it under *Generating...* from the line where it starts (`AnswerText` in
+  `ui/components/chat-message.js`), so the half-written JSON never shows as
+  the answer.
 - **Agent chaining** — the internal `call_agent` tool delegates a message to
   another agent (max depth 5). Delegation is gated per agent: `callable`
   controls whether an agent may be called at all, `callable_agents` lists who

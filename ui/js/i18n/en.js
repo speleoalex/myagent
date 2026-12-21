@@ -1134,6 +1134,7 @@ I18n.translations.en = {
     'chat.contextTitle': '{used} of {window} tokens estimated ({reserve} reserved for the tool schemas and the answer; window: {source})',
     'chat.reasoning': 'Reasoning',
     'chat.reasoningLive': 'Reasoning...',
+    'chat.drafting': 'Generating...',
     'chat.reasoningTitle': 'Let the model reason before answering. Better on hard questions, much slower — and it never enters the conversation history either way.',
     'chat.reasoningNowOn': "Reasoning on",
     'chat.reasoningNowOff': "Reasoning off",

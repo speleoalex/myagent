@@ -1134,6 +1134,7 @@ I18n.translations.it = {
     'chat.contextTitle': '{used} token stimati su {window} ({reserve} riservati agli schemi dei tool e alla risposta; finestra: {source})',
     'chat.reasoning': 'Ragionamento',
     'chat.reasoningLive': 'Sta ragionando...',
+    'chat.drafting': 'Generazione...',
     'chat.reasoningTitle': 'Lascia ragionare il modello prima di rispondere. Meglio sulle domande difficili, molto piu\' lento — e in ogni caso non entra nella cronologia della conversazione.',
     'chat.reasoningNowOn': "Ragionamento acceso",
     'chat.reasoningNowOff': "Ragionamento spento",

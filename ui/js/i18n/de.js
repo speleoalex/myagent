@@ -1135,6 +1135,7 @@ I18n.translations.de = {
     'chat.contextTitle': '{used} von {window} Tokens geschätzt ({reserve} reserviert für die Werkzeugschemas und die Antwort; Fenster: {source})',
     'chat.reasoning': 'Nachdenken',
     'chat.reasoningLive': 'Denkt nach...',
+    'chat.drafting': 'Wird erzeugt...',
     'chat.reasoningTitle': 'Lass das Modell vor dem Antworten nachdenken. Besser bei schwierigen Fragen, viel langsamer — und es landet in keinem Fall im Gesprächsverlauf.',
     'chat.reasoningNowOn': "Nachdenken an",
     'chat.reasoningNowOff': "Nachdenken aus",
