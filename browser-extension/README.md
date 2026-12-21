@@ -6,6 +6,14 @@ links and fills in forms.
 
 ![MyAgent's chat in the side panel: asked for the first Beatles album, the agent opens its Wikipedia page in the tab](extension.png)
 
+https://github.com/user-attachments/assets/f30b1892-9642-491e-b674-3ac41051afc7
+
+*With a cloud model, DeepSeek V4.1 Flash.*
+
+https://github.com/user-attachments/assets/2a24b3a4-7a7a-48d0-8861-acf391e392d9
+
+*With the 4B model on a laptop GPU, Qwen3.5 4B.*
+
 Installation and use: [docs/TOOLS.md → The browser extension](../docs/TOOLS.md#the-browser-extension).
 What it reads and where that goes: [PRIVACY.md](PRIVACY.md). Publishing it
 in the Chrome Web Store: [STORE.md](STORE.md).

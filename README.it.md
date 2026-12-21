@@ -80,6 +80,46 @@ percorso tocca la rete.*
 
 *Un'immagine disegnata dal modello di immagini sulla stessa macchina.*
 
+## Guardalo al lavoro
+
+Ogni compito due volte: con un modello cloud, e con il modello 4B sulla GPU di
+un portatile. La fascia in alto dice quale modello risponde e quanto è
+accelerato ogni tratto.
+
+### Nel browser
+
+L'[estensione del browser](browser-extension/README.md) mette la chat nel
+pannello laterale del browser e le presta la scheda aperta: lì l'agente cerca,
+legge, scrive e clicca.
+
+https://github.com/user-attachments/assets/650eeb7b-5734-4ced-88ee-e16e92bfedff
+
+*DeepSeek V4.1 Flash, nel cloud: trova la Lanterna di Genova con la casella di
+ricerca di Wikipedia, poi dice quanto è alta e in che anno è stata
+ricostruita.*
+
+https://github.com/user-attachments/assets/c081f925-e39e-4e5f-9b87-0c9f2ac07a9c
+
+*Qwen3.5 4B, sul portatile: la stessa ricerca, e l'altezza.*
+
+### Sullo schermo di un altro computer
+
+Il [canale Desktop](docs/AGENTS.md#a-computers-desktop-over-vnc) dà a un
+agente schermo, mouse e tastiera di un altro computer via VNC. Serve un modello
+che legge le immagini, e funziona solo mentre qualcuno guarda la chat.
+
+https://github.com/user-attachments/assets/4611fb87-c6fa-49a0-b852-48e4e0141880
+
+*DeepSeek V4.1 Flash: apre nel Chrome del computer remoto la voce di Wikipedia
+su Portofino e ne legge gli abitanti.*
+
+https://github.com/user-attachments/assets/288e2f4a-8e3f-4644-92b8-88ed4091ae87
+
+*Qwen3.5 4B: clicca «Economia» nell'indice della pagina già aperta.*
+
+Sono prese scelte. Sul desktop entrambi i modelli a volte sbagliano, il 4B più
+spesso.
+
 ## Partenza rapida
 
 Servono **Python 3.10+** e **un server di modelli AI**. Se non hai né l'uno né

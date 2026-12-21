@@ -77,6 +77,45 @@ touches the network.*
 
 *A picture drawn by the image model on the same machine.*
 
+## See it at work
+
+Each task twice: with a cloud model, and with the 4B model on a laptop GPU.
+The band at the top names the model and how much each stretch is sped up.
+
+### In your browser
+
+The [browser extension](browser-extension/README.md) puts the chat in the
+browser's side panel and lends it the open tab: the agent searches, reads,
+types and clicks there.
+
+https://github.com/user-attachments/assets/f30b1892-9642-491e-b674-3ac41051afc7
+
+*DeepSeek V4.1 Flash, in the cloud: finds the Lighthouse of Genoa with
+Wikipedia's search box, then gives its height and the year the current tower
+was first lit.*
+
+https://github.com/user-attachments/assets/2a24b3a4-7a7a-48d0-8861-acf391e392d9
+
+*Qwen3.5 4B, on the laptop: the same search, and the height.*
+
+### On another computer's screen
+
+The [Desktop channel](docs/AGENTS.md#a-computers-desktop-over-vnc) gives an
+agent the screen, mouse and keyboard of another computer over VNC. It needs a
+model that reads images, and works only while somebody watches the chat.
+
+https://github.com/user-attachments/assets/7e190a88-f26a-4c4f-8cf2-d132652ce188
+
+*DeepSeek V4.1 Flash: opens the Wikipedia article on Portofino in the remote
+computer's Chrome and reads the population from the infobox.*
+
+https://github.com/user-attachments/assets/4543d56f-f7eb-4852-b084-2e8f4fe5ecb7
+
+*Qwen3.5 4B: clicks "Economy" in the contents of the page already open.*
+
+These are chosen takes. On a desktop both models sometimes miss, the 4B more
+often: its take above is the one good one out of five.
+
 ## Quickstart
 
 You need **Python 3.10+** and **one AI model server**. If you have neither,
