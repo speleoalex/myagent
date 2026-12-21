@@ -88,7 +88,7 @@ Lets the user's own MyAgent assistant, chatting in Chrome's side panel, use the 
 |---|---|
 | `sidePanel` | The extension's whole interface is MyAgent's chat in the side panel, next to the page the agent works on. |
 | `scripting` | When the agent calls a tool while answering a message the user sent, the extension injects its bundled page.js into the current tab, to read the page as text with numbered links, buttons and fields, and to click or type into the element the agent names. Nothing is injected otherwise. |
-| `storage` | Keeps one setting: the address of the user's MyAgent server. |
+| `storage` | Keeps the addresses of the user's MyAgent servers and which one is in use. |
 | Host permission (`<all_urls>`) | The agent works on whatever page the user has open or asks it to open, so the extension must be able to run its page reader (scripting.executeScript) and take a picture of the visible tab (tabs.captureVisibleTab) on any site. It does so only on the current tab, and only when the agent calls a tool while answering a message the user sent. |
 
 **Remote code:** No. All the extension's code is in the package.

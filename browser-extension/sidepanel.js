@@ -216,13 +216,22 @@ window.addEventListener('message', event => {
     if (event.source === frame.contentWindow && event.origin === serverOrigin && event.data?.type === 'myagent-ready') lendTools();
 });
 
+const picker = document.getElementById('servers');
+picker.setAttribute('aria-label', chrome.i18n.getMessage('switchLabel'));
+picker.addEventListener('change', () => chrome.storage.local.set({ server: picker.value }));
+
 async function openChat() {
-    const server = await savedServer();
+    const { server, servers } = await savedServers();
+    picker.hidden = servers.length < 2;
+    picker.replaceChildren(...servers.map(address => new Option(shortAddress(address), address, false, address === server)));
+    const chat = server.replace(/\/+$/, '') + '/#/chat';
+    // Only the list changed: the chat in the frame goes on.
+    if (frame.src === chat) return;
     serverOrigin = new URL(server).origin;
-    frame.src = server.replace(/\/+$/, '') + '/#/chat';
+    frame.src = chat;
 }
 
 chrome.storage.onChanged.addListener(changes => {
-    if (changes.server) openChat();
+    if (changes.server || changes.servers) openChat();
 });
 openChat();

@@ -618,9 +618,11 @@ To install it:
 1. Open `chrome://extensions`, switch on *Developer mode*, click *Load
    unpacked* and choose the `browser-extension` folder of your MyAgent
    checkout.
-2. If MyAgent is not at `http://127.0.0.1:8888`, set its address in the
+2. If MyAgent is not at `http://127.0.0.1:8888`, add its address in the
    extension's options (right click on its button → *Options*). From another
-   computer it must be HTTPS ([INSTALL.md](INSTALL.md)).
+   computer it must be HTTPS ([INSTALL.md](INSTALL.md)). Several instances
+   can be added there: the panel opens the one chosen, and with more than one
+   a list at its top switches between them.
 3. In the form of the agent you want to use, switch on *Can use the tools of
    the user's device*, and pick that agent in the panel's chat. *Auto* works
    only when it picks an agent with that switch on.

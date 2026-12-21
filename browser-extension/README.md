@@ -14,7 +14,7 @@ in the Chrome Web Store: [STORE.md](STORE.md).
 |---|---|
 | `sidepanel.js` | the chat in a frame, the six tools and the handshake that lends them to it |
 | `page.js` | injected into the tab: reads the page with numbered elements, clicks, writes |
-| `settings.js`, `options.js` | MyAgent's address |
+| `settings.js`, `options.js` | the addresses of MyAgent and the one in use |
 | `background.js` | the toolbar button opens the panel |
 | `PRIVACY.md`, `STORE.md` | privacy policy, and the texts of the store listing |
 

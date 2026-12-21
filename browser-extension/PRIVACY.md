@@ -23,9 +23,9 @@ shows the tools are on; its **×** takes them away from the agent.
 
 ## Where it goes
 
-To the MyAgent server whose address you set in the extension's options
-(`http://127.0.0.1:8888`, your own computer, unless you change it), and to
-no one else. The extension has no servers of its own, no analytics and no
+To the MyAgent server in use, chosen among those you added in the
+extension's options (`http://127.0.0.1:8888`, your own computer, unless you
+change it), and to no one else. The extension has no servers of its own, no analytics and no
 tracking. The developers of MyAgent receive nothing.
 
 Your MyAgent server passes what it reads to the language model you chose in
@@ -36,8 +36,8 @@ where you can delete them.
 
 ## What it keeps
 
-One setting, in the browser's extension storage: the address of your MyAgent
-server. Nothing else.
+In the browser's extension storage: the addresses of the MyAgent servers you
+added, and which one is in use. Nothing else.
 
 ## What it does on a page
 

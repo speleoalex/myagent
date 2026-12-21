@@ -14,13 +14,25 @@
   "serverHint": {
     "message": "The address you open MyAgent at. On another computer it needs HTTPS."
   },
-  "save": {
-    "message": "Save"
-  },
   "saved": {
     "message": "Saved."
   },
   "badAddress": {
     "message": "Not a web address (http:// or https://)."
+  },
+  "instancesLabel": {
+    "message": "MyAgent instances"
+  },
+  "instancesHint": {
+    "message": "The side panel opens the one chosen here. With more than one, a list at the top of the panel switches between them."
+  },
+  "add": {
+    "message": "Add"
+  },
+  "remove": {
+    "message": "Remove"
+  },
+  "switchLabel": {
+    "message": "MyAgent instance in use"
   }
 }

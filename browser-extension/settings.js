@@ -1,8 +1,14 @@
 'use strict';
-/* The one setting: where MyAgent answers. Read by the side panel and the
- * options page. */
+/* The settings: the addresses of MyAgent, and the one the side panel opens.
+ * Read by the side panel and the options page. */
 const SERVER_DEFAULT = 'http://127.0.0.1:8888';
 
-async function savedServer() {
-    return (await chrome.storage.local.get({ server: SERVER_DEFAULT })).server;
+/** The saved instances and the one in use. Version 0.1.0 kept only
+ *  `server`: alone, it is the whole list. */
+async function savedServers() {
+    const { server = SERVER_DEFAULT, servers } = await chrome.storage.local.get(['server', 'servers']);
+    return { server, servers: servers?.length ? servers : [server] };
 }
+
+/** An address as a person tells it from the others: without its scheme. */
+const shortAddress = address => address.replace(/^https?:\/\//, '');

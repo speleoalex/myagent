@@ -14,13 +14,25 @@
   "serverHint": {
     "message": "L'indirizzo a cui apri MyAgent. Su un altro computer serve HTTPS."
   },
-  "save": {
-    "message": "Salva"
-  },
   "saved": {
     "message": "Salvato."
   },
   "badAddress": {
     "message": "Non è un indirizzo web (http:// o https://)."
+  },
+  "instancesLabel": {
+    "message": "Istanze di MyAgent"
+  },
+  "instancesHint": {
+    "message": "Il pannello laterale apre quella scelta qui. Se ce n'è più di una, un elenco in cima al pannello passa dall'una all'altra."
+  },
+  "add": {
+    "message": "Aggiungi"
+  },
+  "remove": {
+    "message": "Rimuovi"
+  },
+  "switchLabel": {
+    "message": "Istanza di MyAgent in uso"
   }
 }

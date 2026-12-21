@@ -14,13 +14,25 @@
   "serverHint": {
     "message": "La dirección en la que abres MyAgent. En otro ordenador necesita HTTPS."
   },
-  "save": {
-    "message": "Guardar"
-  },
   "saved": {
     "message": "Guardado."
   },
   "badAddress": {
     "message": "No es una dirección web (http:// o https://)."
+  },
+  "instancesLabel": {
+    "message": "Instancias de MyAgent"
+  },
+  "instancesHint": {
+    "message": "El panel lateral abre la elegida aquí. Si hay más de una, una lista en la parte superior del panel pasa de una a otra."
+  },
+  "add": {
+    "message": "Añadir"
+  },
+  "remove": {
+    "message": "Quitar"
+  },
+  "switchLabel": {
+    "message": "Instancia de MyAgent en uso"
   }
 }

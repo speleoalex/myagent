@@ -6,17 +6,26 @@
     <style>
         :root { color-scheme: light dark; }
         body { font: 14px system-ui, sans-serif; margin: 16px; min-width: 320px; }
-        input { display: block; width: 100%; box-sizing: border-box; margin: 6px 0; padding: 8px; font: inherit; }
+        h1 { font-size: 16px; margin: 0 0 8px; }
+        ul { list-style: none; padding: 0; margin: 0 0 20px; }
+        li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #8884; }
+        li label { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 44px; overflow-wrap: anywhere; cursor: pointer; }
+        input[type=url] { display: block; width: 100%; box-sizing: border-box; margin: 6px 0; padding: 8px; font: inherit; }
         button { min-height: 44px; padding: 0 18px; font: inherit; }
         p { opacity: .75; }
     </style>
 </head>
 <body>
-    <label for="server" data-i18n="serverLabel"></label>
-    <input id="server" type="url" placeholder="http://127.0.0.1:8888">
-    <p data-i18n="serverHint"></p>
-    <button id="save" data-i18n="save"></button>
-    <span id="status" role="status"></span>
+    <h1 data-i18n="instancesLabel"></h1>
+    <p data-i18n="instancesHint"></p>
+    <ul id="servers"></ul>
+    <form id="add">
+        <label for="server" data-i18n="serverLabel"></label>
+        <input id="server" type="url" placeholder="https://myagent.example.org">
+        <p data-i18n="serverHint"></p>
+        <button data-i18n="add"></button>
+        <span id="status" role="status"></span>
+    </form>
     <script src="settings.js"></script>
     <script src="options.js"></script>
 </body>
