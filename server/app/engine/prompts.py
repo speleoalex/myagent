@@ -210,6 +210,10 @@ BUDGET_WARNING_NO_RESERVE = (
     "what the answer still needs.]"
 )
 
+#: Where the notes about the TURN start in a stored result: the calls repeated,
+#: the budget left. True of the turn that got them and of no later one.
+TURN_NOTE_STARTS = tuple(note.split("{")[0] for note in (REPEATED_TOOL_NOTE, BUDGET_WARNING))
+
 #: Attended turn that runs out of budget and holds NO delivery tool, so there is
 #: no reserved round to offer. Until this existed the refused calls were dropped
 #: in silence and the model was forced to answer without knowing why — and an

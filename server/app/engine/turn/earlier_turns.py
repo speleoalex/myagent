@@ -23,6 +23,7 @@ class EarlierTurns:
     _turn_fit: int
     _delegations: list[dict]
     _tool_results: list[dict]
+    _device_tools: dict[str, str | None]
 
     def memory_room(self) -> int:
         """Tokens the memory block may take this turn (0 = not measured)."""
@@ -184,11 +185,22 @@ class EarlierTurns:
         # memory_note, memory_read…" told the next turn which tools it had a
         # second time, and asked to look in a folder the 4B read memory topics
         # instead (Orin, 2026-12-04). What is switched on is in the schemas.
-        facts = [t for t in self._tool_results if t.get("tool") != ACTIVATE_TOOLS]
+        #
+        # Nor is a device's picture (a screen, a page): the model saw it for
+        # one round, and what is carried over is the file's path. After a turn
+        # at a desktop the four entries of the window were four such paths.
+        facts = [t for t in self._tool_results
+                 if t.get("tool") != ACTIVATE_TOOLS
+                 and self._device_tools.get(t.get("tool")) != "image"]
         window = facts[-self._TOOL_RESULTS_WINDOW:]
         lines = []
         for pos, t in enumerate(reversed(window)):      # newest first
-            result = " ".join((t.get("result") or "").split())
+            result = t.get("result") or ""
+            # A note about the turn stays in that turn: carried over, "5 of 30
+            # tool calls left in this turn" opened the next one.
+            cut = min((at for at in map(result.find, prompts.TURN_NOTE_STARTS) if at >= 0),
+                      default=len(result))
+            result = " ".join(result[:cut].split())
             if not result:
                 continue
             args = t.get("arguments") or {}
