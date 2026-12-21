@@ -19,23 +19,36 @@ instead of guessing. It answers with a picture, so a model that cannot see
 is never offered it, and it is declared ``attended``, so a turn nobody
 watches (a wake) is never offered it either (``_device_defs`` in the core).
 
-The picture is a square of 1000 x 1000 pixels, the screen at its top and
-black below it (beside it, for a screen taller than wide), so that a point's
-pixels and its thousandths of the picture are the same two numbers. Small
-vision models (Qwen3.5 4B, Gemma 4) point in thousandths whatever they are
-told, and clicked the taskbar when read as pixels; DeepSeek, told thousandths
-of a 1280 x 720 picture, gave its pixels for y every few clicks, 72 % of the
-way down to the thing, five times in a row with the miss marked on the
-picture. Either reading is now right.
+The picture is a square of 1000 x 1000 pixels, the screen stretched to fill
+it, so that a point's pixels and its thousandths of the picture are the same
+two numbers. Small vision models (Qwen3.5 4B, Gemma 4) point in thousandths
+whatever they are told, and clicked the taskbar when read as pixels;
+DeepSeek, told thousandths of a 1280 x 720 picture, gave its pixels for y
+every few clicks, 72 % of the way down to the thing, five times in a row with
+the miss marked on the picture. Either reading is now right. Until 2026-12-21
+the screen sat at the top of the square, black below: clicking 20 small words
+of a web page, stretched hit as often or more (DeepSeek 24 of 60 against 11
+of 40, Kimi K3 60 of 60 against 36 of 40) for the same tokens, and the screen
+alone, 1000 x 563, hit less (2 of 20, 14 of 20).
+
+A look at a point is a closer picture: a quarter of the last one around it,
+stretched the same way, and the next x, y are pixels of that picture. The same
+20 words: DeepSeek 17 of 20, Gemma 4 31B 16 of 20, Qwen3.5 4B 9 of 12, which
+hit none of them on the whole screen. Any other action shows the whole screen
+again.
 
 Or it names the text to click (``target``), found by tesseract on the MyAgent
 host: the small model, that missed a 36 x 18 button five times running, does
-not have to point at all. Without tesseract the argument is not offered.
+not have to point at all. Text not in the picture comes back as an ERROR
+with the text most like it, and where (the tooltip "Cerca su Wikipedia" for
+the field "Cerca in Wikipedia"). Without tesseract the argument is not
+offered.
 """
 from __future__ import annotations
 
 import asyncio
 import base64
+import difflib
 import io
 import logging
 import re
@@ -60,11 +73,12 @@ TOOL = {
     "parameters": {"type": "object", "properties": {
         "action": {"type": "string", "enum": ["look", *CLICKS, "scroll", "drag", "type", "key"],
                    "description": "click, double_click, right_click, scroll at target or x, y; "
-                                  "drag from there to drop; type text; key text; look. "
+                                  "drag from there to drop; type text, first clicking target or x, y "
+                                  "if given; key text; look, closer around target or x, y if given. "
                                   "Default: click given a point, else look"},
         "target": {"type": "string", "description": "text on the screen to point at, more precise than x, y"},
-        "x": {"type": "integer", "description": "pixels of the picture from its left edge"},
-        "y": {"type": "integer", "description": "pixels of the picture from its top edge"},
+        "x": {"type": "integer", "description": "pixels of the last picture from its left edge"},
+        "y": {"type": "integer", "description": "pixels of the last picture from its top edge"},
         "text": {"type": "string",
                  "description": "type: the text. key: e.g. ctrl+s, Return. scroll: up or down"},
         "drop": {"type": "string", "description": "drag: where to drop, x,y or text on the screen"},
@@ -79,6 +93,8 @@ WAKE_WAIT = 3.0
 # From an action to the picture of its effect: a menu opening, a key echoed.
 # Something slower (an application starting) is the model's next look.
 SETTLE = 1.0
+# From the click into a field to the first key typed in it.
+FOCUS_WAIT = 0.3
 # A picture comes in strips, over a second for 1920 x 1080 (krfb sends the
 # whole screen even when asked only for what changed), so one taken while a
 # window opens is half old, half new: two in a DeepSeek session of 80 calls,
@@ -86,15 +102,27 @@ SETTLE = 1.0
 # share of their pixels (a blinking text cursor: 0.001 %), or for this long.
 STEADY_SHARE, STEADY_MAX = 0.001, 6.0
 # The ring around where the action pointed: its radius, a fraction of the
-# screen's longer side.
+# picture's side.
 RING = 80
-# The grid on the screen's part of the picture: a faint line every GRID
-# pixels, numbered along the top and left edges, drawn inside the picture.
+# The grid on the picture: a faint line every GRID pixels, numbered along the
+# top and left edges, drawn inside the picture.
 GRID, GRID_COLOUR, GRID_FONT = 100, (255, 0, 255, 90), 13
 # Wheel notches per scroll: about a screenful of a list.
 SCROLL_NOTCHES = 5
 # The side of the square picture, in pixels: the scale of x and y.
 SCALE = 1000
+# A look at a point shows the last picture's sides divided by ZOOM, down to
+# the screen's divided by ZOOM_LIMIT (240 x 135 of a 1080p screen, its text
+# about four times as large as on the whole screen).
+ZOOM, ZOOM_LIMIT = 2, 8
+# Text like ``target`` offered when it is not in the picture, at least this
+# alike (difflib's ratio): "cerca su wikipedia" for "Cerca in Wikipedia".
+# Then a word of ``target`` on the screen, of at least ALIKE_WORD letters:
+# Qwen3.5 4B sent the user's whole phrase, «Gemellaggio» nell'indice a
+# sinistra, three times out of three.
+ALIKE, ALIKE_SHOWN, ALIKE_WORD = 0.7, 5, 4
+# A quoted part of ``target`` is looked for when the whole is not there.
+QUOTED = re.compile(r'(?<!\w)[«“"\']([^»”"\']+)[»”"\']')
 # Before each picture the pointer goes this far right of where the tool left
 # it, and back, a pause each way. KWin left krfb with the picture of a menu
 # half open (9 times in 10, the application launcher, animations on or off)
@@ -127,35 +155,52 @@ def _changed(before, after) -> float:
     return sum(histogram[1:]) / (before.width * before.height)
 
 
-def _data_uri(image, point: tuple[int, int] | None = None) -> str:
-    image = image.copy()
+# The part of the screen a picture shows: left, top, width, height, in pixels
+# of the screen.
+View = tuple[int, int, int, int]
+
+
+def _to_screen(view: View, x: int, y: int) -> tuple[int, int]:
+    left, top, width, height = view
+    return left + min(x * width // SCALE, width - 1), top + min(y * height // SCALE, height - 1)
+
+
+def _to_picture(view: View, point: tuple[int, int]) -> tuple[int, int]:
+    left, top, width, height = view
+    return (point[0] - left) * SCALE // width, (point[1] - top) * SCALE // height
+
+
+def _zoom(view: View, point: tuple[int, int], screen: tuple[int, int]) -> View:
+    """A ZOOM times closer view around ``point``, inside the screen."""
+    width = max(view[2] // ZOOM, screen[0] // ZOOM_LIMIT)
+    height = max(view[3] // ZOOM, screen[1] // ZOOM_LIMIT)
+    left = min(max(point[0] - width // 2, 0), screen[0] - width)
+    top = min(max(point[1] - height // 2, 0), screen[1] - height)
+    return left, top, width, height
+
+
+def _data_uri(image, view: View, point: tuple[int, int] | None = None) -> str:
+    left, top, width, height = view
+    picture = _grid(image.crop((left, top, left + width, top + height))
+                    .resize((SCALE, SCALE), Image.Resampling.LANCZOS))
     if point:
         # Red with white on both sides, so it shows on any colour.
-        x, y = point
-        radius = max(image.size) // RING
-        draw = ImageDraw.Draw(image)
+        x, y = _to_picture(view, point)
+        radius = SCALE // RING
+        draw = ImageDraw.Draw(picture)
         draw.ellipse((x - radius - 2, y - radius - 2, x + radius + 2, y + radius + 2), outline="white", width=8)
         draw.ellipse((x - radius, y - radius, x + radius, y + radius), outline="red", width=4)
-    image.thumbnail((SCALE, SCALE))
-    picture = Image.new("RGB", (SCALE, SCALE))
-    picture.paste(_grid(image))
     out = io.BytesIO()
     picture.save(out, "JPEG", quality=85)
     return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode("ascii")
 
 
 def _grid(image):
-    """``image``, the screen reduced to the picture's scale, with the grid
-    drawn over it."""
+    """``image``, the picture, with the grid drawn over it."""
     layer = Image.new("RGBA", image.size)
     draw, font = ImageDraw.Draw(layer), ImageFont.load_default(size=GRID_FONT)
     for value in range(GRID, SCALE, GRID):
-        lines = []
-        if value < image.width:
-            lines.append(((value, 0, value, image.height), (value + 2, 1)))
-        if value < image.height:
-            lines.append(((0, value, image.width, value), (1, value + 1)))
-        for line, corner in lines:
+        for line, corner in (((value, 0, value, SCALE), (value + 2, 1)), ((0, value, SCALE, value), (1, value + 1))):
             draw.line(line, fill=GRID_COLOUR)
             draw.rectangle(draw.textbbox(corner, str(value), font=font), fill=(255, 255, 255, 200))
             draw.text(corner, str(value), fill=(128, 0, 128, 255), font=font)
@@ -169,24 +214,42 @@ def _words(text: str) -> list[str]:
     return [w for w in (re.sub(r"[\W_]", "", w) for w in plain.split()) if w]
 
 
-async def _find(image, target: str) -> list[tuple[int, int]]:
-    """The screen points where ``target`` is written: the middle of each run
-    of its words, in order, on one line of text."""
+async def _find(image, target: str) -> tuple[list[tuple[int, int]], list[tuple[str, tuple[int, int]]]]:
+    """The points of ``image`` where ``target`` is written, or else its quoted
+    part: the middle of each run of its words, in order, on one line of text.
+    When there is none, the text most alike it, best first, with its point."""
     wanted = _words(target)
+    phrases = [wanted] + [_words(part) for part in QUOTED.findall(target)]
     zoom = 2 if image.width < OCR_ZOOM_BELOW else 1
     grey = image.convert("L").resize((image.width * zoom, image.height * zoom), Image.Resampling.LANCZOS)
+    alike: dict[str, tuple[float, tuple[int, int]]] = {}
     for threshold in OCR_THRESHOLDS:
-        found = []
+        found: list[list[tuple[int, int]]] = [[] for _ in phrases]
         for words in (await _lines(grey.point(lambda v: 255 if v > threshold else 0))).values():
-            for i in range(len(words) - len(wanted) + 1):
-                run = words[i:i + len(wanted)]
-                if [w[0] for w in run] == wanted:
+            for size in {len(phrase) for phrase in phrases if phrase}:
+                for i in range(len(words) - size + 1):
+                    run = words[i:i + size]
                     left, top = min(w[1] for w in run), min(w[2] for w in run)
                     right, bottom = max(w[1] + w[3] for w in run), max(w[2] + w[4] for w in run)
-                    found.append(((left + right) // 2 // zoom, (top + bottom) // 2 // zoom))
-        if found:
-            return found
-    return []
+                    middle = ((left + right) // 2 // zoom, (top + bottom) // 2 // zoom)
+                    text = [w[0] for w in run]
+                    for phrase, points in zip(phrases, found):
+                        if text == phrase:
+                            points.append(middle)
+                    if size == len(wanted) and text != wanted:
+                        ratio = difflib.SequenceMatcher(None, " ".join(wanted), " ".join(text)).ratio()
+                        if ratio >= ALIKE:
+                            alike.setdefault(" ".join(text), (ratio, middle))
+            for word, left, top, width, height in words:
+                if word in wanted and len(word) >= ALIKE_WORD:
+                    # Below any ALIKE ratio, the longer word first.
+                    middle = ((left + width // 2) // zoom, (top + height // 2) // zoom)
+                    alike.setdefault(word, (len(word) / 100, middle))
+        points = next((points for points in found if points), [])
+        if points:
+            return points, []
+    best = sorted(alike.items(), key=lambda item: -item[1][0])[:ALIKE_SHOWN]
+    return [], [(text, middle) for text, (_, middle) in best]
 
 
 async def _lines(page) -> dict[tuple, list]:
@@ -212,29 +275,25 @@ async def _lines(page) -> dict[tuple, list]:
     return lines
 
 
-def _side(session: rfb.Session) -> int:
-    """The screen's longer side: the picture's SCALE pixels, in pixels of the
+def _screen_point(view: View, arguments: dict) -> tuple[int, int]:
+    """``x``, ``y``, pixels of the picture of ``view``, as a point of the
     screen."""
-    return max(session.width, session.height)
-
-
-def _screen_point(session: rfb.Session, arguments: dict) -> tuple[int, int]:
-    """``x``, ``y``, pixels of the picture, as a point of the screen."""
     try:
         x, y = int(float(arguments["x"])), int(float(arguments["y"]))
     except (KeyError, TypeError, ValueError):
         raise Refused(f"{arguments.get('action')} needs x and y")
-    side = _side(session)
-    width, height = session.width * SCALE // side, session.height * SCALE // side
-    if not (0 <= x <= width and 0 <= y <= height):
-        raise Refused(f"x goes from 0 to {width}, y from 0 to {height}")
-    return min(x * side // SCALE, session.width - 1), min(y * side // SCALE, session.height - 1)
+    if not (0 <= x <= SCALE and 0 <= y <= SCALE):
+        raise Refused(f"x and y go from 0 to {SCALE}")
+    return _to_screen(view, x, y)
 
 
 class DesktopConnector(DeviceConnector):
     type = "desktop"
     # Where this tool last left the pointer, as a point of the screen.
     _pointer: tuple[int, int] | None = None
+    # What the model's last picture shows, closer than the whole screen after
+    # a look at a point: the frame of its next x, y.
+    _view: View | None = None
 
     async def _offered_tools(self) -> list:
         if not self.binding.url:
@@ -251,9 +310,14 @@ class DesktopConnector(DeviceConnector):
         try:
             session = await self._session()
             try:
-                point = await self._act(session, arguments)
+                whole = (0, 0, session.width, session.height)
+                view = self._view or whole
+                if view[0] + view[2] > session.width or view[1] + view[3] > session.height:
+                    view = whole  # the screen's size changed since
+                # A refused call shows no picture: the model still has the last one.
+                point, self._view = await self._act(session, arguments, view)
                 await self._repaint(session)
-                return {"image": _data_uri(await self._look(session), point)}
+                return {"image": _data_uri(await self._look(session), self._view or whole, point)}
             finally:
                 await session.close()
         except (Unreachable, rfb.VncError, Refused) as e:
@@ -261,9 +325,12 @@ class DesktopConnector(DeviceConnector):
             # password and a computer switched off call for different answers.
             return {"error": str(e)}
 
-    async def _act(self, session: rfb.Session, arguments: dict) -> tuple[int, int] | None:
-        """Do what ``arguments`` ask, then give the screen time to show it.
-        The screen point it acted at, if it pointed."""
+    async def _act(self, session: rfb.Session, arguments: dict,
+                   view: View) -> tuple[tuple[int, int] | None, View | None]:
+        """Do what ``arguments`` ask, their points in the picture of ``view``,
+        then give the screen time to show it. The screen point it acted at, if
+        it pointed, and the view of the next picture (None: the whole
+        screen)."""
         action = arguments.get("action")
         text = str(arguments.get("text") or "")
         if not action:
@@ -277,24 +344,26 @@ class DesktopConnector(DeviceConnector):
                 raise Refused("text needs action type or key")
             else:
                 action = "look"
+        pointed = bool(arguments.get("target")) or arguments.get("x") is not None
         if action == "look":
-            return None
+            if not pointed:
+                return None, None
+            return None, _zoom(view, await self._aim(session, arguments, view), (session.width, session.height))
         point = None
         if action in CLICKS:
             button, times = CLICKS[action]
-            point = self._pointer = await self._aim(session, arguments)
+            point = self._pointer = await self._aim(session, arguments, view)
             await session.click(*self._pointer, button, times)
         elif action == "scroll":
             wheel = WHEEL.get(text.strip().lower())
             if wheel is None:
                 raise Refused("scroll needs text up or down")
-            point = self._pointer = ((session.width // 2, session.height // 2)
-                                     if arguments.get("x") is None and not arguments.get("target")
-                                     else await self._aim(session, arguments))
+            point = self._pointer = (await self._aim(session, arguments, view) if pointed
+                                     else (session.width // 2, session.height // 2))
             await session.click(*self._pointer, wheel, SCROLL_NOTCHES)
         elif action == "drag":
-            start = await self._aim(session, arguments)
-            point = self._pointer = await self._drop(session, arguments.get("drop"))
+            start = await self._aim(session, arguments, view)
+            point = self._pointer = await self._drop(session, arguments.get("drop"), view)
             await session.drag(start, point)
         elif action in ("type", "key"):
             if not text:
@@ -303,6 +372,12 @@ class DesktopConnector(DeviceConnector):
             codes = [rfb.keysym(k) for k in keys]
             if None in codes:
                 raise Refused(f"unknown key in {text!r}")
+            if action == "type" and pointed:
+                # Into the field it names: one call, not a click and a type
+                # with a picture each, and no focus lost between them.
+                point = self._pointer = await self._aim(session, arguments, view)
+                await session.click(*point)
+                await asyncio.sleep(FOCUS_WAIT)
             if action == "key":
                 await session.press(codes)
             else:
@@ -311,30 +386,38 @@ class DesktopConnector(DeviceConnector):
         else:
             raise Refused(f"unknown action {action!r}")
         await asyncio.sleep(SETTLE)
-        return point
+        return point, None
 
-    async def _aim(self, session: rfb.Session, arguments: dict) -> tuple[int, int]:
-        """The screen point an action aims at: its ``target`` read on the
-        screen, its ``x``, ``y``, or the two together."""
+    async def _aim(self, session: rfb.Session, arguments: dict, view: View) -> tuple[int, int]:
+        """The screen point an action aims at: its ``target`` read in the
+        picture of ``view`` (text the model cannot see is not looked for), its
+        ``x``, ``y``, or the two together."""
         target = str(arguments.get("target") or "").strip()
         if not target or not _words(target) or not shutil.which("tesseract"):
-            return _screen_point(session, arguments)
-        found = await _find(await session.frame(), target)
+            return _screen_point(view, arguments)
+        left, top, width, height = view
+        found, alike = await _find((await session.frame()).crop((left, top, left + width, top + height)), target)
+        found = [(left + x, top + y) for x, y in found]
         if len(found) == 1:
             return found[0]
         if arguments.get("x") is not None:
             # x, y as well: they choose among several, and stand in for a
             # target that is a description rather than text on the screen
             # (DeepSeek wrote "menu icon bottom left" with the icon's x, y).
-            x, y = _screen_point(session, arguments)
+            x, y = _screen_point(view, arguments)
             return min(found, key=lambda p: (p[0] - x) ** 2 + (p[1] - y) ** 2, default=(x, y))
-        if not found:
-            raise Refused(f'"{target}" not on screen')
-        side = _side(session)
-        where = "; ".join(f"{x * SCALE // side},{y * SCALE // side}" for x, y in found[:10])
-        raise Refused(f'"{target}" is on screen {len(found)} times, at x,y: {where}')
+        if found:
+            where = "; ".join("{},{}".format(*_to_picture(view, p)) for p in found[:10])
+            raise Refused(f'"{target}" is in the picture {len(found)} times, at x,y: {where}')
+        if not alike:
+            raise Refused(f'"{target}" not in the picture')
+        # What the screen says instead ("Cerca su Wikipedia"), with where, so
+        # the next call need not guess either.
+        where = "; ".join('"{}" {},{}'.format(text, *_to_picture(view, (left + x, top + y)))
+                          for text, (x, y) in alike)
+        raise Refused(f'"{target}" not in the picture; alike, at x,y: {where}')
 
-    async def _drop(self, session: rfb.Session, drop) -> tuple[int, int]:
+    async def _drop(self, session: rfb.Session, drop, view: View) -> tuple[int, int]:
         """Where a drag ends: ``drop`` as x,y of the picture, or text on the
         screen as for ``target``."""
         drop = str(drop or "").strip()
@@ -342,10 +425,10 @@ class DesktopConnector(DeviceConnector):
         # however written: "520,300", "[520, 300]", DeepSeek's "x: 950, y: 400".
         numbers = re.findall(r"\d+(?:\.\d+)?", drop)
         if len(numbers) == 2 and set(re.sub(r"[\d.\s]", "", drop.lower())) <= set("xy:=,;()[]{}"):
-            return _screen_point(session, {"x": numbers[0], "y": numbers[1]})
+            return _screen_point(view, {"x": numbers[0], "y": numbers[1]})
         if not _words(drop) or not shutil.which("tesseract"):
             raise Refused("drag needs drop: x,y" + (" or text on the screen" if shutil.which("tesseract") else ""))
-        return await self._aim(session, {"target": drop})
+        return await self._aim(session, {"target": drop}, view)
 
     async def _repaint(self, session: rfb.Session) -> None:
         """Make the screen change and change back (see DETOUR), so the picture
