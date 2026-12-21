@@ -4,15 +4,15 @@
 Given a result id printed by ``local_search``, prints the document text at
 length, paged. Ids are self-locating (both tools are stateless subprocesses):
 
-  * ``z<N>:<entry_path>`` — article ``entry_path`` in the N-th ZIM archive of
+  * ``z<N>/<entry_path>`` — article ``entry_path`` in the N-th ZIM archive of
     the sorted recursive listing under the root (same ordering as
     local_search; if archive N doesn't have the entry, every other archive is
     tried before giving up, so an added/removed ZIM between calls is mostly
     harmless).
-  * ``f:<relpath>:<line>`` — text/Markdown file relative to the root; the
+  * ``f/<relpath>#<line>`` — text/Markdown file relative to the root; the
     line is where the matched chunk started, and becomes the default start
     of the first page when the file doesn't fit in one.
-  * ``p:<relpath>:<page>`` — page of a PDF relative to the root. The text
+  * ``p/<relpath>#<page>`` — page of a PDF relative to the root. The text
     layer is extracted with ``pdftotext`` (same cache local_search fills, so
     a read right after a search costs nothing) and rendered with ``[p. N]``
     markers, so the model can cite the page it quotes. Reading starts at the
@@ -77,7 +77,7 @@ IMG_EXT = {"image/webp": ".webp", "image/png": ".png", "image/jpeg": ".jpg",
 # file through the resource channel; the tool result stays tiny, because tool
 # results are re-sent on every iteration — the reason the search is two-phase
 # applies doubly to full documents.
-MAX_EXPORT_BYTES = 25_000_000   # f:/p: copy cap — _resources/ is never pruned
+MAX_EXPORT_BYTES = 25_000_000   # f/ and p/ copy cap — _resources/ is never pruned
 HTML_EXPORT_BUDGET = 400_000    # exported article incl. inlined images: keeps
                                 # an illustrated article under the web UI's
                                 # 512 KB inline-preview cap (ui/js/chat.js)
@@ -182,6 +182,38 @@ def default_library_dir():
     return (os.environ.get("MYAGENT_AGENT_DIR")
             or os.environ.get("MYAGENT_LIBRARY")
             or os.path.join(myagent_home(), "library"))
+
+
+# --------------------------------------------------------------------------- #
+# Library ids (duplicated from local_search)
+# --------------------------------------------------------------------------- #
+def make_id(kind, where, at=None):
+    """The id local_search prints and local_read opens: ``z15/Speleotema``,
+    ``f/notes/cave.md#42``, ``p/manuals/clutch.pdf#12``.
+
+    No colon in it. The old form was ``z15:Speleotema``, and Qwen3.5-4B wrote
+    ``z15`` as the first local_read of every run (16 of 16, 2026-12-20): the
+    model itself stops at the colon, with or without repeat penalty. Given the
+    same results with ``/`` or ``#``, it copied the whole id every time.
+    """
+    return f"{kind}/{where}" + ("" if at is None else f"#{at}")
+
+
+def split_id(rid):
+    """``(kind, where, at)`` of an id, or None: ``('z15', 'Speleotema', None)``,
+    ``('p', 'manuals/clutch.pdf', 12)``. Reads the old colon form too
+    (``p:manuals/clutch.pdf:12``): ids live on in chat history and in
+    semantic indexes built before the change."""
+    m = re.match(r"(z\d+|[fp])[/:](.+)$", rid)
+    if not m:
+        return None
+    kind, rest = m.groups()
+    if kind in ("f", "p"):
+        for mark in ("#", ":"):
+            where, sep, at = rest.rpartition(mark)
+            if sep and at.isdigit():
+                return kind, where, int(at)
+    return kind, rest, None
 
 
 def _walk(root):
@@ -366,7 +398,7 @@ def render(rid, title, label, text, offset, note="", start=None):
         body = body.rsplit(" ", 1)[0]   # don't split a word across pages
         end = offset + len(body)
     # Title first, id last: the model quotes the head of this line as the
-    # source, and "Fonte: z2:Robert_Millikan" is not a citation a reader can
+    # source, and "Fonte: z2/Robert_Millikan" is not a citation a reader can
     # use.
     header = title
     if label:
@@ -416,17 +448,14 @@ def fail(msg):
 
 def fail_bad_id(rid):
     hint = ""
-    if re.fullmatch(r"z\d+", rid):
+    if re.fullmatch(r"z\d+[/:]?", rid):
         hint = (" You passed only the archive number: an id also carries the "
-                "article path after the colon, e.g. 'z1:Leonardo_Da_Vinci'.")
-    elif rid.startswith("f:"):
-        hint = (" A file id ends with the line number, e.g. "
-                "'f:notes/cave.md:42'.")
-    elif rid.startswith("p:"):
-        hint = (" A PDF id ends with the page number, e.g. "
-                "'p:manuals/clutch.pdf:12'.")
+                "article path, e.g. 'z1/Leonardo_Da_Vinci'.")
+    elif rid.startswith(("f", "p")):
+        hint = (" An id is the folder letter, the path and the line or page, "
+                "e.g. 'f/notes/cave.md#42' or 'p/manuals/clutch.pdf#12'.")
     fail(f"'{rid}' is not a complete id.{hint} Copy an id from the local_search "
-         f"output verbatim, colon included, and call local_read again now.")
+         f"output verbatim and call local_read again now.")
 
 
 # --------------------------------------------------------------------------- #
@@ -735,7 +764,7 @@ def zim_document(archive, entry, entry_path, title):
 
 
 def original_file(target, rel, mime):
-    """``(data, stem, ext, mime)`` of an f:/p: file as it is on disk: what an
+    """``(data, stem, ext, mime)`` of an f/ or p/ file as it is on disk: what an
     export hands over and what a source links to. Raises OSError when the file
     cannot be read and ValueError when it is over MAX_EXPORT_BYTES."""
     size = os.path.getsize(target)
@@ -752,7 +781,7 @@ def original_file(target, rel, mime):
 
 
 def export_copy(target, rid, rel, mime):
-    """Copy an f:/p: source file into _resources/ and print the marker."""
+    """Copy an f/ or p/ source file into _resources/ and print the marker."""
     try:
         data, stem, ext, mime = original_file(target, rel, mime)
     except OSError as e:
@@ -790,7 +819,7 @@ def wrong_root_hint(path_given, certain=True):
 
 
 def resolve_in_root(root, rel, path_given=True, quiet=False):
-    """The file an ``f:``/``p:`` id points at, or fail.
+    """The file an ``f/`` or ``p/`` id points at, or fail.
 
     With ``quiet=True`` it PROBES instead: returns None where it would
     otherwise stop the tool. That is what lets main() ask "would this resolve?"
@@ -864,7 +893,7 @@ def read_pdf(root, rid, rel, page, offset, offset_given, path_given=True,
 # exists for is worse than a simpler parser. Text extraction needs the `<w:t>`
 # runs, not a document object model.
 #
-# The output of this code is where `f:<relpath>:<line>` ids POINT, so the two
+# The output of this code is where `f/<relpath>#<line>` ids POINT, so the two
 # copies must stay char-for-char equal in BEHAVIOUR: local_search mints a line
 # number from this text and local_read indexes its `offset` into it. Guarded by
 # tests/test_library_helpers_sync.py.
@@ -1286,7 +1315,7 @@ def read_text_file(path):
 
     The single seam through which Office support reaches everything:
     search_text_file, chunks_for (so the semantic index too) and local_read's
-    read_file all go through here, which is why `f:<relpath>:<line>` ids keep
+    read_file all go through here, which is why `f/<relpath>#<line>` ids keep
     meaning the same thing for all of them.
     """
     ext = os.path.splitext(path)[1].lower()
@@ -1365,61 +1394,50 @@ def main():
         export = export.strip().lower() in ("1", "true", "yes")
     export = bool(export)              # offset is simply ignored when exporting
 
-    m = re.match(r"z(\d+):(.+)$", rid)
-    if m:
-        read_zim(root, rid, int(m.group(1)), m.group(2), offset, images,
-                 bool(given), export)
+    parsed = split_id(rid)
+    if parsed and parsed[0].startswith("z"):
+        kind, entry_path, _ = parsed
+        read_zim(root, make_id(kind, entry_path), int(kind[1:]), entry_path,
+                 offset, images, bool(given), export)
         return
-    if rid.startswith(("f:", "p:")):
-        rel, sep, tail = rid[2:].rpartition(":")
+    if parsed:
+        kind, rel, at = parsed
         # A `path` the model made up is the OTHER half of the same problem: the
         # id is right and the root is wrong. If the file is not under the root
         # we were handed but IS under the default one, use that and say so —
         # the same forgiveness read_zim already extends to a drifted z<N>
         # index. Only ever a FALLBACK: an explicit path that works still wins.
         if given:
-            probe = rel if (sep and tail.isdigit()) else rid[2:]
             fallback = os.path.expanduser(default_library_dir())
-            if (probe and os.path.realpath(fallback) != os.path.realpath(root)
-                    and not resolve_in_root(root, probe, quiet=True)
-                    and resolve_in_root(fallback, probe, quiet=True)):
+            if (rel and os.path.realpath(fallback) != os.path.realpath(root)
+                    and not resolve_in_root(root, rel, quiet=True)
+                    and resolve_in_root(fallback, rel, quiet=True)):
                 print(f"NOTE: '{given}' does not hold this id; read from "
                       f"{fallback} instead. Do not pass 'path'.")
                 root, given = fallback, ""
-        if sep and tail.isdigit():
-            if rid.startswith("p:"):
-                read_pdf(root, rid, rel, int(tail), offset, offset_given,
-                         bool(given), export)
-            else:
-                read_file(root, rid, rel, int(tail), offset, offset_given,
-                          bool(given), export)
-            return
-        # No trailing ":<n>". Dropping the page number off a `p:` id is by far
-        # the commonest way a model mangles one, and the file is still named in
+        # No line or page. Dropping the page number off a PDF id is by far the
+        # commonest way a model mangles one, and the file is still named in
         # full — the only thing missing is WHERE to start, which already has a
         # default. So open it at the top instead of refusing.
         #
         # This is not the tolerant-matching that file_edit deliberately refuses
         # to do: there, guessing could rewrite the wrong line, silently. Here
         # nothing is ambiguous (the path is exact), nothing is written, and the
-        # header states what was opened — `id p:x.pdf:1, chars 0-2072` — so
+        # header states what was opened — `id p/x.pdf#1, chars 0-2072` — so
         # both the model and the user can see the assumption.
         #
         # Only when the path RESOLVES, though: an invented id must still come
         # back as "nothing was read", or a hallucinated filename would quietly
-        # open whatever happened to be nearby.
-        whole = rid[2:]
-        if whole and "/" not in whole[:1]:
-            # Straight through: resolve_in_root then reports what is REALLY
-            # wrong — "file not found: <root>/x.pdf" plus the wrong-root hint —
-            # instead of "not a complete id", which sent the model chasing the
-            # id when the path was the problem (observed).
-            if rid.startswith("p:"):
-                read_pdf(root, f"{rid}:1", whole, 1, offset, offset_given,
-                         bool(given), export)
-            else:
-                read_file(root, f"{rid}:1", whole, 1, offset, offset_given,
-                          bool(given), export)
+        # open whatever happened to be nearby. A missing file goes straight
+        # through: resolve_in_root then reports what is REALLY wrong — "file
+        # not found: <root>/x.pdf" plus the wrong-root hint — instead of "not
+        # a complete id", which sent the model chasing the id when the path
+        # was the problem (observed).
+        if at is not None or (rel and not rel.startswith("/")):
+            at = 1 if at is None else at
+            reader = read_pdf if kind == "p" else read_file
+            reader(root, make_id(kind, rel, at), rel, at, offset, offset_given,
+                   bool(given), export)
             return
     fail_bad_id(rid)
 

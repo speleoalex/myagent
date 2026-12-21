@@ -103,7 +103,7 @@ no restart.
 
 **PDFs are searched too**, one page at a time, as long as they carry a text
 layer (`pdftotext` from poppler-utils does the reading). A result looks like
-`p:manuals/clutch.pdf:5` and `local_read` opens the document at that page, so
+`p/manuals/clutch.pdf#5` and `local_read` opens the document at that page, so
 an agent can cite the page it quotes. The extracted text is cached under
 `~/myagent/cache/pdftext` and re-extracted by itself when the file changes:
 the first search over a fresh folder pays for it once (measured: 7.7s for 108

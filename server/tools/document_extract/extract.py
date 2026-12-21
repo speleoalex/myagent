@@ -160,7 +160,7 @@ def window_text(text: str, path: Path, from_page: int = 1) -> tuple[str, str, bo
 # exists for is worse than a simpler parser. Text extraction needs the `<w:t>`
 # runs, not a document object model.
 #
-# The output of this code is where `f:<relpath>:<line>` ids POINT, so the two
+# The output of this code is where `f/<relpath>#<line>` ids POINT, so the two
 # copies must stay char-for-char equal in BEHAVIOUR: local_search mints a line
 # number from this text and local_read indexes its `offset` into it. Guarded by
 # tests/test_library_helpers_sync.py.

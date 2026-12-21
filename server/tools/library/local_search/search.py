@@ -8,21 +8,21 @@ passing the ``id`` verbatim. Two kinds of files are supported side by side:
 
   * Wikipedia / ZIM archives (``*.zim``) — queried through libzim's built-in
     full-text index (title suggestions + relevance-ranked full text).
-    Result ids look like ``z1:A/Photosynthesis`` where ``1`` is the archive's
+    Result ids look like ``z1/A/Photosynthesis`` where ``1`` is the archive's
     1-based position in the sorted recursive listing of ``*.zim`` files under
     the search root (the same ordering ``local_read`` reconstructs).
   * Plain-text / Markdown files (``.md``, ``.txt``, ``.rst`` …) — read from
     disk and scored with a simple keyword scorer, one chunk per paragraph.
-    Result ids look like ``f:<relpath>:<line>``.
+    Result ids look like ``f/<relpath>#<line>``.
   * Office documents (``.docx``, ``.xlsx``, ``.pptx``) — the OOXML is unzipped
     and flattened to text with the stdlib (see ``office_text``), then scored
-    exactly like a text file, so their ids are ``f:<relpath>:<line>`` too. A
+    exactly like a text file, so their ids are ``f/<relpath>#<line>`` too. A
     presentation gets a ``## Slide N`` heading per slide and a workbook a
     ``## Sheet: name`` heading per sheet, which is what a hit is cited by.
   * PDFs — the text layer is extracted with ``pdftotext`` (cached, see
     ``pdf_pages``) and searched ONE PAGE at a time: a page is what a manual
     is cited by and what ``local_read`` reopens. Result ids look like
-    ``p:<relpath>:<page>``. A PDF with no text layer (a scan nobody OCR'd)
+    ``p/<relpath>#<page>``. A PDF with no text layer (a scan nobody OCR'd)
     is REPORTED rather than silently skipped.
 
 Reads ``{"query": str, "path"?: str, "lang"?: str, "limit"?: int}`` as JSON on
@@ -192,7 +192,7 @@ def default_library_dir():
     exported per turn by the registry). It wins over the shared library so an
     agent pointed at a folder of manuals stops having to repeat that path in
     its system prompt — and it must resolve IDENTICALLY here and in local_read,
-    or a `p:manual.pdf:112` handed over by a search would open a different
+    or a `p/manual.pdf#112` handed over by a search would open a different
     document. That is what tests/test_library_helpers_sync.py enforces.
 
     An explicit ``path`` argument still beats both (see main()).
@@ -200,6 +200,38 @@ def default_library_dir():
     return (os.environ.get("MYAGENT_AGENT_DIR")
             or os.environ.get("MYAGENT_LIBRARY")
             or os.path.join(myagent_home(), "library"))
+
+
+# --------------------------------------------------------------------------- #
+# Library ids (duplicated in local_read)
+# --------------------------------------------------------------------------- #
+def make_id(kind, where, at=None):
+    """The id local_search prints and local_read opens: ``z15/Speleotema``,
+    ``f/notes/cave.md#42``, ``p/manuals/clutch.pdf#12``.
+
+    No colon in it. The old form was ``z15:Speleotema``, and Qwen3.5-4B wrote
+    ``z15`` as the first local_read of every run (16 of 16, 2026-12-20): the
+    model itself stops at the colon, with or without repeat penalty. Given the
+    same results with ``/`` or ``#``, it copied the whole id every time.
+    """
+    return f"{kind}/{where}" + ("" if at is None else f"#{at}")
+
+
+def split_id(rid):
+    """``(kind, where, at)`` of an id, or None: ``('z15', 'Speleotema', None)``,
+    ``('p', 'manuals/clutch.pdf', 12)``. Reads the old colon form too
+    (``p:manuals/clutch.pdf:12``): ids live on in chat history and in
+    semantic indexes built before the change."""
+    m = re.match(r"(z\d+|[fp])[/:](.+)$", rid)
+    if not m:
+        return None
+    kind, rest = m.groups()
+    if kind in ("f", "p"):
+        for mark in ("#", ":"):
+            where, sep, at = rest.rpartition(mark)
+            if sep and at.isdigit():
+                return kind, where, int(at)
+    return kind, rest, None
 
 
 def _walk(root):
@@ -526,7 +558,7 @@ def chunks_for(path, rel, deadline=None, target=SEM_CHUNK_CHARS):
         pages = pdf_pages(path, deadline)
         if pages is None:
             return None
-        return [(f"p:{rel}:{n}", f"{os.path.basename(path)} p.{n}", body, n, n)
+        return [(make_id("p", rel, n), f"{os.path.basename(path)} p.{n}", body, n, n)
                 for n, body in enumerate(pages, 1)
                 if len(body.strip()) >= SEM_CHUNK_MIN]
     if ext not in READABLE_EXTS:
@@ -539,7 +571,7 @@ def chunks_for(path, rel, deadline=None, target=SEM_CHUNK_CHARS):
     def flush():
         body = "\n\n".join(buf).strip()
         if len(body) >= SEM_CHUNK_MIN:
-            out.append((f"f:{rel}:{first}", head or os.path.basename(path),
+            out.append((make_id("f", rel, first), head or os.path.basename(path),
                         body, first, last))
         buf.clear()
 
@@ -569,7 +601,7 @@ def chunks_for(path, rel, deadline=None, target=SEM_CHUNK_CHARS):
 # exists for is worse than a simpler parser. Text extraction needs the `<w:t>`
 # runs, not a document object model.
 #
-# The output of this code is where `f:<relpath>:<line>` ids POINT, so the two
+# The output of this code is where `f/<relpath>#<line>` ids POINT, so the two
 # copies must stay char-for-char equal in BEHAVIOUR: local_search mints a line
 # number from this text and local_read indexes its `offset` into it. Guarded by
 # tests/test_library_helpers_sync.py.
@@ -997,7 +1029,7 @@ def read_text_file(path):
 
     The single seam through which Office support reaches everything:
     search_text_file, chunks_for (so the semantic index too) and local_read's
-    read_file all go through here, which is why `f:<relpath>:<line>` ids keep
+    read_file all go through here, which is why `f/<relpath>#<line>` ids keep
     meaning the same thing for all of them.
     """
     ext = os.path.splitext(path)[1].lower()
@@ -1019,11 +1051,15 @@ def search_text_file(path, rel, terms, phrase):
     matching on one short word ("di", "the") turns every paragraph of a long
     document into a result. Chunks below that bar are kept aside and only
     used if nothing qualifies, so a loose query still returns something.
+
+    Each hit also says whether it is ``on_topic``: most of the query's content
+    words (STOPWORDS dropped) in it, which decides where it ranks (see main).
     """
     text = read_text_file(path)
     if not text:
         return []
     needed = max(1, (len(terms) + 1) // 2)
+    content = [t for t in terms if t not in STOPWORDS] or terms
     strong, weak = [], []
     for heading, body, line_no in chunk_document(text):
         hay = f"{heading}\n{body}" if heading else body
@@ -1034,9 +1070,10 @@ def search_text_file(path, rel, terms, phrase):
         present = sum(1 for t in terms if t in low)
         hit = {
             "score": s,
-            "id": f"f:{rel}:{line_no}",
+            "id": make_id("f", rel, line_no),
             "title": heading or os.path.basename(rel),
             "snippet": best_window(hay, terms, phrase)[0],
+            "on_topic": 2 * sum(1 for t in content if t in low) > len(content),
         }
         (strong if present >= needed else weak).append(hit)
     results = strong or weak
@@ -1104,6 +1141,8 @@ def search_pdf_file(path, rel, terms, phrase, deadline=None):
 
     What keeps a page-sized haystack honest is dropping the short terms (see
     word_patterns) and requiring half the remaining ones.
+
+    ``on_topic`` on each hit: as in search_text_file.
     """
     pages = pdf_pages(path, deadline)
     if pages is None:
@@ -1155,10 +1194,11 @@ def search_pdf_file(path, rel, terms, phrase, deadline=None):
             continue
         strong.append({
             "score": s,
-            "id": f"p:{rel}:{page_no}",
+            "id": make_id("p", rel, page_no),
             "title": f"{name} p.{page_no}",
             "snippet": best_window(page, long_terms, phrase)[0],
             "dedup": page_key,
+            "on_topic": 2 * present > len(pats),
         })
     strong.sort(key=lambda r: r["score"], reverse=True)
     return strong, "ok"
@@ -1169,7 +1209,7 @@ def collect_files(root):
 
     Office documents ride in the TEXT list: everything downstream reaches their
     content through read_text_file and cites them with the same
-    ``f:<relpath>:<line>`` ids, so they need no branch of their own.
+    ``f/<relpath>#<line>`` ids, so they need no branch of their own.
     """
     text, pdfs = [], []
     for dirpath, dirnames, filenames in _walk(root):
@@ -1436,7 +1476,7 @@ def search_zim(zim_path, zim_idx, query, terms, phrase, limit,
         except Exception as e:
             title, text, snippet = path, "", f"(could not read entry: {e})"
         score = relevance(title, text, terms, phrase, weights) + 2 * near
-        results.append({"id": f"z{zim_idx}:{path}", "title": title,
+        results.append({"id": make_id(f"z{zim_idx}", path), "title": title,
                         "snippet": snippet, "score": score,
                         "rank": (-score, rank)})
     # Re-rank on the text we already had to extract for the snippet. Xapian
@@ -1474,7 +1514,7 @@ def dedup_key(result):
     """
     if result.get("dedup"):
         return result["dedup"]
-    if result["id"].startswith("f:"):
+    if (split_id(result["id"]) or ("",))[0] == "f":
         return result["id"]
     return " ".join(result["title"].lower().split())
 
@@ -1517,7 +1557,8 @@ def semantic_bucket(root, query, terms, phrase, limit):
                 # rather than a window around a match that is not there.
                 snippet = clean_snippet(text)
             out.append({
-                "id": h["locator"],
+                # An index built before make_id stores colon ids.
+                "id": make_id(*split_id(h["locator"])),
                 "title": h["heading"] or os.path.basename(h["rel"]),
                 "snippet": snippet,
                 "score": h["score"],
@@ -1571,12 +1612,9 @@ def drop_overlaps(sem_hits, keyword_hits):
     exact = {h.get("id") for h in keyword_hits}
     ranges = {}
     for h in keyword_hits:
-        rid = h.get("id", "")
-        if not rid.startswith("f:"):
-            continue
-        rel, _, line = rid[2:].rpartition(":")
-        if line.isdigit():
-            ranges.setdefault(rel, []).append(int(line))
+        parsed = split_id(h.get("id", ""))
+        if parsed and parsed[0] == "f" and parsed[2] is not None:
+            ranges.setdefault(parsed[1], []).append(parsed[2])
     out, seen = [], set()
     for h in sem_hits:
         hid = h.get("id")
@@ -1638,16 +1676,30 @@ def main():
     # Resolved, because every message below names it: with path "." the 4B
     # got "No matches ... in ." seven times and never saw it was searching
     # the workspace instead of the library.
-    root = os.path.abspath(os.path.expanduser(
-        (args.get("path") or "").strip() or default_library_dir()))
+    given = (args.get("path") or "").strip()
+    library = os.path.abspath(os.path.expanduser(default_library_dir()))
+    root = os.path.abspath(os.path.expanduser(given)) if given else library
+    # A relative 'path' resolves in the workspace, but the folder the model
+    # names is usually one of the LIBRARY's, read off a result id
+    # (`library-speleo` from `p/library-speleo/guide.pdf#5`, or the id
+    # itself): 7 of 8 runs on the 4B, 2026-12-20, each answered "not found".
+    # The whole library is searched instead, so the ids stay the ones
+    # local_read opens without a path.
+    if (given and not os.path.exists(root)
+            and not os.path.isabs(os.path.expanduser(given))):
+        parsed = split_id(given)
+        inside = parsed[1] if parsed and parsed[0] in ("f", "p") else given
+        if os.path.exists(os.path.join(library, inside)):
+            print(f"NOTE: '{given}' is in the library, not in the workspace: "
+                  f"searched the whole library.")
+            root, given = library, ""
     if not os.path.exists(root):
         print(f"ERROR: search path not found: {root}", file=sys.stderr)
         sys.exit(1)
     # Said only when nothing is found: a 'path' outside the library is the
     # likely reason, and "search again" alone sent it back to the same folder.
-    library = os.path.abspath(default_library_dir())
     elsewhere = (f" Without 'path' the search runs in {library}."
-                 if args.get("path") and os.path.isdir(library)
+                 if given and os.path.isdir(library)
                  and not (root + os.sep).startswith(library + os.sep) else "")
 
     lang = (args.get("lang") or "").strip().lower()
@@ -1761,7 +1813,10 @@ def main():
         if hits:
             per_file.append(hits)
 
-    per_file.sort(key=lambda hits: hits[0]["score"], reverse=True)
+    # A file on topic before one that only shares a few words with the query
+    # (see the text_bucket placement below).
+    per_file.sort(key=lambda hits: (hits[0]["on_topic"], hits[0]["score"]),
+                  reverse=True)
     text_bucket = round_robin(per_file, limit)
 
     # The semantic bucket. NOT fused with RRF: the keyword scorer here is
@@ -1774,6 +1829,7 @@ def main():
     sem_bucket, sem_note = semantic_bucket(root, query, terms, phrase, limit)
     sem_bucket = drop_overlaps(sem_bucket, text_bucket)
 
+    at = 0
     if text_bucket:
         # FIRST, not last. round_robin serves buckets in order, so appending the
         # user's own documents behind every archive stopped reaching them at all
@@ -1783,12 +1839,26 @@ def main():
         # so it costs one slot per pass. Its score is NOT comparable with the ZIM
         # scores (score_text counts occurrences, relevance weighs coverage), which
         # is why this is a fixed position and not part of the sort above.
-        buckets.insert(0, text_bucket)
+        #
+        # First only when it is on topic, though: most of the query's content
+        # words. A document that shares one or two common words with the query
+        # is no answer, and slot 1 is the one a small model treats as the
+        # result. Not the rarest term: sampled from the smallest archive, it
+        # was 'grotte' or even 'si' on this library. Measured on
+        # the real library, 2026-12-19: "come si formano le grotte carsiche",
+        # 27 searches by the 4B, slot 1 was a personal document matched only
+        # on words like 'acqua' or 'formazione' in 26, the articles on caves
+        # came after it. Otherwise it goes second, after the best archive:
+        # still served on the first pass.
+        own_first = text_bucket[0]["on_topic"]
+        at = 0 if own_first else min(1, len(buckets))
+        buckets.insert(at, text_bucket)
+        at += 1
     if sem_bucket:
         # After the user's own documents, before the encyclopedias: the
         # ownership rule that puts text_bucket first still holds, and the
         # semantic hits come from those same files anyway.
-        buckets.insert(1 if text_bucket else 0, sem_bucket)
+        buckets.insert(at, sem_bucket)
 
     notes = []
     if sem_note:
@@ -1843,7 +1913,7 @@ def main():
     # no path three times, got "file not found" under ~/myagent/library each
     # time, and told the user the answer was not in the documents — one line of
     # search output later.
-    call = "local_read(id)" if not args.get("path") else \
+    call = "local_read(id)" if not given else \
         f"local_read(id, path=\"{root}\")"
     footer = f"Read one with {call}.{skipped}"
     per_line = max(140, (MAX_TOTAL - len(header) - len(footer) - 2) // len(results))
