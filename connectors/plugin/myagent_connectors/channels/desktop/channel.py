@@ -349,10 +349,11 @@ class DesktopConnector(DeviceConnector):
 
     async def _repaint(self, session: rfb.Session) -> None:
         """Make the screen change and change back (see DETOUR), so the picture
-        is today's. Nothing while the tool has not placed the pointer yet."""
-        if self._pointer is None:
-            return
-        x, y = self._pointer
+        is today's. A pointer the tool has not placed yet goes to the middle of
+        the screen: left alone, the first look after a restart got the picture
+        krfb had kept from before the screen went off, dimmed and 67 minutes
+        old, which is not dark enough for ``_look`` to wake it."""
+        x, y = self._pointer = self._pointer or (session.width // 2, session.height // 2)
         await session.point(min(x + DETOUR, session.width - 2), y)
         await asyncio.sleep(DETOUR_WAIT)
         await session.point(x, y)
