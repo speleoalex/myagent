@@ -652,7 +652,8 @@ What to know:
 - **It works on the tab shown in the panel's window.** A link that opens a
   new tab moves the agent there.
 - **Some pages are closed to extensions**: `chrome://` pages, the extension
-  stores, the PDF viewer. The agent is told so.
+  stores, the PDF viewer. The agent can open one for you, and is told it
+  cannot read it.
 - **Clicks and keys are not a real user's.** A page that accepts only real
   input (some editors and captchas) does not react to them.
 - **Only the panel has these tools.** Telegram, scheduled tasks and other

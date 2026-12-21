@@ -49,6 +49,10 @@ const TOOLS = [
     },
 ];
 
+// chrome://, the extension stores, a PDF viewer: what Chrome keeps extensions
+// out of.
+const CLOSED = 'the browser does not let extensions into this page';
+
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** The tab the agent works on: the one shown in the panel's window. Opened
@@ -76,8 +80,7 @@ async function inPage(tab, action, args) {
         console.warn('MyAgent: cannot run in', tab.url, error);
         // Chrome's own text is the only sign of a page that did not load.
         if (/error page/i.test(error.message)) return { error: 'the page did not load: ' + tab.url };
-        // chrome://, the extension stores, a PDF viewer: closed to extensions.
-        return { error: 'the browser does not let extensions into this page' };
+        return { error: CLOSED };
     }
 }
 
@@ -90,7 +93,13 @@ async function pageAfter() {
         const now = await chrome.tabs.get(tab.id).catch(() => null);
         if (!now || now.status === 'complete') break;
     }
-    return inPage(tab, 'read', {});
+    const page = await inPage(tab, 'read', {});
+    if (page.error !== CLOSED) return page;
+    // The action was done, and only its page cannot be read. Told ERROR after
+    // open_page had taken the tab to the extension store, a model spent 25
+    // more calls trying to get there.
+    const { url } = await chrome.tabs.get(tab.id);
+    return { result: `OK\nURL: ${url}\nNOT readable: ${CLOSED}` };
 }
 
 function webAddress(text) {
@@ -142,7 +151,14 @@ const RUN = {
     async look_at_page() {
         const tab = await targetTab();
         if (!tab) return { error: 'no page is open' };
-        return { image: await scaled(await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 85 })) };
+        try {
+            return { image: await scaled(await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 85 })) };
+        } catch (error) {
+            // Chrome refuses the picture of a closed page with a sentence about
+            // the activeTab permission, which a model read as lost access.
+            if (/permission/i.test(error.message)) return { error: CLOSED };
+            throw error;
+        }
     },
 };
 
