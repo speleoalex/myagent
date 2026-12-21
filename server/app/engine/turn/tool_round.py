@@ -17,8 +17,9 @@ from app.engine import embedding, imagegen, prompts, trace
 from app.engine.turn.limits import budget_warn_at
 from app.engine.turn.permissions import FROM_CHANNEL, changes_myagent
 from app.engine.turn.state import TurnState
-from app.engine.turn.tool_calls import (ACTIVATE_TOOLS, answer_may_change, parsed_args,
-                                        tool_call_args, tool_call_key, tool_call_name)
+from app.engine.turn.tool_calls import (ACTIVATE_TOOLS, answer_may_change, listed_id_in,
+                                        listed_ids, parsed_args, tool_call_args,
+                                        tool_call_key, tool_call_name)
 from app.storage.sessions import DELEGATION_TOOL, now_iso as _now_iso
 from app.tools import resources as resource_channel
 from app.tools.registry import ToolRegistry
@@ -176,7 +177,7 @@ class ToolRound:
                 turn.executed_calls.add(key)
             else:
                 turn.last_answers[key] = result
-            result = self._result_notes(turn, func_name, result,
+            result = self._result_notes(turn, func_name, func_args, result,
                                         call_idx == len(tool_calls) - 1, callable_defs)
             # Rich trace step (full result + the sub-agent trace
             # call_agent_handler recorded for this call). The SSE/
@@ -352,10 +353,12 @@ class ToolRound:
             parts.append({"type": "image_url", "image_url": {"url": url}})
         return parts
 
-    def _result_notes(self, turn: TurnState, func_name: str, result: str,
-                      last_of_round: bool, callable_defs: list[dict]) -> str:
-        """The result with the notes it carries to the model: a tool called
-        too often, and the calls left in the turn's budget."""
+    def _result_notes(self, turn: TurnState, func_name: str, func_args: dict,
+                      result: str, last_of_round: bool,
+                      callable_defs: list[dict]) -> str:
+        """The result with the notes it carries to the model: a result id
+        passed where it does not open, a tool called too often, and the calls
+        left in the turn's budget."""
         # The model cannot count its own calls, and ten sequential
         # local_read(offset=…) reads of one manual is the loop this
         # exists for. The note rides the RESULT and not the tool schema,
@@ -374,14 +377,40 @@ class ToolRound:
         # document" says nothing true about them. Its own guards are
         # the dedup on (agent, message) and the turn's budget.
         turn.tool_repeats[func_name] = turn.tool_repeats.get(func_name, 0) + 1
+        definition = self.tool_registry.get_definition(func_name) or {}
+        failed = result.lstrip().startswith("ERROR")
+        # Ids a search listed, and a failed call that was handed one of them
+        # (see LISTED_ID_NOTE): only on a failure, so a call that worked with
+        # a value that happens to look like an id is never contradicted; never
+        # on the reader, whose own error says what is wrong with the id.
+        if definition.get("read_with") and not failed:
+            for rid in listed_ids(result):
+                turn.listed_ids.setdefault(rid, func_name)
+        elif failed and turn.listed_ids:
+            hit = listed_id_in(func_args, turn.listed_ids)
+            if hit:
+                lister = turn.listed_ids[hit[1]]
+                opener = (self.tool_registry.get_definition(lister) or {}).get("read_with")
+                if (opener and opener != func_name
+                        and any(d["id"] == opener for d in callable_defs)):
+                    result += prompts.LISTED_ID_NOTE.format(
+                        value=hit[0], tool=lister, reader=opener, id=hit[1])
         if (turn.tool_repeats[func_name] >= _REPEAT_TOOL_NUDGE_AT
                 and func_name not in turn.repeat_nudged
                 and func_name != DELEGATION_TOOL
-                and not (self.tool_registry.get_definition(func_name)
-                         or {}).get("delivery")):
+                and not definition.get("delivery")):
             turn.repeat_nudged.add(func_name)
-            result += prompts.REPEATED_TOOL_NOTE.format(
-                tool=func_name, n=turn.tool_repeats[func_name])
+            # A search that found things nobody opened: there "different
+            # search terms" is the wrong advice (see UNREAD_RESULTS_NOTE).
+            # Named only if this turn can call the reader.
+            reader = definition.get("read_with")
+            if (reader and not turn.tool_repeats.get(reader)
+                    and any(d["id"] == reader for d in callable_defs)):
+                result += prompts.UNREAD_RESULTS_NOTE.format(
+                    tool=func_name, n=turn.tool_repeats[func_name], reader=reader)
+            else:
+                result += prompts.REPEATED_TOOL_NOTE.format(
+                    tool=func_name, n=turn.tool_repeats[func_name])
         # The countdown a turn cannot see. Rides the LAST result of the
         # round, like the repeat note: native tool calling has no "decide"
         # nudge to carry it. A turn that finds out at zero has spent its

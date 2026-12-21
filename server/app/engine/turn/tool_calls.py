@@ -87,6 +87,39 @@ def answer_may_change(definition: dict | None, args: dict, result: str,
     return volatile is True
 
 
+def listed_ids(result: str) -> list[str]:
+    """The ids a `read_with` tool's result lists: one result per line, the id
+    before the first ` | ` (docs/TOOLS.md)."""
+    ids = []
+    for line in result.splitlines():
+        rid, sep, _ = line.partition(" | ")
+        if sep and rid.strip():
+            ids.append(rid.strip())
+    return ids
+
+
+_ID_BOUNDARY = ("", "/", "#", ":")
+
+
+def listed_id_in(args: dict, ids) -> tuple[str, str] | None:
+    """``(value, id)`` for the first string argument that is a listed id or a
+    piece of one between its separators (`z14`, `library-speleo` and
+    `p/library-speleo/guide.pdf` are all pieces of
+    `p/library-speleo/guide.pdf#5`), or None."""
+    for value in args.values():
+        if not isinstance(value, str) or len(value.strip()) < 3:
+            continue
+        piece = value.strip()
+        for rid in ids:
+            at = rid.find(piece)
+            while at >= 0:
+                end = at + len(piece)
+                if rid[at - 1:at] in _ID_BOUNDARY and rid[end:end + 1] in _ID_BOUNDARY:
+                    return piece, rid
+                at = rid.find(piece, at + 1)
+    return None
+
+
 def looks_like_tool_call(content: str, tool_defs: list[dict]) -> bool:
     """True when the model clearly ATTEMPTED a tool call that failed to parse:
     the text has the call shape and names one of this agent's tools."""

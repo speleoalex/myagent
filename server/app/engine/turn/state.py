@@ -54,6 +54,9 @@ class TurnState:
     tool_repeats: dict[str, int] = field(default_factory=dict)
     # Tools we already warned about repeating.
     repeat_nudged: set[str] = field(default_factory=set)
+    # Ids listed this turn by a tool that declares `read_with`, in order, each
+    # with the tool that listed it (see ToolRound._result_notes).
+    listed_ids: dict[str, str] = field(default_factory=dict)
     dedup_nudges: int = 0       # bounded "you already ran those" retries
     malformed_retries: int = 0  # text-mode tool calls we asked the model to resend
     # Chain-of-thought of every round, kept out of the answer.

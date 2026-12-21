@@ -100,6 +100,25 @@ REPEATED_TOOL_NOTE = (
     "document — rather than continuing.]"
 )
 
+#: REPEATED_TOOL_NOTE for a search whose results are opened by another tool
+#: (`read_with` in its tool.json) when none has been opened yet. Measured on the
+#: 4B, 2026-12-19: told "different search terms" at the third local_search, it
+#: searched 12 and 15 times with ever longer queries and never opened a result,
+#: although the right articles were in the first one.
+UNREAD_RESULTS_NOTE = (
+    "\n\n[you have called {tool} {n} times in this turn and opened none of its "
+    "results. Open the most relevant one with {reader} before searching again.]"
+)
+
+#: On a FAILED call that passed an id listed this turn by a `read_with` tool,
+#: or a piece of one. Measured on the 4B, 2026-12-20: ids shaped like paths
+#: (`p/library-speleo/guide.pdf#5`) went to document_extract as a file in 4 of
+#: 8 runs, and to local_search as its folder, and the document was never read.
+LISTED_ID_NOTE = (
+    "\n\n[{value} is from a {tool} result, not a path. Open it with {reader}, "
+    "id \"{id}\".]"
+)
+
 #: Shown to the USER (not the model) the first time a turn has to compress its
 #: older tool results to stay inside the window. Every cap in this codebase
 #: declares itself, and this one explains something the reader can otherwise only
