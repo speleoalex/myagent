@@ -573,11 +573,13 @@ fi
 # tokenizers: with onnxruntime and numpy, what rizzo-pii runs on (the privacy
 # masking's in-process detector, server/app/engine/pii_ner.py). Same rule: a
 # few MB that complete OUR install; the model is the download, offered below.
-if ! "$VENV/bin/python" -c "import tokenizers" >/dev/null 2>&1; then
+# Below 1: tokenizers 1.0 gives no character offsets, which pii_ner cuts the
+# spans with. The check fails on a 1.x already installed, so it is replaced.
+if ! "$VENV/bin/python" -c "import tokenizers; tokenizers.Tokenizer.encode" >/dev/null 2>&1; then
     echo "  Installing tokenizers (privacy masking: names found in this process)..."
-    if ! "$VENV/bin/pip" install -q tokenizers; then
+    if ! "$VENV/bin/pip" install -q 'tokenizers<1'; then
         echo "  tokenizers could not be installed — the privacy masking keeps its rules"
-        echo "  and dictionary. Retry: $VENV/bin/pip install tokenizers"
+        echo "  and dictionary. Retry: $VENV/bin/pip install 'tokenizers<1'"
     fi
 fi
 

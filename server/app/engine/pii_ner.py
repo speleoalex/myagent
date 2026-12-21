@@ -74,7 +74,9 @@ def packages_ok() -> bool:
         import numpy, onnxruntime, tokenizers  # noqa: F401
     except ImportError:
         return False
-    return True
+    # tokenizers 1.0 gives no character offsets, which the spans are cut
+    # with, and has no Tokenizer.encode: install.sh keeps it below 1.
+    return hasattr(tokenizers.Tokenizer, "encode")
 
 
 def ready() -> bool:
