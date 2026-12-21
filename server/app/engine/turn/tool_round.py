@@ -376,6 +376,11 @@ class ToolRound:
         # fanning out, and "different search terms or a different
         # document" says nothing true about them. Its own guards are
         # the dedup on (agent, message) and the turn's budget.
+        #
+        # Nor on a device tool that answers with a picture (a desktop, a
+        # page): look, act, look again is how it is worked. Told to change
+        # approach at its third call, a model left the desktop for other
+        # tools between focusing a field and typing in it.
         turn.tool_repeats[func_name] = turn.tool_repeats.get(func_name, 0) + 1
         definition = self.tool_registry.get_definition(func_name) or {}
         failed = result.lstrip().startswith("ERROR")
@@ -398,7 +403,8 @@ class ToolRound:
         if (turn.tool_repeats[func_name] >= _REPEAT_TOOL_NUDGE_AT
                 and func_name not in turn.repeat_nudged
                 and func_name != DELEGATION_TOOL
-                and not definition.get("delivery")):
+                and not definition.get("delivery")
+                and self._device_tools.get(func_name) != "image"):
             turn.repeat_nudged.add(func_name)
             # A search that found things nobody opened: there "different
             # search terms" is the wrong advice (see UNREAD_RESULTS_NOTE).
