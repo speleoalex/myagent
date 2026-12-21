@@ -343,6 +343,6 @@ async def preview(text: str) -> dict:
     detected, _fresh, degraded = await _detect(settings, [{"role": "user", "content": text}])
     took = round((time.monotonic() - started) * 1000)
     masker = masking.Masker(recognizer(settings), detected)
-    masker.reserve(text)
+    masker.scan(text)
     return {"text": masker.text(text), "count": len(masker.reverse),
             "sources": masker.sources, "ms": took, "degraded": degraded}

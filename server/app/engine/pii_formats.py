@@ -1,10 +1,11 @@
 """Private data found by its shape: formats with a check digit (IBAN, codice
-fiscale, partita IVA, card) or a strict shape (mail, phone, GPS pair), and
-credentials inside a URL.
+fiscale, partita IVA, card) or a strict shape (mail, phone, GPS pair),
+credentials inside a URL, and a password written after its label.
 
 Pure functions, used by app.engine.masking as its source 1 (URL credentials
-are source 0, a secret). Each check is here and not in a model because a
-check digit is exact: a model would only add mistakes.
+and passwords are source 0, a secret). Each check is here and not in a model
+because a check digit is exact: a model would only add mistakes. No detector
+labels passwords (rizzo-pii has no such label), so the label is the sign.
 """
 from __future__ import annotations
 
@@ -52,6 +53,36 @@ _GPS = re.compile(r"(?<![\w.])(-?\d{1,2}\.(\d{4,}))\s*,\s*(-?\d{1,3}\.(\d{4,}))(
 _GPS_CONTEXT = re.compile(
     r"(?i)(?:[(\[@=]|\b(?:gps|lat|lng|lon|latitude|longitude|latitudine|longitudine"
     r"|coord\w*|posizione|position|location)\b[^\n]{0,20})\s*$")
+
+# A password after its label: ``password: x``, ``DB_PASSWORD=x``,
+# ``"password": "x"``, ``la password del wifi è x``, ``**Password:** x``, in
+# the UI's five languages. Only the value is masked: the model still reads
+# that a password stands there, and can hand it to a tool.
+_PASSWORD_LONG = r"pass(?:word|wd|wort|phrase)|mot de passe|contrase[ñn]a|parola d['’]ordine"
+_PASSWORD_WORD = rf"{_PASSWORD_LONG}|pass|pwd"
+_PASSWORD_LONG_IN = re.compile(rf"(?i){_PASSWORD_LONG}")
+_PASSWORD_LONG_END = re.compile(rf"(?i)(?:{_PASSWORD_LONG})$")
+# The labels are rare and the full pattern costs a scan of every word: look
+# for the word first.
+_PASSWORD_ANY = re.compile(rf"(?i)(?:{_PASSWORD_WORD})(?![^\W\d_])|[ \t]-p")
+# Quoted (escapes allowed, as in JSON), or bare up to a space or a separator.
+_SECRET_VALUE = r"""(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`([^`\n]*)`|([^\s"'`<>,;&]+))"""
+_PASSWORD = re.compile(
+    rf"(?i)(?<![\w-])([\"']?)([\w.-]*?(?:{_PASSWORD_WORD}))\1\**"
+    r"((?:\s+[^\W\d_]+(?:['’][^\W\d_]+)?){0,3}?)"           # "del wifi", "for root"
+    r"(?:\s*(?:=>|:=|[:=])|\s+(?:è|e'|é|is|was|era|est|es|ist)(?=\s))\**\s*"
+    + _SECRET_VALUE)
+# A password given to a command: what follows is the value.
+_PASSWORD_FLAG = re.compile(
+    r"(?<![\w-])(?:--?pass(?:word|wd)(?:=|[ \t]+)|--pass(?:=|[ \t]+)|sshpass[ \t]+-p[ \t]*"
+    r"|(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n|;&]*?[ \t]-p(?=\S))" + _SECRET_VALUE)
+# What stands in for a password instead of being one: a mask, a variable, a
+# template field, a bind parameter, a flag (``password="false"`` in a UI
+# dump), a pattern (``sed 's/PASS=.*/'``), the label itself (HTML
+# ``type="password"``).
+_STAND_IN = re.compile(
+    rf"(?i)[*•x.]+|\$[a-z_{{].*|%\w+%|%\(\w+\)s|%s|\?|[:@][a-z_]+|<.*>|\[.*\]|\{{.*\}}"
+    rf"|true|false|null|none|nil|.*(?:\.\*|\[\^).*|{_PASSWORD_WORD}")
 
 
 def _iban_ok(text: str) -> bool:
@@ -116,11 +147,75 @@ def _phone_ok(text: str) -> bool:
     return 6 <= len(digits) <= 11
 
 
+def _password_label(label: str) -> bool:
+    """``password``, ``DB_PASSWORD``, ``smtp_pass``, ``mysqlPwd``; not
+    ``bypass``, not ``OLDPWD``."""
+    if _PASSWORD_LONG_END.search(label):
+        return True
+    word = 4 if label.lower().endswith("pass") else 3
+    prefix = label[:-word]
+    return (not prefix or prefix[-1] in "_.-"
+            or (prefix[-1].islower() and label[-word].isupper()))
+
+
+def _password_span(m: re.Match, first: int, direct: bool, flag: bool):
+    """The value's ``(start, end)`` in a password match whose value groups
+    start at ``first``, or None when it is not one.
+
+    A literal (quoted right after the label, or given to a command) is one,
+    unless it stands in for one, is a path (the working directory in
+    ``PWD="/home/x"``), names a password with a separator (a UI label,
+    ``your_password``), is a sentence (two spaces: ``"This field is
+    required."``) or starts like the rest of a command (``echo "password:";
+    sudo``: the quote closed a string). Anything else may be prose or code ("è scaduta",
+    ``request.form``, ``str``, "la password non procede: `sudo -n true`"):
+    it needs a digit or a symbol and no space, an apostrophe is prose
+    ("l'occhio"), and a number or a date counts only right after the label
+    (``chage -l`` prints "password change : 99999")."""
+    group = next(g for g in range(first, first + 4) if m.group(g) is not None)
+    value, start = m.group(group), m.start(group)
+    literal = direct and (flag or group < first + 3)
+    if group == first + 3:
+        bare = value.lstrip("*")            # markdown bold: **Gatto77**
+        start += len(value) - len(bare)
+        value = bare.rstrip(".:)]}*")       # the end of a sentence, a bracket
+        if flag and value.startswith("-"):  # the next option, no value given
+            return None
+    if (not value or _STAND_IN.fullmatch(value) or value[0] in "/~;,&|"
+            or value.count(" ") >= 2
+            or re.match(r"[A-Za-z]:\\", value)
+            or (re.search(r"[\s._-]", value) and _PASSWORD_LONG_IN.search(value))):
+        return None
+    if not literal and (
+            len(value) < 4 or any(c in "()[]{}" or c.isspace() for c in value)
+            or not any(c.isdigit() or not (c.isalnum() or c in "_-./'’") for c in value)
+            or not (direct or any(c.isalpha() for c in value))):
+        return None
+    return start, start + len(value)
+
+
+def _password_spans(text: str) -> set[tuple[int, int]]:
+    if not _PASSWORD_ANY.search(text):
+        return set()
+    # A quoted label with words after it is a value among HTML attributes
+    # (``type="password" id="pw"``), not a key.
+    found = [_password_span(m, 4, not m.group(3), False) for m in _PASSWORD.finditer(text)
+             if not (m.group(1) and m.group(3)) and _password_label(m.group(2))]
+    found += [_password_span(m, 1, True, True) for m in _PASSWORD_FLAG.finditer(text)]
+    return set(filter(None, found))     # ``--password=x`` is a label and an option
+
+
+def passwords(text: str) -> list[str]:
+    """The passwords written under a label in ``text``."""
+    return [text[start:end] for start, end in _password_spans(text)]
+
+
 def spans(text: str) -> list[tuple[int, int, str, int]]:
     """Every match in ``text``, as ``(start, end, kind, rank)`` for masking.select."""
     out: list[tuple[int, int, str, int]] = []
     for m in _URL_CREDENTIALS.finditer(text):
         out.append((m.start(1), m.end(1), "SECRET", 0))
+    out += [(start, end, "SECRET", 0) for start, end in _password_spans(text)]
     for m in _EMAIL.finditer(text):
         out.append((m.start(), m.end(), "EMAIL", 1))
     for m in _IBAN.finditer(text):

@@ -55,7 +55,15 @@ text the first one wins, and between equals the longer match: an address like
    variables and headers whose name says they hold a credential (`key`,
    `token`, `secret`, `pass`, `auth`, `credential`, `cookie`, `bearer`), tool
    settings marked secret, the messaging channels' tokens and passwords. Also
-   `user:password` inside a URL.
+   `user:password` inside a URL, and a password written after its label:
+   `password: …`, `DB_PASSWORD=…`, `"password": "…"`, *la password del wifi
+   è …*, `--password …`, `sshpass -p …`, `mysql -p…` (the label in English,
+   Italian, French, German or Spanish). Only the value is masked. Quoted
+   right after the label, it is a password unless it is a stand-in
+   (`********`, `$DB_PASS`, `{{ var }}`, `your_password`); otherwise it needs
+   a digit or a symbol, so *la password è scaduta* stays as it is. A password
+   of 8 characters or more found this way is then masked everywhere in the
+   request, like a stored secret, also where it has no label.
 2. **Formats** with a check digit or a strict shape: mail address, phone
    number (international, Italian mobile, landline with a separator after the
    area code), IBAN, Italian tax code, Italian VAT number (with the `IT`
@@ -171,6 +179,10 @@ Tool names and descriptions are your configuration and stay as they are.
   without a name. Without a detector, names that are neither in the
   dictionary nor in the address book pass as they are; with one, a name it
   misses still passes.
+- **A password without its label.** No detector recognizes passwords, so one
+  written alone (*wifi casa: Gatto77*), or unquoted and made of letters only
+  (*la password è gatto*), passes as it is. Write it in quotes, or add it to
+  the dictionary.
 - **Quality.** A model cannot reason about a value it does not see: sorting
   contacts by surname, the domain of a mail, the distance between two
   addresses.

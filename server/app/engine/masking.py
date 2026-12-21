@@ -8,7 +8,8 @@ Four sources, in order of precedence (a text two of them claim goes to the
 first, and between equals to the longer match; a span already taken is not
 scanned again, so a mail holding a dictionary name is one EMAIL):
 
-  0  secrets the system holds, matched exactly; credentials inside a URL
+  0  secrets the system holds, matched exactly; credentials inside a URL and
+     a password after its label (app.engine.pii_formats)
   1  formats with a check digit (IBAN, codice fiscale, partita IVA, card) or a
      strict shape (mail, phone, GPS pair)
   2  the user's dictionary: whole words, case and accents ignored; a NAME of
@@ -117,6 +118,17 @@ def _phone_alternation(numbers: list[str]) -> re.Pattern | None:
                       + "|".join(branches) + r")(?!\w)")
 
 
+def _exact_spans(text: str, values) -> list[tuple[int, int, str, int]]:
+    """Every occurrence of each ``(value, kind)``, as written, at rank 0."""
+    out: list[tuple[int, int, str, int]] = []
+    for value, kind in values:
+        start = text.find(value)
+        while start >= 0:
+            out.append((start, start + len(value), kind, 0))
+            start = text.find(value, start + len(value))
+    return out
+
+
 class Recognizer:
     """What to look for, compiled once for a set of sources."""
 
@@ -164,13 +176,7 @@ class Recognizer:
     def spans(self, text: str) -> list[tuple[int, int, str, int]]:
         """Every candidate ``(start, end, kind, rank)``; overlaps included,
         ``select`` resolves them."""
-        out: list[tuple[int, int, str, int]] = []
-        for value, kind in self.exact:
-            start = text.find(value)
-            while start >= 0:
-                out.append((start, start + len(value), kind, 0))
-                start = text.find(value, start + len(value))
-        return out + pii_formats.spans(text) + self.entry_spans(text)
+        return _exact_spans(text, self.exact) + pii_formats.spans(text) + self.entry_spans(text)
 
     def entry_spans(self, text: str, rank: int = 2) -> list[tuple[int, int, str, int]]:
         """The entries' matches alone, at ``rank``: the dictionary's (2), or
@@ -242,13 +248,21 @@ class Masker:
         # The source of each placeholder (SOURCES): the Try box shows it.
         self.sources: dict[str, str] = {}
         self.reserved: set[int] = set()
+        # Passwords written under a label somewhere in the payload, masked
+        # everywhere like a stored secret: the same value in a later tool
+        # call, or under a name that is no label (``local_key``), has none.
+        self.passwords: dict[str, str] = {}
         # The values replaced, in order (a dict as an ordered set).
         self.found: dict[str, None] = {}
         self._next = 1
 
-    def reserve(self, text: str) -> str:
+    def scan(self, text: str) -> str:
+        """The first pass over the payload: the numbers already written
+        (never handed out) and the passwords under a label."""
         for m in PLACEHOLDER.finditer(text or ""):
             self.reserved.add(int(m.group(2) or m.group(4)))
+        self.passwords.update((v, "SECRET") for v in pii_formats.passwords(text or "")
+                              if len(v) >= MIN_SECRET)
         return text
 
     def _placeholder(self, kind: str, value: str, rank: int) -> str:
@@ -267,7 +281,7 @@ class Masker:
         if not text:
             return text
         taken = [m.span() for m in PLACEHOLDER.finditer(text)]
-        spans = self.recognizer.spans(text)
+        spans = self.recognizer.spans(text) + _exact_spans(text, self.passwords.items())
         if self.detected is not None:
             spans += self.detected.entry_spans(text, DETECTED)
         chosen = select(spans, taken)
@@ -369,10 +383,11 @@ def mask(messages: list[dict], tools: list[dict] | None,
     are the turn's own history and the registry's cached definitions."""
     masker = Masker(recognizer, detected)
     # Two passes: every number already written anywhere is reserved before
-    # the first one is handed out.
+    # the first one is handed out, every password found before the first
+    # text is masked.
     for m in messages:
-        _message(m, masker.reserve)
-    _enums(tools or [], masker.reserve)
+        _message(m, masker.scan)
+    _enums(tools or [], masker.scan)
     # The schemas first, so their numbers stay the same from one call to the
     # next (they come first in the prompt: a provider's cache keeps them).
     out_tools = _enums(tools, masker.text) if tools else tools

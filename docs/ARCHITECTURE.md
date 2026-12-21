@@ -337,7 +337,10 @@ What the user sees, and what each feature does not cover, is in
   `ids`, each handle as written inside a session id when that differs
   from the handle, plus numeric handles, and `phones`, the handles that are
   phone numbers. Secrets and ids are found as written, with no word
-  boundary; a dictionary `PHONE` by its digits (`masking.phone_digits`).
+  boundary; a dictionary `PHONE` by its digits (`masking.phone_digits`). A
+  password found under its label (`pii_formats.passwords`) joins the secrets
+  for the rest of that payload: `Masker.scan`, the first of the two passes,
+  collects them.
 - **The detector** (`app/engine/pii_detect.py`), when the method is not
   `rules`, runs inside `privacy.mask_call` before masking: the payload in
   paragraphs (`pieces`), each read once per detector and cached by hash, by
