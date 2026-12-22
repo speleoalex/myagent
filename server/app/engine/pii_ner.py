@@ -24,7 +24,7 @@ import re
 import threading
 import urllib.request
 
-from app import config
+from app import config, heap
 
 log = logging.getLogger(__name__)
 
@@ -65,8 +65,13 @@ MAX_TOKENS = 8192
 
 _state = {"running": False, "done": 0, "error": None}
 _state_lock = threading.Lock()
+#: Seconds unused before the model is dropped: loaded it holds 0.7-0.8 GB,
+#: which a node serving its chat model has not to spare, and loading it again
+#: takes 4-5 s. Each instance loads its own.
+IDLE_S = 600
 _model = None                   # (session, tokenizer, labels, input names)
 _run_lock = threading.Lock()
+_idle_timer: threading.Timer | None = None
 
 
 def packages_ok() -> bool:
@@ -152,11 +157,26 @@ def find(texts: list[str]) -> list[list[tuple[str, str]]]:
     """For each text, the (value, kind) pairs found in it. Blocking: run it
     in a thread. Cities and provinces alone come out as PLACE; the caller
     decides whether to keep them."""
-    global _model
+    global _model, _idle_timer
     with _run_lock:
         if _model is None:
             _model = _load()
+        if _idle_timer is not None:
+            _idle_timer.cancel()
+        _idle_timer = threading.Timer(IDLE_S, _drop)
+        _idle_timer.daemon = True
+        _idle_timer.start()
         return [_find_one(text) for text in texts]
+
+
+def _drop() -> None:
+    global _model
+    with _run_lock:
+        # A find that ran while this timer waited for the lock started another.
+        if threading.current_thread() is not _idle_timer:
+            return
+        _model = None
+    heap.give_back()
 
 
 def _find_one(text: str) -> list[tuple[str, str]]:

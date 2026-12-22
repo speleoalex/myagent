@@ -104,7 +104,7 @@ rules and the dictionary, which always run:
 | Method | What it adds | What it costs |
 |---|---|---|
 | Rules and dictionary only | nothing (the default) | nothing |
-| NER model | [rizzo-pii-0.3B](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B), a model for Italian personal data, run inside MyAgent on the CPU | 340 MB downloaded once, about 0.7 GB of memory while loaded; 15-30 ms per sentence on a laptop CPU, about 55 ms on a Jetson Orin Nano |
+| NER model | [rizzo-pii-0.3B](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B), a model for Italian personal data, run inside MyAgent on the CPU | 340 MB downloaded once, about 0.7 GB of memory while loaded, given back after 10 minutes unused; 15-30 ms per sentence on a laptop CPU, about 55 ms on a Jetson Orin Nano |
 | Local model | one of your local chat models reads each new text and lists the names, addresses, places, organizations and document numbers in it | with a 4B model about 3 seconds per sentence, on a laptop GPU and on a Jetson Orin Nano alike |
 | Both | the two together: they miss different things | the sum |
 

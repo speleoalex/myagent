@@ -359,6 +359,8 @@ What the user sees, and what each feature does not cover, is in
   `context.mask_degraded` in the turn, `pii_detect.problem()` in
   `health.report`. Values found in text read for the first time become
   proposals in `privacy.json` (`privacy.suggest`), never from a temporary chat.
+  rizzo-pii is loaded at the first piece and dropped after 10 minutes unused
+  (`pii_ner.IDLE_S`), like a Piper voice: 0.7-0.8 GB per instance.
 - **A temporary chat** is a flag on the session. `SessionStore` holds a
   re-entrant lock around "is it still current?" and the write that follows,
   so a turn ending after the chat was closed cannot write it back; `persist`
@@ -1390,7 +1392,9 @@ the app.
 Piper runs inside the server process, unlike whisper: loading a voice costs
 0.9 s and reading a sentence 0.07-0.3 s, so a subprocess per sentence would
 triple the wait for the first word. The voice is dropped after 10 minutes
-unused (`VOICE_IDLE_S`), for the Orin's memory. A turn started with the switch
+unused (`VOICE_IDLE_S`), for the Orin's memory, and `heap.give_back` returns
+what it held to the system, which glibc would keep in the process. A turn
+started with the switch
 on sends `spoken: true`, and the executor adds `SECTION_SPOKEN`: the user
 hears this reply, you are already speaking, never use a tool for it, plain
 sentences without tables, lists, links or code. The page strips the markup

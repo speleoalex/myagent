@@ -26,7 +26,7 @@ import threading
 import wave
 from pathlib import Path
 
-from app import config, voices
+from app import config, heap, voices
 from app.storage.attachments import store_attachment
 
 # The largest recording accepted, decoded. Same reasoning as the Telegram
@@ -161,6 +161,7 @@ def release_voice() -> None:
     global _voice, _voice_path
     with _voice_lock:
         _voice, _voice_path = None, None
+    heap.give_back()
 
 
 def synthesize(text: str, language: str, voice: str = "") -> bytes:
