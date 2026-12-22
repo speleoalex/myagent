@@ -595,6 +595,14 @@ left edges, lets the model read a point's x and y instead of guessing them.
 Once the tool has clicked, the pointer steps aside and back before each
 picture: the move makes the VNC server send a fresh one.
 
+The model sees one picture at a time, so the tool compares each with the one
+before. An action that changed nothing says so before the picture: a cloud
+model clicked an address bar five times, every picture like the last, then
+typed the new address after the old one. When a click moves the page under
+it, a section that opens and pushes the rest down, the ring follows what was
+clicked: left where the click was, it marked the next link, and a small model
+typed that link's name.
+
 Small text is hard to hit on the whole screen (a 10-pixel label on a 1080p
 screen), so a look at a point answers with a closer picture: a quarter of
 the last one around the point, stretched the same way. The next x, y are
@@ -652,6 +660,11 @@ What to know:
   the port to the MyAgent host only.
 - **The picture goes to the agent's model.** With a cloud model, whatever is
   on the screen goes to that provider.
+- **With krfb, don't watch through a second VNC viewer while the agent
+  types.** Sending the screen to the viewer keeps krfb busy, and keys then
+  reach the desktop late or out of order: in a browser's address bar a letter
+  went missing in up to half the lines. Without a second viewer, no key out
+  of 2,660 went missing, over a VPN too.
 - **KDE Plasma under Wayland** asks the person at the computer to allow
   remote control every time krfb starts. For a computer nobody sits at,
   allow it once for good, from the desktop session:

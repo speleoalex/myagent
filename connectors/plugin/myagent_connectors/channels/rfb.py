@@ -40,7 +40,12 @@ READ_TIMEOUT = 30.0
 MOVE_PAUSE, HOLD = 0.2, 0.1
 # After each key event, for the same reason: sent back to back, "abc" came
 # out as "acbbbbbbbbb", the release of b arriving after c. With 10 ms letters
-# went missing, from 20 ms none did: about ten characters a second.
+# went missing, from 20 ms none did: about ten characters a second. Over
+# ZeroTier, pings up to 170 ms, none of 2,660 went missing either. A second
+# client watching the screen keeps krfb busy, and it passes keys on in bursts
+# whatever their pace: at 50, 100 and 150 ms, 12, 4 and 3 of 880 got lost;
+# waiting for the server's answer after each key made it worse (keys held
+# that long repeat).
 KEY_PAUSE = 0.05
 # A drag moves in steps with the button held: applications start a drag only
 # after some motion past a threshold (Qt: 10 px), and a web page's drag and

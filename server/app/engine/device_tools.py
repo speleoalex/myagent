@@ -135,15 +135,17 @@ def _result_text(tool: str, answer: dict) -> str:
     error = clean_text(answer.get("error"), 200)
     if error:
         return f"ERROR: {error}"
-    if answer.get("image"):
-        return _image_result(tool, answer["image"])
     # "[[" opens a resource marker: a device must not be able to write one.
-    return clean_text(answer.get("result"), RESULT_LIMIT).replace("[[", "[ [") or "OK"
+    text = clean_text(answer.get("result"), RESULT_LIMIT).replace("[[", "[ [")
+    if answer.get("image"):
+        return _image_result(tool, answer["image"], text)
+    return text or "OK"
 
 
-def _image_result(tool: str, data_uri: str) -> str:
+def _image_result(tool: str, data_uri: str, note: str = "") -> str:
     """Store the picture and hand it to the resource channel: the user sees
-    what the device sent, the turn shows it to the model."""
+    what the device sent, the turn shows it to the model, after ``note``
+    (what the device says about it: a desktop whose screen did not change)."""
     header, _, encoded = data_uri.partition(",")
     mime = header[5:].split(";", 1)[0] if header.startswith("data:") else ""
     if mime not in _IMAGE_EXT or len(encoded) > IMAGE_LIMIT * 4 // 3:
@@ -155,4 +157,4 @@ def _image_result(tool: str, data_uri: str) -> str:
     path = store_resource(raw, tool + _IMAGE_EXT[mime], "image")
     if not path:
         return "ERROR: the image could not be stored"
-    return "OK\n" + resource_channel.marker(path, mime, tool)
+    return "OK\n" + (note + "\n" if note else "") + resource_channel.marker(path, mime, tool)

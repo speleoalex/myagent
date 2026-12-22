@@ -37,6 +37,11 @@ stretched the same way, and the next x, y are pixels of that picture. The same
 hit none of them on the whole screen. Any other action shows the whole screen
 again.
 
+Each action's picture is compared with the last one taken. When nothing
+changed, the answer says so before the picture.
+When the page moved under a click, the ring is on what was clicked, where it
+is now (``_followed``).
+
 Or it names the text to click (``target``), found by tesseract on the MyAgent
 host: the small model, that missed a 36 x 18 button five times running, does
 not have to point at all. Text not in the picture comes back as an ERROR
@@ -101,6 +106,25 @@ FOCUS_WAIT = 0.3
 # each misleading it. Pictures are taken until two in a row agree but for this
 # share of their pixels (a blinking text cursor: 0.001 %), or for this long.
 STEADY_SHARE, STEADY_MAX = 0.001, 6.0
+# An action that changed the screen no more than two frames of a still screen
+# differ says so: the model never sees two pictures together (a device's
+# picture lives one round). DeepSeek clicked an address bar five times, each
+# picture like the one before, and typed the new address after the old one.
+UNCHANGED = "the screen did not change"
+# The ring follows what was clicked when it moved: a page scrolling to the
+# section clicked carried Wikipedia's contents 100 px up, the ring sat on
+# «Culture» instead of «Economy», and Qwen3.5 4B, believing it had missed,
+# typed "Culture" into the page. The point's surroundings, an eighth of the
+# screen's sides, three quarters of it above the point (an item opened pushes
+# down what is under it, not what is above), are looked for up and down a
+# third of the screen as ink: the patch's less common side of its middle grey,
+# so a link turned bold and black is the same ink. A move is taken when its
+# mismatch is at most FOLLOW_MATCH, and FOLLOW_MARGIN below the one in place
+# and below any other move more than FOLLOW_NEAR px away: on that click 0.37,
+# against 0.67 and 0.85 (a patch centred on the point: 0.46, the lines under
+# the link matching 22 px lower).
+FOLLOW_PATCH, FOLLOW_REACH, FOLLOW_NEAR = 8, 3, 2
+FOLLOW_MATCH, FOLLOW_MARGIN, FOLLOW_CONTRAST = 0.6, 0.15, 40
 # The ring around where the action pointed: its radius, a fraction of the
 # picture's side.
 RING = 80
@@ -153,6 +177,36 @@ def _changed(before, after) -> float:
     """The share of the pixels that differ between two pictures."""
     histogram = ImageChops.difference(before.convert("L"), after.convert("L")).histogram()
     return sum(histogram[1:]) / (before.width * before.height)
+
+
+def _followed(before, after, point: tuple[int, int]) -> tuple[int, int]:
+    """Where what surrounded ``point`` in ``before`` is in ``after``: the
+    point itself, unless it moved up or down (see FOLLOW_PATCH)."""
+    width, height = before.width // FOLLOW_PATCH, before.height // FOLLOW_PATCH
+    left = min(max(point[0] - width // 2, 0), before.width - width)
+    top = min(max(point[1] - height * 3 // 4, 0), before.height - height)
+    patch = before.convert("L").crop((left, top, left + width, top + height))
+    low, high = patch.getextrema()
+    if high - low < FOLLOW_CONTRAST:
+        return point  # a plain area: nothing to recognise
+    middle = (low + high) // 2
+    dark = sum(patch.histogram()[:middle]) * 2 < width * height
+    table = [255 if (v < middle) == dark else 0 for v in range(256)]
+    old, ink = patch.point(table), after.convert("L").point(table)
+    old_ink = old.histogram()[255]
+
+    def mismatch(shift: int) -> float:
+        new = ink.crop((left, top + shift, left + width, top + shift + height))
+        return ImageChops.difference(old, new).histogram()[255] / max(old_ink + new.histogram()[255], 1)
+
+    reach = before.height // FOLLOW_REACH
+    scores = {shift: mismatch(shift) for shift in range(max(-top, -reach),
+                                                        min(before.height - height - top, reach) + 1)}
+    best = min(scores, key=scores.get)
+    rival = min((score for shift, score in scores.items() if abs(shift - best) > FOLLOW_NEAR), default=1.0)
+    if best and scores[best] <= FOLLOW_MATCH and scores[best] + FOLLOW_MARGIN <= rival:
+        return point[0], point[1] + best
+    return point
 
 
 # The part of the screen a picture shows: left, top, width, height, in pixels
@@ -294,6 +348,8 @@ class DesktopConnector(DeviceConnector):
     # What the model's last picture shows, closer than the whole screen after
     # a look at a point: the frame of its next x, y.
     _view: View | None = None
+    # The screen of the model's last picture: what the next action changes.
+    _frame: Image.Image | None = None
 
     async def _offered_tools(self) -> list:
         if not self.binding.url:
@@ -314,10 +370,18 @@ class DesktopConnector(DeviceConnector):
                 view = self._view or whole
                 if view[0] + view[2] > session.width or view[1] + view[3] > session.height:
                     view = whole  # the screen's size changed since
+                before = self._frame if self._frame is not None and self._frame.size == whole[2:] else None
                 # A refused call shows no picture: the model still has the last one.
-                point, self._view = await self._act(session, arguments, view)
+                action, point, self._view = await self._act(session, arguments, view)
                 await self._repaint(session)
-                return {"image": _data_uri(await self._look(session), self._view or whole, point)}
+                frame = self._frame = await self._look(session)
+                answer = {}
+                if before is not None and action != "look":
+                    if _changed(before, frame) <= STEADY_SHARE:
+                        answer["result"] = UNCHANGED
+                    elif point and action not in ("scroll", "drag"):
+                        point = _followed(before, frame, point)
+                return {**answer, "image": _data_uri(frame, self._view or whole, point)}
             finally:
                 await session.close()
         except (Unreachable, rfb.VncError, Refused) as e:
@@ -326,11 +390,11 @@ class DesktopConnector(DeviceConnector):
             return {"error": str(e)}
 
     async def _act(self, session: rfb.Session, arguments: dict,
-                   view: View) -> tuple[tuple[int, int] | None, View | None]:
+                   view: View) -> tuple[str, tuple[int, int] | None, View | None]:
         """Do what ``arguments`` ask, their points in the picture of ``view``,
-        then give the screen time to show it. The screen point it acted at, if
-        it pointed, and the view of the next picture (None: the whole
-        screen)."""
+        then give the screen time to show it. The action done, the screen
+        point it acted at if it pointed, and the view of the next picture
+        (None: the whole screen)."""
         action = arguments.get("action")
         text = str(arguments.get("text") or "")
         if not action:
@@ -347,8 +411,9 @@ class DesktopConnector(DeviceConnector):
         pointed = bool(arguments.get("target")) or arguments.get("x") is not None
         if action == "look":
             if not pointed:
-                return None, None
-            return None, _zoom(view, await self._aim(session, arguments, view), (session.width, session.height))
+                return action, None, None
+            return action, None, _zoom(view, await self._aim(session, arguments, view),
+                                       (session.width, session.height))
         point = None
         if action in CLICKS:
             button, times = CLICKS[action]
@@ -386,7 +451,7 @@ class DesktopConnector(DeviceConnector):
         else:
             raise Refused(f"unknown action {action!r}")
         await asyncio.sleep(SETTLE)
-        return point, None
+        return action, point, None
 
     async def _aim(self, session: rfb.Session, arguments: dict, view: View) -> tuple[int, int]:
         """The screen point an action aims at: its ``target`` read in the
