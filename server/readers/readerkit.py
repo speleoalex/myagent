@@ -178,7 +178,11 @@ def context_from_env(language: str | None = None) -> Context:
     tool write besides the workspace."""
     workspace = Path(os.environ.get("MYAGENT_WORKSPACE") or os.getcwd())
     state = os.environ.get("MYAGENT_STATE_DIR")
-    state_dir = Path(state) if state else Path(tempfile.gettempdir()) / "myagent-readers"
+    # Per user: a folder shared by every user of the machine belongs to the
+    # first one who makes it, and every other user's read then fails (the old
+    # extractor's /tmp/myagent_extract did that on a host with three installs).
+    state_dir = (Path(state) if state
+                 else Path(tempfile.gettempdir()) / f"myagent-readers-{os.getuid()}")
     return Context(workspace=workspace, state=state_dir, language=language)
 
 
