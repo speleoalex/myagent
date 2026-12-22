@@ -54,6 +54,15 @@ RANGE = r"(\d+)(?:\s*(?:-|–|\.\.|to|a)\s*(\d+))?"
 MAX_LISTED = 30
 
 
+def cost(text: str) -> int:
+    """What ``text`` takes of the budget: its characters, a digit as four.
+    The budget is the server's token estimate in characters, and that
+    estimate counts a token for each digit (LLMProvider._estimate_tokens,
+    the same rule): a sheet of amounts measured by its length took 83 % of
+    the room it was given half of."""
+    return len(text) + 3 * sum(map(text.count, "0123456789"))
+
+
 def fail(message: str) -> None:
     print(message, file=sys.stderr)
     sys.exit(1)
@@ -203,8 +212,8 @@ def render(doc, req: Request, budget: int) -> Part:
             # the phone: the column titles come back above a part that
             # starts inside a sheet.
             lead += [text for _, text in blocks[:section.header_blocks]]
-        lead_cost = sum(len(x) + 1 for x in lead)
-        opening = len(blocks[i][1]) + 1 if i < len(blocks) else 0
+        lead_cost = sum(cost(x) + 1 for x in lead)
+        opening = cost(blocks[i][1]) + 1 if i < len(blocks) else 0
         if out and used + lead_cost + opening > room:
             next_more = locator(doc, s, blocks[i][0] if i else None)
             break
@@ -219,10 +228,11 @@ def render(doc, req: Request, budget: int) -> Part:
             text = text[skip:]
             if skip:
                 part.chars = (skip, size, size)
-            if used + len(text) + 1 > room:
+            price = cost(text)
+            if used + price + 1 > room:
                 if first is None:
                     # One block larger than the whole room: cut inside it.
-                    keep = max(room - used, 200)
+                    keep = max((room - used) * len(text) // max(price, 1), 200)
                     out.append(text[:keep])
                     first = last = (s, number)
                     part.chars = (skip, skip + keep, size)
@@ -233,7 +243,7 @@ def render(doc, req: Request, budget: int) -> Part:
                                  else locator(doc, s + 1, None) if s < stop else None)
                 break
             out.append(text)
-            used += len(text) + 1
+            used += price + 1
             if number is not None:
                 first = first or (s, number)
                 last = (s, number)
@@ -325,11 +335,11 @@ def find(doc, name: str, query: str, budget: int, fallback: bool = False) -> str
                      if i >= section.header_blocks]
         # A sheet's rows carry their number, the lines of a text do not.
         line = text if text.startswith(f"{number}: ") else f"{number}: {text}"
-        cost = sum(len(x) + 1 for x in lead) + len(line) + 1
-        if shown and used + cost > room:
+        price = sum(cost(x) + 1 for x in lead) + cost(line) + 1
+        if shown and used + price > room:
             break
         out += lead + [line]
-        used, shown, current = used + cost, shown + 1, s
+        used, shown, current = used + price, shown + 1, s
     if shown < len(hits):
         head += f", the first {shown} shown: add a word to get fewer"
     return f"{name} — {head}.\n" + "\n".join(out)

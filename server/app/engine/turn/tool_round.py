@@ -536,9 +536,9 @@ class ToolRound:
         # not read it keeps printing what it prints today.
         if self.unattended:
             env["MYAGENT_UNATTENDED"] = "1"
-        # How much a tool that sizes its own result (read) may print: a share
-        # of the room this turn has left, so a sheet comes whole to a large
-        # window and in parts to a small one. Absent before the first fit.
+        # How much a tool that sizes its own result (file_read) may print: a
+        # share of the room this turn has left, so a sheet comes whole to a
+        # large window and in parts to a small one. Absent before the first fit.
         room = self.room_chars(RESULT_SHARE)
         if room:
             env["MYAGENT_RESULT_CHARS"] = str(room)

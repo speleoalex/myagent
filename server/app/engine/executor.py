@@ -347,7 +347,8 @@ class AgentExecutor(EarlierTurns, ContextFit, SystemPrompt, OfferedTools, Permis
     def room_chars(self, share: int) -> int:
         """Characters one tool result may take: ``share`` % of the room the
         context had left after the last fit, at ~4 characters a token
-        corrected by this model's tokenizer. 0 when nothing was measured
+        corrected by this model's tokenizer, a digit counting as a token by
+        itself (LLMProvider._estimate_tokens). 0 when nothing was measured
         (no turn yet): the caller picks its own default."""
         if not self.free_room:
             return 0

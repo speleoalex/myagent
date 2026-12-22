@@ -310,9 +310,10 @@ file is mtime-cached and hot-reloaded like `tool.json`.
   - `MYAGENT_READERS` — the user's [readers](READERS.md), the formats `file_read`
     knows beyond the bundled ones.
   - `MYAGENT_RESULT_CHARS` — how many characters of result the calling turn
-    has room for, present when the model's context window is known. A tool
-    that can return a part of something long (`file_read`) sizes the part to it
-    and ends with the call that returns the rest.
+    has room for, a digit counting as four (the tokenizers of the small models
+    make a token of each), present when the model's context window is known.
+    A tool that can return a part of something long (`file_read`) sizes the
+    part to it and ends with the call that returns the rest.
 
 ## Returning files to the user (resources)
 

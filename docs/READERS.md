@@ -27,7 +27,8 @@ WHOLE TEXT: /home/me/myagent/workspace/.read/casi-3f2a9c01d4.txt = a file for ot
   follows when it is not the whole file; notes from the reader come next
   (`Transcript:`, `No text found in the picture.`).
 - The part is sized to the room the model's context has left
-  (`MYAGENT_RESULT_CHARS`, half the free room; 18,000 characters when the
+  (`MYAGENT_RESULT_CHARS`, half the free room, a digit counting as four
+  characters as it costs a small model a token; 18,000 characters when the
   window is unknown), so a 4B model on 16k and a large one on 200k both get
   as much as they can use, and neither a cut it cannot see. A file that fits
   comes whole, with nothing else; a longer one comes as far as it fits.

@@ -99,7 +99,7 @@ _MAX_TOKENS_LIMIT_RE = re.compile(r"max_tokens:\s*(\d+)\s*>\s*(\d+)")
 # every turn re-pays the 400 that discovers the truth.
 _CTX_CAPS: dict[tuple[str, str], int] = {}
 
-# How badly `len // 4` under-counts THIS model's tokenizer, learned the same way
+# How badly _text_tokens under-counts THIS model's tokenizer, learned the same way
 # and memoized beside it. A `pdftotext -layout` dump costs far more than 4 chars
 # per token (measured 1.135 on a service-manual payload), and the estimate is
 # what both the fit decision and the UI gauge are made of — an optimistic one
@@ -113,7 +113,7 @@ _TOKEN_RATIOS: dict[tuple[str, str], float] = {}
 _RATIO_MAX = 2.0
 # Where a model starts before anything has been learned about it. NOT 1.0: unlike
 # _MAX_TOKENS_CAPS, which has no way to know a ceiling before being refused, the
-# under-count here is a known property of the len//4 heuristic on anything that
+# under-count here is a known property of the 4-chars heuristic on anything that
 # is not plain English prose. Measured on this corpus (Italian questions over
 # `pdftotext -layout` service manuals): 13303 estimated cost 19413 real, and
 # 11692 cost 17106 — a factor of 1.46 both times, with 1.17 on a lighter payload.
@@ -125,6 +125,12 @@ _RATIO_MAX = 2.0
 # believe. 1.15 is deliberately below every value observed: too high wastes
 # context, and being wrong in that direction is not self-correcting.
 _RATIO_FLOOR = 1.15
+
+
+def _text_tokens(text: str) -> int:
+    """The estimate of one text (see LLMProvider._estimate_tokens)."""
+    return (len(text) + 3 * sum(map(text.count, "0123456789"))) // 4 + 1
+
 
 # A context overflow NAMES both numbers, which is what makes it recoverable.
 # llama.cpp: "request (17450 tokens) exceeds the available context size (16384
@@ -376,21 +382,29 @@ class LLMProvider:
 
     @staticmethod
     def _estimate_tokens(content) -> int:
-        """Rough token estimate: ~4 chars per token for English/Italian.
-        Handles multimodal content lists (text parts + fixed cost per image)."""
+        """Rough token estimate: ~4 chars per token, and a token for each digit.
+        Handles multimodal content lists (text parts + fixed cost per image).
+
+        Digits apart because the tokenizers of the small local models (Qwen,
+        Gemma) split a number into its digits. Measured with Qwen3.5 4B,
+        2026-12-22: a sheet of names and amounts cost 1.98 times len/4,
+        Italian prose 1.25, tool schemas 1.15; with the digits counted 1.18,
+        1.16 and 1.13, all near _RATIO_FLOOR. Before, a sheet given half the
+        free room took 83 % of it. A tokenizer that groups digits is
+        over-counted: the safe side. file_read's cost() is the same rule."""
         if isinstance(content, list):
             total = 0
             for part in content:
                 if not isinstance(part, dict):
                     continue
                 if part.get("type") == "text":
-                    total += len(part.get("text", "")) // 4 + 1
+                    total += _text_tokens(part.get("text", ""))
                 elif part.get("type") == "image_url":
                     total += 512  # rough placeholder cost for an image
             return total
         if not isinstance(content, str):
             return 0
-        return len(content) // 4 + 1
+        return _text_tokens(content)
 
     @classmethod
     def is_tool_scaffolding(cls, m: dict) -> bool:
@@ -437,7 +451,7 @@ class LLMProvider:
                 continue
             was = self._estimate_tokens(content)
             keep = max(0, min(was, budget - (total - was)))
-            head = content[:keep * 4] if keep else ""
+            head = content[:keep * len(content) // was] if keep else ""
             # A cut that saves almost nothing still DECLARES itself, which reads
             # as "there was more" on a result that is in fact complete. Skip it
             # and let the next (older) message carry the reduction.
@@ -486,7 +500,7 @@ class LLMProvider:
                     break  # multimodal content (images) — do not slice
                 content_tokens = self._estimate_tokens(content)
                 if content_tokens > available:
-                    max_chars = available * 4
+                    max_chars = available * len(content) // content_tokens
                     truncated = content[:max_chars]
                     # Cut at last sentence/paragraph boundary
                     for sep in ["\n\n", "\n", ". ", ", "]:
