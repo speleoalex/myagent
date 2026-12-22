@@ -215,7 +215,7 @@ Worth knowing:
 ## Voice notes: size and first run
 
 Transcription runs through the bundled audio reader (`server/readers/audio`,
-via `app/speech.py`, the same path as the chat's microphone and the `read`
+via `app/speech.py`, the same path as the chat's microphone and the `file_read`
 tool), in a **subprocess** of its own with a timeout. That matters: the Whisper
 runtime is a heavy native library, and a crash inside it would otherwise take
 down every chat in the agent's process.

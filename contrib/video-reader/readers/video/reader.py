@@ -275,7 +275,7 @@ def read(path: Path, ctx) -> Document:
     else:
         notes.append("The text on screen is not read: OCR is not installed (tesseract).")
     if len(sections) == 1:
-        # A title is how `more` picks one of several parts, and the read tool
+        # A title is how `more` picks one of several parts, and the file_read tool
         # prints a lone part's title after the summary ("1 sheet "Costi"").
         sections[0].title = ""
     return Document(kind="video", sections=sections, unit="part", summary=summary,

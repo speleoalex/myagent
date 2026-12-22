@@ -4,7 +4,7 @@ satellite and Telegram voice notes, through the connectors plugin), and from
 text for the chat's spoken replies (``POST /api/chat/speak``).
 
 The transcription is the audio reader's (``transcribe`` in
-``readers/audio/reader.py``, the one the ``read`` tool uses), run as
+``readers/audio/reader.py``, the one the ``file_read`` tool uses), run as
 ``readerkit.py --serve``: a process of its own that keeps whisper loaded
 between messages. Its own, because faster-whisper sits on a heavy native
 library (ctranslate2), and a segfault in the server process would take down
@@ -111,7 +111,7 @@ async def _ask_worker(tool_registry, request: dict) -> dict:
 
 async def _start_worker(tool_registry) -> asyncio.subprocess.Process:
     """``readerkit.py --serve``, with the tools' environment: it runs the
-    audio reader the ``read`` tool would pick, a user's included. Its stderr
+    audio reader the ``file_read`` tool would pick, a user's included. Its stderr
     is the server's: a crash shows in the server log. A session of its own,
     so a kill takes its ffmpeg too."""
     if not _SERVE.exists():

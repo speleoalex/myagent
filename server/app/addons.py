@@ -6,7 +6,7 @@ it brings::
 
     tools/<tool_id>/     a tool folder, as docs/TOOLS.md describes it
     skills/<skill_id>/   a skill folder (SKILL.md)
-    readers/<name>/      a reader of the ``read`` tool (reader.json, reader.py)
+    readers/<name>/      a reader of the ``file_read`` tool (reader.json, reader.py)
 
 Whatever else the directory holds (a README, a helper to run by hand) is not
 installed. Each folder is copied into the USER layer by

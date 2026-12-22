@@ -107,7 +107,7 @@ DEFAULT_TOOLS_DIR = APP_DIR / "tools"
 DEFAULT_SKILLS_DIR = APP_DIR / "skills"
 SKILLS_DIR = _runtime_dir("MYAGENT_SKILLS", "skills")
 
-# Readers: what turns each file format into text for the `read` tool and the
+# Readers: what turns each file format into text for the `file_read` tool and the
 # library (readers/readerkit.py). The same two-layer overlay again: a user
 # folder with the name of a bundled reader replaces it, and an extension the
 # user layer claims is its own. Never created here: absent = no user readers.

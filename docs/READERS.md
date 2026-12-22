@@ -1,6 +1,6 @@
-# Reading files: the `read` tool and its readers
+# Reading files: the `file_read` tool and its readers
 
-One tool reads every file an agent meets: `read(path, more?)`. It returns the
+One tool reads every file an agent meets: `file_read(path, more?)`. It returns the
 file as text, a part at a time, and ends with the calls that return the rest.
 What a format becomes is decided by a **reader**, a small folder with the code
 for that format. MyAgent ships readers for the common formats; a new one is a
@@ -19,7 +19,7 @@ Shown: sheet 1 "Dati" to sheet 4 "Lungo" (rows 1-1201, 2 columns) up to row 37.
 3: 2026-12-08 | 14:30 | 1234.5 | da creare [yellow]
 ...
 
-MORE: read(path="casi.xlsx", more="sheet 4 row 38")
+MORE: file_read(path="casi.xlsx", more="sheet 4 row 38")
 WHOLE TEXT: /home/me/myagent/workspace/.read/casi-3f2a9c01d4.txt = a file for other tools
 ```
 
@@ -154,7 +154,7 @@ Test it the way the agent calls it:
 ```bash
 cd ~/myagent/workspace
 echo '{"path": "book.epub"}' | ~/myagent/bin/server/.venv/bin/python \
-    ~/myagent/bin/server/tools/file_management/read/read.py
+    ~/myagent/bin/server/tools/file_management/file_read/file_read.py
 ```
 
 (`server/` of the checkout for `install.sh --dev`.) Add `"more": "..."` to try
@@ -164,13 +164,13 @@ a part or a view.
 
 `/myagent-readers <format> <a file of it>` in the chat, or the request in your
 own words: the manager reads the closest shipped reader, writes the two files
-into `~/myagent/readers/<name>/`, and calls `read` on the file until the text
-comes out. It says the reader works only after a `read` in that turn returned
+into `~/myagent/readers/<name>/`, and calls `file_read` on the file until the text
+comes out. It says the reader works only after a `file_read` in that turn returned
 the file's text.
 
 ## Trust
 
-A reader is code that runs at every `read` of a file it claims, as the user
+A reader is code that runs at every `file_read` of a file it claims, as the user
 the server runs as, inside the calling agent's [sandbox](SECURITY.md#sandboxed-agents)
 when it has one (where `~/myagent/readers` is read-only). Treat a reader like
 a tool: keep only the ones you wrote or trust, as with any add-on.

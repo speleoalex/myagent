@@ -1,7 +1,7 @@
 """The readers seen from the server: which ones there are, which extensions
 each one reads, and removing one of the user's.
 
-The readers themselves are run only by the ``read`` tool, in its own process
+The readers themselves are run only by the ``file_read`` tool, in its own process
 (``server/readers/readerkit.py``): a user reader is code, and the server never
 imports it. From the kit the server uses only the discovery, which reads the
 ``reader.json`` files, so the page and the tool cannot disagree on which

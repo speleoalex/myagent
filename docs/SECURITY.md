@@ -67,7 +67,7 @@ Two consequences are easy to miss:
   to Coder and System Administrator, which do. What an agent can reach is its
   own tools plus those of every agent it may call, and the same holds for an
   agent allowed to schedule tasks for others.
-- **Reading is not confined either.** `read` reads every file the server
+- **Reading is not confined either.** `file_read` reads every file the server
   user can read, `~/myagent/config/api_key` and the tools' saved settings
   included. `browse_web` can load pages served by this machine.
 
@@ -280,7 +280,7 @@ Only add servers you trust. See [MCP.md](MCP.md).
 `GET /api/files/{path}` serves workspace files read-only (it is how images and
 pages a tool delivered to the chat reach the browser). It sits behind the API
 key like the rest of `/api/`, and grants nothing the key holder could not
-already read through an agent with `read`. Every response carries
+already read through an agent with `file_read`. Every response carries
 `Content-Security-Policy: sandbox`, so a generated HTML page opened from there
 runs in an **opaque origin**: its scripts work, but it cannot read the UI's
 localStorage (where the browser keeps the API key) or make authenticated calls.

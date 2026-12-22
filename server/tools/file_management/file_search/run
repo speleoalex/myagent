@@ -2,7 +2,7 @@
 """Grep-like search over a folder tree. Prints LOCATORS, never file bodies.
 
 Two phases, exactly like library/local_search + local_read: this tool answers
-WHERE, read answers WHAT. The reason is measured, not stylistic — tool
+WHERE, file_read answers WHAT. The reason is measured, not stylistic — tool
 results are re-paid on every iteration of a turn and _truncate_messages never
 touches them, so dumping matched file bodies here would cost the model the same
 tokens over and over.
@@ -192,8 +192,8 @@ def clip(line):
 
 def render_path(abs_path, cwd):
     """R4: relative only when it resolves under the workspace — that is where
-    read lands a relative path. Absolute everywhere else, or the model
-    hands read something that cannot be found."""
+    file_read lands a relative path. Absolute everywhere else, or the model
+    hands file_read something that cannot be found."""
     if abs_path.startswith(cwd + os.sep):
         return os.path.relpath(abs_path, cwd)
     return abs_path
@@ -354,7 +354,7 @@ def main():
                     f'pattern="*.md" or a longer query, or raise limit (max {MAX_LIMIT}).')
     foot.append("Each path heads the matches found in that file, newest file first; "
                 "the numbers are its 1-based line numbers (':' matched, '-' context). "
-                "Open one with read.")
+                "Open one with file_read.")
     print("\n".join(out + foot + notes))
 
 

@@ -1,9 +1,9 @@
 #!/bin/sh
-# read launcher. The app's virtualenv first: faster-whisper (audio) lives
+# file_read launcher. The app's virtualenv first: faster-whisper (audio) lives
 # there. The readers themselves are stdlib, so the system python3 still reads
 # every other format when the venv is missing.
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PY="$MYAGENT_APP_DIR/.venv/bin/python"
 [ -x "$PY" ] || PY="$DIR/../../../.venv/bin/python"
 [ -x "$PY" ] || PY=python3
-exec "$PY" "$DIR/read.py"
+exec "$PY" "$DIR/file_read.py"

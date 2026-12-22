@@ -1,6 +1,6 @@
 # Video reader
 
-A reader for the `read` tool: with it, `read("talk.mp4")` returns what is said
+A reader for the `file_read` tool: with it, `file_read("talk.mp4")` returns what is said
 in the video and the text written on screen, and `more="frames"` shows frames
 of it in the chat. Without it the bundled Audio reader reads a video's sound
 only.
@@ -39,4 +39,4 @@ terminal, for a per-user install and a checkout in `~/src/myagent`:
 cd ~/myagent/bin/server && .venv/bin/python -m app.addons install --path ~/src/myagent/contrib/video-reader
 ```
 
-No restart: the next `read` of a video uses it.
+No restart: the next `file_read` of a video uses it.

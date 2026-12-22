@@ -413,19 +413,19 @@ class SystemPrompt:
     def _build_attachments_manifest(self, attachments: list[dict]) -> str:
         """List this turn's attachments with index, kind, name and workspace
         PATH, plus how to reach each: read inline (if it was sent inline), read
-        the file via a tool (read on its path), or forward to a
+        the file via a tool (file_read on its path), or forward to a
         sub-agent by index (call_agent's attachment_indices)."""
         vision = getattr(self.model_config, "supports_vision", True)
         audio_ok = getattr(self.model_config, "supports_audio", False)
         granted = self._granted_tools()
-        has_read = "read" in granted
+        has_read = "file_read" in granted
         has_call = "call_agent" in granted
 
         hints = ["Items marked 'inline' are already included in the message — "
                  "read them directly."]
         if has_read:
             hints.append("For an item marked 'file only' (audio, PDF, a binary "
-                         "document, or an image you can't see), call `read` "
+                         "document, or an image you can't see), call `file_read` "
                          "with its `path` to get the text or transcription.")
         if has_call:
             hints.append("You may forward one or more items to a sub-agent via "

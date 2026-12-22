@@ -12,7 +12,7 @@ forever).
 Security posture:
 
 - Read-only, GET only, whole workspace. The api_key holder can already read any
-  workspace file through an agent with ``read``; this route grants no new
+  workspace file through an agent with ``file_read``; this route grants no new
   reach, only a direct wire.
 - Path traversal: a lexical refusal of ``..``/absolute paths first (the path is
   attacker-influencable), then realpath containment under config.workspace_dir(). The

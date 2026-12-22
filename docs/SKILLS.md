@@ -118,7 +118,7 @@ to call it first, and Qwen3.5-4B loaded the web-page skill even for a Python
 script.
 
 When the skill's folder holds other files, the reply ends with the folder and
-their names. The agent needs `read` to open them.
+their names. The agent needs `file_read` to open them.
 
 A skill with `disable-model-invocation: true` is not in the list.
 

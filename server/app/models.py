@@ -454,7 +454,7 @@ class FolderConfig(BaseModel):
 
     Scope is deliberately narrow: this changes what ``local_search`` /
     ``local_read`` search when the call passes no ``path``, and nothing else.
-    It is NOT a second root for relative paths — ``read``/``file_write``
+    It is NOT a second root for relative paths — ``file_read``/``file_write``
     and the tool subprocess cwd all stay on the workspace, or reading
     "dati.txt" from here and writing "dati.txt" back would silently create a
     NEW file in the workspace while the model believes it edited the original.
@@ -622,16 +622,16 @@ class Agent(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def migrate_file_readers(cls, data):
-        """Back-compat: ``file_read`` and ``document_extract`` became the one
-        ``read`` tool (2026-12-22). A grant of either is a grant of ``read``,
-        lifted on read like the one above."""
+        """Back-compat: ``document_extract`` became part of the one
+        ``file_read`` tool (2026-12-22). A grant of it is a grant of
+        ``file_read``, lifted on read like the one above."""
         if not isinstance(data, dict):
             return data
         tools = data.get("tools")
-        if isinstance(tools, list) and READ_REPLACES & set(tools):
-            kept = [t for t in tools if t not in READ_REPLACES]
-            covered = {"read", "file_management/*", "*"} & set(kept)
-            data = {**data, "tools": kept if covered else [*kept, "read"]}
+        if isinstance(tools, list) and FILE_READ_REPLACES & set(tools):
+            kept = [t for t in tools if t not in FILE_READ_REPLACES]
+            covered = {"file_read", "file_management/*", "*"} & set(kept)
+            data = {**data, "tools": kept if covered else [*kept, "file_read"]}
         return data
 
     @field_validator("id")
@@ -640,8 +640,8 @@ class Agent(BaseModel):
         return _check_id(v)
 
 
-#: The tools the ``read`` tool replaced (Agent.migrate_file_readers).
-READ_REPLACES = frozenset({"file_read", "document_extract"})
+#: The tools ``file_read`` replaced (Agent.migrate_file_readers).
+FILE_READ_REPLACES = frozenset({"document_extract"})
 
 
 class ChatMessage(BaseModel):

@@ -1,4 +1,4 @@
-/* #/tools/readers — the readers of the read tool, one per file format
+/* #/tools/readers — the readers of the file_read tool, one per file format
  * (docs/READERS.md). Listed, not edited here: a reader is code, written by
  * hand, by MyAgent Manager or by an add-on. Yours can be deleted, which gives
  * their files back to the built-in readers.

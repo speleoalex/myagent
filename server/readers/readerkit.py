@@ -10,12 +10,12 @@ no install step, like the tools:
   by hand, by an agent, or by an add-on. It wins: a folder named like a
   bundled reader replaces it, and an extension it claims is its own.
 
-Kept OUT of the ``read`` tool's folder on purpose: editing a tool copies its
-leaf folder into the user layer, so code shared with another tool (the
-library reads Office files through here too) could not live there. That rule
+Kept OUT of the ``file_read`` tool's folder on purpose: editing a tool
+copies its leaf folder into the user layer, so code shared with another tool
+(the library reads Office files through here too) could not live there. That rule
 is what left three copies of the Office extractor in three tools.
 
-This module is imported by the ``read`` tool, by ``local_search`` and
+This module is imported by the ``file_read`` tool, by ``local_search`` and
 ``local_read`` (``full_text``), and run as ``readerkit.py --serve`` by the
 server's transcriber (``app/speech.py``). It is stdlib only: the library
 tools fall back to the system python when the app's venv is missing.
@@ -107,7 +107,7 @@ class View:
 class Document:
     """What a reader returns. ``unit`` names a section ("sheet", "page",
     "slide"; "" for a file that is one block of text) and ``block`` a numbered
-    block inside it ("row", "line"): the ``read`` tool builds its locators
+    block inside it ("row", "line"): the ``file_read`` tool builds its locators
     from these two words, so every reader is paged the same way."""
     kind: str
     sections: list[Section]

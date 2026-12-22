@@ -18,7 +18,7 @@ touches your data:
 ├── plugins/     # installed plugins — code, replaceable (see PLUGINS.md)
 ├── tools/       # your tools: the ones you (or the AI) create, your edits to the built-in ones, the ones of an add-on (see ADDONS.md)
 ├── skills/      # your skills (SKILL.md folders), your edits to the built-in ones, the ones of an add-on
-├── readers/     # your readers: file formats the read tool learns (see READERS.md); absent until you add one
+├── readers/     # your readers: file formats the file_read tool learns (see READERS.md); absent until you add one
 ├── library/     # your offline knowledge: Wikipedia ZIM archives + notes/documents
 ├── workspace/   # working directory for agents' file operations (+ _attachments/ scratch, _resources/ files shown in chat)
 ├── sessions/    # chat state: current, history, connector channels

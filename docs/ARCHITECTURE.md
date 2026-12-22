@@ -517,7 +517,7 @@ Each tool is a folder with two files:
 
 **Groups (categories)** — a subfolder of the tools dir *without* its own
 `tool.json` is a group: its subfolders are scanned as ordinary tools, one
-level deep (e.g. the bundled `file_management/` holds `read`,
+level deep (e.g. the bundled `file_management/` holds `file_read`,
 `file_write`, `file_edit`, `list_dir`, `file_search`, `file_append`,
 `make_dir`, `file_move`, `show_file`, `write_pdf`; `library/` holds `local_search` and `local_read`;
 `images/` holds `generate_image`, `edit_image` and `remove_background`;
@@ -1344,7 +1344,7 @@ answer. With `supports_audio` the recording is inlined as `input_audio`,
 converted to wav by ffmpeg (OpenAI and llama.cpp take wav or mp3 only), and
 the note adds that the recording wins over the transcript. Without it the
 recording is dropped from the turn, so it never appears in the attachment
-manifest as a file for `read` to transcribe a second time. The
+manifest as a file for `file_read` to transcribe a second time. The
 transcript is kept in every case: history, title, memory and the auto-router
 live on text, and the next turns re-read text, not audio. The session stores
 the flag, so the history marks the message and regenerating it runs it as voice

@@ -41,7 +41,7 @@ _REPEAT_TOOL_NUDGE_AT = 3
 # design limit: a model that fans out to more gets them in batches of this size.
 _DELEGATIONS_AT_ONCE = 4
 #: Share (%) of the turn's free room one result of a tool that sizes its own
-#: output may take (MYAGENT_RESULT_CHARS, read by the `read` tool). Half:
+#: output may take (MYAGENT_RESULT_CHARS, read by the `file_read` tool). Half:
 #: the turn still needs room to answer, and the result is demoted later.
 RESULT_SHARE = 50
 

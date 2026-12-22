@@ -145,7 +145,7 @@ Related tools can share a **group folder**: a subfolder of the tools dir
 ```text
 ~/myagent/tools/
 ├── file_management/        # group — no tool.json here
-│   ├── read/               #   tool.json + run, as usual
+│   ├── file_read/          #   tool.json + run, as usual
 │   ├── file_write/
 │   ├── file_edit/
 │   ├── list_dir/
@@ -290,7 +290,7 @@ file is mtime-cached and hot-reloaded like `tool.json`.
     `local_read` use it in place of the shared library when the call passes no
     `path` — and deliberately nothing more: it is **not** a second place to
     resolve relative paths, and it does not move the working directory. Two
-    roots for relative paths would mean `read("notes.md")` reading the
+    roots for relative paths would mean `file_read("notes.md")` reading the
     agent's folder while `file_write("notes.md")` creates a different file in
     the workspace, with nothing to tell the model apart.
 
@@ -307,11 +307,11 @@ file is mtime-cached and hot-reloaded like `tool.json`.
     the user's documents there, so the server refuses to export a remote one
     (`server/app/engine/embedding.py`), and a tool must treat their absence as
     "semantic search is off", never as an error.
-  - `MYAGENT_READERS` — the user's [readers](READERS.md), the formats `read`
+  - `MYAGENT_READERS` — the user's [readers](READERS.md), the formats `file_read`
     knows beyond the bundled ones.
   - `MYAGENT_RESULT_CHARS` — how many characters of result the calling turn
     has room for, present when the model's context window is known. A tool
-    that can return a part of something long (`read`) sizes the part to it
+    that can return a part of something long (`file_read`) sizes the part to it
     and ends with the call that returns the rest.
 
 ## Returning files to the user (resources)

@@ -1,4 +1,4 @@
-"""The readers of the ``read`` tool (app/readers.py) from the Tools area: the
+"""The readers of the ``file_read`` tool (app/readers.py) from the Tools area: the
 list, and deleting one of the user's. Readers are found by scanning at every
 read, so nothing here needs a restart, and there is no endpoint that writes
 one: a reader is code, written by hand, by an agent or by an add-on."""

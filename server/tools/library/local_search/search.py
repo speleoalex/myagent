@@ -351,7 +351,7 @@ def pdf_pages(path, deadline=None):
     local_read.
 
     Blank pages are KEPT in place: the index IS the printed page number, which
-    is what a ``p:`` id and the read tool's ``page`` both mean.
+    is what a ``p:`` id and the file_read tool's ``page`` both mean.
 
     Returns None when the text is not cached and *deadline* has passed (the
     caller reports the file as not searched), and [] when the PDF simply has
@@ -589,7 +589,7 @@ def chunks_for(path, rel, deadline=None, target=SEM_CHUNK_CHARS):
 
 # --------------------------------------------------------------------------- #
 # Office documents (.docx/.xlsx/.pptx) — read by the app's readers
-# (server/readers), the code the `read` tool runs, so a document yields one
+# (server/readers), the code the `file_read` tool runs, so a document yields one
 # text whichever tool opens it. Duplicated in ../local_read/read.py, kept equal by
 # tests/test_library_helpers_sync.py: `f/<relpath>#<line>` ids POINT into this
 # text, local_search mints them and local_read opens them. The readers are

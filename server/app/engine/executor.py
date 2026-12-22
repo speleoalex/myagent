@@ -105,7 +105,7 @@ class AgentExecutor(EarlierTurns, ContextFit, SystemPrompt, OfferedTools, Permis
         # it. 0 = not measured, no cap.
         self._turn_fit = 0
         # Tokens still free after the last payload was fitted: what a tool that
-        # sizes its own result (recall_conversation, read) takes a share of,
+        # sizes its own result (recall_conversation, file_read) takes a share of,
         # through room_chars().
         self.free_room = 0
         # What sub-agents reported in the PREVIOUS turns of this chat

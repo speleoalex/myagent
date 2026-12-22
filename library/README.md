@@ -110,7 +110,7 @@ the first search over a fresh folder pays for it once (measured: 7.7s for 108
 manuals, 0.01s afterwards).
 
 A **scanned** PDF has no text layer, so nothing in it is searchable — OCR it
-first (`ocrmypdf`, or the `read` tool, which OCRs a scan page by page).
+first (`ocrmypdf`, or the `file_read` tool, which OCRs a scan page by page).
 `local_search` names the PDFs it had to skip for this reason when it finds
 nothing, rather than letting them look like covered ground.
 
@@ -128,11 +128,11 @@ The older `.doc`, `.xls` and `.ppt` (pre-2007) are a different, non-ZIP format
 and are **not** searched. Convert them once — `libreoffice --headless
 --convert-to docx *.doc` — and drop the results in.
 
-The `read` tool reads them all, for a file you name by path instead of
+The `file_read` tool reads them all, for a file you name by path instead of
 searching for: the pre-2007 formats too, through LibreOffice, and the pictures
 embedded in a document (see [docs/READERS.md](../docs/READERS.md)).
 
-Images and audio are still not searched: have an agent `read` the file and
+Images and audio are still not searched: have an agent `file_read` the file and
 write the text into the library, then it behaves like any other note.
 
 ## Choosing what to take

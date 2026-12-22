@@ -275,7 +275,7 @@ def main():
                 f"ERROR: nothing was written — old_string does not appear in "
                 f"{path} ({len(lines)} lines), but ignoring indentation and "
                 f"spacing it would match in {len(near)} places: lines {where}.\n"
-                f"Read the file with read and copy the exact text of the one "
+                f"Read the file with file_read and copy the exact text of the one "
                 f"you mean, with enough lines around it to be unique.")
         anchors = probe_anchor(lines, old)
         extra = ""
@@ -286,7 +286,7 @@ def main():
             f"ERROR: nothing was written — old_string does not appear in {path} "
             f"({len(lines)} lines), not even ignoring indentation and spacing."
             f"{extra}\n"
-            f"Read the file with read and copy the exact text before retrying.")
+            f"Read the file with file_read and copy the exact text before retrying.")
 
     if len(hits) > 1 and not replace_all:
         where = ", ".join(str(line_of(text, h)) for h in hits[:10])

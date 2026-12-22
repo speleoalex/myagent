@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""read: any file as text, through the reader of its format.
+"""file_read: any file as text, through the reader of its format.
 
 The readers (server/readers and ~/myagent/readers, see readerkit.py) turn a
 file into numbered blocks grouped in sections; everything the model sees
@@ -162,7 +162,7 @@ def locator(doc, index: int, number: int | None, char: int = 0) -> str:
 
 
 def call(path_arg: str, more: str) -> str:
-    return (f"read(path={json.dumps(path_arg, ensure_ascii=False)}, "
+    return (f"file_read(path={json.dumps(path_arg, ensure_ascii=False)}, "
             f"more={json.dumps(more, ensure_ascii=False)})")
 
 

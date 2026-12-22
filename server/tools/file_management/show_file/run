@@ -8,7 +8,7 @@ The file must already exist: this tool shows files, it does not create them.
 The resource channel and GET /api/files have ONE root, the workspace (cwd of
 every tool). A file elsewhere (an absolute or ~ path, e.g. a page published in
 ~/public_html) is copied into _resources/ under a content-addressed name and
-the copy is shown: the agent could already read it with read, so this
+the copy is shown: the agent could already read it with file_read, so this
 grants no new reach, and the served root stays the workspace.
 
 An http(s) URL is not a file: it is passed through as a link, which the chat
