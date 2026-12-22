@@ -33,10 +33,6 @@ BUILTIN_DURATION = {46}
 # further along is a scattered cell, not a table: it is written with its
 # reference instead, never shifted.
 MAX_PAD = 1024
-# Rows of data that say what a sheet holds, shown when the sheet is too long
-# for the result: rows 21 to 1200 of a list tell a model nothing the first
-# twenty did not, and cost it the time to read them.
-SAMPLE_ROWS = 20
 # The 64 colors of the legacy indexed palette (ECMA-376 18.8.27).
 INDEXED = (
     "000000 FFFFFF FF0000 00FF00 0000FF FFFF00 FF00FF 00FFFF "
@@ -422,12 +418,10 @@ def read(path: Path, ctx) -> Document:
             size = (f"rows {rows[0][0]}-{rows[-1][0]}, {count(columns, 'column')}"
                     if rows else "empty")
             heading = f"## Sheet: {name}" if name else "## Sheet"
-            titles = header_rows(rows)
             sections.append(Section(
                 title=name, heading=heading + (" (hidden)" if hidden else ""),
                 size=size + (", hidden" if hidden else ""),
-                load=lambda r=rows: r, header_blocks=titles,
-                sample=titles + SAMPLE_ROWS))
+                load=lambda r=rows: r, header_blocks=header_rows(rows)))
     views = {}
     images = office_images_view(source)
     if images:

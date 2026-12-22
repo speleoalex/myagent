@@ -11,22 +11,15 @@ folder you add, that MyAgent Manager writes for you, or that an
 
 ```text
 casi.xlsx — spreadsheet, 4 sheets.
-Shown: sheets 1-4, not rows 22-1200 of sheet 4 "Lungo".
+Shown: sheet 1 "Dati" to sheet 4 "Lungo" (rows 1-1201, 2 columns) up to row 37.
 
 ## Sheet: Dati
 1: Report vendite dicembre
 2: Data | Ora | Importo | Note
 3: 2026-12-08 | 14:30 | 1234.5 | da creare [yellow]
 ...
-## Sheet: Lungo
-1: n | testo
-2: 1 | voce numero 1
-...
-21: 20 | voce numero 20
-NOT shown: rows 22-1200. Search them: read(path="casi.xlsx", more="<words>")
-1201: TOTALE | 7236.50
 
-MORE: read(path="casi.xlsx", more="sheet 4 row 22")
+MORE: read(path="casi.xlsx", more="sheet 4 row 38")
 WHOLE TEXT: /home/me/myagent/workspace/.read/casi-3f2a9c01d4.txt = a file for other tools
 ```
 
@@ -37,33 +30,28 @@ WHOLE TEXT: /home/me/myagent/workspace/.read/casi-3f2a9c01d4.txt = a file for ot
   (`MYAGENT_RESULT_CHARS`, half the free room; 18,000 characters when the
   window is unknown), so a 4B model on 16k and a large one on 200k both get
   as much as they can use, and neither a cut it cannot see. A file that fits
-  comes whole, with nothing else.
-- A file that does not fit comes as an overview: a section of alike blocks
-  (the rows of a sheet, of a CSV) shows its column titles, its first twenty
-  rows and its last one (where the totals usually are), and the sections
-  after it are still shown. A sheet asked by name is shown the same way, and
-  alone. Prose (a PDF, a Word file) is shown as far as it fits, and a page
-  asked by number reads on into the next ones. A row asked (`row 200`) pages
-  through the rest.
-- Words in `more` that name no part are searched for in the whole file
-  (`more="Rossi Marta"`, or `find Rossi Marta`): the blocks that contain them
-  come back, each under its sheet or page and the column titles, so row 1100
-  of a list is reached by what it says, not by paging to it. Case and accents
-  do not count; when no block has all the words, the ones with the most come
-  back, said as such, and a search that finds nothing lists what `more`
-  takes. The search is offered where the rows are left out (`NOT shown:` in
-  the body) and, for a file paged through, by a `FIND:` line at the end.
+  comes whole, with nothing else; a longer one comes as far as it fits.
+- A section asked by its name (`more="Costi"`) is that section alone; one
+  asked by number (`page 12`) reads on into the next ones.
 - `MORE:` is the exact next call. `OTHER SHEETS:` (pages, slides…) lists the
   parts not shown, `ALSO:` the views the file offers besides its text.
-- `WHOLE TEXT:` is the whole text as a file in the workspace (`.read/`, kept
-  seven days), for the tools that work on files: a script that sums a column,
-  `grep`. Named only by the first call, and not for a file that is text
-  already or whose pages need OCR (written once per version of the file).
+- `WHOLE TEXT:` is the whole text of a file that did not fit, as a file in
+  the workspace (`.read/`, kept seven days), for the tools that work on
+  files: a script that sums a column, `grep`. Named only by the first call,
+  and not for a file that is text already or whose pages need OCR (written
+  once per version of the file).
+- Words in `more` that name no part are searched for in the whole file
+  (`more="Rossi Marta"`, or `find Rossi Marta`): the blocks that contain
+  them come back, each under its sheet or page and the column titles. Case
+  and accents do not count; when no block has all the words, the ones with
+  the most come back, said as such, and a search that finds nothing lists
+  what `more` takes.
 - `more` is one free-text parameter, read leniently: `sheet 2`, `sheet Costi`,
   `page 12-14`, `row 200`, `line 1500`, `char 30000`, `frames 1:20`, the
-  words to find, in English or Italian. One parameter because a small model fills one field
-  reliably and a dozen optional ones badly; a large one loses nothing, since
-  every value it may want is spelled out in the result it just read.
+  words to find, in English or Italian. One parameter because a small model
+  fills one field reliably and a dozen optional ones badly; a large one loses
+  nothing, since every value it may want is spelled out in the result it just
+  read.
 - A file no reader knows is `NOT readable: no reader for .dat (binary, 2.9
   KB)`, a successful call with the reason, not an error to retry.
 
@@ -146,7 +134,7 @@ def read(path: Path, ctx) -> Document:
 | Piece | What it is |
 |---|---|
 | `Document(kind, sections, unit="", block="line", summary, notes, views)` | the file. `summary` goes on the first line, `notes` under it. `unit` names a section (`"page"`, `"sheet"`) and `block` a numbered block inside one (`"row"`): the locators of `more` and of `MORE:` are built from these two words, so every format pages the same way |
-| `Section(title, heading, size, load, header_blocks, sample, slow)` | a page, a sheet, a slide; a file that is one text is one untitled section. `load()` returns the numbered blocks `[(n, text)]` and runs only when the section is shown: page 120's OCR is not done to read page 1. `header_blocks` are repeated above a part that starts mid-section (the column titles of a sheet). `sample` = how many leading blocks say what the section holds when its blocks are alike: a section too long for the result is shown up to there and its last block (0 = prose, shown as far as it fits). `slow` = loading it costs minutes (an OCR), so the whole text is not written out just to name it |
+| `Section(title, heading, size, load, header_blocks, slow)` | a page, a sheet, a slide; a file that is one text is one untitled section. `load()` returns the numbered blocks `[(n, text)]` and runs only when the section is shown: page 120's OCR is not done to read page 1. `header_blocks` are repeated above a part that starts mid-section (the column titles of a sheet). `slow` = loading it costs minutes (an OCR), so the whole text is not written out just to name it |
 | `View(description, run)` | something offered besides the text, named in `ALSO:`. `run(ctx, rest)` returns the result, or `(text, more)` when there is a next part |
 | `ctx.cached(path, kind, compute)` | `compute()` once per version of the file, its string kept in `$MYAGENT_STATE_DIR/cache` |
 | `ctx.scratch(path, kind)` | an empty folder for what the reader extracts |

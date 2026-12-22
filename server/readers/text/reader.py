@@ -5,10 +5,9 @@ from readerkit import count, Document, ReaderError, Section, lines
 
 # Read at most this much: a 2 GB log is not read whole to show its first page.
 MAX_BYTES = 50_000_000
-# A table in text: its first line names the columns, and a long one is shown
-# as that line and a sample of rows, like a sheet (the read tool's overview).
+# A table in text: its first line names the columns, repeated above a part
+# that starts further down, like the column titles of a sheet.
 TABLES = {".csv", ".tsv"}
-SAMPLE_ROWS = 20
 
 
 def read(path: Path, ctx) -> Document:
@@ -27,8 +26,6 @@ def read(path: Path, ctx) -> Document:
     if text.endswith("\n"):
         text = text[:-1]
     numbered = lines(text)
-    table = path.suffix.lower() in TABLES
-    section = Section(load=lambda: numbered, header_blocks=1 if table else 0,
-                      sample=1 + SAMPLE_ROWS if table else 0)
-    return Document(kind="text", sections=[section],
+    titles = 1 if path.suffix.lower() in TABLES else 0
+    return Document(kind="text", sections=[Section(load=lambda: numbered, header_blocks=titles)],
                     summary=f"text, {count(len(numbered), 'line')}", notes=notes)

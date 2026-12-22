@@ -52,8 +52,6 @@ VIEW_ALIASES = {"image": "images", "picture": "images", "pictures": "images",
 FIND_WORDS = ("find", "search", "grep", "cerca", "trova")
 RANGE = r"(\d+)(?:\s*(?:-|–|\.\.|to|a)\s*(\d+))?"
 MAX_LISTED = 30
-# How many sampled sections get their own MORE line.
-MAX_SAMPLED_CALLS = 3
 
 
 def fail(message: str) -> None:
@@ -71,19 +69,6 @@ class Request:
     def __init__(self, section=0, block=None, char=0, section_end=None, block_end=None):
         self.section, self.block, self.char = section, block, char
         self.section_end, self.block_end = section_end, block_end
-
-    @property
-    def overview(self) -> bool:
-        """No row asked: the file or a section as a whole, which may come as
-        a sample. A row asked is paging, and pages."""
-        return self.block is None and not self.char
-
-
-def alone(doc, index: int) -> int | None:
-    """Where a part asked by section stops: at the section when its blocks
-    are alike (sheet "Dati" is that sheet, not the three after it, which
-    cost a small model forty seconds), else nowhere (page 12 reads on)."""
-    return index if doc.sections[index].sample else None
 
 
 def valid_values(doc) -> str:
@@ -104,9 +89,12 @@ def parse_more(doc, more: str) -> Request | None:
     low = text.lower()
     if not low:
         return Request()
+    # A section asked by its name is that section: sheet "Dati" is not the
+    # three sheets after it too, which cost a small model forty seconds. One
+    # asked by number reads on (page 12, then 13).
     for i, section in enumerate(doc.sections):
         if section.title and section.title.lower() == low:
-            return Request(section=i, section_end=alone(doc, i))
+            return Request(section=i, section_end=i)
     req = Request()
     m = re.search(rf"(?:^|\s)(?:{_words(CHAR_WORDS)})s?\s*(\d+)$", low)
     if m:
@@ -126,8 +114,7 @@ def parse_more(doc, more: str) -> Request | None:
         if not 1 <= first <= len(doc.sections):
             raise ValueError(f"{doc.unit or 'part'} {first} does not exist")
         req.section = first - 1
-        req.section_end = (min(last, len(doc.sections)) - 1 if last
-                           else alone(doc, first - 1) if req.block is None else None)
+        req.section_end = min(last, len(doc.sections)) - 1 if last else None
         return req
     if m and req.block is None:
         # A bare number in a file of one section: a line, a row.
@@ -142,7 +129,7 @@ def parse_more(doc, more: str) -> Request | None:
         return None
     req.section = found[0]
     if req.block is None:
-        req.section_end = alone(doc, found[0])
+        req.section_end = found[0]
     return req
 
 
@@ -183,16 +170,14 @@ class Part:
     """What render() showed: ``first``/``last`` are (section, block number),
     ``chars`` the (from, to, of) characters when one block was cut,
     ``next_more`` the value that reads on (None at the end of the file or of
-    the asked range), ``whole`` the sections shown from start to end,
-    ``sampled`` the ones shown as a sample: {section: (first, last block
-    left out)}."""
+    the asked range), ``whole`` the sections shown from start to end."""
 
     def __init__(self):
         self.body, self.first, self.last, self.next_more = "", None, None, None
-        self.chars, self.whole, self.sampled = None, [], {}
+        self.chars, self.whole = None, []
 
 
-def render(doc, req: Request, budget: int, search: str = "") -> Part:
+def render(doc, req: Request, budget: int) -> Part:
     room = max(budget - FRAME, MIN_BUDGET // 2)
     part = Part()
     out, used = [], 0
@@ -225,31 +210,10 @@ def render(doc, req: Request, budget: int, search: str = "") -> Part:
             break
         out += lead
         used += lead_cost
-        # A section of alike blocks that does not fit is shown as a sample,
-        # and the sections after it still get their turn: filling the room
-        # with the first thousand rows of a list hid the other sheets and
-        # cost a small model a minute to read rows it had no use for.
-        # The last block comes too: where a sheet keeps its totals.
-        sample = None
-        if (req.overview and 0 < section.sample < len(blocks) - 1
-                and used + sum(len(text) + 1 for _, text in blocks) > room):
-            sample = section.sample
         while i < len(blocks):
             number, text = blocks[i]
             if req.block_end is not None and number is not None and number > req.block_end:
                 break
-            if sample is not None and i == sample:
-                left = [n for n, _ in blocks[i:-1] if n is not None]
-                if left:
-                    part.sampled[s] = (left[0], left[-1])
-                    # Where the model looks, and as a call to copy: the
-                    # 4B paged on with MORE and never used a FIND line in
-                    # the tail (measured on the Orin, 2026-12-22).
-                    out.append(f"NOT shown: {doc.block}s {left[0]}-{left[-1]}. "
-                               f"Search them: {search}")
-                    used += len(out[-1]) + 1
-                i = len(blocks) - 1
-                continue
             skip = req.char if (req.char and i == begin and s == req.section) else 0
             size = len(text)
             text = text[skip:]
@@ -275,7 +239,7 @@ def render(doc, req: Request, budget: int, search: str = "") -> Part:
                 last = (s, number)
             i += 1
         else:
-            if begin == 0 and req.block_end is None and not req.char and s not in part.sampled:
+            if begin == 0 and req.block_end is None and not req.char:
                 whole.append(s)
         out.append("")
         used += 1
@@ -291,8 +255,6 @@ def shown_text(doc, part: Part) -> str:
         return ""
     if first is None:
         return "Shown: nothing."
-    if part.sampled:
-        return sampled_text(doc, part)
     if part.chars and first == last:
         start, end, size = part.chars
         where = f"{label(doc, first[0], False)}, " if doc.unit and len(doc.sections) > 1 else ""
@@ -310,21 +272,6 @@ def shown_text(doc, part: Part) -> str:
     if last[0] not in whole:
         end += f" up to {doc.block} {last[1]}"
     return f"Shown: {start} to {end}."
-
-
-def sampled_text(doc, part: Part) -> str:
-    """The Shown line of a part with sections shown as a sample."""
-    first, last = part.first[0], part.last[0]
-    if len(doc.sections) == 1:
-        (start, end), = part.sampled.values()
-        return f"Shown: all {doc.block}s but {start}-{end}."
-    span = f"{doc.unit}s {first + 1}-{last + 1}" if last > first else label(doc, first, False)
-    gaps = [f"{doc.block}s {start}-{end}" + (f" of {label(doc, s, False)}" if last > first else "")
-            for s, (start, end) in part.sampled.items()]
-    text = f"Shown: {span}, not {', '.join(gaps)}"
-    if part.next_more and last not in part.sampled and last not in part.whole:
-        text += f"; {label(doc, last, False)} only up to {doc.block} {part.last[1]}"
-    return text + "."
 
 
 def fold(text: str) -> str:
@@ -436,8 +383,7 @@ def main() -> None:
         if req is None:
             print(find(doc, path.name, more, budget, fallback=True))
             return
-        search = call(path_arg, "<words>")
-        part = render(doc, req, budget, search)
+        part = render(doc, req, budget)
     except ValueError as e:
         fail(f"{e}. Valid for {path.name}: {valid_values(doc)}.")
 
@@ -448,20 +394,16 @@ def main() -> None:
     shown = shown_text(doc, part)
     out = [header + ".", *([shown] if shown else []), *doc.notes, ""]
     out.append(part.body if part.body.strip() else "(no text)")
-    tail = [f"MORE: {call(path_arg, locator(doc, s, start))}"
-            for s, (start, _) in list(part.sampled.items())[:MAX_SAMPLED_CALLS]]
+    tail = []
     if part.next_more:
         tail.append(f"MORE: {call(path_arg, part.next_more)}")
-    if shown:
-        if not part.sampled:
-            tail.append(f"FIND: {search} = the {doc.block}s of the whole file that contain the words")
-        # Named once, by the call that says what the file is; a text file
-        # is its own whole text.
-        if (not more and doc.kind != "text"
-                and not any(section.slow for section in doc.sections)):
-            saved = ctx.text_file(path, doc.text)
-            if saved:
-                tail.append(f"WHOLE TEXT: {saved} = a file for other tools")
+    # Named once, by the call that says what the file is; a text file is its
+    # own whole text.
+    if (shown and not more and doc.kind != "text"
+            and not any(section.slow for section in doc.sections)):
+        saved = ctx.text_file(path, doc.text)
+        if saved:
+            tail.append(f"WHOLE TEXT: {saved} = a file for other tools")
     span = range(part.first[0], part.last[0] + 1) if part.first else ()
     others = [i for i, s in enumerate(doc.sections)
               if s.title and i not in part.whole and i not in span]

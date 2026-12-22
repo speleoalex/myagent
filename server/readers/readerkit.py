@@ -76,10 +76,6 @@ class Section:
     # starts in the middle of the section: row 138 of a contact list means
     # nothing without the line that says which column is the phone.
     header_blocks: int = 0
-    # How many leading blocks say what the section holds, when its blocks are
-    # alike (the rows of a sheet): a section too long for the result is shown
-    # up to here and searched for the rest. 0 = prose, shown as far as it fits.
-    sample: int = 0
     # Loading it costs minutes (the OCR of a scanned page): the whole text of
     # the file is not written out just to name it.
     slow: bool = False
