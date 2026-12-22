@@ -37,8 +37,10 @@ stretched the same way, and the next x, y are pixels of that picture. The same
 hit none of them on the whole screen. Any other action shows the whole screen
 again.
 
-Each action's picture is compared with the last one taken. When nothing
-changed, the answer says so before the picture.
+Each action's picture is compared with the turn's last one, or, for the
+turn's first action, with the screen just before it. When nothing changed,
+the answer says so before the picture; typing that shows nowhere is not OK,
+and the answer says how to choose the field.
 When the page moved under a click, the ring is on what was clicked, where it
 is now (``_followed``).
 
@@ -111,6 +113,16 @@ STEADY_SHARE, STEADY_MAX = 0.001, 6.0
 # picture lives one round). DeepSeek clicked an address bar five times, each
 # picture like the one before, and typed the new address after the old one.
 UNCHANGED = "the screen did not change"
+# Typing that shows nowhere went to no field. Qwen3.5 4B, asked to type an
+# address in a browser's bar, typed it with no field chosen first, every run.
+# Told only UNCHANGED, it typed again or pressed Return: 0 of 5. Told to give
+# the field's target, it described the bar ("barra degli indirizzi"), text
+# found nowhere on the screen: 0 of 5. Told x, y, its y fell 30 to 70 below
+# the 28 px bar: 0 of 5. Told the key, ctrl+l, after an OK: 3 of 10, the
+# rest read OK as done and answered, or pressed Return without typing again.
+# A password prompt that does not echo is the case this misreads.
+UNTYPED = ("NOT typed: " + UNCHANGED + ". A browser's address bar: key ctrl+l, then type. "
+           "Another field: type with its x, y")
 # The ring follows what was clicked when it moved: a page scrolling to the
 # section clicked carried Wikipedia's contents 100 px up, the ring sat on
 # «Culture» instead of «Economy», and Qwen3.5 4B, believing it had missed,
@@ -329,6 +341,21 @@ async def _lines(page) -> dict[tuple, list]:
     return lines
 
 
+def _action(arguments: dict) -> str:
+    """The action ``arguments`` ask for, also when they leave it out."""
+    action = arguments.get("action")
+    if action:
+        return str(action)
+    # Qwen3.5 4B left the action out, 30 calls running: x, y with a
+    # description in text, which means a click; or only text ("ctrl+alt+t",
+    # "discover"), where a silent look let it believe the key was pressed.
+    if arguments.get("target") or arguments.get("x") is not None:
+        return "click"
+    if arguments.get("text"):
+        raise Refused("text needs action type or key")
+    return "look"
+
+
 def _screen_point(view: View, arguments: dict) -> tuple[int, int]:
     """``x``, ``y``, pixels of the picture of ``view``, as a point of the
     screen."""
@@ -351,6 +378,16 @@ class DesktopConnector(DeviceConnector):
     # The screen of the model's last picture: what the next action changes.
     _frame: Image.Image | None = None
 
+    async def device(self, agent):
+        """A turn's tools. Its model has seen no picture yet (one lives a
+        round), so its x, y are of the whole screen, and the screen may have
+        changed since the last picture: the first action measures what it
+        changes from the screen as it is."""
+        tools = await super().device(agent)
+        if tools:
+            self._view = self._frame = None
+        return tools
+
     async def _offered_tools(self) -> list:
         if not self.binding.url:
             return []
@@ -370,15 +407,20 @@ class DesktopConnector(DeviceConnector):
                 view = self._view or whole
                 if view[0] + view[2] > session.width or view[1] + view[3] > session.height:
                     view = whole  # the screen's size changed since
-                before = self._frame if self._frame is not None and self._frame.size == whole[2:] else None
+                action = _action(arguments)
+                if action != "look" and (self._frame is None or self._frame.size != whole[2:]):
+                    # krfb's picture before a repaint can be hours old.
+                    await self._repaint(session)
+                    self._frame = await self._look(session)
+                before = self._frame
                 # A refused call shows no picture: the model still has the last one.
-                action, point, self._view = await self._act(session, arguments, view)
+                point, self._view = await self._act(session, action, arguments, view)
                 await self._repaint(session)
                 frame = self._frame = await self._look(session)
                 answer = {}
-                if before is not None and action != "look":
+                if action != "look":
                     if _changed(before, frame) <= STEADY_SHARE:
-                        answer["result"] = UNCHANGED
+                        answer["result"] = UNTYPED if action == "type" else "OK\n" + UNCHANGED
                     elif point and action not in ("scroll", "drag"):
                         point = _followed(before, frame, point)
                 return {**answer, "image": _data_uri(frame, self._view or whole, point)}
@@ -389,31 +431,18 @@ class DesktopConnector(DeviceConnector):
             # password and a computer switched off call for different answers.
             return {"error": str(e)}
 
-    async def _act(self, session: rfb.Session, arguments: dict,
-                   view: View) -> tuple[str, tuple[int, int] | None, View | None]:
-        """Do what ``arguments`` ask, their points in the picture of ``view``,
-        then give the screen time to show it. The action done, the screen
-        point it acted at if it pointed, and the view of the next picture
-        (None: the whole screen)."""
-        action = arguments.get("action")
+    async def _act(self, session: rfb.Session, action: str, arguments: dict,
+                   view: View) -> tuple[tuple[int, int] | None, View | None]:
+        """Do ``action`` as ``arguments`` ask, their points in the picture of
+        ``view``, then give the screen time to show it. The screen point it
+        acted at if it pointed, and the view of the next picture (None: the
+        whole screen)."""
         text = str(arguments.get("text") or "")
-        if not action:
-            # Qwen3.5 4B left the action out, 30 calls running: x, y with a
-            # description in text, which means a click; or only text
-            # ("ctrl+alt+t", "discover"), where a silent look let it believe
-            # the key was pressed.
-            if arguments.get("target") or arguments.get("x") is not None:
-                action = "click"
-            elif text:
-                raise Refused("text needs action type or key")
-            else:
-                action = "look"
         pointed = bool(arguments.get("target")) or arguments.get("x") is not None
         if action == "look":
             if not pointed:
-                return action, None, None
-            return action, None, _zoom(view, await self._aim(session, arguments, view),
-                                       (session.width, session.height))
+                return None, None
+            return None, _zoom(view, await self._aim(session, arguments, view), (session.width, session.height))
         point = None
         if action in CLICKS:
             button, times = CLICKS[action]
@@ -451,7 +480,7 @@ class DesktopConnector(DeviceConnector):
         else:
             raise Refused(f"unknown action {action!r}")
         await asyncio.sleep(SETTLE)
-        return action, point, None
+        return point, None
 
     async def _aim(self, session: rfb.Session, arguments: dict, view: View) -> tuple[int, int]:
         """The screen point an action aims at: its ``target`` read in the

@@ -596,10 +596,14 @@ Once the tool has clicked, the pointer steps aside and back before each
 picture: the move makes the VNC server send a fresh one.
 
 The model sees one picture at a time, so the tool compares each with the one
-before. An action that changed nothing says so before the picture: a cloud
-model clicked an address bar five times, every picture like the last, then
-typed the new address after the old one. When a click moves the page under
-it, a section that opens and pushes the rest down, the ring follows what was
+before (for a turn's first action, with the screen just before it). An action
+that changed nothing says so before the picture: a cloud model clicked an
+address bar five times, every picture like the last, then typed the new
+address after the old one. Typing that shows nowhere is answered `NOT typed`,
+with how to choose the field: a small model typed an address with no field
+chosen at the start of every turn, and with this answer it goes through
+`ctrl+l` to the browser's address bar. When a click moves the page under it,
+a section that opens and pushes the rest down, the ring follows what was
 clicked: left where the click was, it marked the next link, and a small model
 typed that link's name.
 

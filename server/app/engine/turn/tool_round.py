@@ -162,6 +162,11 @@ class ToolRound:
             if not self._is_gate_call(tc):
                 turn.total_tool_calls += 1
 
+            # What a device says with its picture, unless only OK, is read
+            # again after the picture: the model reads the picture last, and
+            # Qwen3.5 4B, told "NOT typed" before it, described the page and
+            # stopped.
+            said = result.partition("\n[[resource:")[0]
             # Resource markers come out HERE, before the result flows
             # anywhere: the model (and the text protocol's replay) sees the
             # short note, the UI gets {path, mime, title, size} on the step.
@@ -170,7 +175,7 @@ class ToolRound:
                 result, config.workspace_dir(), unattended=self.unattended
             )
             if self._device_tools.get(func_name) == "image":
-                turn.round_images += step_resources
+                turn.round_images += [dict(item, said=said if said != "OK" else "") for item in step_resources]
 
             # A call whose answer may change stays runnable until it gets the
             # same answer twice: that is the loop, not the world changing.
@@ -346,7 +351,8 @@ class ToolRound:
     @staticmethod
     def _image_parts(resources: list[dict]) -> list[dict]:
         """The pictures among a tool's resources as content parts, read back
-        from the workspace where the resource channel left them."""
+        from the workspace where the resource channel left them, each followed
+        by what its tool said with it."""
         parts = []
         for item in resources:
             try:
@@ -355,6 +361,8 @@ class ToolRound:
                 continue
             url = f"data:{item['mime']};base64,{base64.b64encode(raw).decode()}"
             parts.append({"type": "image_url", "image_url": {"url": url}})
+            if item.get("said"):
+                parts.append({"type": "text", "text": item["said"]})
         return parts
 
     def _result_notes(self, turn: TurnState, func_name: str, func_args: dict,

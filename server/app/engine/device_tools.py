@@ -138,14 +138,15 @@ def _result_text(tool: str, answer: dict) -> str:
     # "[[" opens a resource marker: a device must not be able to write one.
     text = clean_text(answer.get("result"), RESULT_LIMIT).replace("[[", "[ [")
     if answer.get("image"):
-        return _image_result(tool, answer["image"], text)
+        return _image_result(tool, answer["image"], text or "OK")
     return text or "OK"
 
 
-def _image_result(tool: str, data_uri: str, note: str = "") -> str:
+def _image_result(tool: str, data_uri: str, outcome: str) -> str:
     """Store the picture and hand it to the resource channel: the user sees
-    what the device sent, the turn shows it to the model, after ``note``
-    (what the device says about it: a desktop whose screen did not change)."""
+    what the device sent, the turn shows it to the model, after ``outcome``
+    (the device's own, as for a text answer: a desktop's typing that shows
+    nowhere is no OK)."""
     header, _, encoded = data_uri.partition(",")
     mime = header[5:].split(";", 1)[0] if header.startswith("data:") else ""
     if mime not in _IMAGE_EXT or len(encoded) > IMAGE_LIMIT * 4 // 3:
@@ -157,4 +158,4 @@ def _image_result(tool: str, data_uri: str, note: str = "") -> str:
     path = store_resource(raw, tool + _IMAGE_EXT[mime], "image")
     if not path:
         return "ERROR: the image could not be stored"
-    return "OK\n" + (note + "\n" if note else "") + resource_channel.marker(path, mime, tool)
+    return outcome + "\n" + resource_channel.marker(path, mime, tool)

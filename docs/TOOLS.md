@@ -604,8 +604,8 @@ The device declares, the server calls, the device answers:
    closed, so a client that replays the turn does not answer it again.
 3. **Answer.** `POST /api/chat/device-result/{id}` with `{result}`, `{image}`
    (a `data:image/...` URI, with an optional short `result` the model reads
-   before the picture) or `{error}`. No answer within a minute becomes
-   `ERROR: no answer`.
+   in place of `OK`, before the picture and again after it) or `{error}`. No
+   answer within a minute becomes `ERROR: no answer`.
 
 To add a tool to the chat page, add an entry to `DEVICE_TOOL_LIST` in
 `ui/lib/device-tools.js`: a definition for the model, `available()`,
