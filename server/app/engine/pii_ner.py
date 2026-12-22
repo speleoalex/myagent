@@ -1,18 +1,19 @@
-"""rizzo-pii-0.3B in this process: the "ner" method of app.engine.pii_detect.
+"""rizzo-pii in this process: the "ner" method of app.engine.pii_detect.
 
 A token classifier for personal data in Italian text (MIT, ModernBERT), run
 with onnxruntime and the tokenizers package, no torch. Its files are pinned
-and checked by sha256 while they download into config.PII_MODEL_DIR. Nothing
-is fetched unless the method is chosen in Settings -> Privacy or install.sh is
-told to (``--download`` below).
+and checked by sha256 while they download into config.PII_MODEL_DIR, and a
+file counts as there only if verified.json says it matched today's pin: a new
+pin can keep a file's size (the tokenizer did) and must still fetch it again.
+Nothing is fetched unless the method is chosen in Settings -> Privacy or
+install.sh is told to (``--download`` below).
 
-The model is a dynamic int8 quantization of the revision's onnx/model.onnx,
-published once as a release asset of MyAgent: the same findings as the
-1.2 GB original on our measure, 2-3 times faster, a quarter of the download.
-Quantizing needs the onnx package and about 6 GB of memory, which a small
-node has not; the result is deterministic, so a new REVISION means quantizing
-once (onnxruntime.quantization.quantize_dynamic, weight_type QInt8) and
-publishing a new asset. The release notes hold the command and the license.
+The model is rizzo-pii-0.3B with one tag more, SECRET (passwords, PINs, API
+keys, tokens): a fine-tune of ours, published on Hugging Face with its recipe
+until the official model has an equivalent tag. Its 22 other tags were
+trained to give what the original gives. The file downloaded is its int8
+quantization (onnx/model.int8.onnx in the same repository), the one the
+model card's scores on real text were measured with.
 """
 from __future__ import annotations
 
@@ -28,20 +29,18 @@ from app import config, heap
 
 log = logging.getLogger(__name__)
 
-REPO = "rizzoaiacademy/rizzo-pii-0.3B"
-REVISION = "c21b36ac2784f837737a408be9f5273ea48847e4"
+REPO = "speleoalex/rizzo-pii-0.3B-secret"
+REVISION = "e4d2a98e3fac5746704598716622dbf553f90691"
 _HF = f"https://huggingface.co/{REPO}/resolve/{REVISION}/"
-_RELEASE = ("https://github.com/speleoalex/myagent/releases/download/"
-            "rizzo-pii-0.3B-int8-c21b36a/rizzo-pii-0.3B-int8.onnx")
 MODEL = "model.int8.onnx"
 #: file in PII_MODEL_DIR -> (url, bytes, sha256)
 FILES = {
-    "config.json": (_HF + "config.json", 3137,
-                    "6b9d5bdd4a194d40fb40c53fdc302e225514cd7940d97f657c4082454ee7e91b"),
+    "config.json": (_HF + "config.json", 3945,
+                    "f6bf17ab591152ca531616b3e8120c5f165f8a72612d303fbf000e4b469b1ca3"),
     "tokenizer.json": (_HF + "tokenizer.json", 34363286,
-                       "a0ab5772a8c5450f45a66c95985d6df2205bf09449ba7ff7bb46de034eaa118a"),
-    MODEL: (_RELEASE, 308531918,
-            "2da2495b040f9df58941fb0443df5207384b02c695c2f2375db3a1b9ac2817d4"),
+                       "f34b44a6dc8a0eef651bfa10e8325057530152606a69d9c3b6ae02efb1558f0a"),
+    MODEL: (_HF + "onnx/model.int8.onnx", 371227928,
+            "c9ff5f02d31648e4e5715c91ba435eab2c08d4daa30860162fb509dda8f6e803"),
 }
 SIZE = sum(size for _, size, _ in FILES.values())
 
@@ -53,15 +52,24 @@ KINDS = {
     "CF": "TAXCODE", "PIVA": "VAT", "IBAN": "IBAN", "CREDITCARDNUMBER": "CARD",
     "EMAIL": "EMAIL", "TELEPHONENUM": "PHONE",
     "STREET": "ADDRESS", "BUILDINGNUM": "ADDRESS", "ZIPCODE": "ADDRESS",
+    "SECRET": "SECRET",
 }
 _ADDRESS = {"STREET", "BUILDINGNUM", "ZIPCODE"}
 _PLACE = {"CITY", "PROVINCE"}
 # What may sit between two parts of one address: "Via Roma 1, 16100 Genova (GE)".
 _JOIN = re.compile(r"[\s,.\-()]{0,4}")
+_QUOTES = "\"'`"
+_SECRET_LEAD = re.compile(r"_*[:=]")
 #: Below this probability a token is not an entity. From the measure in
 #: docs_local/PLAN-privacy.md.
 THRESHOLD = 0.5
-MAX_TOKENS = 8192
+#: Tokens the model reads at once, its own first and last included: what it
+#: was trained on. A longer piece is read in windows that overlap by
+#: _OVERLAP, never cut: the tokenizer's own truncation left the end of real
+#: pieces unread, one in 22 at the original's 768 tokens, one in seven at 512.
+WINDOW = 512
+_OVERLAP = 64
+_VERIFIED = "verified.json"     # file name -> the sha256 it was checked against
 
 _state = {"running": False, "done": 0, "error": None}
 _state_lock = threading.Lock()
@@ -85,9 +93,20 @@ def packages_ok() -> bool:
 
 
 def ready() -> bool:
-    return all((config.PII_MODEL_DIR / name).is_file()
-               and (config.PII_MODEL_DIR / name).stat().st_size == size
-               for name, (_, size, _) in FILES.items())
+    verified = _verified()
+    return all(_have(name, size, sha256, verified) for name, (_, size, sha256) in FILES.items())
+
+
+def _verified() -> dict:
+    try:
+        return json.loads((config.PII_MODEL_DIR / _VERIFIED).read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def _have(name: str, size: int, sha256: str, verified: dict) -> bool:
+    path = config.PII_MODEL_DIR / name
+    return verified.get(name) == sha256 and path.is_file() and path.stat().st_size == size
 
 
 def status() -> dict:
@@ -119,7 +138,7 @@ def download() -> None:
 
 def _fetch(name: str, url: str, size: int, sha256: str) -> None:
     target = config.PII_MODEL_DIR / name
-    if target.is_file() and target.stat().st_size == size:
+    if _have(name, size, sha256, _verified()):
         with _state_lock:
             _state["done"] += size
         return
@@ -136,6 +155,11 @@ def _fetch(name: str, url: str, size: int, sha256: str) -> None:
         part.unlink()
         raise ValueError(f"{name}: checksum mismatch")
     os.replace(part, target)
+    verified = _verified()
+    verified[name] = sha256
+    stamp = config.PII_MODEL_DIR / (_VERIFIED + ".part")
+    stamp.write_text(json.dumps(verified, indent=1))
+    os.replace(stamp, config.PII_MODEL_DIR / _VERIFIED)
 
 
 def _load():
@@ -148,6 +172,8 @@ def _load():
         str(config.PII_MODEL_DIR / MODEL), options,
         providers=["CPUExecutionProvider"])
     tokenizer = Tokenizer.from_file(str(config.PII_MODEL_DIR / "tokenizer.json"))
+    tokenizer.no_truncation()
+    tokenizer.no_padding()
     id2label = json.loads((config.PII_MODEL_DIR / "config.json").read_text())["id2label"]
     labels = [id2label[str(i)] for i in range(len(id2label))]
     return session, tokenizer, labels, {i.name for i in session.get_inputs()}
@@ -180,17 +206,10 @@ def _drop() -> None:
 
 
 def _find_one(text: str) -> list[tuple[str, str]]:
-    import numpy as np
     session, tokenizer, labels, inputs = _model
-    encoding = tokenizer.encode(text)
-    ids = encoding.ids[:MAX_TOKENS]
-    feeds = {"input_ids": np.array([ids], dtype=np.int64),
-             "attention_mask": np.ones((1, len(ids)), dtype=np.int64)}
-    logits = session.run(None, {k: v for k, v in feeds.items() if k in inputs})[0][0]
-    probs = np.exp(logits - logits.max(axis=-1, keepdims=True))
-    probs /= probs.sum(axis=-1, keepdims=True)
+    offsets, probs = token_probs(session, inputs, tokenizer.encode(text))
     spans: list[list] = []          # [start, end, label]
-    for (start, end), row in zip(encoding.offsets[:len(ids)], probs):
+    for (start, end), row in zip(offsets, probs):
         best = int(row.argmax())
         label = labels[best]
         if end <= start or label == "O" or row[best] < THRESHOLD:
@@ -203,6 +222,41 @@ def _find_one(text: str) -> list[tuple[str, str]]:
         else:
             spans.append([start, end, kind])
     return _kinds(text, spans)
+
+
+def token_probs(session, inputs: set, encoding) -> tuple:
+    """The character offsets of the text's tokens and their label
+    probabilities, read in windows of WINDOW tokens, each with the model's
+    own first and last token. Where two windows overlap a token is taken
+    from the one that gives it more context on both sides. The model's
+    recipe measures real text with this function (real_text_check.py)."""
+    import numpy as np
+    ids, special = encoding.ids, encoding.special_tokens_mask
+    head = ids[:1] if ids and special[0] else []
+    tail = ids[-1:] if len(ids) > len(head) and special[-1] else []
+    body = ids[len(head):len(ids) - len(tail)]
+    offsets = encoding.offsets[len(head):len(ids) - len(tail)]
+    size = WINDOW - len(head) - len(tail)
+    probs = None
+    start = 0
+    while body:
+        end = min(start + size, len(body))
+        window = head + body[start:end] + tail
+        feeds = {"input_ids": np.array([window], dtype=np.int64),
+                 "attention_mask": np.ones((1, len(window)), dtype=np.int64)}
+        logits = session.run(None, {k: v for k, v in feeds.items() if k in inputs})[0][0]
+        logits = logits[len(head):len(window) - len(tail)]
+        p = np.exp(logits - logits.max(axis=-1, keepdims=True))
+        p /= p.sum(axis=-1, keepdims=True)
+        if probs is None:
+            probs = np.zeros((len(body), p.shape[1]), dtype=p.dtype)
+        keep_from = start if start == 0 else start + _OVERLAP // 2
+        keep_to = end if end == len(body) else end - _OVERLAP // 2
+        probs[keep_from:keep_to] = p[keep_from - start:keep_to - start]
+        if end == len(body):
+            break
+        start = end - _OVERLAP
+    return offsets, probs if probs is not None else []
 
 
 def _kinds(text: str, spans: list[list]) -> list[tuple[str, str]]:
@@ -219,10 +273,45 @@ def _kinds(text: str, spans: list[list]) -> list[tuple[str, str]]:
             merged.append([start, end, label])
     out = []
     for start, end, label in merged:
-        value = text[start:end].strip(" \t\n,.;:()[]'\"")
+        if label == "SECRET":
+            start, end = _secret_bounds(text, start, end)
+            value = text[start:end]
+        else:
+            value = text[start:end].strip(" \t\n,.;:()[]'\"")
         if label in KINDS and value:
             out.append((value, KINDS[label]))
     return out
+
+
+def _secret_bounds(text: str, start: int, end: int) -> tuple[int, int]:
+    """A SECRET span cut to its value. The model labels whole tokens, and a
+    token can hold what sits beside a secret: the ``=`` or ``:`` after its
+    label, a quote, the comma of the sentence, the ``@host`` after the
+    password of a URL. The generic strip would cut a password's own last
+    character (``Sunshine2023.``) and leave a closing quote it does not list.
+    Same cut as ``trim_secret`` in the model's recipe, the one its scores
+    were measured with."""
+    while start < end and text[start].isspace():
+        start += 1
+    while end > start and text[end - 1].isspace():
+        end -= 1
+    lead = _SECRET_LEAD.match(text, start, end)
+    if lead and lead.end() < end:
+        start = lead.end()
+    line = text.rfind("\n", 0, start) + 1
+    if "://" in text[line:start] and "@" in text[start:end]:
+        end = text.index("@", start, end)
+    if end - start > 1 and text[start] in _QUOTES:
+        if text[end - 1] == text[start]:
+            start, end = start + 1, end - 1
+        elif end < len(text) and text[end] == text[start]:
+            start += 1
+    elif end - start > 1 and text[end - 1] in _QUOTES and start > 0 \
+            and text[start - 1] == text[end - 1]:
+        end -= 1
+    if end - start > 1 and text[end - 1] in ",;" and (end == len(text) or text[end].isspace()):
+        end -= 1
+    return start, end
 
 
 if __name__ == "__main__":
@@ -231,6 +320,8 @@ if __name__ == "__main__":
     import sys
     if sys.argv[1:] != ["--download"]:
         sys.exit("usage: python -m app.engine.pii_ner --download")
+    if ready():
+        sys.exit(0)
     print(f"  Fetching {REPO} ({SIZE // 1_000_000} MB) ...")
     download()
     sys.exit(0 if ready() else f"  Download failed: {status()['error']}")

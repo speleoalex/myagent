@@ -676,21 +676,28 @@ if "$VENV/bin/python" -c "import onnxruntime, PIL, numpy" >/dev/null 2>&1; then
 fi
 
 # rizzo-pii, the privacy masking's in-process detector (Settings -> Privacy),
-# offered like the models above: 340 MB, pinned and checked by sha256.
+# offered like the models above: about 400 MB, pinned and checked by sha256.
 # Choosing the method in Settings downloads it anyway; offering it here only
-# spares the wait. Run from server/ so `app` imports, as the service user.
-if "$VENV/bin/python" -c "import onnxruntime, tokenizers, numpy" >/dev/null 2>&1 \
-        && [ ! -f "${MYAGENT_CACHE:-$STATE_HOME/cache}/models/rizzo-pii/model.int8.onnx" ]; then
-    if ask "Download rizzo-pii for the privacy masking now (340 MB)?"; then
-        PII_OK=1
-        if [ "$RUN_USER" != "$(id -un)" ]; then
-            (cd "$INSTALL_DIR/server" && sudo -u "$RUN_USER" MYAGENT_HOME="$STATE_HOME" \
-                "$VENV/bin/python" -m app.engine.pii_ner --download) || PII_OK=""
-        else
-            (cd "$INSTALL_DIR/server" && MYAGENT_HOME="$STATE_HOME" \
-                "$VENV/bin/python" -m app.engine.pii_ner --download) || PII_OK=""
-        fi
-        [ -n "$PII_OK" ] || echo "  Could not fetch it now — choosing the method in Settings retries."
+# spares the wait. Downloaded once already: a newer pin is fetched without
+# asking (nothing happens when the files match it), or masking would run
+# degraded until its first call fetched it. Run from server/ so `app`
+# imports, as the service user.
+pii_download() {
+    PII_OK=1
+    if [ "$RUN_USER" != "$(id -un)" ]; then
+        (cd "$INSTALL_DIR/server" && sudo -u "$RUN_USER" MYAGENT_HOME="$STATE_HOME" \
+            "$VENV/bin/python" -m app.engine.pii_ner --download) || PII_OK=""
+    else
+        (cd "$INSTALL_DIR/server" && MYAGENT_HOME="$STATE_HOME" \
+            "$VENV/bin/python" -m app.engine.pii_ner --download) || PII_OK=""
+    fi
+    [ -n "$PII_OK" ] || echo "  Could not fetch it now — choosing the method in Settings retries."
+}
+if "$VENV/bin/python" -c "import onnxruntime, tokenizers, numpy" >/dev/null 2>&1; then
+    if [ -f "${MYAGENT_CACHE:-$STATE_HOME/cache}/models/rizzo-pii/model.int8.onnx" ]; then
+        pii_download
+    elif ask "Download rizzo-pii for the privacy masking now (about 400 MB)?"; then
+        pii_download
     else
         echo "  Skipped: choosing it in Settings -> Privacy downloads it."
     fi

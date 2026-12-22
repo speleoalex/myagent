@@ -23,15 +23,16 @@ import re
 from collections import OrderedDict
 from contextvars import ContextVar
 
-from app.engine import pii_ner, prompts, trace
+from app.engine import masking, pii_ner, prompts, trace
 
 log = logging.getLogger(__name__)
 
 METHODS = ("rules", "ner", "llm", "both")
-#: The kinds a detector may give: the dictionary's, and the formats rizzo-pii
-#: also labels (they count only where the rules found nothing).
+#: The kinds a detector may give: the dictionary's, the formats rizzo-pii
+#: also labels (they count only where the rules found nothing), and its
+#: SECRET (never proposed for the dictionary: a password is not a name).
 KINDS = ("NAME", "ADDRESS", "PLACE", "ORG", "ID", "PHONE", "EMAIL",
-         "IBAN", "TAXCODE", "VAT", "CARD")
+         "IBAN", "TAXCODE", "VAT", "CARD", "SECRET")
 PIECE_CHARS = 2000          # a paragraph longer than this is cut at sentences
 LLM_BATCH_CHARS = 6000      # text in one call to the local model
 #: New text the local model reads for one masked call. A guard, not a design
@@ -157,6 +158,8 @@ def accept(value: str, kind: str) -> bool:
         return letters + digits >= 16
     if kind == "EMAIL":
         return "@" in value
+    if kind == "SECRET":            # as masking's own: a PIN "2024" would mask every 2024
+        return len(value) >= masking.MIN_SECRET
     if letters < 3:                 # NAME, ORG, PLACE, ADDRESS ("1987" was one)
         return False
     return not (kind == "NAME" and " " not in value.strip() and not value.strip()[0].isupper())

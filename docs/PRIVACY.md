@@ -104,7 +104,7 @@ rules and the dictionary, which always run:
 | Method | What it adds | What it costs |
 |---|---|---|
 | Rules and dictionary only | nothing (the default) | nothing |
-| NER model | [rizzo-pii-0.3B](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B), a model for Italian personal data, run inside MyAgent on the CPU | 340 MB downloaded once, about 0.7 GB of memory while loaded, given back after 10 minutes unused; 15-30 ms per sentence on a laptop CPU, about 55 ms on a Jetson Orin Nano |
+| NER model | [rizzo-pii-0.3B](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B), a model for Italian personal data, with a tag for passwords, keys and tokens added by us ([rizzo-pii-0.3B-secret](https://huggingface.co/speleoalex/rizzo-pii-0.3B-secret)), run inside MyAgent on the CPU | About 400 MB downloaded once, about 0.8 GB of memory while loaded, given back after 10 minutes unused; on a laptop CPU 25-40 ms per sentence and about 0.9 s for a piece of 2,000 characters, read once |
 | Local model | one of your local chat models reads each new text and lists the names, addresses, places, organizations and document numbers in it | with a 4B model about 3 seconds per sentence, on a laptop GPU and on a Jetson Orin Nano alike |
 | Both | the two together: they miss different things | the sum |
 
@@ -122,7 +122,8 @@ rules and the dictionary, which always run:
 - A finding needs the least shape of its kind, or it is a fragment that
   would be found again in common words and numbers: a name, place,
   organization or address has at least three letters, a document number a
-  digit and five characters, a phone number six digits. A single word is
+  digit and five characters, a phone number six digits, a secret eight
+  characters. A single word is
   taken as a name only with a capital initial. An answer that copies the
   text word by word, instead of listing what is in it, is dropped whole.
 - **When the detector fails** (model not downloaded yet, local server down,
@@ -130,12 +131,16 @@ rules and the dictionary, which always run:
   in the chat says *the name detector did not read it all*, and *Settings →
   Diagnostics* shows the reason until it works again.
 
-rizzo-pii downloads when you choose its method and save, or from
-`install.sh`: the tokenizer from one pinned revision on Hugging Face, the
-model as an int8 copy of that revision published with MyAgent's
-[releases](https://github.com/speleoalex/myagent/releases), a quarter of the
-original's size with the same findings on our tests. Every file is checked by
-sha256.
+The NER model downloads when you choose its method and save, or from
+`install.sh`: its configuration, tokenizer and int8 model from one pinned
+revision of
+[rizzo-pii-0.3B-secret](https://huggingface.co/speleoalex/rizzo-pii-0.3B-secret),
+each checked by sha256. It is
+[rizzo-pii-0.3B](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B)
+trained by us to find secrets as well (`SECRET`: passwords, PINs, API keys,
+tokens) and to give on everything else what the original gives; the model
+card has the recipe and the measures. When the official model has an
+equivalent tag, MyAgent goes back to it.
 
 **Proposals.** What a detector finds and the dictionary does not hold yet is
 listed under *Proposals*, with how many times it was seen. *Add* puts it in
@@ -179,10 +184,13 @@ Tool names and descriptions are your configuration and stay as they are.
   without a name. Without a detector, names that are neither in the
   dictionary nor in the address book pass as they are; with one, a name it
   misses still passes.
-- **A password without its label.** No detector recognizes passwords, so one
-  written alone (*wifi casa: Gatto77*), or unquoted and made of letters only
-  (*la password è gatto*), passes as it is. Write it in quotes, or add it to
-  the dictionary.
+- **A password without its label.** With the rules alone, a password written
+  alone (*wifi casa: Gatto77*), or unquoted and made of letters only (*la
+  password è gatto*), passes as it is. The NER model finds most of them, and
+  keys and tokens alone on a line, but not all: shorter than eight
+  characters it passes anyway, and a password made of ordinary words with
+  nothing around it can be missed. Write it in quotes, or add it to the
+  dictionary.
 - **Quality.** A model cannot reason about a value it does not see: sorting
   contacts by surname, the domain of a mail, the distance between two
   addresses.
