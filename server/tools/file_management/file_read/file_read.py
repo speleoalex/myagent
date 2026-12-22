@@ -358,8 +358,6 @@ def main() -> None:
         path = Path(path_arg).expanduser()
     except RuntimeError:
         path = Path(path_arg)
-    if not path.exists():
-        fail(f"{path_arg} not found")
     if path.is_dir():
         fail(f"{path_arg} is a folder, not a file: list it with list_dir")
     try:
@@ -370,6 +368,9 @@ def main() -> None:
 
     ctx = readerkit.context_from_env()
     try:
+        if not path.exists():
+            # backup.zip/docs/a.pdf: a file inside an archive.
+            path = readerkit.member_file(path, ctx) or fail(f"{path_arg} not found")
         doc = readerkit.open_document(path, ctx)
     except readerkit.ReaderError as e:
         print(f"NOT readable: {e}")
@@ -425,6 +426,10 @@ def main() -> None:
         tail.append(f"OTHER {doc.unit.upper()}S: {listed}{extra}")
     for name, view in doc.views.items():
         tail.append(f"ALSO: {call(path_arg, name)} = {view.description}")
+    if doc.inside:
+        inside = json.dumps(f"{path_arg.rstrip('/')}/{doc.inside}", ensure_ascii=False)
+        tail.append(f"ALSO: file_read(path={inside}) = a file inside, read by its reader; "
+                    "the others the same way")
     if tail:
         out += [""] + tail
     print("\n".join(out))

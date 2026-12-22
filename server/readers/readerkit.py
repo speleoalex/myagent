@@ -51,7 +51,9 @@ MAX_UNCOMPRESSED = 80_000_000
 # result, inside the workspace. Hidden: the library indexes an agent's folder
 # and skips dot folders, and these are copies of files it already has.
 TEXT_FILES = ".read"
-TEXT_FILE_DAYS = 7
+# How long those texts, and the folders of Context.kept, outlive their last
+# writing: they are of files read once.
+KEEP_DAYS = 7
 
 
 class ReaderError(Exception):
@@ -108,7 +110,11 @@ class Document:
     """What a reader returns. ``unit`` names a section ("sheet", "page",
     "slide"; "" for a file that is one block of text) and ``block`` a numbered
     block inside it ("row", "line"): the ``file_read`` tool builds its locators
-    from these two words, so every reader is paged the same way."""
+    from these two words, so every reader is paged the same way. ``inside``
+    is the first file of an archive, whose files read as ``<path>/<name>``
+    (``member`` in its reader): the tool writes that call, with the path the
+    model gave, which a reader handed a file taken out of another archive
+    does not know."""
     kind: str
     sections: list[Section]
     unit: str = ""
@@ -116,6 +122,7 @@ class Document:
     summary: str = ""
     notes: list[str] = field(default_factory=list)
     views: dict[str, View] = field(default_factory=dict)
+    inside: str = ""
 
     def text(self) -> str:
         """The whole document as one string: what the library indexes and
@@ -157,18 +164,33 @@ class Context:
             pass
         return value
 
+    def kept(self, path: Path, kind: str) -> Path:
+        """A folder for what is made from ``path`` once and reused while the
+        file is unchanged: a conversion, a file taken out of an archive.
+        Making one drops those older than KEEP_DAYS, or an archive's files
+        would pile up for good."""
+        root = self.state / "converted"
+        folder = root / _digest(path, kind)
+        if not folder.is_dir():
+            limit = time.time() - KEEP_DAYS * 86400
+            for old in root.glob("*") if root.is_dir() else ():
+                if old.stat().st_mtime < limit:
+                    shutil.rmtree(old, ignore_errors=True)
+            folder.mkdir(parents=True, exist_ok=True)
+        return folder
+
     def text_file(self, path: Path, compute: Callable[[], str]) -> Path | None:
         """The whole text of ``path`` as a file other tools can open (grep,
         a script), written once per version of ``path``. In the workspace
         because a sandboxed tool sees no other tool's state folder; copies
-        older than TEXT_FILE_DAYS are dropped, they are of files read once."""
+        older than KEEP_DAYS are dropped."""
         folder = self.workspace / TEXT_FILES
         safe = re.sub(r"[^A-Za-z0-9_.-]", "_", path.stem)[:40] or "file"
         target = folder / f"{safe}-{_digest(path, 'text')[:10]}.txt"
         try:
             if not target.exists():
                 folder.mkdir(parents=True, exist_ok=True)
-                limit = time.time() - TEXT_FILE_DAYS * 86400
+                limit = time.time() - KEEP_DAYS * 86400
                 for old in folder.glob("*.txt"):
                     if old.stat().st_mtime < limit:
                         old.unlink()
@@ -319,6 +341,23 @@ def load(folder: Path):
     return module
 
 
+def member_file(path: Path, ctx: Context) -> Path | None:
+    """The file ``path`` names inside an archive (``backup.zip/docs/a.pdf``),
+    taken out by the reader of the archive, the first part of ``path`` that
+    is a file. None when there is none or its reader holds no files (a
+    ``member`` function in reader.py). An archive inside one is followed."""
+    parent = next((p for p in path.parents if p.exists()), None)
+    if parent is None or not parent.is_file():
+        return None
+    table = readers()
+    name = reader_name(parent, table)
+    take = getattr(load(table[name]["folder"]), "member", None) if name else None
+    if take is None:
+        return None
+    inner, rest = take(parent, path.relative_to(parent).as_posix(), ctx)
+    return member_file(inner / rest, ctx) if rest else inner
+
+
 def open_document(path: Path, ctx: Context) -> Document:
     """``path`` read by its reader. Raises ReaderError when none can."""
     table = readers()
@@ -360,9 +399,12 @@ def run_cmd(cmd: list[str], timeout: int = 90,
 
 def size_label(path: Path) -> str:
     try:
-        size = path.stat().st_size
+        return bytes_label(path.stat().st_size)
     except OSError:
         return "size unknown"
+
+
+def bytes_label(size: float) -> str:
     for unit in ("B", "KB", "MB", "GB"):
         if size < 1024 or unit == "GB":
             return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
@@ -500,17 +542,15 @@ def convert(path: Path, ctx: Context, target: str) -> Path:
     if not office:
         raise ReaderError(f"{path.suffix} needs LibreOffice to be read, and it is "
                           f"not installed")
-    folder = ctx.state / "converted" / _digest(path, target)
-    done = folder / f"{path.stem}.{target}"
+    done = ctx.kept(path, target) / f"{path.stem}.{target}"
     if done.is_file():
         return done
-    folder.mkdir(parents=True, exist_ok=True)
     # A profile of its own: a second LibreOffice (the user's, or another
     # conversion) holding the default profile makes this one exit silently.
     profile = (ctx.state / "lo-profile").resolve().as_uri()
     rc, _, err = run_cmd([office, f"-env:UserInstallation={profile}", "--headless",
                           "--norestore", "--convert-to", target, "--outdir",
-                          str(folder), str(path)], timeout=180)
+                          str(done.parent), str(path)], timeout=180)
     if not done.is_file():
         reason = err.decode(errors="replace").strip()[:200] or f"exit {rc}"
         raise ReaderError(f"LibreOffice could not convert {path.name}: {reason}")

@@ -1,0 +1,6 @@
+{
+  "name": "Archive",
+  "description": "ZIP and tar archives: the list of the files inside, each one read by its own reader as archive.zip/name. A single compressed file (.gz, .bz2, .xz) is read as the file it holds.",
+  "extensions": [".zip", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz",
+                 ".gz", ".bz2", ".xz"]
+}

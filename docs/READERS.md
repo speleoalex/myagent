@@ -53,6 +53,12 @@ WHOLE TEXT: /home/me/myagent/workspace/.read/casi-3f2a9c01d4.txt = a file for ot
   fills one field reliably and a dozen optional ones badly; a large one loses
   nothing, since every value it may want is spelled out in the result it just
   read.
+- A file inside an archive is read by its path after the archive's,
+  `file_read(path="backup.zip/docs/report.pdf")`: taken out once, read by its
+  own reader, paged like any other file; an archive inside an archive the
+  same way. The archive's own result lists its files and ends with that call
+  for the first of them; a name it does not hold comes back with the names
+  it does hold that are closest (`it has dati/clienti.csv`).
 - A file no reader knows is `NOT readable: no reader for .dat (binary, 2.9
   KB)`, a successful call with the reason, not an error to retry.
 
@@ -66,7 +72,8 @@ WHOLE TEXT: /home/me/myagent/workspace/.read/casi-3f2a9c01d4.txt = a file for ot
 | Spreadsheet | `.xlsx .xlsm`, and `.xls .ods .fods` converted | sheet by sheet, `N: a \| b \| c` one row a line, dates and percentages as Excel shows them, colored cells marked `[yellow]`, a colored row `[yellow row]`, hidden sheets marked | `libreoffice` for the converted ones |
 | Presentation | `.pptx .pptm`, and `.ppt .odp` converted | slide by slide; view `images` | `libreoffice` for the converted ones |
 | Web page | `.html .htm .xhtml .mht` | Markdown | `pandoc` (else plain text) |
-| Image | `.png .jpg .webp .tif` … | its size and the text in it (OCR) | `tesseract`, `identify` |
+| Image | `.png .jpg .webp .tif` …, and `.heic .heif` converted | its size and the text in it (OCR) | `tesseract`, `identify`; for HEIC `heif-dec` (libheif-examples), ImageMagick, `sips` (macOS) or ffmpeg 7+ |
+| Archive | `.zip .tar .tar.gz .tgz .tar.bz2 .tar.xz`, and `.gz .bz2 .xz` | the files inside with their sizes, each one read as `archive.zip/name`; a single compressed file (`syslog.2.gz`) as the file it holds | nothing (Python's standard library) |
 | Audio | `.mp3 .ogg .wav .m4a` …, and the sound of `.mp4 .mkv .webm` … | the speech, one segment a line | `faster-whisper`, `ffmpeg` |
 
 The [video reader add-on](../contrib/video-reader/README.md) adds what is
@@ -134,17 +141,20 @@ def read(path: Path, ctx) -> Document:
 
 | Piece | What it is |
 |---|---|
-| `Document(kind, sections, unit="", block="line", summary, notes, views)` | the file. `summary` goes on the first line, `notes` under it. `unit` names a section (`"page"`, `"sheet"`) and `block` a numbered block inside one (`"row"`): the locators of `more` and of `MORE:` are built from these two words, so every format pages the same way |
+| `Document(kind, sections, unit="", block="line", summary, notes, views, inside)` | the file. `summary` goes on the first line, `notes` under it. `unit` names a section (`"page"`, `"sheet"`) and `block` a numbered block inside one (`"row"`): the locators of `more` and of `MORE:` are built from these two words, so every format pages the same way |
 | `Section(title, heading, size, load, header_blocks, slow)` | a page, a sheet, a slide; a file that is one text is one untitled section. `load()` returns the numbered blocks `[(n, text)]` and runs only when the section is shown: page 120's OCR is not done to read page 1. `header_blocks` are repeated above a part that starts mid-section (the column titles of a sheet). `slow` = loading it costs minutes (an OCR), so the whole text is not written out just to name it |
 | `View(description, run)` | something offered besides the text, named in `ALSO:`. `run(ctx, rest)` returns the result, or `(text, more)` when there is a next part |
 | `ctx.cached(path, kind, compute)` | `compute()` once per version of the file, its string kept in `$MYAGENT_STATE_DIR/cache` |
 | `ctx.scratch(path, kind)` | an empty folder for what the reader extracts |
+| `ctx.kept(path, kind)` | a folder for what is made once per version of the file and reused (a conversion, a file taken out of an archive), dropped after seven days |
+| `member(path, name, ctx)` | optional, in `reader.py`: makes `<path>/<name>` readable. Returns the file `name` starts with, taken out, and what is left of `name` after it (`""`, or the rest inside an archive within this one); the `inside` field of `Document` names the first file, for the call `file_read` writes |
 | `ctx.deliver(file, title)` / `show_images(ctx, files, title)` | show files to the user in the chat ([resources](TOOLS.md#returning-files-to-the-user-resources)) |
 | `convert(path, ctx, "docx")` | an old or OpenDocument format turned into the OOXML one by LibreOffice (cached), to hand to another reader |
 | `ReaderError("why")` | the file cannot be read; the agent gets the reason |
 
 The shipped readers are the examples: `image/` is one text, `pptx/` one
-section per slide, `pdf/` pages with lazy OCR and a view, `sheet/` header rows.
+section per slide, `pdf/` pages with lazy OCR and a view, `sheet/` header rows, `archive/` the
+files inside.
 
 A reader runs with the app's virtualenv Python. A `requirements.txt` in its
 folder is installed into that virtualenv when an add-on brings it; one you

@@ -1,6 +1,8 @@
 {
   "name": "Image",
-  "description": "A picture: its size and the text written in it (OCR).",
-  "extensions": [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".ppm", ".pgm"],
-  "programs": ["tesseract (text in the picture)", "identify (ImageMagick, size)"]
+  "description": "A picture: its size and the text written in it (OCR). HEIC photos are converted first.",
+  "extensions": [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".ppm", ".pgm",
+                 ".heic", ".heif"],
+  "programs": ["tesseract (text in the picture)", "identify (ImageMagick, size)",
+               "heif-dec (libheif-examples), ImageMagick, sips (macOS) or ffmpeg 7+ (HEIC photos)"]
 }
