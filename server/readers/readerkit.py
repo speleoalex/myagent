@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -44,6 +45,13 @@ MODULE = "reader.py"
 # A zip that claims to expand to more than this is not a document anyone wants
 # read; refusing before extracting makes a zip bomb a non-event.
 MAX_UNCOMPRESSED = 80_000_000
+
+
+# Where Context.text_file keeps the whole text of the files too long for one
+# result, inside the workspace. Hidden: the library indexes an agent's folder
+# and skips dot folders, and these are copies of files it already has.
+TEXT_FILES = ".read"
+TEXT_FILE_DAYS = 7
 
 
 class ReaderError(Exception):
@@ -68,6 +76,13 @@ class Section:
     # starts in the middle of the section: row 138 of a contact list means
     # nothing without the line that says which column is the phone.
     header_blocks: int = 0
+    # How many leading blocks say what the section holds, when its blocks are
+    # alike (the rows of a sheet): a section too long for the result is shown
+    # up to here and searched for the rest. 0 = prose, shown as far as it fits.
+    sample: int = 0
+    # Loading it costs minutes (the OCR of a scanned page): the whole text of
+    # the file is not written out just to name it.
+    slow: bool = False
     _blocks: list | None = field(default=None, repr=False)
 
     def blocks(self) -> list[tuple[int | None, str]]:
@@ -145,6 +160,28 @@ class Context:
         except OSError:
             pass
         return value
+
+    def text_file(self, path: Path, compute: Callable[[], str]) -> Path | None:
+        """The whole text of ``path`` as a file other tools can open (grep,
+        a script), written once per version of ``path``. In the workspace
+        because a sandboxed tool sees no other tool's state folder; copies
+        older than TEXT_FILE_DAYS are dropped, they are of files read once."""
+        folder = self.workspace / TEXT_FILES
+        safe = re.sub(r"[^A-Za-z0-9_.-]", "_", path.stem)[:40] or "file"
+        target = folder / f"{safe}-{_digest(path, 'text')[:10]}.txt"
+        try:
+            if not target.exists():
+                folder.mkdir(parents=True, exist_ok=True)
+                limit = time.time() - TEXT_FILE_DAYS * 86400
+                for old in folder.glob("*.txt"):
+                    if old.stat().st_mtime < limit:
+                        old.unlink()
+                tmp = target.with_suffix(".part")
+                tmp.write_text(compute(), encoding="utf-8")
+                tmp.replace(target)
+        except OSError:
+            return None
+        return target
 
     def deliver(self, file: Path, title: str) -> str:
         """The marker line that shows ``file`` to the user in the chat

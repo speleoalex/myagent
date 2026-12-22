@@ -20,6 +20,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 
@@ -48,8 +49,11 @@ CHAR_WORDS = ("char", "character", "offset", "carattere", "caratteri")
 VIEW_ALIASES = {"image": "images", "picture": "images", "pictures": "images",
                 "immagini": "images", "immagine": "images", "foto": "images",
                 "frame": "frames", "fotogrammi": "frames", "fotogramma": "frames"}
+FIND_WORDS = ("find", "search", "grep", "cerca", "trova")
 RANGE = r"(\d+)(?:\s*(?:-|–|\.\.|to|a)\s*(\d+))?"
 MAX_LISTED = 30
+# How many sampled sections get their own MORE line.
+MAX_SAMPLED_CALLS = 3
 
 
 def fail(message: str) -> None:
@@ -68,6 +72,19 @@ class Request:
         self.section, self.block, self.char = section, block, char
         self.section_end, self.block_end = section_end, block_end
 
+    @property
+    def overview(self) -> bool:
+        """No row asked: the file or a section as a whole, which may come as
+        a sample. A row asked is paging, and pages."""
+        return self.block is None and not self.char
+
+
+def alone(doc, index: int) -> int | None:
+    """Where a part asked by section stops: at the section when its blocks
+    are alike (sheet "Dati" is that sheet, not the three after it, which
+    cost a small model forty seconds), else nowhere (page 12 reads on)."""
+    return index if doc.sections[index].sample else None
+
 
 def valid_values(doc) -> str:
     parts = []
@@ -75,19 +92,21 @@ def valid_values(doc) -> str:
         titled = " or a name" if any(s.title for s in doc.sections) else ""
         parts.append(f"{doc.unit} 1-{len(doc.sections)}{titled}")
     parts.append(f"{doc.block} N")
+    parts.append("the words to find")
     parts += list(doc.views)
     return ", ".join(parts)
 
 
-def parse_more(doc, more: str) -> Request:
-    """``more`` as a Request; raises ValueError naming what is valid."""
+def parse_more(doc, more: str) -> Request | None:
+    """``more`` as a Request, None when it names no part (then it is the
+    words to find); raises ValueError for a part that does not exist."""
     text = " ".join(more.replace("=", " ").replace(":", " ").strip("\"' ").split())
     low = text.lower()
     if not low:
         return Request()
     for i, section in enumerate(doc.sections):
         if section.title and section.title.lower() == low:
-            return Request(section=i)
+            return Request(section=i, section_end=alone(doc, i))
     req = Request()
     m = re.search(rf"(?:^|\s)(?:{_words(CHAR_WORDS)})s?\s*(\d+)$", low)
     if m:
@@ -107,7 +126,8 @@ def parse_more(doc, more: str) -> Request:
         if not 1 <= first <= len(doc.sections):
             raise ValueError(f"{doc.unit or 'part'} {first} does not exist")
         req.section = first - 1
-        req.section_end = min(last, len(doc.sections)) - 1 if last else None
+        req.section_end = (min(last, len(doc.sections)) - 1 if last
+                           else alone(doc, first - 1) if req.block is None else None)
         return req
     if m and req.block is None:
         # A bare number in a file of one section: a line, a row.
@@ -119,8 +139,10 @@ def parse_more(doc, more: str) -> Request:
     near = [i for i, s in enumerate(doc.sections) if s.title and name in s.title.lower()]
     found = exact or (near if len(near) == 1 else [])
     if not found:
-        raise ValueError(f"more=\"{more}\" not understood")
+        return None
     req.section = found[0]
+    if req.block is None:
+        req.section_end = alone(doc, found[0])
     return req
 
 
@@ -161,14 +183,16 @@ class Part:
     """What render() showed: ``first``/``last`` are (section, block number),
     ``chars`` the (from, to, of) characters when one block was cut,
     ``next_more`` the value that reads on (None at the end of the file or of
-    the asked range), ``whole`` the sections shown from start to end."""
+    the asked range), ``whole`` the sections shown from start to end,
+    ``sampled`` the ones shown as a sample: {section: (first, last block
+    left out)}."""
 
     def __init__(self):
         self.body, self.first, self.last, self.next_more = "", None, None, None
-        self.chars, self.whole = None, []
+        self.chars, self.whole, self.sampled = None, [], {}
 
 
-def render(doc, req: Request, budget: int) -> Part:
+def render(doc, req: Request, budget: int, search: str = "") -> Part:
     room = max(budget - FRAME, MIN_BUDGET // 2)
     part = Part()
     out, used = [], 0
@@ -201,10 +225,31 @@ def render(doc, req: Request, budget: int) -> Part:
             break
         out += lead
         used += lead_cost
+        # A section of alike blocks that does not fit is shown as a sample,
+        # and the sections after it still get their turn: filling the room
+        # with the first thousand rows of a list hid the other sheets and
+        # cost a small model a minute to read rows it had no use for.
+        # The last block comes too: where a sheet keeps its totals.
+        sample = None
+        if (req.overview and 0 < section.sample < len(blocks) - 1
+                and used + sum(len(text) + 1 for _, text in blocks) > room):
+            sample = section.sample
         while i < len(blocks):
             number, text = blocks[i]
             if req.block_end is not None and number is not None and number > req.block_end:
                 break
+            if sample is not None and i == sample:
+                left = [n for n, _ in blocks[i:-1] if n is not None]
+                if left:
+                    part.sampled[s] = (left[0], left[-1])
+                    # Where the model looks, and as a call to copy: the
+                    # 4B paged on with MORE and never used a FIND line in
+                    # the tail (measured on the Orin, 2026-12-22).
+                    out.append(f"NOT shown: {doc.block}s {left[0]}-{left[-1]}. "
+                               f"Search them: {search}")
+                    used += len(out[-1]) + 1
+                i = len(blocks) - 1
+                continue
             skip = req.char if (req.char and i == begin and s == req.section) else 0
             size = len(text)
             text = text[skip:]
@@ -230,7 +275,7 @@ def render(doc, req: Request, budget: int) -> Part:
                 last = (s, number)
             i += 1
         else:
-            if begin == 0 and req.block_end is None and not req.char:
+            if begin == 0 and req.block_end is None and not req.char and s not in part.sampled:
                 whole.append(s)
         out.append("")
         used += 1
@@ -246,6 +291,8 @@ def shown_text(doc, part: Part) -> str:
         return ""
     if first is None:
         return "Shown: nothing."
+    if part.sampled:
+        return sampled_text(doc, part)
     if part.chars and first == last:
         start, end, size = part.chars
         where = f"{label(doc, first[0], False)}, " if doc.unit and len(doc.sections) > 1 else ""
@@ -263,6 +310,82 @@ def shown_text(doc, part: Part) -> str:
     if last[0] not in whole:
         end += f" up to {doc.block} {last[1]}"
     return f"Shown: {start} to {end}."
+
+
+def sampled_text(doc, part: Part) -> str:
+    """The Shown line of a part with sections shown as a sample."""
+    first, last = part.first[0], part.last[0]
+    if len(doc.sections) == 1:
+        (start, end), = part.sampled.values()
+        return f"Shown: all {doc.block}s but {start}-{end}."
+    span = f"{doc.unit}s {first + 1}-{last + 1}" if last > first else label(doc, first, False)
+    gaps = [f"{doc.block}s {start}-{end}" + (f" of {label(doc, s, False)}" if last > first else "")
+            for s, (start, end) in part.sampled.items()]
+    text = f"Shown: {span}, not {', '.join(gaps)}"
+    if part.next_more and last not in part.sampled and last not in part.whole:
+        text += f"; {label(doc, last, False)} only up to {doc.block} {part.last[1]}"
+    return text + "."
+
+
+def fold(text: str) -> str:
+    """Text as it is compared in a search: no case, no accents."""
+    plain = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in plain if not unicodedata.combining(c)).casefold()
+
+
+def find(doc, name: str, query: str, budget: int, fallback: bool = False) -> str:
+    """The blocks of the whole document that contain the words of ``query``.
+
+    A block scores one for each word it contains and the best score wins, so
+    "riga 1100" still finds the row of 1100 when no row says "riga": a small
+    model writes the question, not the keyword. ``fallback``: ``more`` named
+    no part and is searched for, so a miss also says what ``more`` takes."""
+    words = list(dict.fromkeys(re.findall(r"\w+", fold(query))))
+    # "n = 1100": a lone letter is in every row and says nothing.
+    words = [w for w in words if len(w) > 1 or w.isdigit()] or words
+    if not words or fold(query).strip("<> ") in ("words", "word", "text", "parole"):
+        if fallback:
+            raise ValueError(f"more=\"{query}\" not understood")
+        raise ValueError("find needs the words to look for, as in more=\"find Rossi\"")
+    hits, best = [], 0
+    for s, section in enumerate(doc.sections):
+        for i, (number, text) in enumerate(section.blocks()):
+            if number is None:
+                continue
+            # Not the row's own number: "1100" is not found in row 1100.
+            low = fold(text.removeprefix(f"{number}: "))
+            score = sum(1 for w in words if w in low)
+            if score > best:
+                hits, best = [], score
+            if score and score == best:
+                hits.append((s, i, number, text))
+    plural = f"{doc.block}s" if len(hits) != 1 else doc.block
+    if not hits:
+        valid = f" Other values of more: {valid_values(doc)}." if fallback else ""
+        return f"{name} — no {doc.block} contains \"{query}\".{valid}"
+    head = (f"{len(hits)} {plural} contain{'s' if len(hits) == 1 else ''} \"{query}\""
+            if best == len(words) else
+            f"no {doc.block} contains all of \"{query}\"; {len(hits)} {plural} "
+            f"contain{'s' if len(hits) == 1 else ''} {best} of its {len(words)} words")
+    room = max(budget - FRAME, MIN_BUDGET // 2)
+    out, used, shown, current = [], 0, 0, None
+    for s, i, number, text in hits:
+        section = doc.sections[s]
+        lead = []
+        if s != current:
+            lead = [""] + ([section.heading] if section.heading else [])
+            lead += [t for _, t in section.blocks()[:section.header_blocks]
+                     if i >= section.header_blocks]
+        # A sheet's rows carry their number, the lines of a text do not.
+        line = text if text.startswith(f"{number}: ") else f"{number}: {text}"
+        cost = sum(len(x) + 1 for x in lead) + len(line) + 1
+        if shown and used + cost > room:
+            break
+        out += lead + [line]
+        used, shown, current = used + cost, shown + 1, s
+    if shown < len(hits):
+        head += f", the first {shown} shown: add a word to get fewer"
+    return f"{name} — {head}.\n" + "\n".join(out)
 
 
 def main() -> None:
@@ -306,8 +429,15 @@ def main() -> None:
         return
 
     try:
+        if word in FIND_WORDS:
+            print(find(doc, path.name, more[len(word):].strip(" :=\"'"), budget))
+            return
         req = parse_more(doc, more)
-        part = render(doc, req, budget)
+        if req is None:
+            print(find(doc, path.name, more, budget, fallback=True))
+            return
+        search = call(path_arg, "<words>")
+        part = render(doc, req, budget, search)
     except ValueError as e:
         fail(f"{e}. Valid for {path.name}: {valid_values(doc)}.")
 
@@ -318,9 +448,20 @@ def main() -> None:
     shown = shown_text(doc, part)
     out = [header + ".", *([shown] if shown else []), *doc.notes, ""]
     out.append(part.body if part.body.strip() else "(no text)")
-    tail = []
+    tail = [f"MORE: {call(path_arg, locator(doc, s, start))}"
+            for s, (start, _) in list(part.sampled.items())[:MAX_SAMPLED_CALLS]]
     if part.next_more:
         tail.append(f"MORE: {call(path_arg, part.next_more)}")
+    if shown:
+        if not part.sampled:
+            tail.append(f"FIND: {search} = the {doc.block}s of the whole file that contain the words")
+        # Named once, by the call that says what the file is; a text file
+        # is its own whole text.
+        if (not more and doc.kind != "text"
+                and not any(section.slow for section in doc.sections)):
+            saved = ctx.text_file(path, doc.text)
+            if saved:
+                tail.append(f"WHOLE TEXT: {saved} = a file for other tools")
     span = range(part.first[0], part.last[0] + 1) if part.first else ()
     others = [i for i, s in enumerate(doc.sections)
               if s.title and i not in part.whole and i not in span]

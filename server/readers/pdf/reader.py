@@ -128,7 +128,8 @@ def read(path: Path, ctx) -> Document:
             text = ocr_page(path, number, ctx)
         return lines(text) if text.strip() else []
 
-    sections = [Section(heading=f"## Page {n}", load=lambda n=n, t=text: page_blocks(n, t))
+    sections = [Section(heading=f"## Page {n}", load=lambda n=n, t=text: page_blocks(n, t),
+                        slow=can_ocr and not text.strip())
                 for n, text in enumerate(pages, 1)]
     views = {}
     images = _image_view(path, total) if have("pdfimages") else None
