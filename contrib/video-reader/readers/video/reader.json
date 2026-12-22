@@ -1,0 +1,6 @@
+{
+  "name": "Video",
+  "description": "Video: the speech transcribed and the text on screen read by OCR on frames where the picture stands still. Offers frames of the video.",
+  "extensions": [".mp4", ".m4v", ".mkv", ".mov", ".avi", ".webm", ".mpeg", ".mpg", ".wmv", ".flv", ".3gp"],
+  "programs": ["ffmpeg and ffprobe (MYAGENT_FFMPEG names another ffmpeg)", "tesseract (the text on screen)", "the bundled Audio reader (the speech)"]
+}

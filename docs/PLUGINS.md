@@ -154,8 +154,8 @@ failure modes were measured, not imagined.
   model — with the web UI. An unbounded burst makes the UI unusable.
 - **Heavy native dependencies belong in a subprocess.** A segfault inside a
   native library takes down every chat in the process. The connectors plugin
-  transcribes voice notes through `app.speech`, which keeps the `document_extract`
-  tool's transcriber running as a process of its own, with a timeout and a
+  transcribes voice notes through `app.speech`, which keeps the Audio reader's
+  transcriber (`readerkit.py --serve`) running as a process of its own, with a timeout and a
   guaranteed kill, rather than loading a Whisper runtime in-process.
 - **Namespace your loggers** (`logging.getLogger("myplugin.…")`). The journal is
   shared now: `journalctl -u myagent -f | grep myplugin` is how anyone finds your

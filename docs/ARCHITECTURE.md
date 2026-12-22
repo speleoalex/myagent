@@ -517,7 +517,7 @@ Each tool is a folder with two files:
 
 **Groups (categories)** — a subfolder of the tools dir *without* its own
 `tool.json` is a group: its subfolders are scanned as ordinary tools, one
-level deep (e.g. the bundled `file_management/` holds `file_read`,
+level deep (e.g. the bundled `file_management/` holds `read`,
 `file_write`, `file_edit`, `list_dir`, `file_search`, `file_append`,
 `make_dir`, `file_move`, `show_file`, `write_pdf`; `library/` holds `local_search` and `local_read`;
 `images/` holds `generate_image`, `edit_image` and `remove_background`;
@@ -1115,7 +1115,7 @@ thresholds. Three properties hold this together:
   fixed over.
 - **The language is sent per request, not stored twice.** The device puts its
   `language` in each inbound payload and the plugin passes it to
-  `CoreClient.transcribe` → `app.speech` → `document_extract` → Whisper, which transcribes
+  `CoreClient.transcribe` → `app.speech` → the Audio reader → Whisper, which transcribes
   measurably better told than guessing. Mirroring the value onto the binding
   would create a second copy free to disagree with the one the microphone
   actually uses.
@@ -1323,8 +1323,8 @@ at once: the transcript is the message, the recording rides along as an audio
 attachment and `transcribed: true` buys the model the `SECTION_VOICE` note
 (answer, or ask to repeat, never guess). One transcription path serves the
 chat, the voice satellite and Telegram: `app/speech.py`, which runs the
-`document_extract` tool's transcription (`extract.py --serve`) as a process of
-its own that keeps whisper loaded between messages, with whisper's VAD filter
+Audio reader's transcription (`server/readers/readerkit.py --serve`, see
+[READERS.md](READERS.md)) as a process of its own that keeps whisper loaded between messages, with whisper's VAD filter
 on (without it, silence comes back as a stock subtitle line). One request at a
 time, one JSON line each way; a crash, a timeout (300 s) or a cancelled request
 kills the worker and the next request starts another, and 10 minutes unused
@@ -1344,7 +1344,7 @@ answer. With `supports_audio` the recording is inlined as `input_audio`,
 converted to wav by ffmpeg (OpenAI and llama.cpp take wav or mp3 only), and
 the note adds that the recording wins over the transcript. Without it the
 recording is dropped from the turn, so it never appears in the attachment
-manifest as a file for `document_extract` to transcribe a second time. The
+manifest as a file for `read` to transcribe a second time. The
 transcript is kept in every case: history, title, memory and the auto-router
 live on text, and the next turns re-read text, not audio. The session stores
 the flag, so the history marks the message and regenerating it runs it as voice

@@ -75,5 +75,6 @@ const TOOLS_TABS = [
     ['#/tools', 'tools.title', 'bi-tools'],
     ['#/tools/skills', 'skills.title', 'bi-journal-text'],
     ['#/tools/mcp', 'mcp.title', 'bi-plugin'],
+    ['#/tools/readers', 'readers.title', 'bi-file-earmark-text'],
     ['#/tools/addons', 'addons.title', 'bi-box-seam'],
 ];

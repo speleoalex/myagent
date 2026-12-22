@@ -1,4 +1,4 @@
-/* #/tools/addons — tools and skills that are not shipped with the app,
+/* #/tools/addons — tools, skills and readers that are not shipped with the app,
  * installed from the catalog into your own layer: from there on they are in
  * Tools and Skills like the ones you wrote, and that is where they are set up
  * and given to the agents.
@@ -26,12 +26,14 @@ function Addons() {
         <button type="button" class=${'btn btn-sm ' + style} disabled=${busy} onClick=${onClick}>
             <i class=${'bi ' + icon}></i> ${i18n(label)}</button>`;
     const links = (ids, label, href) => ids.length > 0 && html` · ${i18n(label)} ${ids.map((id, n) => html`${n > 0 && ', '}
-        <a href=${href + encodeURIComponent(id)}>${id}</a>`)}`;
+        <a href=${href(id)}>${id}</a>`)}`;
+    const edit = page => id => page + encodeURIComponent(id);
     const row = addon => html`
         <${PackageRow} key=${addon.id} title=${localText(addon.name)}
                 detail=${html`${[addon.id, addon.version && `v${addon.version}`, addon.source.repo
                     && `${addon.source.repo}@${(addon.source.commit || addon.source.ref || '').slice(0, 12)}`].filter(Boolean).join(' · ')}
-                    ${links(addon.tools, 'addons.tools', '#/tools/edit/')}${links(addon.skills, 'addons.skills', '#/tools/skills/edit/')}`}>
+                    ${links(addon.tools, 'addons.tools', edit('#/tools/edit/'))}${links(addon.skills, 'addons.skills', edit('#/tools/skills/edit/'))}${
+                      links(addon.readers, 'addons.readers', () => '#/tools/readers')}`}>
             ${addon.can_rollback && button('settings.pluginRollback', 'bi-arrow-counterclockwise', 'btn-outline-secondary',
                 () => change('settings.pluginConfirm.rollback', 'settings.pluginRollback', false, 'POST', addon.id, '/rollback'))}
             ${button('settings.pluginUninstall', 'bi-trash', 'btn-outline-danger',

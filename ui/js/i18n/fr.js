@@ -519,14 +519,29 @@ I18n.translations.fr = {
 
     // MCP servers
     'addons.title': 'Modules complémentaires',
-    'addons.intro': 'Des outils et des skills qui ne sont pas fournis avec l\'app. Une fois installés, ils sont dans Outils et Skills comme les vôtres : configurez-les là, puis donnez-les aux agents.',
+    'addons.intro': "Des outils, des skills et des lecteurs qui ne sont pas fournis avec l'app. Une fois installés, ils sont dans Outils, Skills et Lecteurs comme les vôtres : configurez-les là, puis donnez-les aux agents.",
     'addons.none': 'Aucun module complémentaire installé.',
     'addons.tools': 'outils :',
     'addons.skills': 'skills :',
     'addons.catalogEmpty': 'Aucun module complémentaire n\'est encore publié dans le catalogue.',
     'addons.fromRepoHint': 'Installer un module complémentaire depuis un dépôt GitHub (le dossier qui contient son addon.json). Ses outils sont du code que les agents exécutent sur cette machine : n\'installez que ce en quoi vous avez confiance.',
     'addons.confirmRepo': 'Installer le module complémentaire depuis {repo} ?\n\nSes outils sont du code que les agents exécuteront sur cette machine. Ne continuez que si vous faites confiance à ce dépôt.',
-    'addons.confirmUninstall': 'Désinstaller {name} ? Ses outils et ses skills sont retirés, avec les paramètres de ces outils.',
+    'addons.confirmUninstall': "Désinstaller {name} ? Ses outils, ses skills et ses lecteurs sont retirés, avec les paramètres de ces outils.",
+    'addons.readers': "lecteurs :",
+    'readers.title': "Lecteurs",
+    'readers.intro': "Un lecteur apprend un format de fichier à l'outil read : read donne aux agents le texte de n'importe quel fichier par le lecteur de son extension. Pour en ajouter un, installez un add-on, demandez-le à MyAgent Manager (/myagent-readers et le format) ou placez un dossier avec reader.json et reader.py dans {dir}.",
+    'readers.loadError': "Impossible de charger les lecteurs.",
+    'readers.sectionCustom': "Vos lecteurs",
+    'readers.sectionCustomHint': "Dans {dir} : ils l'emportent sur ceux fournis. Un lecteur est du code exécuté à chaque lecture de ses fichiers : ne gardez que ceux en qui vous avez confiance.",
+    'readers.sectionBuiltin': "Lecteurs fournis",
+    'readers.sectionBuiltinHint': "Fournis avec MyAgent. Un des vôtres du même nom, ou qui revendique la même extension, prend sa place.",
+    'readers.reads': "lit {ext}",
+    'readers.uses': "utilise {programs}",
+    'readers.taken': "{ext} lus par {reader}",
+    'readers.replaces': "remplace celui fourni",
+    'readers.fromAddon': "add-on {id}",
+    'readers.confirmDelete': "Supprimer le lecteur {id} ? Ses fichiers reviennent aux lecteurs fournis.",
+    'readers.deleted': "Lecteur supprimé",
     'mcp.title': 'Serveurs MCP',
     'mcp.hint': 'Connectez des serveurs MCP (Model Context Protocol) externes : leurs outils deviennent disponibles pour vos agents comme n\'importe quel autre outil.',
     'mcp.new': 'Nouveau serveur',
@@ -1509,6 +1524,8 @@ I18n.nativeTexts.fr = {
         'Modifie MyAgent lui-même : crée ou modifie des agents et des outils, met en place des vérifications qui alertent l\'utilisateur, modifie le code de MyAgent.',
     'Changes MyAgent itself: creates or changes agents and tools, installs add-ons, adds MCP servers, sets up checks that alert the user, changes MyAgent\'s code.':
         'Modifie MyAgent lui-même : crée ou modifie des agents et des outils, installe des modules complémentaires, ajoute des serveurs MCP, met en place des vérifications qui alertent l\'utilisateur, modifie le code de MyAgent.',
+    'Changes MyAgent itself: creates or changes agents, tools and the readers of file formats, installs add-ons, adds MCP servers, sets up checks that alert the user, changes MyAgent\'s code.':
+        'Modifie MyAgent lui-même : crée ou modifie des agents, des outils et des lecteurs de formats de fichier, installe des modules complémentaires, ajoute des serveurs MCP, met en place des vérifications qui alertent l\'utilisateur, modifie le code de MyAgent.',
     // sysadmin
     'System Administrator':
         'Administrateur système',

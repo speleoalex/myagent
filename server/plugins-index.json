@@ -34,6 +34,22 @@
       "detect": [
         {"label": "tuya", "port": 6668}
       ]
+    },
+    {
+      "id": "video-reader",
+      "kind": "addon",
+      "name": {
+        "en": "Video reader",
+        "it": "Lettore video"
+      },
+      "description": {
+        "en": "Lets the read tool read a video: what is said, the text on screen (OCR on still frames), and frames shown in the chat.",
+        "it": "Fa leggere i video al tool read: cosa viene detto, il testo sullo schermo (OCR sui fotogrammi fermi) e fotogrammi mostrati in chat."
+      },
+      "version": "1.0.0",
+      "repo": "speleoalex/myagent",
+      "ref": "main",
+      "subdir": "contrib/video-reader"
     }
   ]
 }

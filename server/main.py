@@ -72,7 +72,8 @@ from app.icon_tint import icon_bytes
 from app.plugins import load_plugins, start_plugins, stop_plugins
 from app.routers import (addons, agents, tools, llm_models, chat, mcp, system, sessions,
                          autonomy, files, index, memory, plugins, privacy as privacy_router,
-                         restore, skills, tasks, voices as voices_router)
+                         readers as readers_router, restore, skills, tasks,
+                         voices as voices_router)
 from app.engine import privacy
 from app.storage.attachments import remove_orphan_chat_files
 
@@ -396,6 +397,7 @@ app.include_router(files.router, prefix="/api/files", tags=["files"])
 app.include_router(plugins.router, prefix="/api/plugins", tags=["plugins"])
 app.include_router(addons.router, prefix="/api/addons", tags=["addons"])
 app.include_router(skills.router, prefix="/api/skills", tags=["skills"])
+app.include_router(readers_router.router, prefix="/api/readers", tags=["readers"])
 app.include_router(restore.router, prefix="/api/restore", tags=["restore"])
 
 # Optional plugins installed under ~/myagent/plugins (see docs/PLUGINS.md).

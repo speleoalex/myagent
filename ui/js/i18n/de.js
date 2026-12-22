@@ -519,14 +519,29 @@ I18n.translations.de = {
 
     // MCP servers
     'addons.title': 'Add-ons',
-    'addons.intro': 'Werkzeuge und Skills, die nicht mit der App geliefert werden. Einmal installiert, stehen sie wie deine eigenen unter Werkzeuge und Skills: Richte sie dort ein und gib sie dann den Agenten.',
+    'addons.intro': "Werkzeuge, Skills und Leser, die nicht mit der App geliefert werden. Einmal installiert, stehen sie wie deine eigenen unter Werkzeuge, Skills und Leser: Richte sie dort ein und gib sie dann den Agenten.",
     'addons.none': 'Kein Add-on installiert.',
     'addons.tools': 'Werkzeuge:',
     'addons.skills': 'Skills:',
     'addons.catalogEmpty': 'Im Katalog ist noch kein Add-on veröffentlicht.',
     'addons.fromRepoHint': 'Installiere ein Add-on aus einem GitHub-Repository (dem Ordner mit seiner addon.json). Seine Werkzeuge sind Code, den die Agenten auf diesem Rechner ausführen: Installiere nur, was du für vertrauenswürdig hältst.',
     'addons.confirmRepo': 'Das Add-on von {repo} installieren?\n\nSeine Werkzeuge sind Code, den die Agenten auf diesem Rechner ausführen werden. Fahre nur fort, wenn du diesem Repository vertraust.',
-    'addons.confirmUninstall': '{name} deinstallieren? Seine Werkzeuge und Skills werden entfernt, zusammen mit den Einstellungen dieser Werkzeuge.',
+    'addons.confirmUninstall': "{name} deinstallieren? Seine Werkzeuge, Skills und Leser werden entfernt, zusammen mit den Einstellungen dieser Werkzeuge.",
+    'addons.readers': "Leser:",
+    'readers.title': "Leser",
+    'readers.intro': "Ein Leser bringt dem Werkzeug read ein Dateiformat bei: read gibt den Agenten den Text jeder Datei über den Leser ihrer Endung. Um einen hinzuzufügen, installiere ein Add-on, bitte MyAgent Manager darum (/myagent-readers und das Format) oder lege einen Ordner mit reader.json und reader.py in {dir} an.",
+    'readers.loadError': "Die Leser konnten nicht geladen werden.",
+    'readers.sectionCustom': "Deine Leser",
+    'readers.sectionCustomHint': "In {dir}: Sie gehen den mitgelieferten vor. Ein Leser ist Code, der bei jedem Lesen seiner Dateien läuft: Behalte nur die, denen du vertraust.",
+    'readers.sectionBuiltin': "Mitgelieferte Leser",
+    'readers.sectionBuiltinHint': "Mit MyAgent geliefert. Einer deiner Leser mit demselben Namen oder derselben Endung tritt an seine Stelle.",
+    'readers.reads': "liest {ext}",
+    'readers.uses': "nutzt {programs}",
+    'readers.taken': "{ext} gelesen von {reader}",
+    'readers.replaces': "ersetzt den mitgelieferten",
+    'readers.fromAddon': "Add-on {id}",
+    'readers.confirmDelete': "Den Leser {id} löschen? Seine Dateien gehen an die mitgelieferten Leser zurück.",
+    'readers.deleted': "Leser gelöscht",
     'mcp.title': 'MCP-Server',
     'mcp.hint': 'Verbinde externe MCP-Server (Model Context Protocol): Deren Werkzeuge stehen deinen Agenten wie jedes andere Werkzeug zur Verfügung.',
     'mcp.new': 'Neuer Server',
@@ -1509,6 +1524,8 @@ I18n.nativeTexts.de = {
         'Ändert MyAgent selbst: erstellt oder ändert Agenten und Werkzeuge, richtet Prüfungen ein, die den Benutzer benachrichtigen, ändert den Code von MyAgent.',
     'Changes MyAgent itself: creates or changes agents and tools, installs add-ons, adds MCP servers, sets up checks that alert the user, changes MyAgent\'s code.':
         'Ändert MyAgent selbst: erstellt oder ändert Agenten und Werkzeuge, installiert Add-ons, fügt MCP-Server hinzu, richtet Prüfungen ein, die den Benutzer benachrichtigen, ändert den Code von MyAgent.',
+    'Changes MyAgent itself: creates or changes agents, tools and the readers of file formats, installs add-ons, adds MCP servers, sets up checks that alert the user, changes MyAgent\'s code.':
+        'Ändert MyAgent selbst: erstellt oder ändert Agenten, Werkzeuge und Leser für Dateiformate, installiert Add-ons, fügt MCP-Server hinzu, richtet Prüfungen ein, die den Benutzer benachrichtigen, ändert den Code von MyAgent.',
     // sysadmin
     'System Administrator':
         'Systemadministrator',

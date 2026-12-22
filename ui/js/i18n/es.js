@@ -519,14 +519,29 @@ I18n.translations.es = {
 
     // MCP servers
     'addons.title': 'Complementos',
-    'addons.intro': 'Herramientas y skills que no vienen incluidas con la app. Una vez instaladas, están en Herramientas y Skills como las tuyas: configúralas allí y luego asígnalas a los agentes.',
+    'addons.intro': "Herramientas, skills y lectores que no vienen incluidos con la app. Una vez instalados, están en Herramientas, Skills y Lectores como los tuyos: configúralos allí y luego asígnalos a los agentes.",
     'addons.none': 'No hay ningún complemento instalado.',
     'addons.tools': 'herramientas:',
     'addons.skills': 'skills:',
     'addons.catalogEmpty': 'Todavía no hay ningún complemento publicado en el catálogo.',
     'addons.fromRepoHint': 'Instala un complemento desde un repositorio de GitHub (la carpeta que contiene su addon.json). Sus herramientas son código que los agentes ejecutan en esta máquina: instala solo lo que sea de confianza.',
     'addons.confirmRepo': '¿Instalar el complemento desde {repo}?\n\nSus herramientas son código que los agentes ejecutarán en esta máquina. Continúa solo si confías en ese repositorio.',
-    'addons.confirmUninstall': '¿Desinstalar {name}? Se eliminan sus herramientas y skills, junto con los ajustes de esas herramientas.',
+    'addons.confirmUninstall': "¿Desinstalar {name}? Se eliminan sus herramientas, skills y lectores, junto con los ajustes de esas herramientas.",
+    'addons.readers': "lectores:",
+    'readers.title': "Lectores",
+    'readers.intro': "Un lector enseña un formato de archivo a la herramienta read: read da a los agentes el texto de cualquier archivo a través del lector de su extensión. Para añadir uno, instala un add-on, pídeselo a MyAgent Manager (/myagent-readers y el formato) o pon una carpeta con reader.json y reader.py en {dir}.",
+    'readers.loadError': "No se pudieron cargar los lectores.",
+    'readers.sectionCustom': "Tus lectores",
+    'readers.sectionCustomHint': "En {dir}: prevalecen sobre los incluidos. Un lector es código que se ejecuta en cada lectura de sus archivos: conserva solo aquellos en los que confías.",
+    'readers.sectionBuiltin': "Lectores incluidos",
+    'readers.sectionBuiltinHint': "Incluidos con MyAgent. Uno tuyo con el mismo nombre, o que reclama la misma extensión, ocupa su lugar.",
+    'readers.reads': "lee {ext}",
+    'readers.uses': "usa {programs}",
+    'readers.taken': "{ext} leídos por {reader}",
+    'readers.replaces': "sustituye al incluido",
+    'readers.fromAddon': "add-on {id}",
+    'readers.confirmDelete': "¿Eliminar el lector {id}? Sus archivos vuelven a los lectores incluidos.",
+    'readers.deleted': "Lector eliminado",
     'mcp.title': 'Servidores MCP',
     'mcp.hint': 'Conecta servidores MCP (Model Context Protocol) externos: sus herramientas quedan disponibles para tus agentes como cualquier otra herramienta.',
     'mcp.new': 'Nuevo servidor',
@@ -1509,6 +1524,8 @@ I18n.nativeTexts.es = {
         'Modifica el propio MyAgent: crea o modifica agentes y herramientas, configura comprobaciones que avisan al usuario, modifica el código de MyAgent.',
     'Changes MyAgent itself: creates or changes agents and tools, installs add-ons, adds MCP servers, sets up checks that alert the user, changes MyAgent\'s code.':
         'Modifica el propio MyAgent: crea o modifica agentes y herramientas, instala complementos, añade servidores MCP, configura comprobaciones que avisan al usuario, modifica el código de MyAgent.',
+    'Changes MyAgent itself: creates or changes agents, tools and the readers of file formats, installs add-ons, adds MCP servers, sets up checks that alert the user, changes MyAgent\'s code.':
+        'Modifica el propio MyAgent: crea o modifica agentes, herramientas y lectores de formatos de archivo, instala complementos, añade servidores MCP, configura comprobaciones que avisan al usuario, modifica el código de MyAgent.',
     // sysadmin
     'System Administrator':
         'Administrador del sistema',

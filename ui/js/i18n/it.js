@@ -518,14 +518,29 @@ I18n.translations.it = {
 
     // MCP servers
     'addons.title': "Componenti aggiuntivi",
-    'addons.intro': "Strumenti e skill che non fanno parte dell’app. Una volta installati stanno in Strumenti e Skill come i tuoi: lì si configurano, poi si assegnano agli agenti.",
+    'addons.intro': "Strumenti, skill e lettori che non fanno parte dell’app. Una volta installati stanno in Strumenti, Skill e Lettori come i tuoi: lì si configurano, poi si assegnano agli agenti.",
     'addons.none': "Nessun componente aggiuntivo installato.",
     'addons.tools': "strumenti:",
     'addons.skills': "skill:",
     'addons.catalogEmpty': "Nel catalogo non è ancora pubblicato nessun componente aggiuntivo.",
     'addons.fromRepoHint': "Installa un componente aggiuntivo da un repository GitHub (la cartella che contiene il suo addon.json). I suoi strumenti sono codice che gli agenti eseguono su questa macchina: installa solo ciò di cui ti fidi.",
     'addons.confirmRepo': "Installare il componente aggiuntivo da {repo}?\n\nI suoi strumenti sono codice che gli agenti eseguiranno su questa macchina. Continua solo se ti fidi di quel repository.",
-    'addons.confirmUninstall': "Disinstallare {name}? I suoi strumenti e le sue skill vengono rimossi, insieme alle impostazioni di quegli strumenti.",
+    'addons.confirmUninstall': "Disinstallare {name}? I suoi strumenti, skill e lettori vengono rimossi, insieme alle impostazioni di quegli strumenti.",
+    'addons.readers': "lettori:",
+    'readers.title': "Lettori",
+    'readers.intro': "Un lettore insegna un formato di file al tool read: read dà agli agenti il testo di qualsiasi file attraverso il lettore della sua estensione. Per aggiungerne uno installa un add-on, chiedilo a MyAgent Manager (/myagent-readers e il formato) o metti una cartella con reader.json e reader.py in {dir}.",
+    'readers.loadError': "Impossibile caricare i lettori.",
+    'readers.sectionCustom': "I tuoi lettori",
+    'readers.sectionCustomHint': "In {dir}: vincono su quelli inclusi. Un lettore è codice che gira a ogni lettura dei suoi file: tieni solo quelli di cui ti fidi.",
+    'readers.sectionBuiltin': "Lettori inclusi",
+    'readers.sectionBuiltinHint': "Forniti con MyAgent. Uno dei tuoi con lo stesso nome, o che rivendica la stessa estensione, prende il suo posto.",
+    'readers.reads': "legge {ext}",
+    'readers.uses': "usa {programs}",
+    'readers.taken': "{ext} letti da {reader}",
+    'readers.replaces': "sostituisce quello incluso",
+    'readers.fromAddon': "add-on {id}",
+    'readers.confirmDelete': "Eliminare il lettore {id}? I suoi file tornano ai lettori inclusi.",
+    'readers.deleted': "Lettore eliminato",
     'mcp.title': 'Server MCP',
     'mcp.hint': 'Collega server MCP (Model Context Protocol) esterni: i loro strumenti diventano disponibili agli agenti come qualsiasi altro strumento.',
     'mcp.new': 'Nuovo server',
@@ -1511,6 +1526,8 @@ I18n.nativeTexts.it = {
         'Modifica MyAgent stesso: crea o modifica agenti e strumenti, imposta controlli che avvisano l\'utente, modifica il codice di MyAgent.',
     'Changes MyAgent itself: creates or changes agents and tools, installs add-ons, adds MCP servers, sets up checks that alert the user, changes MyAgent\'s code.':
         'Modifica MyAgent stesso: crea o modifica agenti e strumenti, installa add-on, aggiunge server MCP, imposta controlli che avvisano l\'utente, modifica il codice di MyAgent.',
+    'Changes MyAgent itself: creates or changes agents, tools and the readers of file formats, installs add-ons, adds MCP servers, sets up checks that alert the user, changes MyAgent\'s code.':
+        'Modifica MyAgent stesso: crea o modifica agenti, strumenti e lettori dei formati di file, installa add-on, aggiunge server MCP, imposta controlli che avvisano l\'utente, modifica il codice di MyAgent.',
     // sysadmin
     'System Administrator':
         'Amministratore di sistema',

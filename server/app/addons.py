@@ -1,4 +1,4 @@
-"""Add-ons: tools and skills kept outside the app, installed from the catalog.
+"""Add-ons: tools, skills and readers kept outside the app, installed from the catalog.
 
 An add-on is a directory (in this repository, one folder of ``contrib/``) with
 an ``addon.json`` — ``id``, ``name``, ``description``, ``version`` — and what
@@ -6,6 +6,7 @@ it brings::
 
     tools/<tool_id>/     a tool folder, as docs/TOOLS.md describes it
     skills/<skill_id>/   a skill folder (SKILL.md)
+    readers/<name>/      a reader of the ``read`` tool (reader.json, reader.py)
 
 Whatever else the directory holds (a README, a helper to run by hand) is not
 installed. Each folder is copied into the USER layer by
@@ -31,7 +32,7 @@ import tempfile
 from pathlib import Path
 from typing import Callable, Iterator
 
-from app import config, plugin_installer, skills
+from app import config, plugin_installer, readers, skills
 from app.ids import check_id, is_valid_id
 from app.plugin_installer import PROVENANCE_FILE, InstallError, Log, read_json, staging
 from app.tools import tool_config
@@ -44,12 +45,15 @@ MANIFEST = "addon.json"
 
 
 def _folders() -> Iterator[tuple[str, Path, dict]]:
-    """Every user-layer folder an add-on installed: its kind ("tools" or
-    "skills"), where it is, and its provenance."""
+    """Every user-layer folder an add-on installed: its kind ("tools",
+    "skills" or "readers"), where it is, and its provenance."""
     found = [("tools", folder) for folder, _ in layer_folders(config.TOOLS_DIR).values()]
     if config.SKILLS_DIR.is_dir():
         found += [("skills", folder) for folder in sorted(config.SKILLS_DIR.iterdir())
                   if folder.is_dir() and skills.is_skill_id(folder.name)]
+    if config.READERS_DIR.is_dir():
+        found += [("readers", folder) for folder in sorted(config.READERS_DIR.iterdir())
+                  if readers.is_reader_folder(folder)]
     for kind, folder in found:
         source = read_json(folder / PROVENANCE_FILE)
         if source.get("addon"):
@@ -67,13 +71,14 @@ def addon_of(folder: Path) -> str:
 
 
 def installed() -> list[dict]:
-    """The add-ons present, each with the tools and skills it installed."""
+    """The add-ons present, each with the tools, skills and readers it
+    installed."""
     found: dict[str, dict] = {}
     for kind, folder, source in _folders():
         entry = found.setdefault(source["addon"], {
             "id": source["addon"], "name": source.get("name") or source["addon"],
             "version": str(source.get("version") or ""), "source": source,
-            "tools": [], "skills": [], "can_rollback": False})
+            "tools": [], "skills": [], "readers": [], "can_rollback": False})
         entry[kind].append(folder.name)
         entry["can_rollback"] |= staging(folder.parent, folder.name, "prev").is_dir()
     return sorted(found.values(), key=lambda entry: entry["id"])
@@ -109,12 +114,19 @@ def _parts(tree: Path) -> list[tuple[Path, Path]]:
         if not skills.is_skill_id(folder.name) or not (folder / skills.SKILL_FILE).is_file():
             raise InstallError(f"skills/{folder.name} is not a skill folder")
         parts.append((folder, config.SKILLS_DIR / folder.name))
+    for folder in subfolders("readers"):
+        if not readers.is_reader_folder(folder):
+            raise InstallError(f"readers/{folder.name} is not a reader folder")
+        parts.append((folder, config.READERS_DIR / folder.name))
     if not parts:
-        raise InstallError("the add-on has no tools/ or skills/ folder to install")
+        raise InstallError("the add-on has no tools/, skills/ or readers/ folder to install")
     return parts
 
 
 def _remove(kind: str, folder: Path) -> None:
+    if kind == "readers":
+        readers.remove(folder)
+        return
     shutil.rmtree(staging(folder.parent, folder.name, "prev"), ignore_errors=True)
     if kind == "skills":
         shutil.rmtree(folder)
@@ -207,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
     installer; the running server sees the new folders at its next scan."""
     return plugin_installer.run_cli(
         "python -m app.addons",
-        "Install a MyAgent add-on (tools and skills) from a local directory or GitHub.",
+        "Install a MyAgent add-on (tools, skills, readers) from a local directory or GitHub.",
         lambda source: install(source, say=print), argv)
 
 

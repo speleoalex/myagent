@@ -1,15 +1,15 @@
 # Add-ons
 
-An add-on is a package of [tools](TOOLS.md) and [skills](SKILLS.md) that is
-not part of the app: something tied to a device you may not have, or to one
+An add-on is a package of [tools](TOOLS.md), [skills](SKILLS.md) and
+[readers](READERS.md) that is not part of the app: something tied to a device you may not have, or to one
 kind of machine. The ones kept in this repository live in `contrib/`, one
 folder each; `install.sh` leaves that folder out of the install, so nothing in
 it reaches a machine until you ask for it.
 
 Install them from **Tools → Add-ons**: the catalog lists what is published,
-**Install** copies the add-on's tools and skills into your own layer
-(`~/myagent/tools`, `~/myagent/skills`). No restart: they show up in Tools and
-Skills like the ones you wrote, and that is where a tool's settings are filled
+**Install** copies the add-on's tools, skills and readers into your own layer
+(`~/myagent/tools`, `~/myagent/skills`, `~/myagent/readers`). No restart: they
+show up in Tools, Skills and Readers like the ones you wrote, and that is where a tool's settings are filled
 in and where it is given to an agent.
 
 ## Layout
@@ -41,6 +41,7 @@ contrib/tuya-thermostat/
 | `addon.json` | `id` (letters, digits, `.`, `-`, `_`), `version`, and `name` / `description` as a string or one string per language |
 | `tools/<tool_id>/` | each folder with a `tool.json` is installed as the tool `<tool_id>` |
 | `skills/<skill_id>/` | each folder with a `SKILL.md` is installed as the skill `<skill_id>` |
+| `readers/<name>/` | each folder with a `reader.json` and a `reader.py` is installed as the reader `<name>` ([READERS.md](READERS.md)); `contrib/video-reader` is the example |
 | anything else | stays in the package |
 
 A tool id the app already ships becomes its *override*, in the same group

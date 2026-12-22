@@ -21,8 +21,11 @@ is offered only to agents that hold EVERY one of them (``skills_for``), so an
 agent that cannot write files never hears about publishing. No ``tools`` means
 every agent.
 
-``{docs_dir}`` in the instructions becomes the folder of the app's own manual
-(``config.DOCS_DIR``) when they are read.
+Three folders are named by a token in the instructions and filled in when
+they are read, because every install mode puts them somewhere else:
+``{docs_dir}`` the app's own manual (``config.DOCS_DIR``), ``{readers_dir}``
+the user's readers (``config.READERS_DIR``), ``{app_readers_dir}`` the bundled
+ones, the examples a new reader is written from.
 
 The USER can invoke a skill too, writing ``/id arguments`` (the chat, a
 channel, the prompt of a task): ``invocation`` recognizes it and ``invoke``
@@ -87,10 +90,17 @@ MAX_PINNED_BYTES = 8 * 1024
 _HEAD_BYTES = 4096
 # Same rule as tool ids: a folder name that is not one is not a skill.
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
-# Filled in by body(), not left to the model: the manual is in a different
+
+
+# Filled in by body(), not left to the model: these folders are in a different
 # place in every install mode, and a model copies a path, it does not work
 # one out.
-DOCS_DIR_TOKEN = "{docs_dir}"
+def _folder_tokens() -> dict[str, Path]:
+    return {"{docs_dir}": config.DOCS_DIR,
+            "{readers_dir}": config.READERS_DIR,
+            "{app_readers_dir}": config.DEFAULT_READERS_DIR}
+
+
 # `/id` at the start of a message, then a space or the end: "/home/x.txt" and
 # "/tmp," are not commands. Upper case is accepted for a phone's autocapital.
 _COMMAND_RE = re.compile(r"/([A-Za-z0-9][A-Za-z0-9_-]*)(?:\s+|$)")
@@ -230,13 +240,16 @@ def skills_for(granted: set[str], found: dict[str, Skill] | None = None) -> list
 
 
 def body(skill: Skill) -> str | None:
-    """The instructions of a skill, front matter removed and ``{docs_dir}``
-    filled in, or None when the file cannot be read."""
+    """The instructions of a skill, front matter removed and the folder
+    tokens filled in, or None when the file cannot be read."""
     try:
         text = skill.file.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
-    return split_front_matter(text)[1].replace(DOCS_DIR_TOKEN, str(config.DOCS_DIR))
+    text = split_front_matter(text)[1]
+    for token, folder in _folder_tokens().items():
+        text = text.replace(token, str(folder))
+    return text
 
 
 def pinned_body(skill: Skill) -> str | None:

@@ -18,6 +18,7 @@ The id of a result names its file. What each file is about:
 - AGENTS.md: the bundled agents, the agent form, home automation, devices that offer their own tools, a computer's desktop over VNC, scanning the network, writing an agent
 - AUTONOMY.md: scheduled tasks, autonomous agents, notifications
 - TOOLS.md: writing a tool
+- READERS.md: the read tool, the file formats it reads, writing a reader
 - SKILLS.md: writing a skill
 - ADDONS.md: extra tools and skills from the catalog
 - MCP.md: MCP servers

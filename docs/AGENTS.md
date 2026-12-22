@@ -41,7 +41,7 @@ the wrong tool, which is why the switch ships off.
 
 **MyAgent Manager** is the one agent for every change to
 MyAgent, whose instructions (`myagent-agents`, `myagent-tools`,
-`myagent-automations`, `myagent-code`, `myagent-integrations`) are skills it loads when a job needs
+`myagent-automations`, `myagent-code`, `myagent-integrations`, `myagent-readers`) are skills it loads when a job needs
 them, not text it carries on every turn. It is delegatable, so Master can
 hand it a change. What keeps that safe is not who may call it but where the
 request comes from: from a messaging channel its tools that change MyAgent

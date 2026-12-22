@@ -18,13 +18,14 @@ touches your data:
 ├── plugins/     # installed plugins — code, replaceable (see PLUGINS.md)
 ├── tools/       # your tools: the ones you (or the AI) create, your edits to the built-in ones, the ones of an add-on (see ADDONS.md)
 ├── skills/      # your skills (SKILL.md folders), your edits to the built-in ones, the ones of an add-on
+├── readers/     # your readers: file formats the read tool learns (see READERS.md); absent until you add one
 ├── library/     # your offline knowledge: Wikipedia ZIM archives + notes/documents
 ├── workspace/   # working directory for agents' file operations (+ _attachments/ scratch, _resources/ files shown in chat)
 ├── sessions/    # chat state: current, history, connector channels
 ├── memory/      # per-agent long-term memory (only for agents that enable it)
 ├── autonomy/    # state and run log of the agents that ran a task
 ├── state/       # what each tool remembers between runs (MYAGENT_STATE_DIR), one folder per tool
-├── restore/     # restore points (0700): code, your tools and skills, config — see below
+├── restore/     # restore points (0700): code, your tools, skills and readers, config — see below
 ├── cache/       # derived data, safe to delete (pdftext/: PDF text layers; index/: semantic indexes)
 └── logs/        # debug.log (only while the debug trace is on in Settings)
 ```
@@ -187,13 +188,14 @@ it choose that agent" is answerable. Each entry is labelled with who made it.
 ## Restore points
 
 A restore point is a copy of what an agent or a mistake can break, kept in
-`~/myagent/restore/`. It has four parts:
+`~/myagent/restore/`. It has five parts:
 
 | Part | What it holds |
 |---|---|
 | Code | `server/`, `ui/` and `docs/` of the installed copy, without the virtualenv and `node_modules` |
 | Your tools | `~/myagent/tools/` |
 | Your skills | `~/myagent/skills/` |
+| Your readers | `~/myagent/readers/` |
 | Configuration | `~/myagent/config/`: agents, models, tasks, settings and the keys |
 
 A point is taken:
@@ -335,6 +337,7 @@ own, and its own variable wins over the root:
 | `MYAGENT_CONFIG` | `$MYAGENT_HOME/config` | agents, models, MCP servers, settings |
 | `MYAGENT_TOOLS` | `$MYAGENT_HOME/tools` | tool folders |
 | `MYAGENT_SKILLS` | `$MYAGENT_HOME/skills` | skill folders ([SKILLS.md](SKILLS.md)) |
+| `MYAGENT_READERS` | `$MYAGENT_HOME/readers` | reader folders ([READERS.md](READERS.md)) |
 | `MYAGENT_WORKSPACE` | `$MYAGENT_HOME/workspace` | agents' file-operation root; when set it pins it, otherwise Settings → *General* → *This server* → *Working folder* can move it |
 | `MYAGENT_SESSIONS` | `$MYAGENT_HOME/sessions` | chat sessions |
 | `MYAGENT_MEMORY` | `$MYAGENT_HOME/memory` | per-agent long-term memory |

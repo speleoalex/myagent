@@ -201,10 +201,12 @@ def _manifest(folder: Path) -> dict | None:
     return data
 
 
-def readers() -> dict[str, dict]:
-    """``{name: {folder, manifest, layer, overrides}}``, user layer first."""
+def readers(user: Path | None = None) -> dict[str, dict]:
+    """``{name: {folder, manifest, layer, overrides}}``, user layer first.
+    ``user`` is the user layer when the caller knows it (the server passes
+    its ``config.READERS_DIR``); a tool finds it in its environment."""
     found: dict[str, dict] = {}
-    for layer, root in (("user", user_layer()), ("bundled", BUNDLED)):
+    for layer, root in (("user", user or user_layer()), ("bundled", BUNDLED)):
         if not root.is_dir():
             continue
         for folder in sorted(root.iterdir()):
@@ -221,16 +223,16 @@ def readers() -> dict[str, dict]:
     return found
 
 
-def _by_extension(table: dict[str, dict]) -> dict[str, str]:
+def claims(table: dict[str, dict]) -> dict[str, str]:
     """Extension -> reader name; the user layer claims first."""
-    claims: dict[str, str] = {}
+    owner: dict[str, str] = {}
     for layer in ("user", "bundled"):
         for name, entry in table.items():
             if entry["layer"] != layer:
                 continue
             for ext in entry["manifest"].get("extensions") or []:
-                claims.setdefault(str(ext).lower(), name)
-    return claims
+                owner.setdefault(str(ext).lower(), name)
+    return owner
 
 
 def _sniff_text(path: Path) -> bool:
@@ -252,12 +254,12 @@ def _sniff_text(path: Path) -> bool:
 
 def reader_name(path: Path, table: dict[str, dict] | None = None) -> str | None:
     table = readers() if table is None else table
-    claims = _by_extension(table)
+    owner = claims(table)
     name = path.name.lower()
     # Longest suffix first: ".tar.gz" before ".gz".
-    for ext in sorted(claims, key=len, reverse=True):
+    for ext in sorted(owner, key=len, reverse=True):
         if name.endswith(ext):
-            return claims[ext]
+            return owner[ext]
     if "text" in table and _sniff_text(path):
         return "text"
     return None

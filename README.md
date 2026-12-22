@@ -220,7 +220,7 @@ with what MyAgent lacks:
 [voice satellite](satellite/README.md)
 
 **Understanding and extending it:** [design rationale](docs/DESIGN.md) ·
-[tools](docs/TOOLS.md) · [skills](docs/SKILLS.md) · [add-ons](docs/ADDONS.md) ·
+[tools](docs/TOOLS.md) · [readers](docs/READERS.md) · [skills](docs/SKILLS.md) · [add-ons](docs/ADDONS.md) ·
 [plugins](docs/PLUGINS.md) · [architecture](docs/ARCHITECTURE.md)
 
 ## Contributing
