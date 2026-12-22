@@ -1,7 +1,7 @@
 /* #/settings/restore — the restore points (app/restore_points.py). */
 'use strict';   // keeps the functions below local to this block
 {
-const RESTORE_PARTS = ['code', 'tools', 'skills', 'config'];
+const RESTORE_PARTS = ['code', 'tools', 'skills', 'readers', 'config'];
 
 /** "manual", "turn:<agent>", "before-restore:<point>": why a point exists. */
 function restoreReason(reason) {

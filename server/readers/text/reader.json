@@ -1,0 +1,8 @@
+{
+  "name": "Text",
+  "description": "Plain text, Markdown, CSV, JSON, code: returned as it is, line by line.",
+  "extensions": [".txt", ".text", ".md", ".markdown", ".rst", ".csv", ".tsv", ".json", ".jsonl",
+                 ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".log", ".xml", ".svg",
+                 ".py", ".js", ".mjs", ".ts", ".css", ".sh", ".php", ".c", ".h", ".cpp",
+                 ".java", ".go", ".rs", ".rb", ".pl", ".lua", ".sql", ".tex", ".srt", ".vtt"]
+}

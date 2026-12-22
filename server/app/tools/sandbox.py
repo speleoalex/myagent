@@ -101,8 +101,8 @@ def layout(tool_dir: Path, state_dir: Path | None, workdir: Path,
     entries += [(p, HIDE) for p in secret + _session_doors()]
     # The cache is read-only on purpose: it holds virtualenvs and models that
     # the server and unsandboxed tools load later.
-    for path in (config.APP_DIR, config.TOOLS_DIR, config.LIBRARY_DIR,
-                 config.CACHE_DIR, tool_dir):
+    for path in (config.APP_DIR, config.TOOLS_DIR, config.READERS_DIR,
+                 config.LIBRARY_DIR, config.CACHE_DIR, tool_dir):
         entries.append((path, READ))
     for path in (workdir, state_dir, agent_dir):
         if path:

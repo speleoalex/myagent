@@ -1,0 +1,21 @@
+{
+  "name": "Read",
+  "description": "Read any file as text: plain text and code, PDF, Word, Excel and other spreadsheets, presentations, web pages, images (the text in them), audio and video (the speech). The result ends with the calls that read the rest of the file.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "The file. A relative path is inside the workspace."
+      },
+      "more": {
+        "type": "string",
+        "description": "Another part or view of the file, as the previous result of read names it."
+      }
+    },
+    "required": ["path"]
+  },
+  "timeout": 300,
+  "background_timeout": 1800,
+  "max_output": 200000
+}

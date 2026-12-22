@@ -105,7 +105,8 @@ class AgentExecutor(EarlierTurns, ContextFit, SystemPrompt, OfferedTools, Permis
         # it. 0 = not measured, no cap.
         self._turn_fit = 0
         # Tokens still free after the last payload was fitted: what a tool that
-        # sizes its own result (recall_conversation) takes a share of.
+        # sizes its own result (recall_conversation, read) takes a share of,
+        # through room_chars().
         self.free_room = 0
         # What sub-agents reported in the PREVIOUS turns of this chat
         # (storage.sessions.delegation_history), handed in per run by whoever
@@ -342,6 +343,15 @@ class AgentExecutor(EarlierTurns, ContextFit, SystemPrompt, OfferedTools, Permis
         asked = self._build_user_content(message, self._turn_attachments or attachments)
         return [{"role": "user", "content": flatten_content(asked) or ""},
                 {"role": "assistant", "content": partial}]
+
+    def room_chars(self, share: int) -> int:
+        """Characters one tool result may take: ``share`` % of the room the
+        context had left after the last fit, at ~4 characters a token
+        corrected by this model's tokenizer. 0 when nothing was measured
+        (no turn yet): the caller picks its own default."""
+        if not self.free_room:
+            return 0
+        return int(self.free_room * share // 100 * 4 / max(self.provider.token_ratio(), 1.0))
 
     @property
     def delegations(self) -> list[dict]:

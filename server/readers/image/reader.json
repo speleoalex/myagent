@@ -1,0 +1,6 @@
+{
+  "name": "Image",
+  "description": "A picture: its size and the text written in it (OCR).",
+  "extensions": [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".ppm", ".pgm"],
+  "programs": ["tesseract (text in the picture)", "identify (ImageMagick, size)"]
+}

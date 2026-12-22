@@ -1,0 +1,6 @@
+{
+  "name": "Spreadsheet",
+  "description": "Excel and other spreadsheets, sheet by sheet, one numbered row a line; colored cells are marked. .xls and .ods are converted with LibreOffice first.",
+  "extensions": [".xlsx", ".xlsm", ".xls", ".ods", ".fods"],
+  "programs": ["libreoffice (for .xls, .ods)"]
+}

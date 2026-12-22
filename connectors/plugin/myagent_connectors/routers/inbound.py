@@ -42,7 +42,7 @@ class InboundReq(BaseModel):
     # config.json, which is where it is edited) and mirroring it here would be a
     # second copy free to disagree with the one the microphone actually uses.
     # A hint: a confident detection of another language still wins (see
-    # pick_language in the document_extract tool). Empty = let whisper detect.
+    # pick_language in the audio reader). Empty = let whisper detect.
     language: str = ""
 
 

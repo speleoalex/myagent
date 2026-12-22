@@ -1,0 +1,7 @@
+{
+  "name": "Audio",
+  "description": "Audio and the sound of a video: the speech transcribed (faster-whisper).",
+  "extensions": [".oga", ".ogg", ".opus", ".mp3", ".m4a", ".aac", ".wav", ".flac", ".wma",
+                 ".amr", ".webm", ".weba", ".mp4", ".m4v", ".mkv", ".mov", ".avi"],
+  "programs": ["faster-whisper (Python, in the app's virtualenv)", "ffmpeg (any codec)"]
+}

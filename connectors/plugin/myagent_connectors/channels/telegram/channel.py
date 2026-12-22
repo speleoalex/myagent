@@ -622,7 +622,7 @@ class TelegramConnector(BaseConnector):
     def _b64_attachment(kind: str, content: bytes, mime: str, name: str) -> dict:
         # Any binary payload travels as a data: URI; the kind tells myagent how
         # the model reads it — image/audio natively when the model can, "file"
-        # (e.g. PDF) materialized to the workspace for document_extract. Never
+        # (e.g. PDF) materialized to the workspace for the read tool. Never
         # inlined as text.
         mime = mime or "application/octet-stream"
         b64 = base64.b64encode(content).decode()
@@ -674,7 +674,7 @@ class TelegramConnector(BaseConnector):
                                          video.get("file_name") or "video.mp4")], caption, None
 
         # An audio *file* ('audio') → attachment; myagent lets the model read it
-        # natively or transcribe it via document_extract. (Voice notes 'voice' are
+        # natively or transcribe it with the read tool. (Voice notes 'voice' are
         # handled separately: transcribed to text at the edge, see _dispatch.)
         audio = msg.get("audio")
         if audio:

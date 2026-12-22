@@ -1,0 +1,6 @@
+{
+  "name": "Word document",
+  "description": "Word and other text documents: paragraphs, headings and tables. .doc, .odt and .rtf are converted with LibreOffice first.",
+  "extensions": [".docx", ".docm", ".doc", ".odt", ".rtf"],
+  "programs": ["libreoffice (for .doc, .odt, .rtf)"]
+}

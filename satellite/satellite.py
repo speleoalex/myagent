@@ -937,7 +937,7 @@ def ask_myagent(cfg: dict, wav: bytes | None = None, text: str = "") -> dict:
         "sender_name": cfg["name"],
         # What is spoken here. The device is the only party that knows, and
         # whisper transcribes measurably better when told than when guessing —
-        # the server plumbs it straight into document_extract's `language`.
+        # the server plumbs it straight into the transcriber's `language`.
         "language": cfg["language"],
     }
     if wav is not None:

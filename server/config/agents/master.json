@@ -9,7 +9,6 @@
     "library/*",
     "web/*",
     "images/*",
-    "document_extract",
     "http_request",
     "memory/*",
     "autonomy/*",

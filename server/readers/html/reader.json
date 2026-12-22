@@ -1,0 +1,6 @@
+{
+  "name": "Web page",
+  "description": "A saved web page or HTML file, as Markdown.",
+  "extensions": [".html", ".htm", ".xhtml", ".mht"],
+  "programs": ["pandoc (better Markdown; without it, plain text)"]
+}

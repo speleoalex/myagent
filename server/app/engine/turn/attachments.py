@@ -88,7 +88,7 @@ class Attachments:
     def _materialize_attachments(self, attachments: list[dict] | None):
         """Give every attachment a file under the workspace and stamp its
         workspace-relative ``path`` on the dict, so the model can hand that
-        path to a tool (document_extract, a copy into a folder) regardless of
+        path to a tool (read, a copy into a folder) regardless of
         whether it can read the content inline. One uploaded before the
         message already has it; one that came inline (pasted text, a channel's
         file) is written here. Files are content-addressed (md5) so the same

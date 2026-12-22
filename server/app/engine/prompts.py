@@ -112,7 +112,7 @@ UNREAD_RESULTS_NOTE = (
 
 #: On a FAILED call that passed an id listed this turn by a `read_with` tool,
 #: or a piece of one. Measured on the 4B, 2026-12-20: ids shaped like paths
-#: (`p/library-speleo/guide.pdf#5`) went to document_extract as a file in 4 of
+#: (`p/library-speleo/guide.pdf#5`) went to a file reader as a file in 4 of
 #: 8 runs, and to local_search as its folder, and the document was never read.
 LISTED_ID_NOTE = (
     "\n\n[{value} is from a {tool} result, not a path. Open it with {reader}, "

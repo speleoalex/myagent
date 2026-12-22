@@ -40,6 +40,10 @@ _REPEAT_TOOL_NUDGE_AT = 3
 # How many delegations of one round run at the same time. A guard, not a
 # design limit: a model that fans out to more gets them in batches of this size.
 _DELEGATIONS_AT_ONCE = 4
+#: Share (%) of the turn's free room one result of a tool that sizes its own
+#: output may take (MYAGENT_RESULT_CHARS, read by the `read` tool). Half:
+#: the turn still needs room to answer, and the result is demoted later.
+RESULT_SHARE = 50
 
 #: The number of the tool call the current task is running, unique in its
 #: turn (the index of the trace step it becomes). Delegations of one round run
@@ -532,6 +536,12 @@ class ToolRound:
         # not read it keeps printing what it prints today.
         if self.unattended:
             env["MYAGENT_UNATTENDED"] = "1"
+        # How much a tool that sizes its own result (read) may print: a share
+        # of the room this turn has left, so a sheet comes whole to a large
+        # window and in parts to a small one. Absent before the first fit.
+        room = self.room_chars(RESULT_SHARE)
+        if room:
+            env["MYAGENT_RESULT_CHARS"] = str(room)
         # Settings → AI-generated marking: file_write adds the marker line to
         # the HTML it writes. Here and not in config.tool_env(), which is fixed
         # at startup: the switch must take effect without a restart.

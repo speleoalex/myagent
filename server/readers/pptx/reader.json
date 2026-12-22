@@ -1,0 +1,6 @@
+{
+  "name": "Presentation",
+  "description": "PowerPoint and other presentations, slide by slide. .ppt and .odp are converted with LibreOffice first.",
+  "extensions": [".pptx", ".pptm", ".ppt", ".odp"],
+  "programs": ["libreoffice (for .ppt, .odp)"]
+}

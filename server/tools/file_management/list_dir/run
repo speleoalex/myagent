@@ -212,7 +212,7 @@ def main():
     if not os.path.isdir(path):
         size = human(os.path.getsize(path)) if os.path.isfile(path) else "?"
         inband(f"ERROR: {os.path.abspath(path)} is a file, not a folder ({size}). "
-               f"Read it with file_read.")
+               f"Read it with read.")
 
     root = os.path.abspath(path)
     stats = {"scanned": 0, "denied": [], "skipped_noise": [],

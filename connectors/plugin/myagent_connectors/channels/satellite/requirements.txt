@@ -1,5 +1,5 @@
-# Speech from the device: /listen records, myagent transcribes it through the
-# document_extract tool, which needs this in myagent's virtualenv (plus ffmpeg on
+# Speech from the device: /listen records, myagent transcribes it through its
+# audio reader, which needs this in myagent's virtualenv (plus ffmpeg on
 # the PATH). ~380 MB with ctranslate2/onnxruntime.
 #
 # Duplicated from the telegram channel on purpose — each channel declares what IT

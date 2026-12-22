@@ -107,6 +107,13 @@ DEFAULT_TOOLS_DIR = APP_DIR / "tools"
 DEFAULT_SKILLS_DIR = APP_DIR / "skills"
 SKILLS_DIR = _runtime_dir("MYAGENT_SKILLS", "skills")
 
+# Readers: what turns each file format into text for the `read` tool and the
+# library (readers/readerkit.py). The same two-layer overlay again: a user
+# folder with the name of a bundled reader replaces it, and an extension the
+# user layer claims is its own. Never created here: absent = no user readers.
+DEFAULT_READERS_DIR = APP_DIR / "readers"
+READERS_DIR = _runtime_dir("MYAGENT_READERS", "readers")
+
 # The app's own manual, shipped beside the code. A SKILL.md names it as
 # {docs_dir} (app/skills.py): every install mode puts it somewhere else.
 DOCS_DIR = PROJECT_ROOT / "docs"
@@ -269,6 +276,7 @@ def tool_env() -> dict[str, str]:
         "MYAGENT_HOME": str(HOME_DIR),
         "MYAGENT_LIBRARY": str(LIBRARY_DIR),
         "MYAGENT_CACHE": str(CACHE_DIR),
+        "MYAGENT_READERS": str(READERS_DIR),
         # Not a path: http_request refuses this server's own API by it.
         "MYAGENT_PORT": str(PORT),
     }

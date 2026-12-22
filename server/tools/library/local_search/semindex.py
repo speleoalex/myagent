@@ -66,6 +66,11 @@ import urllib.request
 # longer means the same thing, so _create() wipes and the next pass rebuilds —
 # the same mechanism a changed embedding model uses, for the same reason.
 SCHEMA_VERSION = 2
+# Bumped when the text an Office file yields changes (2: read through the
+# readers, rows numbered and colored cells marked, 2026-12-22). Only those
+# files are indexed again: a library's PDFs keep their vectors.
+OFFICE_TEXT_VERSION = 2
+OFFICE_SUFFIXES = (".docx", ".xlsx", ".pptx")
 DEFAULT_BATCH = 32
 # Skip a TEXT file this big — mirrors local_search's own MAX_TEXT_BYTES: past
 # this it is a log or a database dump, not something anyone wants matched.
@@ -482,6 +487,14 @@ class SemanticIndex:
         if self._meta("schema") != str(SCHEMA_VERSION):
             self._wipe()
             self._set_meta(schema=str(SCHEMA_VERSION), root=self.root)
+        if self._meta("office_text") != str(OFFICE_TEXT_VERSION):
+            stale = [fid for fid, rel in self.db.execute("SELECT id, rel FROM files")
+                     if rel.lower().endswith(OFFICE_SUFFIXES)]
+            for fid in stale:
+                self.db.execute("DELETE FROM chunks WHERE file_id=?", (fid,))
+                self.db.execute("DELETE FROM files WHERE id=?", (fid,))
+            self._set_meta(office_text=str(OFFICE_TEXT_VERSION))
+            self.db.commit()
 
     def _meta(self, key, default=None):
         row = self.db.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()

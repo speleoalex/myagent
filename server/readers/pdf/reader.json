@@ -1,0 +1,6 @@
+{
+  "name": "PDF",
+  "description": "PDF page by page; pages with no text layer (scans) are read by OCR. Offers the pictures in the document.",
+  "extensions": [".pdf"],
+  "programs": ["pdftotext, pdfinfo, pdfimages (poppler-utils)", "tesseract and pdftoppm (OCR of scans)"]
+}

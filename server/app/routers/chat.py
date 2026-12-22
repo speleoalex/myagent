@@ -435,8 +435,8 @@ async def chat_inject(request: Request, agent_id: str = "", lend: bool = True) -
 
 
 # The container a browser records in -> the extension of the stored file.
-# document_extract picks the audio path by extension, and ".mp4" would read as
-# a video: Safari's recording becomes .m4a.
+# The readers are picked by extension, and ".mp4" would read as a video (a
+# video reader may claim it): Safari's recording becomes .m4a.
 _VOICE_EXT = {"webm": ".webm", "ogg": ".ogg", "mp4": ".m4a", "x-m4a": ".m4a",
               "aac": ".aac", "mpeg": ".mp3", "wav": ".wav", "x-wav": ".wav"}
 

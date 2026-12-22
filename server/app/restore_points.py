@@ -1,11 +1,12 @@
 """Restore points: the way back from what an agent, or a hand, changed.
 
 A point is ``<id>.tar.gz`` plus its ``<id>.json`` manifest in
-``config.RESTORE_DIR``. It holds up to four parts, listed once in ``_parts``:
+``config.RESTORE_DIR``. It holds up to five parts, listed once in ``_parts``:
 
     code    server/, ui/ and docs/ of the installed copy
     tools   the user's tool layer
     skills  the user's skill layer
+    readers the user's reader layer (readers/readerkit.py)
     config  agents, models, tasks, settings and the credentials
 
 ``boot_guard.EXCLUDED_DIRS`` are never archived and never touched by a
@@ -50,7 +51,7 @@ from boot_guard import CODE_FOLDERS, archive_name, entries, put_back
 from app.ids import is_valid_id
 from app.storage.sessions import now_iso, write_json
 
-PART_NAMES = ("code", "tools", "skills", "config")
+PART_NAMES = ("code", "tools", "skills", "readers", "config")
 # How many points are kept. The oldest go first.
 KEEP = 20
 # Written by install.sh in the folder it installs into, and only there.
@@ -96,6 +97,7 @@ def _parts() -> dict[str, dict[str, Path]]:
         parts["code"] = {name: root / name for name in CODE_FOLDERS}
     parts["tools"] = {"": config.TOOLS_DIR}
     parts["skills"] = {"": config.SKILLS_DIR}
+    parts["readers"] = {"": config.READERS_DIR}
     parts["config"] = {"": config.CONFIG_DIR}
     return parts
 

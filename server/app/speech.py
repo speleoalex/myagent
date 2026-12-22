@@ -3,8 +3,9 @@ message (the chat's microphone, ``POST /api/chat/transcribe``, the voice
 satellite and Telegram voice notes, through the connectors plugin), and from
 text for the chat's spoken replies (``POST /api/chat/speak``).
 
-The transcription is the ``document_extract`` tool's (``extract_audio``), run
-as ``extract.py --serve``: a process of its own that keeps whisper loaded
+The transcription is the audio reader's (``transcribe`` in
+``readers/audio/reader.py``, the one the ``read`` tool uses), run as
+``readerkit.py --serve``: a process of its own that keeps whisper loaded
 between messages. Its own, because faster-whisper sits on a heavy native
 library (ctranslate2), and a segfault in the server process would take down
 every chat. Started directly rather than through an agent's granted tools,
@@ -19,7 +20,6 @@ import importlib.util
 import io
 import json
 import os
-import re
 import signal
 import sys
 import threading
@@ -34,17 +34,14 @@ from app.storage.attachments import store_attachment
 # recording would take whisper minutes on a CPU.
 MAX_AUDIO = 15 * 1024 * 1024
 
-# What document_extract writes when whisper heard nothing. It must not reach an
-# agent as if the user had said it.
-_NO_SPEECH = "_(no speech recognized)_"
+# The transcriber, beside the readers it runs.
+_SERVE = config.DEFAULT_READERS_DIR / "readerkit.py"
 
 
 def transcription_available(tool_registry) -> bool:
-    """Whether a voice message can be transcribed here. The tool runs on the
-    app's virtualenv, the same one this process runs on, so finding the
-    package here means the tool finds it too."""
-    return (tool_registry.get_definition("document_extract") is not None
-            and importlib.util.find_spec("faster_whisper") is not None)
+    """Whether a voice message can be transcribed here. The worker runs on
+    this process's python, so finding the package here means it finds it."""
+    return _SERVE.exists() and importlib.util.find_spec("faster_whisper") is not None
 
 
 # Loading whisper and starting its process were 3 s of the 7 s a sentence
@@ -80,15 +77,12 @@ async def transcription(tool_registry, content: bytes, name: str,
     # One at a time: whisper already uses every core, and a reply line is
     # matched to its request only by order.
     async with _worker_lock:
-        out = await _ask_worker(tool_registry, request)
-    # Output is "# <name>\n\n_Audio transcription · language: xx_\n\n<text>".
-    parts = out.split("\n\n", 2)
-    text = (parts[2] if len(parts) > 2 else out).strip()
-    heard = re.search(r"language: ([a-z]{2,3})(?![a-z])", parts[1]) if len(parts) > 2 else None
-    return ("" if text == _NO_SPEECH else text), (heard.group(1) if heard else "")
+        reply = await _ask_worker(tool_registry, request)
+    # One segment a line: a voice message is one message.
+    return " ".join(reply["text"].split()), reply.get("language") or ""
 
 
-async def _ask_worker(tool_registry, request: dict) -> str:
+async def _ask_worker(tool_registry, request: dict) -> dict:
     global _worker
     if _worker_idle is not None:
         _worker_idle.cancel()
@@ -112,20 +106,18 @@ async def _ask_worker(tool_registry, request: dict) -> str:
         _schedule_idle_stop()
     if "error" in reply:
         raise RuntimeError(reply["error"][:200])
-    return reply["text"]
+    return reply
 
 
 async def _start_worker(tool_registry) -> asyncio.subprocess.Process:
-    """``extract.py --serve`` from where the registry finds the tool, so a
-    user's copy of it is the one that runs, with the tools' environment. Its
-    stderr is the server's: a crash shows in the server log. A session of its
-    own, so a kill takes its ffmpeg too."""
-    folder = tool_registry.tool_dir("document_extract")
-    script = Path(folder) / "extract.py" if folder else None
-    if script is None or not script.exists():
-        raise RuntimeError("document_extract not found")
+    """``readerkit.py --serve``, with the tools' environment: it runs the
+    audio reader the ``read`` tool would pick, a user's included. Its stderr
+    is the server's: a crash shows in the server log. A session of its own,
+    so a kill takes its ffmpeg too."""
+    if not _SERVE.exists():
+        raise RuntimeError("the readers are missing")
     return await asyncio.create_subprocess_exec(
-        sys.executable, str(script), "--serve",
+        sys.executable, str(_SERVE), "--serve",
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
         env={**os.environ, **tool_registry.tool_env_for_index()},
         # A reply is one line: an hour of voice note is some 300 KB of text.

@@ -83,7 +83,7 @@ class ModelConfig(BaseModel):
     # sent INLINE to the model: an image goes in as image_url only if the model
     # is vision-capable, audio as input_audio only if audio-capable. When false,
     # the attachment is still available as a workspace file (path in the turn's
-    # attachment manifest) so the model can read it via a tool (document_extract).
+    # attachment manifest) so the model can read it via a tool (read).
     supports_vision: bool = True   # images inlined by default (back-compat)
     supports_audio: bool = False   # audio inlined only when explicitly enabled
     # Native tool calling (OpenAI `tools` + `tool_calls` in the reply).
@@ -454,7 +454,7 @@ class FolderConfig(BaseModel):
 
     Scope is deliberately narrow: this changes what ``local_search`` /
     ``local_read`` search when the call passes no ``path``, and nothing else.
-    It is NOT a second root for relative paths — ``file_read``/``file_write``
+    It is NOT a second root for relative paths — ``read``/``file_write``
     and the tool subprocess cwd all stay on the workspace, or reading
     "dati.txt" from here and writing "dati.txt" back would silently create a
     NEW file in the workspace while the model believes it edited the original.
@@ -619,10 +619,29 @@ class Agent(BaseModel):
             data = {**data, "tools": [*tools, "notify_user"]}
         return data
 
+    @model_validator(mode="before")
+    @classmethod
+    def migrate_file_readers(cls, data):
+        """Back-compat: ``file_read`` and ``document_extract`` became the one
+        ``read`` tool (2026-12-22). A grant of either is a grant of ``read``,
+        lifted on read like the one above."""
+        if not isinstance(data, dict):
+            return data
+        tools = data.get("tools")
+        if isinstance(tools, list) and READ_REPLACES & set(tools):
+            kept = [t for t in tools if t not in READ_REPLACES]
+            covered = {"read", "file_management/*", "*"} & set(kept)
+            data = {**data, "tools": kept if covered else [*kept, "read"]}
+        return data
+
     @field_validator("id")
     @classmethod
     def validate_id(cls, v: str) -> str:
         return _check_id(v)
+
+
+#: The tools the ``read`` tool replaced (Agent.migrate_file_readers).
+READ_REPLACES = frozenset({"file_read", "document_extract"})
 
 
 class ChatMessage(BaseModel):
@@ -696,7 +715,7 @@ class TranscribeRequest(BaseModel):
     ``language`` is the UI's, a hint and not a command: whisper told the wrong
     language does not fail, it TRANSLATES (Italian speech forced to English
     came back in English), so a confident detection overrides it
-    (``pick_language`` in the document_extract tool)."""
+    (``pick_language`` in the audio reader, readers/audio/reader.py)."""
     data: str            # data:audio/...;base64,... as the attachment carries it
     language: str = ""
 

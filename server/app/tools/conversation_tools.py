@@ -45,10 +45,7 @@ _QUOTE_CLOSE = "--- end of quoted conversation ---"
 
 
 def _room_chars(executor) -> int:
-    free = getattr(executor, "free_room", 0)
-    tokens = free * ROOM_SHARE // 100 if free else _DEFAULT_ROOM_TOKENS
-    ratio = executor.provider.token_ratio() if getattr(executor, "provider", None) else 1.0
-    return max(_MIN_ROOM_CHARS, int(tokens * 4 / max(ratio, 1.0)))
+    return max(_MIN_ROOM_CHARS, executor.room_chars(ROOM_SHARE) or _DEFAULT_ROOM_TOKENS * 4)
 
 
 def _scope(named, state) -> set[str] | None:
