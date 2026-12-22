@@ -1125,6 +1125,11 @@ def _xlsx_serial_to_date(raw, epoch_1904):
         serial = float(raw)
     except (TypeError, ValueError):
         return None
+    if 0 <= serial < 1:
+        # A time of day with no date. Before the Lotus guard below, which
+        # would hand it back as the raw fraction (0.604166666666667 for 14:30).
+        seconds = int(round(serial * 86400))
+        return f"{seconds // 3600:02d}:{seconds % 3600 // 60:02d}"
     if serial <= 60 and not epoch_1904:
         return None
     base = _XLS_EPOCH_1904 if epoch_1904 else _XLS_EPOCH_1900
