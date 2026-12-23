@@ -10,11 +10,12 @@ function Field({ label, hint, class: cls = 'mb-3', children }) {
     </div>`;
 }
 
-/** An on/off value; `children` go under its hint.
- *  @param {{ label: Child, hint?: Child, checked: boolean, onChange: (checked: boolean) => void, children?: Child }} props */
-function Switch({ label, hint, checked, onChange, children }) {
+/** An on/off value; `children` go under its hint. `box`: a checkbox, one
+ *  of a list whose items add up, instead of a switch.
+ *  @param {{ label: Child, hint?: Child, checked: boolean, onChange: (checked: boolean) => void, box?: boolean, children?: Child }} props */
+function Switch({ label, hint, checked, onChange, box, children }) {
     return html`<div class="mb-3">
-        <label class="form-check form-switch">
+        <label class=${box ? 'form-check' : 'form-check form-switch'}>
             <input class="form-check-input" type="checkbox" checked=${checked}
                    onChange=${e => onChange(e.target.checked)} />
             <span class="form-check-label">${label}</span>

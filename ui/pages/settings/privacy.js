@@ -1,7 +1,8 @@
 /* #/settings/privacy — what is masked on its way to a model (server/app/engine/
- * privacy.py): the address book, the method that finds what no list names
- * (engine/pii_detect.py), the Try box that shows what would leave, and last
- * the two lists that can grow long, the dictionary and the method's proposals
+ * privacy.py): the detectors ticked, the rules and the dictionary with the
+ * address book, the models that find what no list names (engine/pii_detect.py),
+ * the Try box that shows what would leave, and last
+ * the two lists that can grow long, the dictionary and the detectors' proposals
  * (#/settings/privacy/suggestions). Which models mask is each model's own
  * choice, on its page.
  */
@@ -9,13 +10,13 @@
 {
 /** @typedef {{ text: string, kind: string }} PrivacyEntry */
 /** @typedef {{ text: string, kind: string, count: number, last?: string }} PrivacySuggestion */
-/** @typedef {{ packages: boolean, ready: boolean, size: number, running: boolean, done: number, error: string | null }} NerStatus */
+/** @typedef {{ id: string, card: string, secret: boolean, size: number, ready: boolean, running: boolean, done: number, error: string | null }} NerModel */
 
 const MB = bytes => Math.round(bytes / 1e6);
-const usesNer = method => method === 'ner' || method === 'both';
-const usesModel = method => method === 'llm' || method === 'both';
-/** What the user edits: the rest (proposals, the detector's state) is the server's. */
-const editable = d => d && ({ dictionary: d.dictionary, contacts: d.contacts, detector: d.detector,
+const RULES = 'rules';
+const LLM = 'llm';
+/** What the user edits: the rest (proposals, the detectors' state) is the server's. */
+const editable = d => d && ({ dictionary: d.dictionary, contacts: d.contacts, detectors: d.detectors,
                               detector_model: d.detector_model, places: d.places });
 
 /** The Try box: a text as a masking model would receive it. Asks the server,
@@ -53,21 +54,24 @@ function TryBox() {
         </div>`}`;
 }
 
-/** What the chosen method needs and whether it has it: rizzo-pii's files,
- *  the local model, the last failure.
- *  @param {{ method: string, ner: NerStatus, problem: string | null }} props */
-function MethodState({ method, ner, problem }) {
-    const notes = [];
-    if (usesNer(method)) {
-        if (!ner.packages) notes.push(['danger', i18n('privacy.nerPackages')]);
-        else if (ner.running) notes.push(['secondary', i18n('privacy.nerDownloading', { pct: Math.round(100 * ner.done / ner.size) })]);
-        else if (ner.ready) notes.push(['success', i18n('privacy.nerReady', { mb: MB(ner.size) })]);
-        else notes.push(['warning', ner.error ? i18n('privacy.nerError', { detail: ner.error })
-                                              : i18n('privacy.nerMissing', { mb: MB(ner.size) })]);
-    }
-    if (usesModel(method)) notes.push(['secondary', i18n('privacy.modelSlot')]);
-    if (problem && method !== 'rules') notes.push(['warning', i18n('privacy.problem', { detail: problem })]);
-    return html`${notes.map(([tone, text]) => html`<div class=${'form-text mb-1 text-' + tone + '-emphasis'} key=${text}>${text}</div>`)}`;
+/** @param {{ tone: string, text: string }} props */
+const Note = ({ tone, text }) => html`<div class=${'form-text mb-1 text-' + tone + '-emphasis'}>${text}</div>`;
+
+/** A model of the catalog as a box of the list: its size, what it finds
+ *  that the others do not, its card and, ticked, its download.
+ *  @param {{ model: NerModel, packages: boolean, checked: boolean, onChange: (checked: boolean) => void }} props */
+function NerBox({ model, packages, checked, onChange }) {
+    const state = !packages ? ['danger', i18n('privacy.nerPackages')]
+        : model.running ? ['secondary', i18n('privacy.nerDownloading', { pct: Math.round(100 * model.done / model.size) })]
+        : model.ready ? ['success', i18n('privacy.nerReady')]
+        : model.error ? ['warning', i18n('privacy.nerError', { detail: model.error })]
+        : ['warning', i18n('privacy.nerMissing')];
+    const label = html`${model.id} <span class="text-secondary small text-nowrap">${i18n('privacy.nerSize', { mb: MB(model.size) })}</span>`;
+    return html`<${Switch} box label=${label} checked=${checked} onChange=${onChange}>
+        <div class="form-text">${model.secret && i18n('privacy.nerSecret') + ' '}
+            <a href=${model.card} target="_blank" rel="noopener">${i18n('privacy.nerCard')}</a></div>
+        ${(checked || model.running) && html`<${Note} tone=${state[0]} text=${state[1]} />`}
+    <//>`;
 }
 
 /** The dictionary, every row edited in place and saved with the page. A row
@@ -137,9 +141,10 @@ function Privacy({ args }) {
     const [models] = useApi('/models');
     const load = () => App.api('GET', '/system/privacy');
     useEffect(() => { load().then(data => { setStored(data); setDraft(data); }, () => setStored(null)); }, []);
-    // While rizzo-pii downloads: its progress, not the user's edits.
-    useInterval(() => load().then(data => setStored(s => ({ ...s, ner: data.ner, problem: data.problem })), () => {}),
-                stored?.ner?.running ? 2000 : 0);
+    // While a model downloads: its progress, not the user's edits.
+    useInterval(() => load().then(data => setStored(s => ({ ...s, ner_models: data.ner_models,
+                                                           ner_packages: data.ner_packages, problem: data.problem })), () => {}),
+                stored?.ner_models?.some(m => m.running) ? 2000 : 0);
     // Rows left empty are not entries: dropped on save rather than refused.
     const save = async () => {
         const dictionary = draft.dictionary.filter(entry => entry.text.trim());
@@ -164,6 +169,12 @@ function Privacy({ args }) {
         }
     };
     const set = (key, value) => setDraft({ ...draft, [key]: value });
+    /** Ticked boxes in the order of the page, so ticking one back is no change.
+     *  @param {string} id @param {boolean} on */
+    const tick = (id, on) => set('detectors', [RULES, ...stored.ner_models.map(m => m.id), LLM]
+        .filter(d => d === id ? on : draft.detectors.includes(d)));
+    const ticked = id => !!draft?.detectors.includes(id);
+    const nerTicked = draft ? stored.ner_models.filter(m => ticked(m.id)).length : 0;
     // Nothing loaded is nothing to save (as useSettings).
     const dirty = !!stored && JSON.stringify(editable(draft)) !== JSON.stringify(editable(stored));
     // Only a local chat model may find the data: a cloud one would receive it.
@@ -182,26 +193,32 @@ function Privacy({ args }) {
                                  onDiscard=${() => setDraft(stored)} home="#/settings/privacy">
         ${draft && html`
             <${Section} icon="bi-incognito" title=${i18n('privacy.masking')}>
-                <p>${i18n('privacy.intro')} <a href="#/models">${i18n('privacy.introModels')}</a></p>
-                <${Switch} label=${i18n('privacy.contacts')} hint=${i18n('privacy.contactsHint')}
-                           checked=${draft.contacts} onChange=${checked => set('contacts', checked)} />
+                <p class="mb-0">${i18n('privacy.intro')} <a href="#/models">${i18n('privacy.introModels')}</a></p>
             <//>
             <${Section} icon="bi-search" title=${i18n('privacy.method')}>
                 <p class="form-text mt-0">${i18n('privacy.methodHint')}</p>
-                <${Field} label=${i18n('privacy.methodLabel')}>
-                    <select class="form-select" value=${draft.detector} onChange=${e => set('detector', e.target.value)}>
-                        ${draft.methods.map(method => html`<option value=${method}>${i18n('privacy.method_' + method)}</option>`)}
-                    </select>
+                <${Switch} box label=${i18n('privacy.rules')} hint=${i18n('privacy.rulesHint')}
+                           checked=${ticked(RULES)} onChange=${on => tick(RULES, on)}>
+                    ${ticked(RULES) && html`<div class="ms-4 mt-2"><${Switch} label=${i18n('privacy.contacts')}
+                        hint=${i18n('privacy.contactsHint')} checked=${draft.contacts}
+                        onChange=${checked => set('contacts', checked)} /></div>`}
                 <//>
-                ${usesModel(draft.detector) && html`<${Field} label=${i18n('privacy.model')} hint=${i18n('privacy.modelHint')}>
-                    <select class="form-select" value=${draft.detector_model} onChange=${e => set('detector_model', e.target.value)}>
-                        <option value="">${i18n('privacy.chooseModel')}</option>
-                        ${locals.map(m => html`<option value=${m.id}>${localityMark(m)}${m.name} (${m.provider})</option>`)}
-                    </select>
-                <//>`}
-                <${MethodState} method=${draft.detector} ner=${stored.ner}
-                               problem=${draft.detector === stored.detector ? stored.problem : null} />
-                ${draft.detector !== 'rules' && html`<div class="mt-3"><${Switch} label=${i18n('privacy.places')}
+                ${stored.ner_models.map(model => html`<${NerBox} key=${model.id} model=${model} packages=${stored.ner_packages}
+                    checked=${ticked(model.id)} onChange=${on => tick(model.id, on)} />`)}
+                ${nerTicked > 1 && html`<div class="mb-3"><${Note} tone="secondary" text=${i18n('privacy.nerSeveral', { n: nerTicked })} /></div>`}
+                <${Switch} box label=${i18n('privacy.model')} hint=${i18n('privacy.modelHint')}
+                           checked=${ticked(LLM)} onChange=${on => tick(LLM, on)}>
+                    ${ticked(LLM) && html`<div class="ms-4 mt-2">
+                        <select class="form-select mb-1" value=${draft.detector_model} aria-label=${i18n('privacy.model')}
+                                onChange=${e => set('detector_model', e.target.value)}>
+                            <option value="">${i18n('privacy.chooseModel')}</option>
+                            ${locals.map(m => html`<option value=${m.id}>${localityMark(m)}${m.name} (${m.provider})</option>`)}
+                        </select>
+                        <${Note} tone="secondary" text=${i18n('privacy.modelSlot')} />
+                    </div>`}
+                <//>
+                ${stored.problem && html`<${Note} tone="warning" text=${i18n('privacy.problem', { detail: stored.problem })} />`}
+                ${draft.detectors.some(d => d !== RULES) && html`<div class="mt-3"><${Switch} label=${i18n('privacy.places')}
                     hint=${i18n('privacy.placesHint')} checked=${draft.places} onChange=${checked => set('places', checked)} /></div>`}
             <//>
             <${Section} icon="bi-eye" title=${i18n('privacy.try')}>

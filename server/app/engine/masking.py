@@ -133,7 +133,10 @@ class Recognizer:
     """What to look for, compiled once for a set of sources."""
 
     def __init__(self, secrets: list[str], entries: list[tuple[str, str]],
-                 ids: list[str] = (), as_written: bool = False):
+                 ids: list[str] = (), as_written: bool = False, formats: bool = True):
+        # The formats (1) and the passwords under a label (0) are rules of
+        # their own: off with the rest when the user unticks them.
+        self.formats = formats
         # Found as written, with no word boundary. ``ids`` are a plugin's: a
         # handle as it sits inside a session id (``bot_name.surname_gmail.com``
         # carries a mail that is no longer an EMAIL).
@@ -176,7 +179,8 @@ class Recognizer:
     def spans(self, text: str) -> list[tuple[int, int, str, int]]:
         """Every candidate ``(start, end, kind, rank)``; overlaps included,
         ``select`` resolves them."""
-        return _exact_spans(text, self.exact) + pii_formats.spans(text) + self.entry_spans(text)
+        found = pii_formats.spans(text) if self.formats else []
+        return _exact_spans(text, self.exact) + found + self.entry_spans(text)
 
     def entry_spans(self, text: str, rank: int = 2) -> list[tuple[int, int, str, int]]:
         """The entries' matches alone, at ``rank``: the dictionary's (2), or
@@ -261,8 +265,9 @@ class Masker:
         (never handed out) and the passwords under a label."""
         for m in PLACEHOLDER.finditer(text or ""):
             self.reserved.add(int(m.group(2) or m.group(4)))
-        self.passwords.update((v, "SECRET") for v in pii_formats.passwords(text or "")
-                              if len(v) >= MIN_SECRET)
+        if self.recognizer.formats:
+            self.passwords.update((v, "SECRET") for v in pii_formats.passwords(text or "")
+                                  if len(v) >= MIN_SECRET)
         return text
 
     def _placeholder(self, kind: str, value: str, rank: int) -> str:

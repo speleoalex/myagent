@@ -341,28 +341,31 @@ What the user sees, and what each feature does not cover, is in
   password found under its label (`pii_formats.passwords`) joins the secrets
   for the rest of that payload: `Masker.scan`, the first of the two passes,
   collects them.
-- **The detector** (`app/engine/pii_detect.py`), when the method is not
-  `rules`, runs inside `privacy.mask_call` before masking: the payload in
-  paragraphs (`pieces`), each read once per detector and cached by hash, by
-  rizzo-pii in-process (`pii_ner.py`, onnxruntime + tokenizers; our
-  fine-tune with a `SECRET` tag, config, tokenizer and int8 model from one
-  Hugging Face revision, all checked by sha256 into `config.PII_MODEL_DIR`
-  and kept only while `verified.json` says they match the pin; a piece is
-  read whole, in windows of 512 tokens that overlap, never truncated; a
-  `SECRET` span is cut to its value by `_secret_bounds`) and/or a
-  local chat model (`_ask`: a `ContextVar` keeps `masks()` false for that
+- **The detectors** (`app/engine/pii_detect.py`), the boxes ticked in
+  `privacy.json` (`detectors`; `rules` is masking's own sources 0-2, which
+  `privacy.recognizer` leaves empty and without formats when unticked), run
+  inside `privacy.mask_call` before masking: the payload in paragraphs
+  (`pieces`), each read once per detector and cached by hash, by any of the
+  NER models in-process (`pii_ner.py`, onnxruntime + tokenizers; catalog
+  `MODELS`: our fine-tune with a `SECRET` tag and the original, each with its
+  config, tokenizer and int8 model pinned and checked by sha256 into its own
+  folder of `config.PII_MODELS_DIR`, kept only while `verified.json` says they
+  match the pin; a piece is read whole, in overlapping windows of the length
+  the model's tokenizer truncated at, never truncated; a `SECRET` span is cut
+  to its value by `_secret_bounds`) and/or a local chat model (`_ask`: a `ContextVar` keeps `masks()` false for that
   call, `LLMProvider.response_format` holds it to a JSON schema on local
   servers, and `parse` keeps only values really in the text). Its findings
   enter `masking.mask` as rank 3, matched over the whole payload like
   dictionary entries, except that a single word is matched as written
   (`Recognizer(as_written=True)`); `select` lets a span holding a higher-ranked one of its kind,
   or a detector span holding a dictionary one, take that rank. A detector that
-  fails or hits its guard leaves the call to the rules and the dictionary:
+  fails or hits its guard leaves the call to what the others found:
   `context.mask_degraded` in the turn, `pii_detect.problem()` in
   `health.report`. Values found in text read for the first time become
   proposals in `privacy.json` (`privacy.suggest`), never from a temporary chat.
-  rizzo-pii is loaded at the first piece and dropped after 10 minutes unused
-  (`pii_ner.IDLE_S`), like a Piper voice: 0.7-0.8 GB per instance.
+  A NER model is loaded at its first piece and dropped after 10 minutes of
+  its own unused (`pii_ner.IDLE_S`), like a Piper voice: 0.7-0.8 GB each,
+  per instance.
 - **A temporary chat** is a flag on the session. `SessionStore` holds a
   re-entrant lock around "is it still current?" and the write that follows,
   so a turn ending after the chat was closed cannot write it back; `persist`
@@ -1502,7 +1505,7 @@ one the navbar shows) rendered white on a blue gradient.
 | LLM communication (what all providers share) | `server/app/engine/llm_provider.py` |
 | Model providers, one module each | `server/app/engine/providers/` |
 | Masking (finding and swapping private data, restoring the stream) and the turn's privacy choice | `server/app/engine/masking.py`, `server/app/engine/privacy.py` |
-| What masking looks for: formats with a check digit; detectors (rizzo-pii, a local model) | `server/app/engine/pii_formats.py`; `server/app/engine/pii_detect.py`, `server/app/engine/pii_ner.py` |
+| What masking looks for: formats with a check digit; detectors (the NER models' catalog, a local model) | `server/app/engine/pii_formats.py`; `server/app/engine/pii_detect.py`, `server/app/engine/pii_ner.py` |
 | Context window / capability probe | `server/app/engine/model_probe.py` |
 | Default-model fallback (never persisted) | `server/app/engine/default_model.py` |
 | Automatic agent selection (classifier, foreign-history flag) | `server/app/engine/agent_router.py` |

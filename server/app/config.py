@@ -239,8 +239,9 @@ CACHE_DIR = _runtime_dir("MYAGENT_CACHE", "cache")
 # Piper voices (<name>.onnx + <name>.onnx.json) the chat reads replies with.
 # Downloaded models like the others in the cache: deleting one costs a fetch.
 VOICES_DIR = CACHE_DIR / "voices"
-# rizzo-pii, the in-process detector of the privacy masking (engine/pii_ner.py).
-PII_MODEL_DIR = CACHE_DIR / "models" / "rizzo-pii"
+# The in-process detectors of the privacy masking, one folder per model of
+# engine/pii_ner.py's catalog.
+PII_MODELS_DIR = CACHE_DIR / "models" / "pii"
 
 # What a tool must remember from one run to the next (ids already seen, a
 # cursor), one subfolder per tool, handed to it as MYAGENT_STATE_DIR. Not the
@@ -488,10 +489,10 @@ API_LOG_FILE = DEBUG_LOG_FILE.with_name("api.log.md")
 # Output of the last update started from Settings. Overwritten by each run:
 # it answers "how did the update go", not "what happened last month".
 UPDATE_LOG_FILE = HOME_DIR / "logs" / "update.log"
-PLUGIN_LOG_FILE = HOME_DIR / "logs" / "plugins.log"
 # Its exit code, written when it ends: how the page following it knows it
 # installed, even one opened in the middle of it.
 UPDATE_EXIT_FILE = UPDATE_LOG_FILE.with_name("update.exit")
+PLUGIN_LOG_FILE = HOME_DIR / "logs" / "plugins.log"
 
 # A trace file truncated every turn cannot answer "what did it do an hour ago",
 # which is most of what tracing is for. It APPENDS, and is bounded by rotation:

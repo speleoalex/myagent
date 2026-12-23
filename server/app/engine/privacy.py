@@ -89,11 +89,27 @@ MAX_SUGGESTED = 300
 _write_lock = threading.Lock()
 
 
+#: The detectors' ids in the settings, beside pii_ner's catalog and
+#: pii_detect.LLM: the secrets, the formats and the dictionary.
+RULES = "rules"
+
+
 def _defaults() -> dict:
     # The address book is on by default: whoever filled it named exactly the
     # people a conversation is about.
-    return {"dictionary": [], "contacts": True, "detector": "rules",
+    return {"dictionary": [], "contacts": True, "detectors": [RULES],
             "detector_model": "", "places": False, "suggested": [], "ignored": []}
+
+
+def _known(detector: str) -> bool:
+    return detector in (RULES, pii_detect.LLM) or detector in pii_ner.MODELS
+
+
+def _from_method(method) -> list[str]:
+    """What a file written before the list of detectors meant by its one
+    method. A function: pii_detect imports this module (through trace)."""
+    ner, llm = pii_ner.DEFAULT, pii_detect.LLM
+    return {"ner": [RULES, ner], "llm": [RULES, llm], "both": [RULES, ner, llm]}.get(method, [RULES])
 
 
 def load() -> dict:
@@ -103,8 +119,11 @@ def load() -> dict:
         out["contacts"] = bool(data.get("contacts", True))
         out["dictionary"] = [e for e in data.get("dictionary") or []
                              if isinstance(e, dict) and e.get("text")]
-        if data.get("detector") in pii_detect.METHODS:
-            out["detector"] = data["detector"]
+        detectors = data.get("detectors")
+        if not isinstance(detectors, list):
+            detectors = _from_method(data.get("detector"))
+        # A model gone from the catalog is dropped, not an error.
+        out["detectors"] = [d for d in dict.fromkeys(map(str, detectors)) if _known(d)]
         out["detector_model"] = str(data.get("detector_model") or "")
         out["places"] = bool(data.get("places"))
         out["suggested"] = [e for e in data.get("suggested") or []
@@ -136,12 +155,13 @@ def _model_data(model_id: str) -> dict | None:
     return stores.models.get(model_id) if stores is not None and model_id else None
 
 
-def _check_detector(data: dict) -> None:
-    """The method and its model, or ValueError. Only a LOCAL model may find
-    the data: a cloud one would receive what it must hide."""
-    if data["detector"] not in pii_detect.METHODS:
-        raise ValueError(f"unknown method '{data['detector']}'")
-    if data["detector"] not in ("llm", "both"):
+def _check_detectors(data: dict) -> None:
+    """The detectors and the local model, or ValueError. Only a LOCAL model
+    may find the data: a cloud one would receive what it must hide."""
+    for detector in data["detectors"]:
+        if not _known(detector):
+            raise ValueError(f"unknown detector '{detector}'")
+    if pii_detect.LLM not in data["detectors"]:
         return
     model = _model_data(data["detector_model"])
     if model is None:
@@ -155,16 +175,17 @@ def save(data: dict) -> dict:
     kept as stored, changed only through ``resolve``."""
     out = {"contacts": bool(data.get("contacts", True)),
            "dictionary": [check_entry(e) for e in data.get("dictionary") or []],
-           "detector": str(data.get("detector") or "rules"),
+           "detectors": list(dict.fromkeys(map(str, data.get("detectors") or []))),
            "detector_model": str(data.get("detector_model") or ""),
            "places": bool(data.get("places"))}
-    _check_detector(out)
+    _check_detectors(out)
     with _write_lock:
         stored = load()
         out.update(suggested=stored["suggested"], ignored=stored["ignored"])
         _write(out)
-    if out["detector"] in ("ner", "both"):
-        pii_ner.start_download()
+    for model_id in out["detectors"]:
+        if model_id in pii_ner.MODELS:
+            pii_ner.start_download(model_id)
     return out
 
 
@@ -288,6 +309,9 @@ def recognizer(settings: dict | None = None) -> masking.Recognizer:
     are read on every masked call, the patterns compiled once per change."""
     global _cache
     settings = settings or load()
+    if RULES not in settings["detectors"]:
+        # Unticked: what the detectors find is all that is masked.
+        return masking.Recognizer([], [], formats=False)
     entries = [(e["text"], e["kind"]) for e in settings["dictionary"]]
     ids: list[str] = []
     if settings["contacts"]:
@@ -303,7 +327,7 @@ def recognizer(settings: dict | None = None) -> masking.Recognizer:
 
 
 def _detector_model(settings: dict) -> ModelConfig | None:
-    """The local model of the "llm" method, checked again on every call: a
+    """The local model of the "llm" detector, checked again on every call: a
     model whose address changed may have become a cloud one."""
     model = _model_data(settings["detector_model"])
     if model is None or model_in_cloud(model):
@@ -312,9 +336,10 @@ def _detector_model(settings: dict) -> ModelConfig | None:
 
 
 async def _detect(settings: dict, messages: list[dict]):
-    if settings["detector"] == "rules":
+    detectors = [d for d in settings["detectors"] if d != RULES]
+    if not detectors:
         return [], [], False
-    return await pii_detect.find(messages, settings["detector"], settings["places"],
+    return await pii_detect.find(messages, detectors, settings["places"],
                                  _detector_model(settings))
 
 

@@ -1,19 +1,25 @@
-"""rizzo-pii in this process: the "ner" method of app.engine.pii_detect.
+"""The token classifiers of the "ner" method of app.engine.pii_detect, run in
+this process.
 
-A token classifier for personal data in Italian text (MIT, ModernBERT), run
-with onnxruntime and the tokenizers package, no torch. Its files are pinned
-and checked by sha256 while they download into config.PII_MODEL_DIR, and a
-file counts as there only if verified.json says it matched today's pin: a new
-pin can keep a file's size (the tokenizer did) and must still fetch it again.
-Nothing is fetched unless the method is chosen in Settings -> Privacy or
-install.sh is told to (``--download`` below).
+Models for personal data in Italian text (MIT, ModernBERT), run with
+onnxruntime and the tokenizers package, no torch. MODELS is the catalog the
+user picks from in Settings -> Privacy. A model's files are pinned and
+checked by sha256 while they download into its own folder of
+config.PII_MODELS_DIR, and a file counts as there only if verified.json says
+it matched today's pin: a new pin can keep a file's size (the tokenizer did)
+and must still fetch it again. Nothing is fetched unless the method is chosen
+in Settings -> Privacy or install.sh is told to (``__main__`` below).
 
-The model is rizzo-pii-0.3B with one tag more, SECRET (passwords, PINs, API
-keys, tokens): a fine-tune of ours, published on Hugging Face with its recipe
-until the official model has an equivalent tag. Its 22 other tags were
-trained to give what the original gives. The file downloaded is its int8
-quantization (onnx/model.int8.onnx in the same repository), the one the
-model card's scores on real text were measured with.
+- rizzo-pii-0.3B-secret, the default: rizzo-pii-0.3B with one tag more,
+  SECRET (passwords, PINs, API keys, tokens), a fine-tune of ours published
+  with its recipe until the official model has an equivalent tag. Its 22
+  other tags were trained to give what the original gives. The file is its
+  int8 quantization, the one the model card's scores were measured with.
+- rizzo-pii-0.3B, the original: no SECRET, about 1.5x faster on long pieces
+  and 58 MB lighter. Its int8 quantization of onnx/model.onnx is a release
+  asset of MyAgent (onnxruntime.quantization.quantize_dynamic, QInt8: about
+  6 GB of memory, which a small node has not); the release notes hold the
+  command and the license.
 """
 from __future__ import annotations
 
@@ -22,6 +28,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import threading
 import urllib.request
 
@@ -29,22 +36,37 @@ from app import config, heap
 
 log = logging.getLogger(__name__)
 
-REPO = "speleoalex/rizzo-pii-0.3B-secret"
-REVISION = "e4d2a98e3fac5746704598716622dbf553f90691"
-_HF = f"https://huggingface.co/{REPO}/resolve/{REVISION}/"
-MODEL = "model.int8.onnx"
-#: file in PII_MODEL_DIR -> (url, bytes, sha256)
-FILES = {
-    "config.json": (_HF + "config.json", 3945,
-                    "f6bf17ab591152ca531616b3e8120c5f165f8a72612d303fbf000e4b469b1ca3"),
-    "tokenizer.json": (_HF + "tokenizer.json", 34363286,
-                       "f34b44a6dc8a0eef651bfa10e8325057530152606a69d9c3b6ae02efb1558f0a"),
-    MODEL: (_HF + "onnx/model.int8.onnx", 371227928,
-            "c9ff5f02d31648e4e5715c91ba435eab2c08d4daa30860162fb509dda8f6e803"),
-}
-SIZE = sum(size for _, size, _ in FILES.values())
+def _hf(repo: str, revision: str, path: str) -> str:
+    return f"https://huggingface.co/{repo}/resolve/{revision}/{path}"
 
-#: rizzo-pii's labels as masking kinds. DATE, TIME, AGE, AMOUNT and GENDER
+
+_SECRET = ("speleoalex/rizzo-pii-0.3B-secret", "e4d2a98e3fac5746704598716622dbf553f90691")
+_ORIGINAL = ("rizzoaiacademy/rizzo-pii-0.3B", "c21b36ac2784f837737a408be9f5273ea48847e4")
+MODEL = "model.int8.onnx"
+#: id (its folder) -> where its card is, whether it finds SECRET, and its
+#: files: name in the folder -> (url, bytes, sha256).
+MODELS = {
+    "rizzo-pii-0.3B-secret": {"card": "https://huggingface.co/" + _SECRET[0], "secret": True, "files": {
+        "config.json": (_hf(*_SECRET, "config.json"), 3945,
+                        "f6bf17ab591152ca531616b3e8120c5f165f8a72612d303fbf000e4b469b1ca3"),
+        "tokenizer.json": (_hf(*_SECRET, "tokenizer.json"), 34363286,
+                           "f34b44a6dc8a0eef651bfa10e8325057530152606a69d9c3b6ae02efb1558f0a"),
+        MODEL: (_hf(*_SECRET, "onnx/model.int8.onnx"), 371227928,
+                "c9ff5f02d31648e4e5715c91ba435eab2c08d4daa30860162fb509dda8f6e803"),
+    }},
+    "rizzo-pii-0.3B": {"card": "https://huggingface.co/" + _ORIGINAL[0], "secret": False, "files": {
+        "config.json": (_hf(*_ORIGINAL, "config.json"), 3137,
+                        "6b9d5bdd4a194d40fb40c53fdc302e225514cd7940d97f657c4082454ee7e91b"),
+        "tokenizer.json": (_hf(*_ORIGINAL, "tokenizer.json"), 34363286,
+                           "a0ab5772a8c5450f45a66c95985d6df2205bf09449ba7ff7bb46de034eaa118a"),
+        MODEL: ("https://github.com/speleoalex/myagent/releases/download/"
+                "rizzo-pii-0.3B-int8-c21b36a/rizzo-pii-0.3B-int8.onnx", 308531918,
+                "2da2495b040f9df58941fb0443df5207384b02c695c2f2375db3a1b9ac2817d4"),
+    }},
+}
+DEFAULT = "rizzo-pii-0.3B-secret"
+
+#: The models' labels as masking kinds. DATE, TIME, AGE, AMOUNT and GENDER
 #: are left out on purpose: they are the substance of most tasks.
 KINDS = {
     "FULLNAME": "NAME", "ORG": "ORG", "CITY": "PLACE", "PROVINCE": "PLACE",
@@ -63,23 +85,25 @@ _SECRET_LEAD = re.compile(r"_*[:=]")
 #: Below this probability a token is not an entity. From the measure in
 #: docs_local/PLAN-privacy.md.
 THRESHOLD = 0.5
-#: Tokens the model reads at once, its own first and last included: what it
-#: was trained on. A longer piece is read in windows that overlap by
-#: _OVERLAP, never cut: the tokenizer's own truncation left the end of real
-#: pieces unread, one in 22 at the original's 768 tokens, one in seven at 512.
+#: Tokens a model reads at once, its own first and last included: what it
+#: was trained on, which its tokenizer's truncation says (512 for the
+#: fine-tune, 768 for the original); this when it says nothing. A longer
+#: piece is read in windows that overlap by _OVERLAP, never cut: the
+#: truncation left the end of real pieces unread, one in 22 at 768, one in
+#: seven at 512.
 WINDOW = 512
 _OVERLAP = 64
 _VERIFIED = "verified.json"     # file name -> the sha256 it was checked against
 
-_state = {"running": False, "done": 0, "error": None}
+_downloads: dict[str, dict] = {}     # model id -> {"running", "done", "error"}
 _state_lock = threading.Lock()
 #: Seconds unused before the model is dropped: loaded it holds 0.7-0.8 GB,
 #: which a node serving its chat model has not to spare, and loading it again
 #: takes 4-5 s. Each instance loads its own.
 IDLE_S = 600
-_model = None                   # (session, tokenizer, labels, input names)
+_loaded: dict[str, tuple] = {}  # id -> (session, tokenizer, labels, input names, window)
+_timers: dict[str, threading.Timer] = {}
 _run_lock = threading.Lock()
-_idle_timer: threading.Timer | None = None
 
 
 def packages_ok() -> bool:
@@ -92,122 +116,182 @@ def packages_ok() -> bool:
     return hasattr(tokenizers.Tokenizer, "encode")
 
 
-def ready() -> bool:
-    verified = _verified()
-    return all(_have(name, size, sha256, verified) for name, (_, size, sha256) in FILES.items())
+def model_dir(model_id: str):
+    return config.PII_MODELS_DIR / model_id
 
 
-def _verified() -> dict:
+def ready(model_id: str) -> bool:
+    verified = _verified(model_id)
+    return all(_have(model_id, name, size, sha256, verified)
+               for name, (_, size, sha256) in MODELS[model_id]["files"].items())
+
+
+def _verified(model_id: str) -> dict:
     try:
-        return json.loads((config.PII_MODEL_DIR / _VERIFIED).read_text())
+        return json.loads((model_dir(model_id) / _VERIFIED).read_text())
     except (OSError, ValueError):
         return {}
 
 
-def _have(name: str, size: int, sha256: str, verified: dict) -> bool:
-    path = config.PII_MODEL_DIR / name
+def _have(model_id: str, name: str, size: int, sha256: str, verified: dict) -> bool:
+    path = model_dir(model_id) / name
     return verified.get(name) == sha256 and path.is_file() and path.stat().st_size == size
 
 
-def status() -> dict:
-    with _state_lock:
-        state = dict(_state)
-    return {"packages": packages_ok(), "ready": ready(), "size": SIZE, **state}
+def _size(model_id: str) -> int:
+    return sum(size for _, size, _ in MODELS[model_id]["files"].values())
 
 
-def start_download() -> None:
-    """Fetch the files in a thread, once; ``status()`` follows it."""
+def catalog() -> list[dict]:
+    """The models with what the page shows of each: its card, whether it
+    finds SECRET, its size and its download."""
     with _state_lock:
-        if _state["running"] or ready():
+        downloads = {k: dict(v) for k, v in _downloads.items()}
+    return [{"id": model_id, "card": model["card"], "secret": model["secret"],
+             "size": _size(model_id), "ready": ready(model_id),
+             **downloads.get(model_id, {"running": False, "done": 0, "error": None})}
+            for model_id, model in MODELS.items()]
+
+
+def start_download(model_id: str) -> None:
+    """Fetch a model's files in a thread, once; ``catalog()`` follows it."""
+    with _state_lock:
+        if _downloads.get(model_id, {}).get("running") or ready(model_id):
             return
-        _state.update(running=True, done=0, error=None)
-    threading.Thread(target=download, daemon=True, name="pii-model-download").start()
+        _downloads[model_id] = {"running": True, "done": 0, "error": None}
+    threading.Thread(target=download, args=(model_id,), daemon=True,
+                     name=f"pii-model-download-{model_id}").start()
 
 
-def download() -> None:
+def download(model_id: str) -> None:
+    with _state_lock:
+        _downloads.setdefault(model_id, {"running": True, "done": 0, "error": None})
     error = None
     try:
-        for name, (url, size, sha256) in FILES.items():
-            _fetch(name, url, size, sha256)
+        for name, (url, size, sha256) in MODELS[model_id]["files"].items():
+            _fetch(model_id, name, url, size, sha256)
     except Exception as e:      # the network, the disk, a checksum
-        log.warning("privacy: rizzo-pii download failed: %r", e)
+        log.warning("privacy: %s download failed: %r", model_id, e)
         error = str(e) or repr(e)
     with _state_lock:
-        _state.update(running=False, error=error)
+        _downloads[model_id].update(running=False, error=error)
 
 
-def _fetch(name: str, url: str, size: int, sha256: str) -> None:
-    target = config.PII_MODEL_DIR / name
-    if _have(name, size, sha256, _verified()):
-        with _state_lock:
-            _state["done"] += size
+def _count(model_id: str, size: int) -> None:
+    with _state_lock:
+        _downloads[model_id]["done"] += size
+
+
+def _fetch(model_id: str, name: str, url: str, size: int, sha256: str) -> None:
+    folder = model_dir(model_id)
+    target = folder / name
+    if _have(model_id, name, size, sha256, _verified(model_id)):
+        _count(model_id, size)
         return
-    target.parent.mkdir(parents=True, exist_ok=True)
+    folder.mkdir(parents=True, exist_ok=True)
     part = target.with_name(target.name + ".part")
     digest = hashlib.sha256()
     with urllib.request.urlopen(url, timeout=60) as response, open(part, "wb") as out:
         while chunk := response.read(1 << 20):
             digest.update(chunk)
             out.write(chunk)
-            with _state_lock:
-                _state["done"] += len(chunk)
+            _count(model_id, len(chunk))
     if digest.hexdigest() != sha256:
         part.unlink()
         raise ValueError(f"{name}: checksum mismatch")
     os.replace(part, target)
-    verified = _verified()
+    verified = _verified(model_id)
     verified[name] = sha256
-    stamp = config.PII_MODEL_DIR / (_VERIFIED + ".part")
+    _write_verified(folder, verified)
+
+
+def _write_verified(folder, verified: dict) -> None:
+    stamp = folder / (_VERIFIED + ".part")
     stamp.write_text(json.dumps(verified, indent=1))
-    os.replace(stamp, config.PII_MODEL_DIR / _VERIFIED)
+    os.replace(stamp, folder / _VERIFIED)
 
 
-def _load():
+def _sha256(path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 20):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _adopt_old_folder() -> None:
+    """Before the catalog the one model sat in cache/models/rizzo-pii. Its
+    folder becomes the folder of the model its files are, so nobody fetches
+    400 MB again; files that are no model's are deleted (the cache holds
+    nothing else). TODO remove in 2027, once every install has run it."""
+    old = config.CACHE_DIR / "models" / "rizzo-pii"
+    if not old.is_dir():
+        return
+    try:
+        found = {name: _sha256(old / name)
+                 for name in ("config.json", "tokenizer.json", MODEL) if (old / name).is_file()}
+        for model_id, model in MODELS.items():
+            pins = {name: pin[2] for name, pin in model["files"].items()}
+            if found.get(MODEL) == pins[MODEL] and not model_dir(model_id).exists():
+                _write_verified(old, {n: s for n, s in found.items() if pins[n] == s})
+                config.PII_MODELS_DIR.mkdir(parents=True, exist_ok=True)
+                os.replace(old, model_dir(model_id))
+                log.info("privacy: %s adopted from %s", model_id, old)
+                return
+        shutil.rmtree(old)
+    except OSError as e:
+        log.warning("privacy: could not adopt %s: %r", old, e)
+
+
+_adopt_old_folder()
+
+
+def _load(model_id: str):
     import onnxruntime
     from tokenizers import Tokenizer
+    folder = model_dir(model_id)
     options = onnxruntime.SessionOptions()
     # Half the cores: the turn, the web server and a local model share them.
     options.intra_op_num_threads = max(1, (os.cpu_count() or 2) // 2)
     session = onnxruntime.InferenceSession(
-        str(config.PII_MODEL_DIR / MODEL), options,
-        providers=["CPUExecutionProvider"])
-    tokenizer = Tokenizer.from_file(str(config.PII_MODEL_DIR / "tokenizer.json"))
+        str(folder / MODEL), options, providers=["CPUExecutionProvider"])
+    tokenizer = Tokenizer.from_file(str(folder / "tokenizer.json"))
+    window = (tokenizer.truncation or {}).get("max_length") or WINDOW
     tokenizer.no_truncation()
     tokenizer.no_padding()
-    id2label = json.loads((config.PII_MODEL_DIR / "config.json").read_text())["id2label"]
+    id2label = json.loads((folder / "config.json").read_text())["id2label"]
     labels = [id2label[str(i)] for i in range(len(id2label))]
-    return session, tokenizer, labels, {i.name for i in session.get_inputs()}
+    return session, tokenizer, labels, {i.name for i in session.get_inputs()}, window
 
 
-def find(texts: list[str]) -> list[list[tuple[str, str]]]:
-    """For each text, the (value, kind) pairs found in it. Blocking: run it
-    in a thread. Cities and provinces alone come out as PLACE; the caller
-    decides whether to keep them."""
-    global _model, _idle_timer
+def find(texts: list[str], model_id: str) -> list[list[tuple[str, str]]]:
+    """For each text, the (value, kind) pairs a model finds in it. Blocking:
+    run it in a thread. Cities and provinces alone come out as PLACE; the
+    caller decides whether to keep them. Each model is dropped IDLE_S after
+    its own last use: one unticked in Settings goes by itself."""
     with _run_lock:
-        if _model is None:
-            _model = _load()
-        if _idle_timer is not None:
-            _idle_timer.cancel()
-        _idle_timer = threading.Timer(IDLE_S, _drop)
-        _idle_timer.daemon = True
-        _idle_timer.start()
-        return [_find_one(text) for text in texts]
+        if model_id not in _loaded:
+            _loaded[model_id] = _load(model_id)
+        if model_id in _timers:
+            _timers[model_id].cancel()
+        timer = _timers[model_id] = threading.Timer(IDLE_S, _drop, (model_id,))
+        timer.daemon = True
+        timer.start()
+        return [_find_one(_loaded[model_id], text) for text in texts]
 
 
-def _drop() -> None:
-    global _model
+def _drop(model_id: str) -> None:
     with _run_lock:
         # A find that ran while this timer waited for the lock started another.
-        if threading.current_thread() is not _idle_timer:
+        if threading.current_thread() is not _timers.get(model_id):
             return
-        _model = None
+        del _loaded[model_id], _timers[model_id]
     heap.give_back()
 
 
-def _find_one(text: str) -> list[tuple[str, str]]:
-    session, tokenizer, labels, inputs = _model
-    offsets, probs = token_probs(session, inputs, tokenizer.encode(text))
+def _find_one(model: tuple, text: str) -> list[tuple[str, str]]:
+    session, tokenizer, labels, inputs, window = model
+    offsets, probs = token_probs(session, inputs, tokenizer.encode(text), window)
     spans: list[list] = []          # [start, end, label]
     for (start, end), row in zip(offsets, probs):
         best = int(row.argmax())
@@ -224,9 +308,9 @@ def _find_one(text: str) -> list[tuple[str, str]]:
     return _kinds(text, spans)
 
 
-def token_probs(session, inputs: set, encoding) -> tuple:
+def token_probs(session, inputs: set, encoding, window: int = WINDOW) -> tuple:
     """The character offsets of the text's tokens and their label
-    probabilities, read in windows of WINDOW tokens, each with the model's
+    probabilities, read in windows of ``window`` tokens, each with the model's
     own first and last token. Where two windows overlap a token is taken
     from the one that gives it more context on both sides. The model's
     recipe measures real text with this function (real_text_check.py)."""
@@ -236,7 +320,7 @@ def token_probs(session, inputs: set, encoding) -> tuple:
     tail = ids[-1:] if len(ids) > len(head) and special[-1] else []
     body = ids[len(head):len(ids) - len(tail)]
     offsets = encoding.offsets[len(head):len(ids) - len(tail)]
-    size = WINDOW - len(head) - len(tail)
+    size = window - len(head) - len(tail)
     probs = None
     start = 0
     while body:
@@ -315,13 +399,23 @@ def _secret_bounds(text: str, start: int, end: int) -> tuple[int, int]:
 
 
 if __name__ == "__main__":
-    # install.sh: ``python -m app.engine.pii_ner --download``, as the
-    # service user so the files land in its MYAGENT_HOME.
+    # install.sh, as the service user so the files land in its MYAGENT_HOME.
+    # --refresh, on every install: the models ticked in Settings -> Privacy
+    # whose files do not match the pin. --download, when the user says yes:
+    # the same, or the default if none is ticked.
     import sys
-    if sys.argv[1:] != ["--download"]:
-        sys.exit("usage: python -m app.engine.pii_ner --download")
-    if ready():
-        sys.exit(0)
-    print(f"  Fetching {REPO} ({SIZE // 1_000_000} MB) ...")
-    download()
-    sys.exit(0 if ready() else f"  Download failed: {status()['error']}")
+    from app.engine import privacy
+    if sys.argv[1:] not in (["--download"], ["--refresh"]):
+        sys.exit("usage: python -m app.engine.pii_ner --download | --refresh")
+    wanted = [d for d in privacy.load()["detectors"] if d in MODELS]
+    if not wanted and sys.argv[1] == "--download":
+        wanted = [DEFAULT]
+    failed = []
+    for model_id in (m for m in wanted if not ready(m)):
+        # flush: during an update install.sh's output goes to a file, and the
+        # page showing it would sit on the line before for the whole download.
+        print(f"  Fetching {model_id} ({_size(model_id) // 1_000_000} MB) ...", flush=True)
+        download(model_id)
+        if not ready(model_id):
+            failed.append(f"{model_id}: {_downloads[model_id]['error']}")
+    sys.exit(f"  Download failed: {'; '.join(failed)}" if failed else 0)

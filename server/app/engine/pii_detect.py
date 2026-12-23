@@ -1,17 +1,17 @@
-"""Personal data no list names, found by the detector chosen in Settings ->
+"""Personal data no list names, found by the detectors ticked in Settings ->
 Privacy (docs/PRIVACY.md).
 
-app.engine.privacy calls ``find`` for a masked call when the method is not
-"rules". What comes back are (value, kind) pairs for masking's rank 3,
+app.engine.privacy calls ``find`` for a masked call with the detectors
+ticked. What comes back are (value, kind) pairs for masking's rank 3,
 matched like dictionary entries over the WHOLE payload: a name found in one
 message is masked in every other one, the older messages included.
 
-Two detectors with one shape: "ner", rizzo-pii in this process
-(app.engine.pii_ner), and "llm", a local model chosen by the user (the 4B);
-"both" is their union, since they miss different things. Each piece of text
-(a paragraph) is read once per detector and cached by its hash: the history
-is a stable prefix, and a system prompt whose date line changed is not read
-again whole.
+Detectors of two shapes, any number of them, their findings joined since
+they miss different things: a model of app.engine.pii_ner's catalog, in this
+process, named by its id, and "llm", a local model chosen by the user (the
+4B). Each piece of text (a paragraph) is read once per detector and cached
+by its hash: the history is a stable prefix, and a system prompt whose date
+line changed is not read again whole.
 """
 from __future__ import annotations
 
@@ -27,7 +27,8 @@ from app.engine import masking, pii_ner, prompts, trace
 
 log = logging.getLogger(__name__)
 
-METHODS = ("rules", "ner", "llm", "both")
+#: The local model among the detectors; the others are pii_ner's catalog.
+LLM = "llm"
 #: The kinds a detector may give: the dictionary's, the formats rizzo-pii
 #: also labels (they count only where the rules found nothing), and its
 #: SECRET (never proposed for the dictionary: a password is not a name).
@@ -66,10 +67,10 @@ def problem() -> str | None:
     return "; ".join(_problems.values()) or None
 
 
-def _failed(method: str, reason: str) -> None:
-    if _problems.get(method) != reason:
-        log.warning("privacy: detector %s: %s", method, reason)
-    _problems[method] = reason
+def _failed(detector: str, reason: str) -> None:
+    if _problems.get(detector) != reason:
+        log.warning("privacy: detector %s: %s", detector, reason)
+    _problems[detector] = reason
 
 
 # ------------------------------------------------------------------ pieces
@@ -167,29 +168,35 @@ def accept(value: str, kind: str) -> bool:
 
 # ------------------------------------------------------------------- find
 
-async def find(messages: list[dict], method: str, places: bool, model=None):
+async def find(messages: list[dict], detectors: list[str], places: bool, model=None):
     """``(found, fresh, degraded)``: the (value, kind) pairs in this payload,
     those among them seen in text read for the first time (the proposals
-    for the dictionary), and whether a detector could not read it all."""
+    for the dictionary), and whether a detector could not read it all.
+    ``model``: the local model of the "llm" detector, None if it is not
+    local anymore."""
     texts = pieces(messages)
     found: dict[str, str] = {}
     fresh: dict[str, str] = {}
     degraded = False
-    if method in ("ner", "both"):
-        degraded |= await _run("ner", ("ner", pii_ner.REVISION), texts, _ner, found, fresh)
-    if method in ("llm", "both"):
+    for unticked in set(_problems) - set(detectors):
+        _problems.pop(unticked, None)
+    for model_id in (d for d in detectors if d in pii_ner.MODELS):
+        async def read(missing, model_id=model_id):
+            return await _ner(model_id, missing)
+        degraded |= await _run(model_id, ("ner", model_id), texts, read, found, fresh)
+    if LLM in detectors:
         if model is None:
-            _failed("llm", "no local model chosen, or it is not local anymore")
+            _failed(LLM, "no local model chosen, or it is not local anymore")
             degraded = True
         else:
             async def ask(missing):
                 return await _llm(model, missing)
-            degraded |= await _run("llm", ("llm", model.id), texts, ask, found, fresh)
+            degraded |= await _run(LLM, (LLM, model.id), texts, ask, found, fresh)
     keep = [(v, k) for v, k in found.items() if places or k != "PLACE"]
     return keep, [(v, k) for v, k in fresh.items() if places or k != "PLACE"], degraded
 
 
-async def _run(method: str, key: tuple, texts: list[str], compute, found: dict,
+async def _run(detector: str, key: tuple, texts: list[str], compute, found: dict,
                fresh: dict) -> bool:
     """One detector over the pieces, the cached ones for free. True when it
     could not read them all."""
@@ -200,10 +207,10 @@ async def _run(method: str, key: tuple, texts: list[str], compute, found: dict,
         try:
             results = await compute(missing)
         except Exception as e:      # a model that does not answer, a broken file
-            _failed(method, str(e) or repr(e))
+            _failed(detector, str(e) or repr(e))
             results, degraded = {}, True
         else:
-            _problems.pop(method, None)
+            _problems.pop(detector, None)
         if len(results) < len(missing):
             degraded = True
         for text, pairs in results.items():
@@ -228,13 +235,13 @@ async def _run(method: str, key: tuple, texts: list[str], compute, found: dict,
     return degraded
 
 
-async def _ner(missing: list[str]) -> dict[str, list]:
+async def _ner(model_id: str, missing: list[str]) -> dict[str, list]:
     if not pii_ner.packages_ok():
         raise RuntimeError("onnxruntime, tokenizers or numpy missing")
-    if not pii_ner.ready():
-        pii_ner.start_download()
-        raise RuntimeError("rizzo-pii is not downloaded yet")
-    results = await asyncio.to_thread(pii_ner.find, missing)
+    if not pii_ner.ready(model_id):
+        pii_ner.start_download(model_id)
+        raise RuntimeError(f"{model_id} is not downloaded yet")
+    results = await asyncio.to_thread(pii_ner.find, missing, model_id)
     return dict(zip(missing, results))
 
 

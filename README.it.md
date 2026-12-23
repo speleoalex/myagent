@@ -247,8 +247,9 @@ Ideato e realizzato da **Alessandro Vernassa**
 Grazie a **Simone Rizzo** ([Rizzo AI Academy](https://www.rizzoaiacademy.com/))
 per [rizzo-pii](https://github.com/Rizzo-AI-Academy/rizzo-pii), il modello
 aperto per i dati personali in italiano che l'offuscamento può far girare
-sulla CPU ([dettagli](docs/PRIVACY.md)). MyAgent lo scarica con un'etichetta
-per password e chiavi aggiunta da noi,
+sulla CPU ([dettagli](docs/PRIVACY.md)). Le Impostazioni offrono l'originale
+e, scelta di serie, una versione con un'etichetta per password e chiavi
+aggiunta da noi,
 [rizzo-pii-0.3B-secret](https://huggingface.co/speleoalex/rizzo-pii-0.3B-secret),
 finché il modello ufficiale non ne avrà una.
 

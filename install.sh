@@ -675,29 +675,31 @@ if "$VENV/bin/python" -c "import onnxruntime, PIL, numpy" >/dev/null 2>&1; then
     fi
 fi
 
-# rizzo-pii, the privacy masking's in-process detector (Settings -> Privacy),
-# offered like the models above: about 400 MB, pinned and checked by sha256.
-# Choosing the method in Settings downloads it anyway; offering it here only
-# spares the wait. Downloaded once already: a newer pin is fetched without
-# asking (nothing happens when the files match it), or masking would run
-# degraded until its first call fetched it. Run from server/ so `app`
-# imports, as the service user.
+# The privacy masking's in-process detectors (Settings -> Privacy, catalog
+# in server/app/engine/pii_ner.py), offered like the models above: about
+# 400 MB each, pinned and checked by sha256. Ticking one in Settings
+# downloads it anyway; offering it here only spares the wait. Downloaded once
+# already (the folder before the catalog included): the ticked models whose
+# pin changed are fetched without asking (nothing happens when the files
+# match it), or masking would run degraded until its first call fetched
+# them. Run from server/ so `app` imports, as the service user.
 pii_download() {
     PII_OK=1
     if [ "$RUN_USER" != "$(id -un)" ]; then
         (cd "$INSTALL_DIR/server" && sudo -u "$RUN_USER" MYAGENT_HOME="$STATE_HOME" \
-            "$VENV/bin/python" -m app.engine.pii_ner --download) || PII_OK=""
+            "$VENV/bin/python" -m app.engine.pii_ner "$1") || PII_OK=""
     else
         (cd "$INSTALL_DIR/server" && MYAGENT_HOME="$STATE_HOME" \
-            "$VENV/bin/python" -m app.engine.pii_ner --download) || PII_OK=""
+            "$VENV/bin/python" -m app.engine.pii_ner "$1") || PII_OK=""
     fi
-    [ -n "$PII_OK" ] || echo "  Could not fetch it now — choosing the method in Settings retries."
+    [ -n "$PII_OK" ] || echo "  Could not fetch it now — ticking it in Settings retries."
 }
 if "$VENV/bin/python" -c "import onnxruntime, tokenizers, numpy" >/dev/null 2>&1; then
-    if [ -f "${MYAGENT_CACHE:-$STATE_HOME/cache}/models/rizzo-pii/model.int8.onnx" ]; then
-        pii_download
+    PII_CACHE="${MYAGENT_CACHE:-$STATE_HOME/cache}/models"
+    if [ -d "$PII_CACHE/pii" ] || [ -d "$PII_CACHE/rizzo-pii" ]; then
+        pii_download --refresh
     elif ask "Download rizzo-pii for the privacy masking now (about 400 MB)?"; then
-        pii_download
+        pii_download --download
     else
         echo "  Skipped: choosing it in Settings -> Privacy downloads it."
     fi

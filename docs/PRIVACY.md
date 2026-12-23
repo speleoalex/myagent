@@ -49,6 +49,8 @@ jobs it starts.
 Four sources, in this order of precedence. When two of them claim the same
 text the first one wins, and between equals the longer match: an address like
 `mario.rossi@example.com` is one `EMAIL`, even with `Rossi` in the dictionary.
+The first three are the box *Rules and dictionary* in *Settings → Privacy*,
+ticked by default; unticked, only what a detector finds is masked.
 
 1. **Secrets the server holds**, matched exactly (8 characters or more): this
    server's API key, the models' API keys, MCP tokens and the MCP environment
@@ -87,7 +89,7 @@ text the first one wins, and between equals the longer match: an address like
    Telegram id, and their addresses as they appear inside the id of a
    channel's conversation (`bot_mario.rossi_example.com`, where the `@` is
    gone).
-4. **What a detector found**, when one is chosen (below): matched over the
+4. **What a detector found**, when one is ticked (below): matched over the
    whole conversation, so a name found in your last message is masked in the
    earlier ones too. Several words are matched like the dictionary; a single
    word only as it was found, capital letters included (`Stella` found does
@@ -96,18 +98,22 @@ text the first one wins, and between equals the longer match: an address like
    (`Mario Rossi` found, `Rossi` in the dictionary) the finding wins, or
    `Mario` would go out in clear.
 
-### Finding names no list holds
+### What to recognize
 
-*Settings → Privacy → Finding data no list holds* adds a detector to the
-rules and the dictionary, which always run:
+*Settings → Privacy → What to recognize* is a list of boxes. Each one ticked
+adds what it finds, and the findings of all of them are joined: they miss
+different things.
 
-| Method | What it adds | What it costs |
+| Box | What it finds | What it costs |
 |---|---|---|
-| Rules and dictionary only | nothing (the default) | nothing |
-| NER model | [rizzo-pii-0.3B](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B), a model for Italian personal data, with a tag for passwords, keys and tokens added by us ([rizzo-pii-0.3B-secret](https://huggingface.co/speleoalex/rizzo-pii-0.3B-secret)), run inside MyAgent on the CPU | About 400 MB downloaded once, about 0.8 GB of memory while loaded, given back after 10 minutes unused; on a laptop CPU 25-40 ms per sentence and about 0.9 s for a piece of 2,000 characters, read once |
+| Rules and dictionary | the secrets, formats and dictionary above (ticked by default) | nothing |
+| rizzo-pii-0.3B-secret | names, addresses, places, organizations, document numbers in Italian text, and passwords, keys and tokens: [rizzo-pii-0.3B](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B) with a tag for secrets added by us ([model card](https://huggingface.co/speleoalex/rizzo-pii-0.3B-secret)), run inside MyAgent on the CPU | About 400 MB downloaded once, about 0.8 GB of memory while loaded, given back after 10 minutes unused; on a laptop CPU 25-40 ms per sentence and about 0.9 s for a piece of 2,000 characters, read once |
+| rizzo-pii-0.3B | the same without secrets: the [original model](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B) | About 340 MB, 58 MB less memory, about 1.5 times faster on long pieces |
 | Local model | one of your local chat models reads each new text and lists the names, addresses, places, organizations and document numbers in it | with a 4B model about 3 seconds per sentence, on a laptop GPU and on a Jetson Orin Nano alike |
-| Both | the two together: they miss different things | the sum |
 
+- Two NER models ticked together each hold their memory and read every new
+  text. The fine-tune gives on everything but secrets what the original
+  gives, so together they add little.
 - Only a **local** model can be chosen: a cloud model would receive exactly
   the data it is asked to hide. A model whose address changes to a cloud
   one stops being used.
@@ -126,26 +132,24 @@ rules and the dictionary, which always run:
   characters. A single word is
   taken as a name only with a capital initial. An answer that copies the
   text word by word, instead of listing what is in it, is dropped whole.
-- **When the detector fails** (model not downloaded yet, local server down,
-  timeout) the call goes out with the rules and the dictionary, the answer
+- **When a detector fails** (model not downloaded yet, local server down,
+  timeout) the call goes out with what the others found, the answer
   in the chat says *the name detector did not read it all*, and *Settings →
   Diagnostics* shows the reason until it works again.
 
-The NER model downloads when you choose its method and save, or from
-`install.sh`: its configuration, tokenizer and int8 model from one pinned
-revision of
-[rizzo-pii-0.3B-secret](https://huggingface.co/speleoalex/rizzo-pii-0.3B-secret),
-each checked by sha256. It is
+A NER model downloads when you tick it and save, or from `install.sh`: its
+configuration, tokenizer and int8 model, from a pinned revision, each checked
+by sha256. rizzo-pii-0.3B-secret is
 [rizzo-pii-0.3B](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B)
 trained by us to find secrets as well (`SECRET`: passwords, PINs, API keys,
 tokens) and to give on everything else what the original gives; the model
 card has the recipe and the measures. When the official model has an
-equivalent tag, MyAgent goes back to it.
+equivalent tag, the fine-tune is no longer needed.
 
 **Proposals.** What a detector finds and the dictionary does not hold yet is
 listed under *Proposals*, with how many times it was seen. *Add* puts it in
-the dictionary, where it is masked always, also with *Rules and dictionary
-only*; *Ignore* drops it for good. Nothing is added by itself, and nothing is
+the dictionary, where it is masked always while *Rules and dictionary* is
+ticked, also with no detector; *Ignore* drops it for good. Nothing is added by itself, and nothing is
 proposed from a temporary chat.
 
 ### Placeholders
@@ -161,7 +165,7 @@ Tool names and descriptions are your configuration and stay as they are.
 ### Checking it
 
 - *Settings → Privacy → Try*: paste a text and see it as a model that masks
-  would receive it. It uses the saved dictionary and method, says where each
+  would receive it. It uses the saved dictionary and boxes, says where each
   placeholder comes from (secret, format, dictionary, detector) and how long
   the detector took.
 - In the chat, the values the model did not see are greyed out, in your
@@ -186,7 +190,7 @@ Tool names and descriptions are your configuration and stay as they are.
   misses still passes.
 - **A password without its label.** With the rules alone, a password written
   alone (*wifi casa: Gatto77*), or unquoted and made of letters only (*la
-  password è gatto*), passes as it is. The NER model finds most of them, and
+  password è gatto*), passes as it is. rizzo-pii-0.3B-secret finds most of them, and
   keys and tokens alone on a line, but not all: shorter than eight
   characters it passes anyway, and a password made of ordinary words with
   nothing around it can be missed. Write it in quotes, or add it to the
@@ -251,10 +255,10 @@ possible while an answer is being written.
 |---|---|
 | The model's setting | `ModelConfig.masking`: `off`, `on`, `always` |
 | The chat's shield | `mask: true \| false \| null` in `POST /api/chat` and `POST /api/chat/stream`, kept with the chat |
-| Dictionary, address-book switch, method | `GET` / `PUT /api/system/privacy` (`{dictionary: [{text, kind}], contacts, detector: rules\|ner\|llm\|both, detector_model, places}`), stored in `~/myagent/config/privacy.json` (0600). An entry with quotes or a backslash is refused: a value is put back inside JSON. A `detector_model` that is not local is refused |
+| Dictionary, address-book switch, detectors | `GET` / `PUT /api/system/privacy` (`{dictionary: [{text, kind}], contacts, detectors: ["rules", <NER model id>..., "llm"], detector_model, places}`; `GET` also lists `ner_models` with their downloads), stored in `~/myagent/config/privacy.json` (0600). An entry with quotes or a backslash is refused: a value is put back inside JSON. A `detector_model` that is not local is refused. A file with the older `detector: rules\|ner\|llm\|both` is read as the matching boxes |
 | Proposals | listed in `suggested` by `GET`; `POST /api/system/privacy/suggestions` `{text, action: add\|ignore}` |
 | The Try box | `POST /api/system/privacy/preview` `{text}` → `{text, count, sources, ms, degraded}` |
-| rizzo-pii | `~/myagent/cache/models/rizzo-pii/`; `python -m app.engine.pii_ner --download` from `server/` |
+| NER models | catalog `MODELS` in `server/app/engine/pii_ner.py`, one folder each in `~/myagent/cache/models/pii/`; from `server/`, `python -m app.engine.pii_ner --refresh` fetches the ticked ones whose pin changed, `--download` the default too when none is ticked |
 | New temporary chat | `POST /api/sessions/new` `{agent_id, temporary: true}` |
 | Keep this chat | `POST /api/sessions/current/keep` (409 while an answer is being written) |
 

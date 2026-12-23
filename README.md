@@ -238,8 +238,8 @@ Created by **Alessandro Vernassa**
 Thanks to **Simone Rizzo** ([Rizzo AI Academy](https://www.rizzoaiacademy.com/))
 for [rizzo-pii](https://github.com/Rizzo-AI-Academy/rizzo-pii), the open model
 for Italian personal data that the privacy masking can run on the CPU
-([details](docs/PRIVACY.md)). MyAgent downloads it with a tag for passwords
-and keys added by us,
+([details](docs/PRIVACY.md)). Settings offers the original and, ticked by
+default, a version with a tag for passwords and keys added by us,
 [rizzo-pii-0.3B-secret](https://huggingface.co/speleoalex/rizzo-pii-0.3B-secret),
 until the official model has one.
 

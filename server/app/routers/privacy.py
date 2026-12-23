@@ -1,6 +1,7 @@
 """Settings -> Privacy: the dictionary of values masked on their way to a
-model, the address-book switch, the method that finds what no list names, the
-detectors' proposals, and the Try box (app.engine.privacy).
+model, the address-book switch, the detectors ticked (the rules, the models
+that find what no list names), the detectors' proposals, and the Try box
+(app.engine.privacy).
 
 Which models mask is not here: it is each model's own flag
 (``ModelConfig.masking``), set on the model's page."""
@@ -19,7 +20,7 @@ router = APIRouter()
 class PrivacySettings(BaseModel):
     dictionary: list[dict] = []
     contacts: bool = True
-    detector: str = "rules"
+    detectors: list[str] = ["rules"]
     detector_model: str = ""
     places: bool = False
 
@@ -35,9 +36,10 @@ class SuggestionRequest(BaseModel):
 
 def _out(settings: dict) -> dict:
     """The settings, with what the page needs to offer them: the kinds, the
-    methods, the in-process model's state and the detectors' last problem."""
+    in-process models with their downloads, whether their packages are
+    there, and the detectors' last problem."""
     return {**settings, "kinds": list(masking.DICTIONARY_KINDS),
-            "methods": list(pii_detect.METHODS), "ner": pii_ner.status(),
+            "ner_models": pii_ner.catalog(), "ner_packages": pii_ner.packages_ok(),
             "problem": pii_detect.problem()}
 
 
@@ -67,5 +69,5 @@ async def resolve_suggestion(body: SuggestionRequest) -> dict:
 @router.post("/preview")
 async def preview(body: PreviewRequest) -> dict:
     """What ``text`` looks like on its way to a model that masks: the way to
-    trust the dictionary and the method without switching the debug trace on."""
+    trust the dictionary and the detectors without switching the debug trace on."""
     return await privacy.preview(body.text)
