@@ -33,8 +33,8 @@ time, a change to MyAgent) it hands to another agent. Master itself is **not
 delegatable** (`callable: false`): it is the entry point, not a target.
 
 All those tools make a long prompt, about 9,000 tokens. On slow hardware you
-can switch on *Activate automatically only when needed* in its Tools tab
-([`lazy_tools`](TOOLS.md#groupjson--describing-a-group)): a turn then carries
+can switch on *Activate automatically only when needed* in its Tools tab,
+under *Advanced* ([`lazy_tools`](TOOLS.md#groupjson--describing-a-group)): a turn then carries
 only the categories the model switched on, at the price of one more decision
 per turn. A small model picks the wrong category more often than it picks
 the wrong tool, which is why the switch ships off.
@@ -172,16 +172,30 @@ The cards come in this order, by name within each group:
 
 ## The agent form
 
-Five tabs — General, Tools, Memory, Autonomy, Advanced — with state indicators
-in the tab labels, so you can see from the outside which panes have something
-switched on.
+An agent's page is a row of tabs, one question each, like Settings. Each tab
+has an address of its own under the agent's (`#/agents/edit/<id>/tools` and so
+on), and what only matters for tuning sits in its *Advanced* block:
 
-What an agent remembers has a page of its own, **Memory** in the agent's "⋯"
-menu: its topics, and the text its model reads at every turn. **Forget** on a
-topic first shows everything that holds it (archived notes and summaries,
-conversations, wake log, tasks) and removes only what you confirm. A
-conversation can be left, deleted, or cleared of what the model reads while
-its transcript stays.
+| Tab | What it holds |
+|---|---|
+| **General** | name, description, model, reasoning, system prompt; under *Advanced* the id, *Enabled*, the two temperatures and the date in the prompt |
+| **Tools** | the tool list, pinned skills, sandbox, the user's device, the working folder; under *Advanced* *Activate only when needed*, the call and round limits, and the tools that change MyAgent itself |
+| **Memory** | long-term memory and the share of the chat history |
+| **Delegation** | whether it delegates and to whom; under *Advanced* whether others may call it |
+| **Messaging** | `notify_user`, the default recipient, who a message reaches |
+| **Autonomy** | its tasks, the *Autonomous* switch, *Wake now*, what it may schedule; under *Advanced* the wake limits |
+| **Recollections** | what it remembers (below) |
+
+Moving between tabs keeps what you typed: one **Save** writes the whole agent,
+from any tab. A warning about a field in another tab links to it. The picture
+is changed by clicking it, beside the name. A new agent shows *General* only:
+the other tabs open once it is created, on *Tools*.
+
+What an agent remembers is the last tab, **Recollections**: its topics, and
+the text its model reads at every turn. **Forget** on a topic first shows
+everything that holds it (archived notes and summaries, conversations, wake
+log, tasks) and removes only what you confirm. A conversation can be left,
+deleted, or cleared of what the model reads while its transcript stays.
 
 Some grants are managed rather than picked: the three memory tools follow the
 single *memory* switch, and `call_agent` (with `recall_delegation`, which reads
@@ -193,17 +207,17 @@ without tasks can still be given `manage_tasks` to schedule its own.
 
 Three groups are moved out of the tool list into a box of their own, where each
 member gets a sentence saying what granting it really means: **autonomy**
-(*Autonomy* tab), **messaging** — `notify_user` with its default recipient,
-under the tool list, since an agent in chat sends messages too — and **self
+(*Autonomy* tab), **messaging** — `notify_user` with its default recipient
+(*Messaging* tab, since an agent in chat sends messages too) — and **self
 management** — `manage_agents`, `manage_tools`, `manage_code`,
-`manage_addons` and `manage_mcp`, under the tool list. The last box is the one to read twice: an agent that can
+`manage_addons` and `manage_mcp` (*Tools* tab, under *Advanced*). The last box is the one to read twice: an agent that can
 write agents can give itself any permission, an agent that can write tools
 can run new code on the machine, and one that changes the code changes the
 server itself (checked, on trial and undoable, but code all the same). Both are granted one tool at a time, never as
 a whole category, so a tool added to the group later cannot widen an agent that
 already exists.
 
-*Activate automatically only when needed* (Tools tab) does not change what an
+*Activate automatically only when needed* (Tools tab, *Advanced*) does not change what an
 agent may call, only when its schemas are sent: the turn opens with a one-line
 catalogue of the categories the agent holds, and the full schemas arrive when
 the model asks for one. It pays off on small local models, where the tool

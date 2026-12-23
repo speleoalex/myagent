@@ -34,7 +34,7 @@ platform did not already have, but it does make shell execution a routine path
 rather than one you pick deliberately. It matters because anything that reaches
 Master can try to steer a delegation: a web page a research agent fetched, a
 message arriving through a connector, a document you handed it. If that is more
-than you want, set `callable: false` on either agent in its **Advanced** tab —
+than you want, set `callable: false` on either agent (its **Delegation** tab, under *Advanced*) —
 you can still select it yourself in the chat.
 
 ## What a tool grant guarantees

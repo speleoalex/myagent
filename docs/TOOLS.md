@@ -222,7 +222,7 @@ optional, and the only file name that would break the layout rule is
 | `description` | one line saying what the group is **for**, in terms of what the agent would want to do |
 
 It is read by the agent flag **«Activate automatically only when needed»**
-(`Agent.lazy_tools`, the Tools tab of the agent form). With that flag on, the
+(`Agent.lazy_tools`, the Tools tab of the agent form, under *Advanced*). With that flag on, the
 turn opens with the list of categories the agent may switch on instead of the
 tool schemas themselves, and this `description` is the line the model reads to
 choose one — so write it as a purpose, not as an inventory.

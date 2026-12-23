@@ -547,7 +547,7 @@ as one block: a master checkbox for the wildcard, or per-tool checkboxes.
 re-expands against the folder's current contents every turn, so a member added
 later would silently widen an agent's power over MyAgent itself. The agent form
 enforces it by relocating the group out of the picker into its own box
-(`BOXED` in `ui/pages/agents/edit.js`), which only ever emits explicit ids.
+(`BOXED` in `ui/lib/agent-form.js`), which only ever emits explicit ids.
 
 An optional `group.json` (`{name, description}`) gives a group the one line the
 lazy-activation catalogue shows for it; see `docs/TOOLS.md`.
@@ -856,8 +856,8 @@ own results `memory_search` adds one line: how many earlier chats in
 `recall_conversation`'s scope mention the query, and the call that reads them.
 The chat being answered is not counted.
 
-**Forgetting a subject** (`server/app/engine/memory_forget.py`, the Memory
-page of an agent, `#/agents/memory/<id>`). A subject is more than its line: the
+**Forgetting a subject** (`server/app/engine/memory_forget.py`, the
+Recollections tab of an agent, `#/agents/memory/<id>`). A subject is more than its line: the
 chunks keep every superseded version, the sessions keep the summaries and the
 talk itself, the run log and the tasks may name it, and a session that still
 holds it in `conversation[]` hands it back to the compactor at its next turn.

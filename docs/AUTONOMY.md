@@ -43,13 +43,13 @@ disabled: enable them when you are ready.
 
 ## Autonomous: the self-check
 
-The **Autonomous** switch, in the *Scheduled tasks* section of the agent's form
-(or *Make autonomous* in the agent's menu), gives the agent a task of its own
-kind, the **Self-check**, hourly by default. It applies at once, with no Save.
+The **Autonomous** switch, in the agent's *Autonomy* tab (written with the
+form's Save), or *Make autonomous* in the agent's menu in the list (at once),
+gives the agent a task of its own kind, the **Self-check**, hourly by default.
 Switched off, the task stays, disabled, so a schedule or a prompt you changed
 survives the next time you switch it on.
 
-![The Scheduled tasks section of an agent: the Autonomous switch, the Self-check and a daily task](images/agent-tasks.png)
+![The Autonomy tab of an agent: the Autonomous switch, the Self-check and a daily task](images/agent-tasks.png)
 
 At every self-check the agent is shown its state, built by the server:
 
@@ -147,7 +147,7 @@ joins the network ([AGENTS.md](AGENTS.md#finding-what-to-integrate)).
 - **`notify_user`** — it reaches you through the
   [connectors plugin](../connectors/README.md): a Telegram message, an email,
   or a sentence spoken by a voice satellite. Recipients are contacts addressed
-  by **name**, and the default one is set beside the tool (Tools tab). The
+  by **name**, and the default one is set beside the tool (Messaging tab). The
 tool is not tied to autonomy: an agent in chat can send a message too. When
   several bots could carry the message, the agent's own bots come first, then
   the one the person last talked to; the agent form shows, per contact, which

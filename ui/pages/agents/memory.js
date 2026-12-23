@@ -1,8 +1,10 @@
 /* #/agents/memory/<id> — what an agent remembers: its subjects and the text
- * its model reads at every turn. #/agents/memory/<id>?forget=<topic> is the
- * preview of forgetting one subject: everything that holds it, ticked when it
- * is tied to the subject and only proposed when it merely names it. Nothing
- * is removed before the confirmation (server/app/engine/memory_forget.py).
+ * its model reads at every turn. It is the last pill of the agent's pages
+ * (components/agent-page.js). #/agents/memory/<id>?forget=<topic> is the
+ * preview of forgetting one subject, a step with no pills that ends with
+ * Cancel or the report: everything that holds the subject, ticked when it is
+ * tied to it and only proposed when it merely names it. Nothing is removed
+ * before the confirmation (server/app/engine/memory_forget.py).
  */
 'use strict';
 
@@ -174,9 +176,9 @@ function MemoryList({ id }) {
         open: { label: i18n('memory.forget'), icon: 'bi-eraser', danger: true },
     }));
     return html`<div>
+        <h3 class="mb-3"><${AgentTitle} name=${agent ? App.agentName(agent) : id} src=${App.avatarUrl(agent)} /></h3>
+        <${List} tabs=${agentTabs(id)} rows=${rows} empty=${i18n('memory.empty')} error=${failed && i18n('memory.loadError')} />
         ${memory && !memory.enabled && html`<div class="alert alert-secondary">${i18n('memory.off')}</div>`}
-        <${List} icon="bi-journal-text" title=${i18n('memory.title', { name: agent ? App.agentName(agent) : id })} rows=${rows}
-                 empty=${i18n('memory.empty')} error=${failed && i18n('memory.loadError')} />
         ${memory && html`<${Section} icon="bi-eye" title=${i18n('memory.promptTitle')}>
             <div class="form-text mt-0 mb-2">${i18n('memory.promptHint')}</div>
             ${memory.prompt ? html`<pre class="update-output small mb-0">${memory.prompt}</pre>`
@@ -190,8 +192,7 @@ function MemoryList({ id }) {
                 </div>
             <//>
         </form>
-        <p class="form-text mt-3">${i18n('memory.intro')}
-            ${' '}<a href=${'#/agents/edit/' + encodeURIComponent(id)}>${i18n('memory.toAgent')}</a></p>
+        <p class="form-text mt-3">${i18n('memory.intro')}</p>
     </div>`;
 }
 
