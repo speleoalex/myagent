@@ -256,10 +256,16 @@ def read(path: Path, ctx) -> Document:
     if not info["audio"]:
         notes.append("No sound.")
     else:
-        speech = transcript(path, ctx)
-        if speech is None:
-            notes.append("The speech is not read: there is no audio reader.")
-        else:
+        # The audio reader raises when it cannot transcribe (whisper not
+        # installed): that loses the speech, not the text on screen.
+        try:
+            speech = transcript(path, ctx)
+            if speech is None:
+                notes.append("The speech is not read: there is no audio reader.")
+        except ReaderError as e:
+            speech = None
+            notes.append(f"The speech is not read: {e}.")
+        if speech is not None:
             language = re.search(r"language (\w+)", speech.summary or "")
             summary += f", language {language.group(1)}" if language else ""
             said = speech.sections[0].blocks() if speech.sections else []

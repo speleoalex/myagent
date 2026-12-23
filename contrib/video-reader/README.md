@@ -28,7 +28,9 @@ video extensions over from the Audio reader.
   the environment variable `MYAGENT_FFMPEG`.
 - `tesseract` with the English and Italian data, for the text on screen.
 - faster-whisper in the server's virtualenv, for the speech (the same the
-  Audio reader needs).
+  Audio reader needs). Without it the speech is skipped with a note, and the
+  text on screen is still read: ffmpeg and tesseract are all the add-on itself
+  needs.
 
 ## Install
 
