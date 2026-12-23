@@ -13,6 +13,9 @@ inbound voice note before handing it to the transcription tool.
 is 24h scratch (swept by the executor's prune), ``_resources`` holds files the
 chat UI renders and sessions reference indefinitely — never auto-pruned,
 cleaned manually. Content-addressed names make re-emission a no-op, not a copy.
+The one exception is ``_resources/views/``: the frames a VIEW superseded
+(``app/tools/resources.py:collapse_views``), kept only while debug was on and
+swept after :data:`VIEW_KEEP_DAYS`.
 
 A temporary chat (app.engine.privacy) writes into a folder of its own in both,
 ``tmp-<chat id>/``: deleting the two folders when the chat ends takes every file
@@ -25,6 +28,8 @@ import logging
 import os
 import re
 import shutil
+import time
+import uuid
 
 from app import config
 from app.engine import privacy
@@ -66,7 +71,77 @@ def store_resource(raw: bytes, name: str, kind: str = "file") -> str | None:
     return _store_under(RESOURCES_SUBDIR, raw, name, kind)
 
 
-def _store_under(subdir: str, raw: bytes, name: str, kind: str) -> str | None:
+def store_view(raw: bytes, name: str, kind: str = "image") -> str | None:
+    """A frame of a VIEW (``app/tools/resources.py``): the current look of
+    something, which the next frame replaces.
+
+    Content-addressed like any resource it is NOT. A screen that has not
+    changed yields the same bytes twice, and two frames sharing a file would
+    mean that dropping the older one (``collapse_views``) blanks the newer.
+    So every frame gets a token of its own, and the turn keeps one."""
+    return _store_under(RESOURCES_SUBDIR, raw, name, kind, unique=True)
+
+
+#: Where a dropped view frame goes with debug on, under the resource store:
+#: kept to be looked at, and swept by :func:`prune_views` after a couple of days.
+VIEWS_SUBDIR = "views"
+VIEW_KEEP_DAYS = 2
+
+
+def drop_view_file(rel_path: str, workspace, debug: bool = False) -> None:
+    """Dispose of a view frame the turn no longer shows (the newer frame of
+    its slot replaced it — ``app/tools/resources.py:collapse_views``).
+
+    Only the resource store is ours: a tool's output elsewhere in the
+    workspace stays, since the user may have asked for that file. With
+    ``debug`` on the frame is moved to ``_resources/views/`` instead, so the
+    film of a turn can be looked at while it is being debugged."""
+    if not rel_path or rel_path.startswith("/") or ".." in rel_path.split("/"):
+        return
+    root = workspace.resolve()
+    try:
+        src = (root / rel_path).resolve()
+        if not src.is_relative_to((root / RESOURCES_SUBDIR).resolve()) or not src.is_file():
+            return
+        if debug:
+            aside = src.parent / VIEWS_SUBDIR
+            aside.mkdir(parents=True, exist_ok=True)
+            os.replace(src, aside / src.name)
+        else:
+            src.unlink()
+    except OSError as e:
+        log.warning("could not drop the view %s: %s", rel_path, e)
+
+
+def prune_views(max_age_days: int = VIEW_KEEP_DAYS) -> int:
+    """Delete the view frames kept for inspection, at start.
+
+    The chat and the session file keep the LAST frame of every turn in
+    ``_resources/`` (a normal resource, never pruned); what is in
+    ``views/`` is the film behind those frames, kept only while debug was on.
+    A temporary chat's folder goes with the chat."""
+    base = config.workspace_dir() / RESOURCES_SUBDIR
+    if not base.is_dir():
+        return 0
+    limit = time.time() - max_age_days * 86400
+    removed = 0
+    for folder in [base / VIEWS_SUBDIR, *base.glob(f"{TEMPORARY_PREFIX}*/{VIEWS_SUBDIR}")]:
+        if not folder.is_dir():
+            continue
+        for item in folder.iterdir():
+            try:
+                if item.is_file() and item.stat().st_mtime < limit:
+                    item.unlink()
+                    removed += 1
+            except OSError:
+                pass
+    if removed:
+        log.info("pruned %d view frame(s) older than %d days", removed, max_age_days)
+    return removed
+
+
+def _store_under(subdir: str, raw: bytes, name: str, kind: str,
+                 unique: bool = False) -> str | None:
     """Both the stem and the extension are sanitized: an unsanitized extension
     carrying a NUL byte made write_bytes raise ValueError, which is not an
     OSError and so aborted the whole turn."""
@@ -82,7 +157,10 @@ def _store_under(subdir: str, raw: bytes, name: str, kind: str) -> str | None:
     stem, ext = os.path.splitext(name or kind)
     safe = re.sub(r"[^A-Za-z0-9_.-]", "_", stem)[:40] or kind
     safe_ext = re.sub(r"[^A-Za-z0-9_.-]", "_", ext)[:16]
-    fname = f"{safe}-{hashlib.md5(raw).hexdigest()[:8]}{safe_ext}"
+    token = hashlib.md5(raw).hexdigest()[:8]
+    if unique:
+        token += uuid.uuid4().hex[:6]
+    fname = f"{safe}-{token}{safe_ext}"
     dest = workdir / fname
     if not dest.exists():
         try:

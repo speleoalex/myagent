@@ -91,6 +91,10 @@ TOOL = {
         "drop": {"type": "string", "description": "drag: where to drop, x,y or text on the screen"},
     }},
     "returns": "image",
+    # Every answer is a frame of the same screen: a view, of which only the
+    # newest is shown (app/tools/resources.py). A film of twenty clicks is not
+    # a result, and the chat drew all twenty.
+    "view": True,
     "attended": True,
 }
 # A screen the power saving switched off is black to any capture, and moving

@@ -19,6 +19,8 @@
  *  @property {string} label an i18n key
  *  @property {string} description what the MODEL reads, so it is English and minimal
  *  @property {'image'} [returns]
+ *  @property {boolean} [view] the picture is the current state of something (a screen), not a result:
+ *      the next one replaces it, and the chat shows only the newest
  *  @property {boolean} [remembered] comes back on after a reload, since the browser keeps its permission;
  *      the screen cannot
  *  @property {() => boolean} available
@@ -28,7 +30,7 @@
  *  @property {(args: Record<string, any>, name: string) => Promise<{ result?: string, image?: string, error?: string }>} run
  *      `image` is a data: URI; a rejection becomes the error the model is told. `name` tells the tools of
  *      a group apart
- *  @property {{ name: string, description: string, parameters?: object, returns?: string }[]} [tools] a group:
+ *  @property {{ name: string, description: string, parameters?: object, returns?: string, view?: boolean }[]} [tools] a group:
  *      one switch for these tools, declared in its place
  *  @property {string[]} [replaces] server tools set aside while it is on: the same job, done here
  */
@@ -73,7 +75,7 @@ const openCamera = () => navigator.mediaDevices.getUserMedia({ video: { facingMo
 /** @type {(DeviceTool & { stream?: MediaStream, port?: MessagePort })[]} */
 const DEVICE_TOOL_LIST = [
     {
-        name: 'look_at_screen', icon: 'bi-display', label: 'chat.deviceScreen', returns: 'image',
+        name: 'look_at_screen', icon: 'bi-display', label: 'chat.deviceScreen', returns: 'image', view: true,
         description: "A picture of the user's screen as it is right now.",
         stream: null,
         available: () => secureMedia('getDisplayMedia'),
@@ -197,6 +199,7 @@ const DeviceTools = {
         const tools = active.flatMap(tool => tool.tools || [{
             name: tool.name, description: tool.description,
             parameters: { type: 'object', properties: {} }, returns: tool.returns || null,
+            view: !!tool.view,
         }]);
         return tools.length ? { id: this.id, tools, replaces: active.flatMap(tool => tool.replaces || []) } : null;
     },

@@ -680,11 +680,14 @@ class DeviceTool(BaseModel):
     """One tool a device offers for a turn: the shape of a ``tool.json``.
 
     ``returns`` = "image" says the answer is a picture: the turn offers the
-    tool only to a model that can see it."""
+    tool only to a model that can see it. ``view`` says that picture is the
+    current look of something (a screen), which the next picture replaces: the
+    chat shows only the newest of a slot, and the turn keeps only that one."""
     name: str = Field(pattern=r"^[a-z][a-z0-9_]{0,47}$")
     description: str = Field(max_length=2000)
     parameters: dict = {}
     returns: str | None = None
+    view: bool = False
 
 
 class DeviceDeclaration(BaseModel):

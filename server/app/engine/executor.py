@@ -4,7 +4,7 @@ import asyncio
 import logging
 from dataclasses import dataclass
 
-from app import skills
+from app import config, skills
 from app.engine import trace
 from app.models import Agent, ChatMessage, ChatResponse, ModelConfig
 from app.engine.default_model import resolve_model_for_agent
@@ -20,6 +20,7 @@ from app.engine.turn.permissions import Permissions
 from app.engine.turn.system_prompt import SystemPrompt
 from app.engine.turn.text_calls import TextCalls
 from app.engine.turn.tool_round import ToolRound
+from app.tools import resources as resource_channel
 from app.tools.registry import ToolRegistry
 from app.storage.memory import MemoryStore
 from app.storage.store import JsonStore
@@ -245,6 +246,11 @@ class AgentExecutor(EarlierTurns, ContextFit, SystemPrompt, OfferedTools, Permis
 
     def _build_trace(self, reply: str, iterations: int, steps: list[dict]) -> dict:
         """Assemble this agent's full execution trace."""
+        # A view (a screen's frame) is one picture per slot: the turn keeps the
+        # newest and drops the film behind it, in place — so the `done` event,
+        # the session file and a caller's note of the files produced all see
+        # one frame. Here and not in the UI: every reader of the trace gets it.
+        resource_channel.collapse_views(steps, config.workspace_dir(), config.debug_enabled())
         # The RESOLVED model, not agent.model_id: every seed agent ships with
         # the "default" sentinel, so recording the agent's field would tell
         # the reader of a trace nothing about what actually served the turn.

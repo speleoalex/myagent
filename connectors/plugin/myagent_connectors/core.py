@@ -42,16 +42,26 @@ def collect_resources(trace) -> list[dict]:
     another agent still reaches the Telegram user. Mirrors the UI's
     collectDelivered (ui/lib/chat-turn.js); dedup by path, document order.
     Reads `resources` only: a step's `sources` are citations the web chat
-    lists, never files to send."""
+    lists, never files to send. A VIEW (`view`: the current look of a screen)
+    keeps its newest frame only, like the web chat: a Telegram user does not
+    want twenty pictures of one desktop either."""
     out: list[dict] = []
     seen: set = set()
+    slot_at: dict[str, int] = {}
 
     def walk(steps):
         for s in steps or []:
             for r in (s.get("resources") or []):
                 path = r.get("path") if isinstance(r, dict) else None
-                if path and path not in seen:
-                    seen.add(path)
+                if not path or path in seen:
+                    continue
+                seen.add(path)
+                slot = r.get("view")
+                if slot and slot in slot_at:
+                    out[slot_at[slot]] = r
+                else:
+                    if slot:
+                        slot_at[slot] = len(out)
                     out.append(r)
             sub = s.get("sub_trace")
             if isinstance(sub, dict):

@@ -459,7 +459,10 @@ def offered_tools(cfg: dict) -> list[dict]:
     return [{"name": name,
              "description": str(specs[name].get("description") or ""),
              "parameters": specs[name].get("parameters") or {"type": "object", "properties": {}},
-             "returns": specs[name].get("returns")}
+             "returns": specs[name].get("returns"),
+             # A picture of the current state (the screen), which a later one
+             # replaces: the chat keeps only the newest.
+             "view": bool(specs[name].get("view"))}
             for name in cfg["tools"] if name in specs]
 
 

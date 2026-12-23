@@ -625,6 +625,18 @@ renders Markdown to a PDF and flags it, and
 `library/local_read` delivers a ZIM article's images through the same
 channel. See [TOOLS.md](TOOLS.md), "Returning files to the user".
 
+**Views (a picture of the current state)** — a third keyword,
+`[[view:<path>|<mime>|<slot>]]`, for a frame that shows what something looks
+like NOW — a desktop's screen, a satellite's screenshot — rather than a result.
+It lands in the same `resources` list with the slot on it (`{"view": slot}`), so
+every consumer keeps working; the difference is that the next frame of the same
+slot supersedes it. `collapse_views()` (called once from `AgentExecutor._build_trace`)
+keeps only the newest frame per slot for the `done` trace and the session file,
+and drops the older ones from disk (moved to `_resources/views/` while debug is
+on, swept after two days). A device tool declares this with `"view": true` in its
+`tool.json`; `take_photo` does not — a photo taken on request is a result.
+See [TOOLS.md](TOOLS.md), "Declaring a view".
+
 **Sources (documents read to answer)** — a second marker of the same shape,
 `[[source:<path or URL>|<mime>|<title>]]`, parsed by the same regex in
 `resources.py`. `extract()` returns it in a third list, which rides the step as

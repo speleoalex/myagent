@@ -75,7 +75,7 @@ from app.routers import (addons, agents, tools, llm_models, chat, mcp, system, s
                          readers as readers_router, restore, skills, tasks,
                          voices as voices_router)
 from app.engine import privacy
-from app.storage.attachments import remove_orphan_chat_files
+from app.storage.attachments import prune_views, remove_orphan_chat_files
 
 logging.basicConfig(
     level=logging.INFO,
@@ -263,6 +263,9 @@ log.info("Chat sessions directory: %s", SESSIONS_DIR)
 session_store = SessionStore(SESSIONS_DIR)
 # The files of a temporary chat whose end the server did not live to finish.
 remove_orphan_chat_files(session_store.exists)
+# The superseded frames of the desktop screens (a VIEW): debug leftovers, not
+# something a chat refers to any more.
+prune_views()
 
 # Channel-scoped sessions: independent, persistent conversations addressed by
 # an external key (one per messaging chat), used by external connectors.

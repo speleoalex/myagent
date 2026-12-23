@@ -49,7 +49,7 @@ const TOOLS = [
     },
     {
         name: 'look_at_page', description: "A picture of the part of the page shown in the user's browser tab.",
-        returns: 'image', parameters: { type: 'object', properties: {} },
+        returns: 'image', view: true, parameters: { type: 'object', properties: {} },
     },
 ];
 

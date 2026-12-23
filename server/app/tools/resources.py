@@ -40,6 +40,19 @@ id head every local_read page), and a note here would ride every later round
 of the turn for no new information: the list is built by the mechanism, never
 by the model, so a small model pays nothing for it.
 
+A third kind declares a VIEW: what something looks like NOW — the screen of a
+desktop, a satellite's screenshot. Its slot (the title) names the thing, so a
+view supersedes the one before it and never another surface's:
+
+    [[view:<workspace-relative-path>|<mime>|<slot>]]
+
+A view is still a resource to every consumer (a connector sends it, notify can
+attach it); only the chat draws it differently. Twenty frames of one desktop
+are one picture of where things ended up, so the answer shows the newest and
+:func:`collapse_views` drops the rest when the turn closes: a film is not a
+result. This costs the model nothing — it already saw every frame, one round
+at a time.
+
 Double square brackets on purpose: they cannot collide with the single-bracket
 prose notes ``mcp/result.py`` emits (``[image saved: ...]``), and stay cheap to
 match. The files themselves are served by ``GET /api/files/{path}``
@@ -53,12 +66,14 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from app.storage import attachments
+
 log = logging.getLogger(__name__)
 
 # One marker per line. Pipes are safe separators: paths and mimes come from our
 # own store helpers ([A-Za-z0-9_./-]); marker() strips them from titles.
 MARKER_RE = re.compile(
-    r"^\[\[(resource|source):([^|\]\n]+)\|([^|\]\n]*)\|([^\]\n]*)\]\][ \t]*$",
+    r"^\[\[(resource|source|view):([^|\]\n]+)\|([^|\]\n]*)\|([^\]\n]*)\]\][ \t]*$",
     re.M,
 )
 
@@ -72,21 +87,34 @@ def marker(path: str, mime: str, title: str = "") -> str:
     """The marker line for *path* — the only sanctioned way to emit one from
     Python code (mcp/result.py, internal tools). Subprocess tools print the
     same shape by hand (documented in docs/TOOLS.md)."""
+    return _marker("resource", path, mime, title)
+
+
+def view_marker(path: str, mime: str, slot: str = "") -> str:
+    """The marker line for a VIEW of *slot*: a picture of the current state,
+    which the next picture of the same slot replaces (device tools use it for
+    a screen). Same contract as :func:`marker`."""
+    return _marker("view", path, mime, slot)
+
+
+def _marker(kind: str, path: str, mime: str, title: str = "") -> str:
     clean = " ".join(str(title or "").split())
     clean = clean.replace("|", "/").replace("]]", ")")
-    return f"[[resource:{path}|{mime or 'application/octet-stream'}|{clean}]]"
+    return f"[[{kind}:{path}|{mime or 'application/octet-stream'}|{clean}]]"
 
 
 def extract(text: str, workspace: Path,
             unattended: bool = False) -> tuple[str, list[dict], list[dict]]:
-    """Pull the resource and source markers out of a tool result.
+    """Pull the resource, source and view markers out of a tool result.
 
     Returns ``(clean_text, resources, sources)``. Every resource marker line is
     replaced by a short model-facing note, every source marker by nothing (see
     the module docstring); the two lists are the structured form for the UI. A
-    marker whose file is missing, escapes the workspace or exceeds
-    :data:`MAX_RESOURCES` is dropped with a warning — the tool said something
-    that isn't true, and a broken reference must not reach the UI.
+    view lands in ``resources`` too, carrying the slot it depicts in ``view``
+    (only the chat treats it differently): one list is what every consumer
+    already reads. A marker whose file is missing, escapes the workspace or
+    exceeds :data:`MAX_RESOURCES` is dropped with a warning — the tool said
+    something that isn't true, and a broken reference must not reach the UI.
 
     ``unattended`` flips what a resource note CLAIMS (see :func:`_note`). Both
     lists are collected either way: they ride the trace, which is what the
@@ -111,14 +139,18 @@ def extract(text: str, workspace: Path,
 
     def _replace(m: re.Match) -> str:
         kind, path, mime, title = (g.strip() for g in m.groups())
+        shown = kind != "source"
+        # A view is a resource to everyone downstream: same list, same note.
+        slot = (title or "view") if kind == "view" else None
+        bucket = "source" if kind == "source" else "resource"
         if path.lower().startswith(("http://", "https://")):
             if not urlsplit(path).netloc:
                 log.warning("%s marker rejected (bad url): %s", kind, path)
                 return ""
-            if not _add(kind, path, {"url": path, "mime": "text/uri-list",
-                                     "title": title}):
+            if not _add(bucket, path, {"url": path, "mime": "text/uri-list",
+                                       "title": title, **({"view": slot} if slot else {})}):
                 return ""
-            return _link_note(path, unattended) if kind == "resource" else ""
+            return _link_note(path, unattended) if shown else ""
         # Lexical guard first (the path comes from tool output, which can be
         # model-influenced), then realpath containment under the workspace.
         if not path or path.startswith("/") or ".." in path.split("/"):
@@ -132,17 +164,78 @@ def extract(text: str, workspace: Path,
         except OSError as e:
             log.warning("%s marker dropped (%s): %s", kind, e, path)
             return ""
-        if not _add(kind, path, {
+        if not _add(bucket, path, {
             "path": path,
             "mime": mime or "application/octet-stream",
             "title": title,
             "size": size,
+            **({"view": slot} if slot else {}),
         }):
             return ""
-        return _note(path, unattended) if kind == "resource" else ""
+        return _note(path, unattended) if shown else ""
 
     clean = MARKER_RE.sub(_replace, text).strip()
     return clean, found["resource"], found["source"]
+
+
+def collapse_views(steps: list[dict], workspace: Path, debug: bool = False) -> None:
+    """Keep only the NEWEST view of each slot in a finished turn, in place.
+
+    Called once, on the trace the UI and the session file receive
+    (``AgentExecutor._build_trace``), sub-agent traces included. A view is a
+    picture of a state, not a deliverable: the answer shows where things ended
+    up, and the frames before it are a film nobody asked for — twenty of them
+    buried the reply under twenty thumbnails and cost as many image requests
+    on every reload.
+
+    A dropped frame leaves the trace, and its file leaves the disk: deleted,
+    or — with ``debug`` on — moved to ``_resources/views/`` to be looked at,
+    where the startup prune removes it after a couple of days. Only files in
+    the resource store are ours: a tool's own output elsewhere in the
+    workspace is left alone. Its path also goes out of the model's history, so
+    nothing refers to it any more.
+
+    The view frames carry a name of their own (``store_view``): two captures
+    of an unchanged screen have identical bytes, and a content-addressed name
+    would make deleting one blank the other.
+    """
+    entries: list[tuple[dict, int]] = []
+
+    def walk(items) -> None:
+        for step in items or []:
+            if not isinstance(step, dict):
+                continue
+            for index, item in enumerate(step.get("resources") or []):
+                if isinstance(item, dict) and item.get("view"):
+                    entries.append((step, index))
+            sub = step.get("sub_trace")
+            if isinstance(sub, dict):
+                walk(sub.get("steps"))
+
+    walk(steps)
+    if not entries:
+        return
+    # The last one of each slot wins: the walk is in document order, which is
+    # the order the turn ran them in.
+    kept = {id(step["resources"][index]) for step, index in
+            {step["resources"][index]["view"]: (step, index)
+             for step, index in entries}.values()}
+
+    def superseded(item) -> bool:
+        return bool(isinstance(item, dict) and item.get("view")) and id(item) not in kept
+
+    gone: set[str] = set()
+    for step in {id(step): step for step, _ in entries}.values():
+        left, dropped = [], []
+        for item in step.get("resources") or []:
+            (dropped if superseded(item) else left).append(item)
+        gone.update(item["path"] for item in dropped if item.get("path"))
+        if left:
+            step["resources"] = left
+        else:
+            step.pop("resources", None)
+    for path in gone:
+        attachments.drop_view_file(path, workspace, debug)
 
 
 def truncate_keep_markers(text: str, limit: int) -> str:

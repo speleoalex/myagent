@@ -9,8 +9,10 @@
  */
 
 /** A file or a link a tool delivered, and a document it read with the images
- *  that came with the reading.
- *  @typedef {{ path?: string, url?: string, title?: string, mime?: string, size?: number }} Delivered
+ *  that came with the reading. `view` is the slot of a momentary picture (a
+ *  screen's frame): the newest replaces the older, so the answer shows where
+ *  things ended up rather than a film of the way there.
+ *  @typedef {{ path?: string, url?: string, title?: string, mime?: string, size?: number, view?: string }} Delivered
  *  @typedef {Delivered & { images: Delivered[] }} ReadSource */
 
 /** A tool call. `id` is the server's number for a call that is running;
@@ -128,14 +130,24 @@ function subFromTrace(trace) {
  *  (files and links for the user) and `sources` (documents read to answer,
  *  each with the `images` that came with its reading). An image delivered by
  *  the step that read a source belongs to that source: it illustrates the
- *  document, not the answer. Grows `into` in place when given (the live path
- *  adds one result at a time). */
+ *  document, not the answer. A view is once each PER SLOT, the newest: it is
+ *  the current state of a thing, not a file it produced. Grows `into` in place
+ *  when given (the live path adds one result at a time). */
 function collectDelivered(steps, into = { resources: [], sources: [] }) {
     const keyOf = item => item && (item.path || item.url);
     const seen = new Set([...into.resources, ...into.sources,
                           ...into.sources.flatMap(source => source.images)].map(keyOf));
     const add = (list, item) => {
-        if (!keyOf(item) || seen.has(keyOf(item))) return;
+        if (!keyOf(item)) return;
+        // A view replaced in place: the picture the answer shows is the newest
+        // state, and the server keeps one frame per slot in the trace anyway.
+        const at = item.view ? list.findIndex(other => other.view === item.view) : -1;
+        if (at >= 0) {
+            list[at] = item;
+            seen.add(keyOf(item));
+            return;
+        }
+        if (seen.has(keyOf(item))) return;
         seen.add(keyOf(item));
         list.push(item);
     };

@@ -384,6 +384,34 @@ How the user receives it depends on where they are:
   the picture it was asked to send and then sends a caption alone, which is
   what happened on 2026-09-17.
 
+### Declaring a view (the current state of something)
+
+A picture that shows what something looks like **now** — a desktop's screen, a
+satellite's screenshot — is a **view**, not a result. Declare it with `view`
+instead of `resource`:
+
+```text
+[[view:<workspace-relative-path>|<mime type>|<slot>]]
+```
+
+- the **slot** names the thing the picture is of (the device tools send their
+  own name, e.g. `vaio_desktop`): the next view of the same slot replaces it,
+  and never another surface's;
+- the web chat shows only the newest view of a slot, and a finished turn keeps
+  only that one — twenty frames of one desktop are one picture of where the
+  things ended up, and drawing twenty buried the answer under them. The
+  frames before it are deleted (moved to `_resources/views/`, swept after two
+  days, while debug is on);
+- Telegram and the other channels send the newest frame per slot, the same
+  way;
+- the model's side is unchanged: it sees every frame as it arrives, and the
+  same one-line note as a resource.
+
+A device tool declares this in its `tool.json` with `"view": true` (next to
+`"returns": "image"`); a tool printing markers by hand writes `[[view:…]]`.
+A photo taken on request (`take_photo`) is NOT a view: it is the result, and
+every one of them is shown.
+
 ### Declaring a source
 
 A tool that READS a document to answer (a library article, a PDF, a web page)

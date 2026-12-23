@@ -1,6 +1,7 @@
 {
-  "description": "Take a screenshot of the screen.",
+  "description": "Take a screenshot of the screen as it is now.",
   "returns": "image",
+  "view": true,
   "parameters": {
     "type": "object",
     "properties": {}

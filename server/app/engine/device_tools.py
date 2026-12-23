@@ -29,7 +29,7 @@ import uuid
 from typing import Awaitable, Callable, Iterable
 
 from app.mcp.naming import clean_text, sanitize_schema, truncate_description
-from app.storage.attachments import store_resource
+from app.storage.attachments import store_resource, store_view
 from app.tools import resources as resource_channel
 
 log = logging.getLogger(__name__)
@@ -59,6 +59,10 @@ class DeviceTools:
             "returns": tool.get("returns"),
             "attended": bool(tool.get("attended")),
         } for tool in declared]
+        # A tool whose picture is a VIEW (the current look of a screen, not a
+        # result): its frames supersede each other in the chat, so it emits a
+        # view marker and the turn keeps only the newest one.
+        self._views = {tool["name"] for tool in declared if tool.get("view")}
         self._carry = carry
         self.replaces = frozenset(replaces)
 
@@ -75,7 +79,7 @@ class DeviceTools:
         except Exception as e:
             log.warning("device tool '%s' failed: %s", name, e)
             return "ERROR: the device could not be reached"
-        return _result_text(name, answer)
+        return _result_text(name, answer, name in self._views)
 
 
 class DeviceCalls:
@@ -130,7 +134,7 @@ async def remote_devices(state, agent) -> list[DeviceTools]:
         return []
 
 
-def _result_text(tool: str, answer: dict) -> str:
+def _result_text(tool: str, answer: dict, view: bool = False) -> str:
     """What the model reads: the outcome first, then the datum."""
     error = clean_text(answer.get("error"), 200)
     if error:
@@ -138,15 +142,19 @@ def _result_text(tool: str, answer: dict) -> str:
     # "[[" opens a resource marker: a device must not be able to write one.
     text = clean_text(answer.get("result"), RESULT_LIMIT).replace("[[", "[ [")
     if answer.get("image"):
-        return _image_result(tool, answer["image"], text or "OK")
+        return _image_result(tool, answer["image"], text or "OK", view)
     return text or "OK"
 
 
-def _image_result(tool: str, data_uri: str, outcome: str) -> str:
+def _image_result(tool: str, data_uri: str, outcome: str, view: bool = False) -> str:
     """Store the picture and hand it to the resource channel: the user sees
     what the device sent, the turn shows it to the model, after ``outcome``
     (the device's own, as for a text answer: a desktop's typing that shows
-    nowhere is no OK)."""
+    nowhere is no OK).
+
+    ``view``: the picture is the current look of the device (its screen), and
+    the next one replaces it — a view marker, which the chat shows once and
+    the turn keeps the newest of."""
     header, _, encoded = data_uri.partition(",")
     mime = header[5:].split(";", 1)[0] if header.startswith("data:") else ""
     if mime not in _IMAGE_EXT or len(encoded) > IMAGE_LIMIT * 4 // 3:
@@ -155,7 +163,8 @@ def _image_result(tool: str, data_uri: str, outcome: str) -> str:
         raw = base64.b64decode(encoded, validate=True)
     except (binascii.Error, ValueError):
         return "ERROR: the device sent no usable image"
-    path = store_resource(raw, tool + _IMAGE_EXT[mime], "image")
+    path = (store_view if view else store_resource)(raw, tool + _IMAGE_EXT[mime], "image")
     if not path:
         return "ERROR: the image could not be stored"
-    return outcome + "\n" + resource_channel.marker(path, mime, tool)
+    stamp = resource_channel.view_marker(path, mime, tool) if view else resource_channel.marker(path, mime, tool)
+    return outcome + "\n" + stamp
