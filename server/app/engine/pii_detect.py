@@ -137,20 +137,66 @@ def pieces(messages: list[dict]) -> list[str]:
 #: numbers too, and a piece is found again in every date and price.
 _MIN_DIGITS = {"PHONE": 6, "VAT": 11, "CARD": 13}
 
+#: The places MyAgent's own traffic puts numbers that are nobody's: the id of
+#: a listing or a page, a version. A detector labels them as documents, and
+#: masking them costs a placeholder wherever the number appears again.
+_VERSION = re.compile(r"\d+(?:\.\d+){2,}")
+_IPV4 = re.compile(r"(?:\d{1,3}\.){3}\d{1,3}")
+_ID_KEY = re.compile(r"""([A-Za-z_][A-Za-z0-9_]*)[\"']?\s*[:=]\s*[\"']?$""")
+_URL = re.compile(r"""(?:https?://|ftp://|www\.)[^\s\"'<>]*$""")
 
-def accept(value: str, kind: str) -> bool:
+
+def _ours_only(text: str, value: str) -> bool:
+    """True when every place ``value`` sits in ``text`` is the traffic's own:
+    after a key ending in id (``"id": 4504366215``, ``osm_id=``), inside a
+    URL, or shaped like a version. A number that also sits somewhere neutral
+    is kept: one masked too many costs a placeholder, one left costs a
+    document. An IPv4 address is kept (a host is someone's too), and a value
+    with a letter in it never comes here."""
+    if any(c.isalpha() for c in value) or _IPV4.fullmatch(value):
+        return False
+    if _VERSION.fullmatch(value):
+        return True
+    seen = False
+    pos = text.find(value)
+    while pos >= 0:
+        end = pos + len(value)
+        if (pos == 0 or not text[pos - 1].isalnum()) \
+                and (end == len(text) or not text[end].isalnum()):
+            seen = True
+            line = text[max(0, pos - 120):pos].rsplit("\n", 1)[-1]
+            key = _ID_KEY.search(line)
+            name = key.group(1) if key else ""
+            lower = name.lower()
+            if not (lower == "id" or lower.endswith("_id")
+                    or name.endswith(("Id", "ID"))) and not _URL.search(line):
+                return False
+        pos = text.find(value, pos + 1)
+    return seen
+
+
+def accept(value: str, kind: str, text: str = "") -> bool:
     """A finding worth masking everywhere it is written. Each kind needs its
     least shape: what falls short is a fragment, and a fragment found again
     over the whole payload hits common words and numbers (on the Orin "12"
     taken for an IBAN masked every December date, "Al" for a name every
     "al"). A single word for a NAME needs its capital initial: in lower case
-    it is far more often a common word."""
+    it is far more often a common word.
+
+    ``text`` is the piece the value came from, when the caller knows it: an
+    ID made of digits only is dropped there when it sits only in the
+    traffic's own places (``_ours_only``). On 1,500 pieces of real sessions
+    this took about one ID in five (52 of 244, 56 of 258 on a second sample),
+    all ids of listings and pages, and no ID of validation_real (568, all
+    digits in prose, kept)."""
     if kind not in KINDS:
         return False
     letters = sum(c.isalpha() for c in value)
     digits = sum(c.isdigit() for c in value)
     if kind == "ID":                # the 4B called a file name a document number
-        return digits > 0 and letters + digits >= 5
+        if not (digits > 0 and letters + digits >= 5):
+            return False
+        return not (text and _ours_only(text, value))
     if kind in _MIN_DIGITS:
         return digits >= _MIN_DIGITS[kind]
     if kind == "IBAN":
@@ -214,7 +260,7 @@ async def _run(detector: str, key: tuple, texts: list[str], compute, found: dict
         if len(results) < len(missing):
             degraded = True
         for text, pairs in results.items():
-            kept = tuple((v, k) for v, k in pairs if accept(v, k))
+            kept = tuple((v, k) for v, k in pairs if accept(v, k, text))
             # More refused than kept: the model copied the text, word by
             # word, instead of listing what is in it (the 4B on the Orin, on
             # a line of code). Nothing in it is trusted.
