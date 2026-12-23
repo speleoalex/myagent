@@ -899,6 +899,10 @@ port_free() {
     "$VENV/bin/python" - "$1" <<'PYEOF'
 import socket, sys
 s = socket.socket()
+# As uvicorn binds: right after stop_service the old connections linger in
+# TIME_WAIT on the port, which fails a plain bind although nobody listens. A
+# real listener still fails this one.
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 try:
     s.bind(("0.0.0.0", int(sys.argv[1])))
 except OSError:
