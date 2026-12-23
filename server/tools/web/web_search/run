@@ -103,6 +103,11 @@ async function webSearch(query) {
 
         const results = await page.evaluate(() => {
             const items = [];
+            // Some sources encode their text twice: after the DOM decoded it
+            // once, a LinkedIn snippet still reads `&quot;Name&quot;`. Inside a
+            // <textarea> markup is plain text, so only the entities change.
+            const box = document.createElement('textarea');
+            const decode = (text) => { box.innerHTML = text; return box.value.trim(); };
 
             // DuckDuckGo result selectors
             const resultEls = document.querySelectorAll('[data-testid="result"], article[data-testid]');
@@ -112,9 +117,9 @@ async function webSearch(query) {
                 const linkEl = el.querySelector('a[href^="http"]') || el.querySelector('a');
                 const snippetEl = el.querySelector('[data-result="snippet"], .OgdwYG6KE2c-');
 
-                const title = titleEl ? titleEl.textContent.trim() : '';
+                const title = titleEl ? decode(titleEl.textContent) : '';
                 const link = linkEl ? linkEl.href : '';
-                const snippet = snippetEl ? snippetEl.textContent.trim() : '';
+                const snippet = snippetEl ? decode(snippetEl.textContent) : '';
 
                 if (title && link && !link.includes('duckduckgo.com')) {
                     items.push({ title, link, snippet });
@@ -128,7 +133,7 @@ async function webSearch(query) {
                 allLinks.forEach(a => {
                     const href = a.href;
                     if (href.includes('duckduckgo.com') || seen.has(href)) return;
-                    const text = a.textContent.trim();
+                    const text = decode(a.textContent);
                     if (text.length > 5 && text.length < 200) {
                         seen.add(href);
                         items.push({ title: text, link: href, snippet: '' });
