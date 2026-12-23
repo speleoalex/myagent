@@ -109,6 +109,9 @@ different things.
 | Rules and dictionary | the secrets, formats and dictionary above (ticked by default) | nothing |
 | rizzo-pii-0.3B-secret | names, addresses, places, organizations, document numbers in Italian text, and passwords, keys and tokens: [rizzo-pii-0.3B](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B) with a tag for secrets added by us ([model card](https://huggingface.co/speleoalex/rizzo-pii-0.3B-secret)), run inside MyAgent on the CPU | About 400 MB downloaded once, about 0.8 GB of memory while loaded, given back after 10 minutes unused; on a laptop CPU 25-40 ms per sentence and about 0.9 s for a piece of 2,000 characters, read once |
 | rizzo-pii-0.3B | the same without secrets: the [original model](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B) | About 340 MB, 58 MB less memory, about 1.5 times faster on long pieces |
+| pii-secrets-guard-small | names, addresses, places, organizations, document numbers, passwords, keys, tokens and database URIs in English, German, French, Spanish, Italian, Dutch, Portuguese, Japanese and Turkish ([model card](https://huggingface.co/Tamarillo/pii-secrets-guard-small)) | About 270 MB downloaded once, about 0.8 GB of memory while loaded |
+| pii-secrets-guard-base | the same labels of the -small one, from the larger model ([model card](https://huggingface.co/Tamarillo/pii-secrets-guard-base)) | About 640 MB, and well over 1 GB of memory while loaded: for a machine that has it |
+| eu-pii-anonimization-v3 | the same findings in 24 EU languages ([model card](https://huggingface.co/bardsai/eu-pii-anonimization-multilang-v3)) | About 310 MB, about 0.8 GB of memory while loaded |
 | Local model | one of your local chat models reads each new text and lists the names, addresses, places, organizations and document numbers in it | with a 4B model about 3 seconds per sentence, on a laptop GPU and on a Jetson Orin Nano alike |
 
 - Two NER models ticked together each hold their memory and read every new
@@ -137,9 +140,11 @@ different things.
   in the chat says *the name detector did not read it all*, and *Settings →
   Diagnostics* shows the reason until it works again.
 
-A NER model downloads when you tick it and save, or from `install.sh`: its
-configuration, tokenizer and int8 model, from a pinned revision, each checked
-by sha256. rizzo-pii-0.3B-secret is
+A NER model downloads when you tick it and save, when you press its
+*Download* button (to have a big one ready before choosing it), or from
+`install.sh`: its configuration, tokenizer and int8 model, from a pinned
+revision, each checked by sha256. *Delete* gives its disk back; it is refused
+while the model is ticked or downloading, so untick it first. rizzo-pii-0.3B-secret is
 [rizzo-pii-0.3B](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B)
 trained by us to find secrets as well (`SECRET`: passwords, PINs, API keys,
 tokens) and to give on everything else what the original gives; the model
@@ -258,7 +263,7 @@ possible while an answer is being written.
 | Dictionary, address-book switch, detectors | `GET` / `PUT /api/system/privacy` (`{dictionary: [{text, kind}], contacts, detectors: ["rules", <NER model id>..., "llm"], detector_model, places}`; `GET` also lists `ner_models` with their downloads), stored in `~/myagent/config/privacy.json` (0600). An entry with quotes or a backslash is refused: a value is put back inside JSON. A `detector_model` that is not local is refused. A file with the older `detector: rules\|ner\|llm\|both` is read as the matching boxes |
 | Proposals | listed in `suggested` by `GET`; `POST /api/system/privacy/suggestions` `{text, action: add\|ignore}` |
 | The Try box | `POST /api/system/privacy/preview` `{text}` → `{text, count, sources, ms, degraded}` |
-| NER models | catalog `MODELS` in `server/app/engine/pii_ner.py`, one folder each in `~/myagent/cache/models/pii/`; from `server/`, `python -m app.engine.pii_ner --refresh` fetches the ticked ones whose pin changed, `--download` the default too when none is ticked |
+| NER models | catalog `MODELS` in `server/app/engine/pii_ner.py`, one folder each in `~/myagent/cache/models/pii/`; `POST` / `DELETE /api/system/privacy/models/{id}/download` fetch or remove one (409 while ticked or downloading); from `server/`, `python -m app.engine.pii_ner --refresh` fetches the ticked ones whose pin changed, `--download` the default too when none is ticked |
 | New temporary chat | `POST /api/sessions/new` `{agent_id, temporary: true}` |
 | Keep this chat | `POST /api/sessions/current/keep` (409 while an answer is being written) |
 

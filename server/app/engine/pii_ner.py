@@ -1,14 +1,16 @@
 """The token classifiers of the "ner" method of app.engine.pii_detect, run in
 this process.
 
-Models for personal data in Italian text (MIT, ModernBERT), run with
-onnxruntime and the tokenizers package, no torch. MODELS is the catalog the
-user picks from in Settings -> Privacy. A model's files are pinned and
+Token classifiers that find personal data, run with onnxruntime and the
+tokenizers package, no torch. MODELS is the catalog the user picks from in
+Settings -> Privacy, where each model also has a Scarica button (fetch it
+without ticking it) and an Elimina one (give its disk space back). A model's files are pinned and
 checked by sha256 while they download into its own folder of
 config.PII_MODELS_DIR, and a file counts as there only if verified.json says
 it matched today's pin: a new pin can keep a file's size (the tokenizer did)
-and must still fetch it again. Nothing is fetched unless the method is chosen
-in Settings -> Privacy or install.sh is told to (``__main__`` below).
+and must still fetch it again. Nothing is fetched unless the model is ticked
+in Settings -> Privacy, its Scarica button is pressed, or install.sh is told
+to (``__main__`` below).
 
 - rizzo-pii-0.3B-secret, the default: rizzo-pii-0.3B with one tag more,
   SECRET (passwords, PINs, API keys, tokens), a fine-tune of ours published
@@ -20,6 +22,14 @@ in Settings -> Privacy or install.sh is told to (``__main__`` below).
   asset of MyAgent (onnxruntime.quantization.quantize_dynamic, QInt8: about
   6 GB of memory, which a small node has not); the release notes hold the
   command and the license.
+- pii-secrets-guard-small and -base (Tamarillo, Apache-2.0, ModernBERT):
+  names, addresses, places, organizations, documents in English, German,
+  French, Spanish, Italian, Dutch, Portuguese, Japanese and Turkish, and
+  passwords, keys, tokens and database URIs. The -base file quantizes only
+  its embeddings: it holds well over 1 GB loaded, for a machine that has it.
+- eu-pii-anonimization-v3 (bardsai, Apache-2.0, mmBERT): the same findings
+  in 24 EU languages. Its card's scores come from a word-level decoder;
+  ours decides token by token, measured on our sentences before trusting it.
 """
 from __future__ import annotations
 
@@ -42,11 +52,50 @@ def _hf(repo: str, revision: str, path: str) -> str:
 
 _SECRET = ("speleoalex/rizzo-pii-0.3B-secret", "e4d2a98e3fac5746704598716622dbf553f90691")
 _ORIGINAL = ("rizzoaiacademy/rizzo-pii-0.3B", "c21b36ac2784f837737a408be9f5273ea48847e4")
+_TAM_SMALL = ("Tamarillo/pii-secrets-guard-small", "42ae98cd905a89091e59d508a003c51e5274a0da")
+_TAM_BASE = ("Tamarillo/pii-secrets-guard-base", "a57891c9b0c6d02391bfea8e2b6a994023288f5d")
+_BARDS = ("bardsai/eu-pii-anonimization-multilang-v3",
+          "091984b5fbce4c161abc4776ed0f4e3206e1b374")
 MODEL = "model.int8.onnx"
-#: id (its folder) -> where its card is, whether it finds SECRET, and its
-#: files: name in the folder -> (url, bytes, sha256).
+#: rizzo-pii's labels as masking kinds. DATE, TIME, AGE, AMOUNT and GENDER
+#: are left out on purpose: they are the substance of most tasks.
+_RIZZO = {
+    "FULLNAME": "NAME", "ORG": "ORG", "CITY": "PLACE", "PROVINCE": "PLACE",
+    "DOCID": "ID", "ID_DOC": "ID", "TARGA": "ID", "CATASTO": "ID",
+    "CF": "TAXCODE", "PIVA": "VAT", "IBAN": "IBAN", "CREDITCARDNUMBER": "CARD",
+    "EMAIL": "EMAIL", "TELEPHONENUM": "PHONE",
+    "STREET": "ADDRESS", "BUILDINGNUM": "ADDRESS", "ZIPCODE": "ADDRESS",
+    "SECRET": "SECRET",
+}
+#: The Tamarillo models' labels as masking kinds. IP_ADDRESS and
+#: DATE_OF_BIRTH are left out: an address of the network is no one's, and the
+#: date is the substance of most tasks.
+_TAMARILLO = {
+    "PERSON": "NAME", "USERNAME": "ID", "EMAIL_ADDRESS": "EMAIL",
+    "PHONE_NUMBER": "PHONE", "STREET_ADDRESS": "ADDRESS", "POSTAL_CODE": "ADDRESS",
+    "IBAN_CODE": "IBAN", "BANK_ACCOUNT": "ID", "GOVERNMENT_ID": "ID", "SSN": "ID",
+    "PASSPORT": "ID", "DRIVER_LICENSE": "ID", "MEDICAL_ID": "ID",
+    "CREDIT_CARD": "CARD", "PASSWORD": "SECRET", "API_KEY": "SECRET",
+    "AUTH_TOKEN": "SECRET", "PRIVATE_KEY": "SECRET", "DATABASE_URI": "SECRET",
+}
+#: bardsai's labels as masking kinds: the names, places and identifiers,
+#: never the GDPR categories (health, religion, ethnic origin), a date or a
+#: link.
+_BARDS_KINDS = {
+    "PERSON_NAME": "NAME", "PERSON_ALIAS": "NAME", "ORGANIZATION_NAME": "ORG",
+    "LOCATION": "PLACE", "GEO_LOCATION": "PLACE", "POSTAL_ADDRESS": "ADDRESS",
+    "EMAIL_ADDRESS": "EMAIL", "PHONE_NUMBER": "PHONE", "CONTACT_HANDLE": "ID",
+    "BANK_ACCOUNT_IDENTIFIER": "ID", "PERSON_IDENTIFIER": "ID",
+    "DOCUMENT_IDENTIFIER": "ID", "ACCOUNT_IDENTIFIER": "ID",
+    "VEHICLE_IDENTIFIER": "ID", "DEVICE_IDENTIFIER": "ID",
+    "ORGANIZATION_IDENTIFIER": "ID", "PAYMENT_CARD": "CARD",
+    "PAYMENT_CARD_SECURITY": "SECRET", "AUTH_SECRET": "SECRET",
+}
+#: id (its folder) -> where its card is, whether it finds SECRET, its labels
+#: as masking kinds (a label left out is not masked) and its files: name in
+#: the folder -> (url, bytes, sha256).
 MODELS = {
-    "rizzo-pii-0.3B-secret": {"card": "https://huggingface.co/" + _SECRET[0], "secret": True, "files": {
+    "rizzo-pii-0.3B-secret": {"card": "https://huggingface.co/" + _SECRET[0], "secret": True, "kinds": _RIZZO, "files": {
         "config.json": (_hf(*_SECRET, "config.json"), 3945,
                         "f6bf17ab591152ca531616b3e8120c5f165f8a72612d303fbf000e4b469b1ca3"),
         "tokenizer.json": (_hf(*_SECRET, "tokenizer.json"), 34363286,
@@ -54,7 +103,7 @@ MODELS = {
         MODEL: (_hf(*_SECRET, "onnx/model.int8.onnx"), 371227928,
                 "c9ff5f02d31648e4e5715c91ba435eab2c08d4daa30860162fb509dda8f6e803"),
     }},
-    "rizzo-pii-0.3B": {"card": "https://huggingface.co/" + _ORIGINAL[0], "secret": False, "files": {
+    "rizzo-pii-0.3B": {"card": "https://huggingface.co/" + _ORIGINAL[0], "secret": False, "kinds": _RIZZO, "files": {
         "config.json": (_hf(*_ORIGINAL, "config.json"), 3137,
                         "6b9d5bdd4a194d40fb40c53fdc302e225514cd7940d97f657c4082454ee7e91b"),
         "tokenizer.json": (_hf(*_ORIGINAL, "tokenizer.json"), 34363286,
@@ -63,21 +112,37 @@ MODELS = {
                 "rizzo-pii-0.3B-int8-c21b36a/rizzo-pii-0.3B-int8.onnx", 308531918,
                 "2da2495b040f9df58941fb0443df5207384b02c695c2f2375db3a1b9ac2817d4"),
     }},
+    "pii-secrets-guard-small": {"card": "https://huggingface.co/" + _TAM_SMALL[0],
+                                "secret": True, "kinds": _TAMARILLO, "files": {
+        "config.json": (_hf(*_TAM_SMALL, "config.json"), 3398,
+                        "6b7d628c415aeadbc37b9e7c185b15857d3df45a717da9f58365050b14a251de"),
+        "tokenizer.json": (_hf(*_TAM_SMALL, "tokenizer.json"), 34363289,
+                           "992d4f4bd7d886d3c195679bad91c2bf8fa769271b73171a2e40b223eb0e6590"),
+        MODEL: (_hf(*_TAM_SMALL, "onnx/model_quantized.onnx"), 268404917,
+                "6bef7ce6bf4676f24cbc7d97ac79c64b3bc8e2bd39f41e3c752509a6bf15d7a8"),
+    }},
+    "pii-secrets-guard-base": {"card": "https://huggingface.co/" + _TAM_BASE[0],
+                               "secret": True, "kinds": _TAMARILLO, "files": {
+        "config.json": (_hf(*_TAM_BASE, "config.json"), 3399,
+                        "67ee809df17d9e99b49063882facae5dc6a052cfdfafbf69d64041e61e1bb6f2"),
+        "tokenizer.json": (_hf(*_TAM_BASE, "tokenizer.json"), 34363289,
+                           "992d4f4bd7d886d3c195679bad91c2bf8fa769271b73171a2e40b223eb0e6590"),
+        MODEL: (_hf(*_TAM_BASE, "onnx/model_quantized.onnx"), 641184571,
+                "9278d1c61158ddfd6fae6f2c34ebdc4f8b1829e82e5e03c973709d04737b2c41"),
+    }},
+    "eu-pii-anonimization-v3": {"card": "https://huggingface.co/" + _BARDS[0],
+                                "secret": True, "kinds": _BARDS_KINDS, "files": {
+        "config.json": (_hf(*_BARDS, "config.json"), 6415,
+                        "9f34718817db63125b1dcd85b0b6923381ea7c443802675e81dd163d1f12b06c"),
+        "tokenizer.json": (_hf(*_BARDS, "tokenizer.json"), 34363188,
+                           "609d8f4c067cd3950f88594c5a802616cea245823836ef5848ee4fc40aab5b6f"),
+        MODEL: (_hf(*_BARDS, "onnx/model_quantized.onnx"), 308593401,
+                "762c851fd948915cc40c5b226f0c8d19dd3a48064a171368fbc56ba97a8d1ce5"),
+    }},
 }
 DEFAULT = "rizzo-pii-0.3B-secret"
 
-#: The models' labels as masking kinds. DATE, TIME, AGE, AMOUNT and GENDER
-#: are left out on purpose: they are the substance of most tasks.
-KINDS = {
-    "FULLNAME": "NAME", "ORG": "ORG", "CITY": "PLACE", "PROVINCE": "PLACE",
-    "DOCID": "ID", "ID_DOC": "ID", "TARGA": "ID", "CATASTO": "ID",
-    "CF": "TAXCODE", "PIVA": "VAT", "IBAN": "IBAN", "CREDITCARDNUMBER": "CARD",
-    "EMAIL": "EMAIL", "TELEPHONENUM": "PHONE",
-    "STREET": "ADDRESS", "BUILDINGNUM": "ADDRESS", "ZIPCODE": "ADDRESS",
-    "SECRET": "SECRET",
-}
-_ADDRESS = {"STREET", "BUILDINGNUM", "ZIPCODE"}
-_PLACE = {"CITY", "PROVINCE"}
+_ADDRESS_PARTS = {"ADDRESS", "PLACE"}
 # What may sit between two parts of one address: "Via Roma 1, 16100 Genova (GE)".
 _JOIN = re.compile(r"[\s,.\-()]{0,4}")
 _QUOTES = "\"'`"
@@ -101,7 +166,7 @@ _state_lock = threading.Lock()
 #: which a node serving its chat model has not to spare, and loading it again
 #: takes 4-5 s. Each instance loads its own.
 IDLE_S = 600
-_loaded: dict[str, tuple] = {}  # id -> (session, tokenizer, labels, input names, window)
+_loaded: dict[str, tuple] = {}  # id -> (session, tokenizer, labels, input names, window, kinds)
 _timers: dict[str, threading.Timer] = {}
 _run_lock = threading.Lock()
 
@@ -261,7 +326,8 @@ def _load(model_id: str):
     tokenizer.no_padding()
     id2label = json.loads((folder / "config.json").read_text())["id2label"]
     labels = [id2label[str(i)] for i in range(len(id2label))]
-    return session, tokenizer, labels, {i.name for i in session.get_inputs()}, window
+    return (session, tokenizer, labels, {i.name for i in session.get_inputs()}, window,
+            MODELS[model_id]["kinds"])
 
 
 def find(texts: list[str], model_id: str) -> list[list[tuple[str, str]]]:
@@ -289,8 +355,32 @@ def _drop(model_id: str) -> None:
     heap.give_back()
 
 
+def remove(model_id: str) -> None:
+    """Delete a model's files, and the instance of it in memory. ValueError
+    while it is ticked in Settings -> Privacy or downloading: those files
+    are what a turn may need right now. The entry stays in the catalog."""
+    if model_id not in MODELS:
+        raise ValueError(f"unknown model '{model_id}'")
+    from app.engine import privacy     # privacy imports this module
+    if model_id in privacy.load()["detectors"]:
+        raise ValueError(f"{model_id} is ticked in Settings: untick it first")
+    with _state_lock:
+        if _downloads.get(model_id, {}).get("running"):
+            raise ValueError(f"{model_id} is downloading: wait for it to end")
+        _downloads.pop(model_id, None)
+    loaded = False
+    with _run_lock:
+        timer = _timers.pop(model_id, None)
+        if timer:
+            timer.cancel()
+        loaded = _loaded.pop(model_id, None) is not None
+    shutil.rmtree(model_dir(model_id), ignore_errors=True)
+    if loaded:
+        heap.give_back()
+
+
 def _find_one(model: tuple, text: str) -> list[tuple[str, str]]:
-    session, tokenizer, labels, inputs, window = model
+    session, tokenizer, labels, inputs, window, kinds = model
     offsets, probs = token_probs(session, inputs, tokenizer.encode(text), window)
     spans: list[list] = []          # [start, end, label]
     for (start, end), row in zip(offsets, probs):
@@ -305,7 +395,7 @@ def _find_one(model: tuple, text: str) -> list[tuple[str, str]]:
             last[1] = end
         else:
             spans.append([start, end, kind])
-    return _kinds(text, spans)
+    return _kinds(text, spans, kinds)
 
 
 def token_probs(session, inputs: set, encoding, window: int = WINDOW) -> tuple:
@@ -343,27 +433,29 @@ def token_probs(session, inputs: set, encoding, window: int = WINDOW) -> tuple:
     return offsets, probs if probs is not None else []
 
 
-def _kinds(text: str, spans: list[list]) -> list[tuple[str, str]]:
-    """The spans as (value, kind): the parts of one address joined, a city
-    inside an address part of it, the labels left out dropped."""
+def _kinds(text: str, spans: list[list], kinds: dict) -> list[tuple[str, str]]:
+    """The spans as (value, kind): the labels left out dropped, the parts of
+    one address joined, a city beside an address part of it."""
     merged: list[list] = []
     for start, end, label in spans:
+        kind = kinds.get(label)
+        if not kind:
+            continue
         last = merged[-1] if merged else None
-        if last and (last[2] in _ADDRESS or label in _ADDRESS) \
-                and {last[2], label} <= _ADDRESS | _PLACE \
+        if last and "ADDRESS" in (last[2], kind) and {last[2], kind} <= _ADDRESS_PARTS \
                 and _JOIN.fullmatch(text[last[1]:start]):
-            last[1], last[2] = end, "STREET"
+            last[1], last[2] = end, "ADDRESS"
         else:
-            merged.append([start, end, label])
+            merged.append([start, end, kind])
     out = []
-    for start, end, label in merged:
-        if label == "SECRET":
+    for start, end, kind in merged:
+        if kind == "SECRET":
             start, end = _secret_bounds(text, start, end)
             value = text[start:end]
         else:
             value = text[start:end].strip(" \t\n,.;:()[]'\"")
-        if label in KINDS and value:
-            out.append((value, KINDS[label]))
+        if value:
+            out.append((value, kind))
     return out
 
 

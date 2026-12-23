@@ -875,6 +875,8 @@ I18n.translations.it = {
     'privacy.nerSize': "{mb} MB",
     'privacy.nerSecret': "Trova anche password, PIN e chiavi.",
     'privacy.nerCard': "Scheda del modello",
+    'privacy.nerDownload': 'Scarica',
+    'privacy.nerDeleteConfirm': 'Eliminare {id}? Si liberano {mb} MB su disco; si riscarica quando serve.',
     'privacy.nerSeveral': "{n} modelli NER spuntati: ognuno occupa circa 0,8 GB di memoria mentre è caricato e legge ogni testo nuovo.",
     'privacy.nerDownloading': "Download: {pct}%",
     'privacy.nerReady': "Scaricato.",

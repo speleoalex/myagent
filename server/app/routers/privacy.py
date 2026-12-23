@@ -1,7 +1,7 @@
 """Settings -> Privacy: the dictionary of values masked on their way to a
 model, the address-book switch, the detectors ticked (the rules, the models
-that find what no list names), the detectors' proposals, and the Try box
-(app.engine.privacy).
+that find what no list names), those models' download and removal, the
+detectors' proposals, and the Try box (app.engine.privacy).
 
 Which models mask is not here: it is each model's own flag
 (``ModelConfig.masking``), set on the model's page."""
@@ -55,6 +55,33 @@ async def put_privacy(body: PrivacySettings) -> dict:
     except ValueError as e:
         raise HTTPException(400, str(e))
     return _out(saved)
+
+
+def _model_or_404(model_id: str) -> None:
+    if model_id not in pii_ner.MODELS:
+        raise HTTPException(404, f"unknown model '{model_id}'")
+
+
+@router.post("/models/{model_id}/download", status_code=202)
+async def download_model(model_id: str) -> dict:
+    """Fetch a model's files without ticking it: ticking saves and downloads
+    too, this is for having one ready (a big one) before choosing it. The
+    page follows the progress in ``ner_models``."""
+    _model_or_404(model_id)
+    pii_ner.start_download(model_id)
+    return _out(await asyncio.to_thread(privacy.load))
+
+
+@router.delete("/models/{model_id}")
+async def delete_model(model_id: str) -> dict:
+    """Give a model's disk space back. 409 while it is ticked or downloading:
+    untick it, or wait for the download to end."""
+    _model_or_404(model_id)
+    try:
+        await asyncio.to_thread(pii_ner.remove, model_id)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    return _out(await asyncio.to_thread(privacy.load))
 
 
 @router.post("/suggestions")

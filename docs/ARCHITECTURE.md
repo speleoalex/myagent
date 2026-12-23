@@ -347,10 +347,13 @@ What the user sees, and what each feature does not cover, is in
   inside `privacy.mask_call` before masking: the payload in paragraphs
   (`pieces`), each read once per detector and cached by hash, by any of the
   NER models in-process (`pii_ner.py`, onnxruntime + tokenizers; catalog
-  `MODELS`: our fine-tune with a `SECRET` tag and the original, each with its
-  config, tokenizer and int8 model pinned and checked by sha256 into its own
-  folder of `config.PII_MODELS_DIR`, kept only while `verified.json` says they
-  match the pin; a piece is read whole, in overlapping windows of the length
+  `MODELS`: our fine-tune with a `SECRET` tag, the original, and three
+  multilingual models (Tamarillo's two, bardsai's), each with the kinds its
+  labels map to, its config, tokenizer and int8 model pinned and checked by
+  sha256 into its own folder of `config.PII_MODELS_DIR`, kept only while
+  `verified.json` says they match the pin, fetched from the page's Download
+  button or on tick, removed by its Delete one (`pii_ner.remove`, refused
+  while ticked or downloading); a piece is read whole, in overlapping windows of the length
   the model's tokenizer truncated at, never truncated; a `SECRET` span is cut
   to its value by `_secret_bounds`) and/or a local chat model (`_ask`: a `ContextVar` keeps `masks()` false for that
   call, `LLMProvider.response_format` holds it to a JSON schema on local

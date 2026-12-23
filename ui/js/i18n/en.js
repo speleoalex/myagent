@@ -875,6 +875,8 @@ I18n.translations.en = {
     'privacy.nerSize': "{mb} MB",
     'privacy.nerSecret': "Also finds passwords, PINs and keys.",
     'privacy.nerCard': "Model card",
+    'privacy.nerDownload': 'Download',
+    'privacy.nerDeleteConfirm': 'Delete {id}? It gives back {mb} MB of disk; it is fetched again when needed.',
     'privacy.nerSeveral': "{n} NER models ticked: each holds about 0.8 GB of memory while loaded and reads every new text.",
     'privacy.nerDownloading': "Downloading: {pct}%",
     'privacy.nerReady': "Downloaded.",
