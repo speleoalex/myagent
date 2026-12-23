@@ -443,6 +443,11 @@ class AutonomyService:
         # The background jobs (app.engine.jobs.JobRunner), set in main.py. They
         # ride this loop: one scan, one kick, whatever made the task list move.
         self.jobs = None
+        # Whether the server is shutting down (uvicorn's should_exit), set in
+        # main.py. Between the signal and the lifespan's shutdown uvicorn waits
+        # for open connections: a turn started then is cut a moment later, and
+        # a job report cut that way showed twice in its chat after the restart.
+        self.stopping = lambda: False
         tasks.on_change = self.notify
 
     # ------------------------------------------------------------- lifecycle
@@ -511,6 +516,8 @@ class AutonomyService:
         return [t for t in st.get("wake_history", []) if t >= floor]
 
     def _tick(self) -> None:
+        if self.stopping():
+            return      # what is due stays due, and starts after the restart
         now = now_iso()
         if self.jobs is not None:
             self.jobs.tick()

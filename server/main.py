@@ -348,6 +348,9 @@ tool_registry.register_internal(
 # plugin that delivers is loaded further down.
 autonomy_service.send_notification = functools.partial(
     notify_agent_owner, named=named_sessions, state=app.state)
+# app.state.server exists only when main.py runs uvicorn (not under tests).
+autonomy_service.stopping = lambda: getattr(
+    getattr(app.state, "server", None), "should_exit", False)
 # manage_code restarts the server (app itself) and tells the user of a
 # proposal it saved unattended (the scheduler's own voice, above).
 tool_registry.register_internal(

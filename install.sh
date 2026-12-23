@@ -416,6 +416,10 @@ WorkingDirectory=$INSTALL_DIR
 ExecStart=$INSTALL_DIR/server/.venv/bin/python $INSTALL_DIR/server/main.py
 Restart=on-failure
 RestartSec=5
+# SIGTERM to the server only: it stops its own tool processes. With the default
+# (the whole cgroup) a background tool call died at the same instant and was
+# reported as FAILED (exit -15) instead of interrupted by the restart.
+KillMode=mixed
 Environment=PYTHONUNBUFFERED=1
 # The git checkout this copy came from: Settings -> Server checks for and
 # installs updates by running its update.sh (the copy has no .git).
