@@ -162,7 +162,8 @@ _VERIFIED = "verified.json"     # file name -> the sha256 it was checked against
 
 _downloads: dict[str, dict] = {}     # model id -> {"running", "done", "error"}
 _state_lock = threading.Lock()
-#: Seconds unused before the model is dropped: loaded it holds 0.7-0.8 GB,
+#: Seconds unused before the model is dropped, only when Settings -> Privacy
+#: asks for it (``unload_idle``, off by default): loaded it holds 0.7-0.8 GB,
 #: which a node serving its chat model has not to spare, and loading it again
 #: takes 4-5 s. Each instance loads its own.
 IDLE_S = 600
@@ -210,7 +211,8 @@ def _size(model_id: str) -> int:
 def catalog() -> list[dict]:
     """The models with what the page shows of each: its card, whether it
     finds SECRET, its size, its download and whether it is in memory now
-    (loaded holds 0.7-0.8 GB until IDLE_S unused, or until ``unload``)."""
+    (loaded holds 0.7-0.8 GB until ``unload``, or until IDLE_S unused when
+    Settings -> Privacy asks for it)."""
     with _state_lock:
         downloads = {k: dict(v) for k, v in _downloads.items()}
     loaded = list(_loaded)      # no lock: a membership test, never waits on a find
@@ -336,17 +338,46 @@ def _load(model_id: str):
 def find(texts: list[str], model_id: str) -> list[list[tuple[str, str]]]:
     """For each text, the (value, kind) pairs a model finds in it. Blocking:
     run it in a thread. Cities and provinces alone come out as PLACE; the
-    caller decides whether to keep them. Each model is dropped IDLE_S after
-    its own last use: one unticked in Settings goes by itself."""
+    caller decides whether to keep them. With ``unload_idle`` ticked in
+    Settings -> Privacy each model is dropped IDLE_S after its own last use."""
     with _run_lock:
         if model_id not in _loaded:
             _loaded[model_id] = _load(model_id)
-        if model_id in _timers:
-            _timers[model_id].cancel()
-        timer = _timers[model_id] = threading.Timer(IDLE_S, _drop, (model_id,))
-        timer.daemon = True
-        timer.start()
+        if _idle_wanted():
+            _arm(model_id)
         return [_find_one(_loaded[model_id], text) for text in texts]
+
+
+def _idle_wanted() -> bool:
+    """Whether Settings -> Privacy asks for a model unused for IDLE_S to be
+    dropped. Read here and not handed down: pii_detect finds through this
+    module, and the import is local because privacy imports this module."""
+    from app.engine import privacy
+    return privacy.load()["unload_idle"]
+
+
+def _arm(model_id: str) -> None:
+    """Restart the model's countdown. Called with ``_run_lock`` held."""
+    timer = _timers.pop(model_id, None)
+    if timer:
+        timer.cancel()
+    timer = _timers[model_id] = threading.Timer(IDLE_S, _drop, (model_id,))
+    timer.daemon = True
+    timer.start()
+
+
+def set_idle_unload(on: bool) -> None:
+    """Start or stop the countdowns of the models loaded now: the flag of
+    Settings -> Privacy, applied as it is saved. Off, a loaded model stays
+    until Free memory or a restart."""
+    with _run_lock:
+        for model_id in list(_loaded):
+            if on:
+                _arm(model_id)
+            else:
+                timer = _timers.pop(model_id, None)
+                if timer:
+                    timer.cancel()
 
 
 def _drop(model_id: str) -> None:

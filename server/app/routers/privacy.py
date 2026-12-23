@@ -22,6 +22,7 @@ class PrivacySettings(BaseModel):
     contacts: bool = True
     detectors: list[str] = ["rules"]
     detector_model: str = ""
+    unload_idle: bool = False
     places: bool = False
 
 

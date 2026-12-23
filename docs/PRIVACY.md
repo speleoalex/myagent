@@ -107,7 +107,7 @@ different things.
 | Box | What it finds | What it costs |
 |---|---|---|
 | Rules and dictionary | the secrets, formats and dictionary above (ticked by default) | nothing |
-| rizzo-pii-0.3B-secret | names, addresses, places, organizations, document numbers in Italian text, and passwords, keys and tokens: [rizzo-pii-0.3B](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B) with a tag for secrets added by us ([model card](https://huggingface.co/speleoalex/rizzo-pii-0.3B-secret)), run inside MyAgent on the CPU | About 400 MB downloaded once, about 0.8 GB of memory while loaded, given back after 10 minutes unused; on a laptop CPU 25-40 ms per sentence and about 0.9 s for a piece of 2,000 characters, read once |
+| rizzo-pii-0.3B-secret | names, addresses, places, organizations, document numbers in Italian text, and passwords, keys and tokens: [rizzo-pii-0.3B](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B) with a tag for secrets added by us ([model card](https://huggingface.co/speleoalex/rizzo-pii-0.3B-secret)), run inside MyAgent on the CPU | About 400 MB downloaded once, about 0.8 GB of memory while loaded, given back 10 minutes after its last use when the Settings switch asks for it; on a laptop CPU 25-40 ms per sentence and about 0.9 s for a piece of 2,000 characters, read once |
 | rizzo-pii-0.3B | the same without secrets: the [original model](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B) | About 340 MB, 58 MB less memory, about 1.5 times faster on long pieces |
 | pii-secrets-guard-small | names, addresses, places, organizations, document numbers, passwords, keys, tokens and database URIs in English, German, French, Spanish, Italian, Dutch, Portuguese, Japanese and Turkish ([model card](https://huggingface.co/Tamarillo/pii-secrets-guard-small)) | About 270 MB downloaded once, about 0.8 GB of memory while loaded |
 | pii-secrets-guard-base | the same labels of the -small one, from the larger model ([model card](https://huggingface.co/Tamarillo/pii-secrets-guard-base)) | About 640 MB, and well over 1 GB of memory while loaded: for a machine that has it |
@@ -145,8 +145,10 @@ A NER model downloads when you tick it and save, when you press its
 `install.sh`: its configuration, tokenizer and int8 model, from a pinned
 revision, each checked by sha256. While a model is in memory the page says so,
 with *Free memory*: its instance is dropped, the files kept, and the next call
-that needs it loads it again in a few seconds (it also goes by itself after
-10 minutes unused). *Delete* gives its disk back; it is refused while the model
+that needs it loads it again in a few seconds. Off by default, the switch *Free
+a model's memory 10 minutes after its last use* does that by itself, so a
+machine whose chat model needs the memory gives it back. *Delete* gives its
+disk back; it is refused while the model
 is ticked or downloading, so untick it first. rizzo-pii-0.3B-secret is
 [rizzo-pii-0.3B](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B)
 trained by us to find secrets as well (`SECRET`: passwords, PINs, API keys,

@@ -368,9 +368,10 @@ What the user sees, and what each feature does not cover, is in
   `context.mask_degraded` in the turn, `pii_detect.problem()` in
   `health.report`. Values found in text read for the first time become
   proposals in `privacy.json` (`privacy.suggest`), never from a temporary chat.
-  A NER model is loaded at its first piece and dropped after 10 minutes of
-  its own unused (`pii_ner.IDLE_S`), like a Piper voice: 0.7-0.8 GB each,
-  per instance.
+  A NER model is loaded at its first piece and, only when the Settings ->
+  Privacy switch asks for it (`unload_idle`), dropped after 10 minutes of its
+  own unused (`pii_ner.IDLE_S`, `set_idle_unload` applies the switch to what
+  is loaded already), like a Piper voice: 0.7-0.8 GB each, per instance.
 - **A temporary chat** is a flag on the session. `SessionStore` holds a
   re-entrant lock around "is it still current?" and the write that follows,
   so a turn ending after the chat was closed cannot write it back; `persist`

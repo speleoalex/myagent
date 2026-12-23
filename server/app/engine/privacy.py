@@ -98,7 +98,8 @@ def _defaults() -> dict:
     # The address book is on by default: whoever filled it named exactly the
     # people a conversation is about.
     return {"dictionary": [], "contacts": True, "detectors": [RULES],
-            "detector_model": "", "places": False, "suggested": [], "ignored": []}
+            "detector_model": "", "unload_idle": False, "places": False,
+            "suggested": [], "ignored": []}
 
 
 def _known(detector: str) -> bool:
@@ -125,6 +126,7 @@ def load() -> dict:
         # A model gone from the catalog is dropped, not an error.
         out["detectors"] = [d for d in dict.fromkeys(map(str, detectors)) if _known(d)]
         out["detector_model"] = str(data.get("detector_model") or "")
+        out["unload_idle"] = bool(data.get("unload_idle"))
         out["places"] = bool(data.get("places"))
         out["suggested"] = [e for e in data.get("suggested") or []
                             if isinstance(e, dict) and e.get("text")]
@@ -177,12 +179,15 @@ def save(data: dict) -> dict:
            "dictionary": [check_entry(e) for e in data.get("dictionary") or []],
            "detectors": list(dict.fromkeys(map(str, data.get("detectors") or []))),
            "detector_model": str(data.get("detector_model") or ""),
+           "unload_idle": bool(data.get("unload_idle")),
            "places": bool(data.get("places"))}
     _check_detectors(out)
     with _write_lock:
         stored = load()
         out.update(suggested=stored["suggested"], ignored=stored["ignored"])
         _write(out)
+    # Applied now: a model loaded before the switch was hit follows it too.
+    pii_ner.set_idle_unload(out["unload_idle"])
     for model_id in out["detectors"]:
         if model_id in pii_ner.MODELS:
             pii_ner.start_download(model_id)
