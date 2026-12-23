@@ -10,8 +10,9 @@ argument-hint: [the change or the bug]
 2) Find the place: `file_search` in the working copy. Map of the code: section "Key files" of docs/ARCHITECTURE.md in the copy. Read a long file in parts: `shell_exec` with `sed -n '120,180p' <file>`.
 3) Change files ONLY in the working copy, with `file_edit`.
 4) `manage_code` action "diff", then action "apply" with `reason` (one line: what the change does).
-5) An ERROR from apply: fix the working copy and apply again.
-6) After "OK: applied" the server restarts: tell the user to try the change and press Keep.
+5) The user wants a pull request instead of the change on this machine: action "publish" with `reason`. Same checks, nothing installed, and the answer carries the link. Only when the tool has a GitHub token.
+6) An ERROR from apply: fix the working copy and apply again.
+7) After "OK: applied" the server restarts: tell the user to try the change and press Keep.
 
 Where things are:
 - server/app/engine/executor.py: the agent executor (state, run)

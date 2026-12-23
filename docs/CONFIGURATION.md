@@ -299,6 +299,12 @@ you kept), when it holds a binary file or when `git` is missing: the message
 says why, and the proposal stays the local patch. Without a token nothing
 leaves the machine.
 
+The same pull request can be asked for from a chat, without waiting for a
+turn nobody watches: `manage_code` action `publish` runs `apply`'s checks and
+stops there, installing nothing, so the running code stays as it is. Without
+a token it answers at once with the reason and leaves the change in the
+working copy.
+
 Every change leaves its patch in `<workspace>/myagent-patches/`, headed by the
 commit the installed code came from (`.install.json`, written by
 `install.sh`); a change that went back is renamed `*.undone.patch`. The next

@@ -53,7 +53,7 @@ Each of these is equivalent to full control of the instance:
 | `file_write`, `file_edit`, `file_append`, `file_move` | Paths are not confined to the workspace: the agent can rewrite `~/myagent/config/agents/*.json`, drop a new tool into `~/myagent/tools` or a [reader](READERS.md) into `~/myagent/readers`: code that runs at the next call. |
 | `manage_tools` | Writes code that the server then runs. |
 | `manage_agents` | Edits the tool list of any agent. |
-| `manage_code` | Changes the server's own code. Checked, on trial and undoable ([Code on trial](CONFIGURATION.md#code-on-trial)), but code that runs as the server user. With a GitHub token in its settings it also publishes what it proposes: the patch and its one-line reason become a public pull request. |
+| `manage_code` | Changes the server's own code. Checked, on trial and undoable ([Code on trial](CONFIGURATION.md#code-on-trial)), but code that runs as the server user. With a GitHub token in its settings it also publishes a proposal nobody could keep, or one it is asked to publish: the patch and its one-line reason become a public pull request. |
 | `manage_addons` | Installs add-ons from the catalog: tools the server then runs. |
 | `manage_mcp` | Adds MCP servers: a `stdio` one is a command the server runs. |
 | `browser` | Opens `file:` addresses and pages on this machine: it can read the API key and then use the web UI like you do. |

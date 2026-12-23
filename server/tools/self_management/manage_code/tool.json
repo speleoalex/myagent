@@ -1,13 +1,13 @@
 {
   "name": "Manage Code",
-  "description": "Change MyAgent's own code, with a way back. 'open' = copy the installed code to a working copy and give its path: edit files there with the file tools; 'diff' = the changes in the working copy; 'apply' = check them, install them and restart the server: the change is then on trial until the user keeps it; 'keep' = keep the change on trial; 'undo' = put back the code from before it.",
+  "description": "Change MyAgent's own code, with a way back. 'open' = copy the installed code to a working copy and give its path: edit files there with the file tools; 'diff' = the changes in the working copy; 'publish' = check them and open a pull request from them, installing nothing (it needs a GitHub token in this tool's settings); 'apply' = check them, install them and restart the server: the change is then on trial until the user keeps it; 'keep' = keep the change on trial; 'undo' = put back the code from before it.",
   "internal": true,
   "parameters": {
     "type": "object",
     "properties": {
       "action": {
         "type": "string",
-        "enum": ["open", "diff", "apply", "keep", "undo"]
+        "enum": ["open", "diff", "publish", "apply", "keep", "undo"]
       },
       "fresh": {
         "type": "boolean",
@@ -15,7 +15,7 @@
       },
       "reason": {
         "type": "string",
-        "description": "apply: one line saying what the change does. The user sees it."
+        "description": "apply, publish: one line saying what the change does. The user sees it."
       }
     },
     "required": ["action"]
@@ -24,7 +24,7 @@
   "restore_point": true,
   "config": [
     {"key": "github_token", "label": "GitHub token", "secret": true,
-     "description": "Optional. With it, a change proposed while nobody is there is also opened as a pull request. It needs write access to the repository the branch is pushed to."},
+     "description": "Optional. With it, a change proposed while nobody is there, or published on request ('publish'), is opened as a pull request. It needs write access to the repository the branch is pushed to."},
     {"key": "github_repo", "label": "Repository", "default": "speleoalex/myagent",
      "description": "Where the pull request is opened: owner/name on GitHub."},
     {"key": "github_fork", "label": "Fork",

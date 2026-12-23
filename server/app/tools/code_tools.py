@@ -23,6 +23,10 @@ after the checks and saves it as a proposal, and the user is told. Where the
 settings of this tool hold a GitHub token the proposal is also opened as a
 pull request (code_publish).
 
+``publish`` stops after the checks on purpose: the change goes out as a pull
+request and the running code is left alone. It is how a chat asks for a
+proposal, the user seeing the change before it is installed.
+
 Each apply and each proposal leaves a patch in ``<workspace>/myagent-patches``:
 the next update replaces the installed copy, and the patch, a unified diff
 from the project root headed by the commit it was made on, is what carries
@@ -76,6 +80,8 @@ BLOCKED = {
     "read_only": "ERROR: the server cannot write its own code folder.",
 }
 NOT_OPEN = "ERROR: no working copy. Call manage_code with action 'open' first."
+NO_TOKEN = ("ERROR: no GitHub token in the settings of manage_code, so no pull request was "
+            "opened. Nothing was installed: any change is still in the working copy.")
 
 # One change at a time: two applies would interleave their files.
 _lock = asyncio.Lock()
@@ -311,12 +317,13 @@ def _open(fresh: bool) -> str:
             f"then diff, then apply.\nDebug logs (when debug is on in Settings): {logs}")
 
 
-def _check(base: dict) -> tuple[str, dict, str, int, int]:
+def _check(base: dict, verb: str = "apply") -> tuple[str, dict, str, int, int]:
     """Every check of apply, on the copy: (error, changes, patch, added,
-    removed), error "" when it may go in."""
+    removed), error "" when it may go in. ``verb`` names the action asking,
+    for the one message a copy with nothing changed produces."""
     changes = _changes(base)
     if not changes:
-        return f"ERROR: nothing to apply: no file under {_copy()} was changed.", {}, "", 0, 0
+        return f"ERROR: nothing to {verb}: no file under {_copy()} was changed.", {}, "", 0, 0
     protected = sorted(rel for rel in changes
                        if rel in PROTECTED or rel.startswith(PROTECTED_DIRS))
     if protected:
@@ -358,12 +365,17 @@ def _save_patch(patch: str, base: dict, reason: str, agent_id: str, proposal: bo
     return path
 
 
+def _publish_settings(executor) -> dict[str, str]:
+    """The settings of this tool, where the GitHub token is."""
+    registry = getattr(executor, "tool_registry", None)
+    meta = registry.get_definition(TOOL_ID) if registry else None
+    return tool_config.values(TOOL_ID, meta) if meta else {}
+
+
 async def _publish(path: Path, base: dict, reason: str, executor) -> str:
     """The proposal as a pull request: the sentence that says how it went, ""
     where the user gave no token."""
-    registry = getattr(executor, "tool_registry", None)
-    meta = registry.get_definition(TOOL_ID) if registry else None
-    settings = tool_config.values(TOOL_ID, meta) if meta else {}
+    settings = _publish_settings(executor)
     if not settings.get("github_token"):
         return ""
     try:
@@ -437,6 +449,34 @@ async def _apply(reason: str, executor, app, notify) -> str:
             f"answer is running, {trial_text}. Patch: {path}.")
 
 
+async def _publish_change(reason: str, executor) -> str:
+    """``apply``'s checks, then the change out as a pull request, nothing
+    installed: the running code stays as it is."""
+    base = _load_base()
+    if base is None:
+        return NOT_OPEN
+    # Before the checks, which start a test server: a missing token is the
+    # whole answer, and the working copy is all that is left behind.
+    if not _publish_settings(executor).get("github_token"):
+        return NO_TOKEN
+    note = await asyncio.to_thread(_settle, base)
+    error, changes, patch, added, removed = await asyncio.to_thread(_check, base, "publish")
+    if error:
+        return "\n".join(filter(None, [error, note]))
+    agent = getattr(executor, "agent", None)
+    agent_id = agent.id if agent else ""
+    reason = reason.strip() or f"change by {agent_id or 'an agent'}"
+    size = f"{len(changes)} files, +{added} -{removed} lines"
+    path = _save_patch(patch, base, reason, agent_id, proposal=True)
+    published = await _publish(path, base, reason, executor)
+    if not published:
+        return NO_TOKEN
+    if published.startswith("Pull request NOT opened"):
+        return f"ERROR: {published}The change passed the checks; its patch is {path}."
+    return (f"OK: checks passed ({size}). {published}Nothing was installed: the running code "
+            f"is unchanged. Patch: {path}.")
+
+
 async def manage_code_handler(action: str = "", fresh: bool = False, reason: str = "",
                               executor=None, _app=None, _notify=None) -> str:
     async with _lock:
@@ -469,4 +509,6 @@ async def manage_code_handler(action: str = "", fresh: bool = False, reason: str
             return "\n".join(filter(None, [head, note, patch]))
         if action == "apply":
             return await _apply(reason, executor, _app, _notify)
-        return "ERROR: action must be one of open, diff, apply, keep, undo."
+        if action == "publish":
+            return await _publish_change(reason, executor)
+        return "ERROR: action must be one of open, diff, publish, apply, keep, undo."
