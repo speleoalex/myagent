@@ -209,11 +209,14 @@ def _size(model_id: str) -> int:
 
 def catalog() -> list[dict]:
     """The models with what the page shows of each: its card, whether it
-    finds SECRET, its size and its download."""
+    finds SECRET, its size, its download and whether it is in memory now
+    (loaded holds 0.7-0.8 GB until IDLE_S unused, or until ``unload``)."""
     with _state_lock:
         downloads = {k: dict(v) for k, v in _downloads.items()}
+    loaded = list(_loaded)      # no lock: a membership test, never waits on a find
     return [{"id": model_id, "card": model["card"], "secret": model["secret"],
              "size": _size(model_id), "ready": ready(model_id),
+             "loaded": model_id in loaded,
              **downloads.get(model_id, {"running": False, "done": 0, "error": None})}
             for model_id, model in MODELS.items()]
 
@@ -355,6 +358,26 @@ def _drop(model_id: str) -> None:
     heap.give_back()
 
 
+def unload(model_id: str) -> None:
+    """Drop a model loaded in memory, its files kept: the next call loads it
+    again in a few seconds. ValueError for an id the catalog has not."""
+    if model_id not in MODELS:
+        raise ValueError(f"unknown model '{model_id}'")
+    _let_go(model_id)
+
+
+def _let_go(model_id: str) -> None:
+    """The instance dropped and its timer stopped; the heap trimmed if one
+    was there. The same wait ``_drop`` ends: a find in flight holds the lock."""
+    with _run_lock:
+        timer = _timers.pop(model_id, None)
+        if timer:
+            timer.cancel()
+        loaded = _loaded.pop(model_id, None) is not None
+    if loaded:
+        heap.give_back()
+
+
 def remove(model_id: str) -> None:
     """Delete a model's files, and the instance of it in memory. ValueError
     while it is ticked in Settings -> Privacy or downloading: those files
@@ -368,15 +391,8 @@ def remove(model_id: str) -> None:
         if _downloads.get(model_id, {}).get("running"):
             raise ValueError(f"{model_id} is downloading: wait for it to end")
         _downloads.pop(model_id, None)
-    loaded = False
-    with _run_lock:
-        timer = _timers.pop(model_id, None)
-        if timer:
-            timer.cancel()
-        loaded = _loaded.pop(model_id, None) is not None
+    _let_go(model_id)
     shutil.rmtree(model_dir(model_id), ignore_errors=True)
-    if loaded:
-        heap.give_back()
 
 
 def _find_one(model: tuple, text: str) -> list[tuple[str, str]]:

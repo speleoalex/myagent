@@ -878,6 +878,8 @@ I18n.translations.de = {
     'privacy.nerCard': "Modellkarte",
     'privacy.nerDownload': 'Herunterladen',
     'privacy.nerDeleteConfirm': '{id} löschen? Es werden {mb} MB auf der Festplatte frei; bei Bedarf wird es erneut heruntergeladen.',
+    'privacy.nerLoaded': 'Im Speicher geladen: der nächste Aufruf nutzt es sofort. Es bleibt, bis es freigegeben wird, oder 10 Minuten ohne Nutzung.',
+    'privacy.nerUnload': 'Speicher freigeben',
     'privacy.nerSeveral': "{n} NER-Modelle angekreuzt: Jedes belegt geladen etwa 0,8 GB Speicher und liest jeden neuen Text.",
     'privacy.nerDownloading': "Download: {pct} %",
     'privacy.nerReady': "Heruntergeladen.",

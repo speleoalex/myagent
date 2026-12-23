@@ -1,7 +1,7 @@
 """Settings -> Privacy: the dictionary of values masked on their way to a
 model, the address-book switch, the detectors ticked (the rules, the models
-that find what no list names), those models' download and removal, the
-detectors' proposals, and the Try box (app.engine.privacy).
+that find what no list names), those models' download, removal and memory,
+the detectors' proposals, and the Try box (app.engine.privacy).
 
 Which models mask is not here: it is each model's own flag
 (``ModelConfig.masking``), set on the model's page."""
@@ -69,6 +69,16 @@ async def download_model(model_id: str) -> dict:
     page follows the progress in ``ner_models``."""
     _model_or_404(model_id)
     pii_ner.start_download(model_id)
+    return _out(await asyncio.to_thread(privacy.load))
+
+
+@router.post("/models/{model_id}/unload")
+async def unload_model(model_id: str) -> dict:
+    """Give a loaded model's memory back, its files kept: the next call that
+    needs it loads it again in a few seconds. Not a Delete: the files stay,
+    so this is no change to what is ticked."""
+    _model_or_404(model_id)
+    await asyncio.to_thread(pii_ner.unload, model_id)
     return _out(await asyncio.to_thread(privacy.load))
 
 

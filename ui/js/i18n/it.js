@@ -877,6 +877,8 @@ I18n.translations.it = {
     'privacy.nerCard': "Scheda del modello",
     'privacy.nerDownload': 'Scarica',
     'privacy.nerDeleteConfirm': 'Eliminare {id}? Si liberano {mb} MB su disco; si riscarica quando serve.',
+    'privacy.nerLoaded': 'Caricato in memoria: la prossima richiesta lo usa subito. Resta finché lo liberi, o 10 minuti senza uso.',
+    'privacy.nerUnload': 'Libera memoria',
     'privacy.nerSeveral': "{n} modelli NER spuntati: ognuno occupa circa 0,8 GB di memoria mentre è caricato e legge ogni testo nuovo.",
     'privacy.nerDownloading': "Download: {pct}%",
     'privacy.nerReady': "Scaricato.",

@@ -10,7 +10,7 @@
 {
 /** @typedef {{ text: string, kind: string }} PrivacyEntry */
 /** @typedef {{ text: string, kind: string, count: number, last?: string }} PrivacySuggestion */
-/** @typedef {{ id: string, card: string, secret: boolean, size: number, ready: boolean, running: boolean, done: number, error: string | null }} NerModel */
+/** @typedef {{ id: string, card: string, secret: boolean, size: number, ready: boolean, loaded: boolean, running: boolean, done: number, error: string | null }} NerModel */
 
 const MB = bytes => Math.round(bytes / 1e6);
 const RULES = 'rules';
@@ -60,10 +60,12 @@ const Note = ({ tone, text }) => html`<div class=${'form-text mb-1 text-' + tone
 /** A model of the catalog as a box of the list: its size, what it finds
  *  that the others do not, its card and, ticked, its download. Scarica
  *  fetches it without ticking it (a big one, before choosing it); Elimina
- *  takes its disk back, and the server refuses while it is ticked.
+ *  takes its disk back, and the server refuses while it is ticked; Libera
+ *  takes back its memory, the files kept (the next call loads it again).
  *  @param {{ model: NerModel, packages: boolean, checked: boolean, onChange: (checked: boolean) => void,
- *            onDownload: (id: string) => void, onDelete: (model: NerModel) => void }} props */
-function NerBox({ model, packages, checked, onChange, onDownload, onDelete }) {
+ *            onDownload: (id: string) => void, onDelete: (model: NerModel) => void,
+ *            onUnload: (id: string) => void }} props */
+function NerBox({ model, packages, checked, onChange, onDownload, onDelete, onUnload }) {
     const state = !packages ? ['danger', i18n('privacy.nerPackages')]
         : model.running ? ['secondary', i18n('privacy.nerDownloading', { pct: Math.round(100 * model.done / model.size) })]
         : model.ready ? ['success', i18n('privacy.nerReady')]
@@ -74,11 +76,14 @@ function NerBox({ model, packages, checked, onChange, onDownload, onDelete }) {
         <div class="form-text">${model.secret && i18n('privacy.nerSecret') + ' '}
             <a href=${model.card} target="_blank" rel="noopener">${i18n('privacy.nerCard')}</a></div>
         ${(checked || model.running) && html`<${Note} tone=${state[0]} text=${state[1]} />`}
-        ${packages && !model.running && (!model.ready || !checked) && html`<div class="mt-1 mb-2">
+        ${model.loaded && !model.running && html`<${Note} tone="info" text=${i18n('privacy.nerLoaded')} />`}
+        ${packages && !model.running && ((!model.ready || !checked) || model.loaded) && html`<div class="mt-1 mb-2">
             ${!model.ready && html`<button type="button" class="btn btn-sm btn-outline-secondary me-2"
                 onClick=${() => onDownload(model.id)}><i class="bi bi-download"></i> ${i18n('privacy.nerDownload')}</button>`}
-            ${model.ready && html`<button type="button" class="btn btn-sm btn-outline-secondary"
+            ${model.ready && html`<button type="button" class="btn btn-sm btn-outline-secondary me-2"
                 onClick=${() => onDelete(model)}><i class="bi bi-trash"></i> ${i18n('common.delete')}</button>`}
+            ${model.loaded && html`<button type="button" class="btn btn-sm btn-outline-secondary"
+                onClick=${() => onUnload(model.id)}><i class="bi bi-memory"></i> ${i18n('privacy.nerUnload')}</button>`}
         </div>`}
     <//>`;
 }
@@ -190,6 +195,14 @@ function Privacy({ args }) {
             App.toast(error.message, 'danger');
         }
     };
+    /** @param {string} id */
+    const unload = async id => {
+        try {
+            keep(await App.api('POST', `/system/privacy/models/${id}/unload`));
+        } catch (error) {
+            App.toast(error.message, 'danger');
+        }
+    };
     /** @param {NerModel} model */
     const erase = async model => {
         if (!await confirmDialog({ text: i18n('privacy.nerDeleteConfirm', { id: model.id, mb: MB(model.size) }),
@@ -236,7 +249,7 @@ function Privacy({ args }) {
                 <//>
                 ${stored.ner_models.map(model => html`<${NerBox} key=${model.id} model=${model} packages=${stored.ner_packages}
                     checked=${ticked(model.id)} onChange=${on => tick(model.id, on)}
-                    onDownload=${download} onDelete=${erase} />`)}
+                    onDownload=${download} onDelete=${erase} onUnload=${unload} />`)}
                 ${nerTicked > 1 && html`<div class="mb-3"><${Note} tone="secondary" text=${i18n('privacy.nerSeveral', { n: nerTicked })} /></div>`}
                 <${Switch} box label=${i18n('privacy.model')} hint=${i18n('privacy.modelHint')}
                            checked=${ticked(LLM)} onChange=${on => tick(LLM, on)}>

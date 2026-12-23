@@ -877,6 +877,8 @@ I18n.translations.en = {
     'privacy.nerCard': "Model card",
     'privacy.nerDownload': 'Download',
     'privacy.nerDeleteConfirm': 'Delete {id}? It gives back {mb} MB of disk; it is fetched again when needed.',
+    'privacy.nerLoaded': 'Loaded in memory: the next call reads it at once. It stays until freed, or 10 minutes unused.',
+    'privacy.nerUnload': 'Free memory',
     'privacy.nerSeveral': "{n} NER models ticked: each holds about 0.8 GB of memory while loaded and reads every new text.",
     'privacy.nerDownloading': "Downloading: {pct}%",
     'privacy.nerReady': "Downloaded.",

@@ -353,7 +353,9 @@ What the user sees, and what each feature does not cover, is in
   sha256 into its own folder of `config.PII_MODELS_DIR`, kept only while
   `verified.json` says they match the pin, fetched from the page's Download
   button or on tick, removed by its Delete one (`pii_ner.remove`, refused
-  while ticked or downloading); a piece is read whole, in overlapping windows of the length
+  while ticked or downloading), and `pii_ner.unload` from its Free-memory one
+  (the instance dropped, the files kept): the catalog's `loaded` says when
+  one is in memory; a piece is read whole, in overlapping windows of the length
   the model's tokenizer truncated at, never truncated; a `SECRET` span is cut
   to its value by `_secret_bounds`) and/or a local chat model (`_ask`: a `ContextVar` keeps `masks()` false for that
   call, `LLMProvider.response_format` holds it to a JSON schema on local

@@ -143,8 +143,11 @@ different things.
 A NER model downloads when you tick it and save, when you press its
 *Download* button (to have a big one ready before choosing it), or from
 `install.sh`: its configuration, tokenizer and int8 model, from a pinned
-revision, each checked by sha256. *Delete* gives its disk back; it is refused
-while the model is ticked or downloading, so untick it first. rizzo-pii-0.3B-secret is
+revision, each checked by sha256. While a model is in memory the page says so,
+with *Free memory*: its instance is dropped, the files kept, and the next call
+that needs it loads it again in a few seconds (it also goes by itself after
+10 minutes unused). *Delete* gives its disk back; it is refused while the model
+is ticked or downloading, so untick it first. rizzo-pii-0.3B-secret is
 [rizzo-pii-0.3B](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B)
 trained by us to find secrets as well (`SECRET`: passwords, PINs, API keys,
 tokens) and to give on everything else what the original gives; the model
