@@ -50,7 +50,7 @@ def _hf(repo: str, revision: str, path: str) -> str:
     return f"https://huggingface.co/{repo}/resolve/{revision}/{path}"
 
 
-_SECRET = ("speleoalex/rizzo-pii-0.3B-secret", "e4d2a98e3fac5746704598716622dbf553f90691")
+_SECRET = ("speleoalex/rizzo-pii-0.3B-secret", "7682856f54f8e25c81effd5eba8d6f2ee31d0207")
 _ORIGINAL = ("rizzoaiacademy/rizzo-pii-0.3B", "c21b36ac2784f837737a408be9f5273ea48847e4")
 _TAM_SMALL = ("Tamarillo/pii-secrets-guard-small", "42ae98cd905a89091e59d508a003c51e5274a0da")
 _TAM_BASE = ("Tamarillo/pii-secrets-guard-base", "a57891c9b0c6d02391bfea8e2b6a994023288f5d")
@@ -100,8 +100,8 @@ MODELS = {
                         "f6bf17ab591152ca531616b3e8120c5f165f8a72612d303fbf000e4b469b1ca3"),
         "tokenizer.json": (_hf(*_SECRET, "tokenizer.json"), 34363286,
                            "f34b44a6dc8a0eef651bfa10e8325057530152606a69d9c3b6ae02efb1558f0a"),
-        MODEL: (_hf(*_SECRET, "onnx/model.int8.onnx"), 371227928,
-                "c9ff5f02d31648e4e5715c91ba435eab2c08d4daa30860162fb509dda8f6e803"),
+        MODEL: (_hf(*_SECRET, "onnx/model.int8.onnx"), 370689919,
+                "820a1f565fcc9e967ad52669231ce5d19bdcf34ee58ca63144da8cf2cb8922f3"),
     }},
     "rizzo-pii-0.3B": {"card": "https://huggingface.co/" + _ORIGINAL[0], "secret": False, "kinds": _RIZZO, "files": {
         "config.json": (_hf(*_ORIGINAL, "config.json"), 3137,
