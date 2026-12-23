@@ -891,17 +891,15 @@ fi
 
 # ============================================================ 4. the service
 # Port: explicit > what the existing unit already uses (unit_port, above) >
-# first free from 8888. The probe binds for real (no SO_REUSEADDR, on all
-# interfaces so a listener on any address counts), which is why our own unit is
-# stopped FIRST — otherwise the instance we are about to restart would make
-# every install hop a port.
+# first free from 8888. The probe binds for real, as uvicorn will (SO_REUSEADDR,
+# on all interfaces so a listener on any address counts): an explicit port in
+# TIME_WAIT reads free, and a real listener still fails it. That is why our own
+# unit is stopped FIRST — otherwise the instance we are about to restart would
+# make every install hop a port.
 port_free() {
     "$VENV/bin/python" - "$1" <<'PYEOF'
 import socket, sys
 s = socket.socket()
-# As uvicorn binds: right after stop_service the old connections linger in
-# TIME_WAIT on the port, which fails a plain bind although nobody listens. A
-# real listener still fails this one.
 s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 try:
     s.bind(("0.0.0.0", int(sys.argv[1])))
