@@ -489,6 +489,9 @@ API_LOG_FILE = DEBUG_LOG_FILE.with_name("api.log.md")
 # it answers "how did the update go", not "what happened last month".
 UPDATE_LOG_FILE = HOME_DIR / "logs" / "update.log"
 PLUGIN_LOG_FILE = HOME_DIR / "logs" / "plugins.log"
+# Its exit code, written when it ends: how the page following it knows it
+# installed, even one opened in the middle of it.
+UPDATE_EXIT_FILE = UPDATE_LOG_FILE.with_name("update.exit")
 
 # A trace file truncated every turn cannot answer "what did it do an hour ago",
 # which is most of what tracing is for. It APPENDS, and is bounded by rotation:

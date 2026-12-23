@@ -611,6 +611,15 @@ async def _update_running(app, way: str) -> bool:
     return (task is not None and not task.done()) or getattr(app.state, "restart_requested", False)
 
 
+def _update_exit() -> int | None:
+    """The last update's exit code, None while it runs or if it never ended
+    (killed, or the machine stopped)."""
+    try:
+        return int(config.UPDATE_EXIT_FILE.read_text())
+    except (OSError, ValueError):
+        return None
+
+
 def _update_log_tail(limit: int = 6000) -> str:
     try:
         return config.UPDATE_LOG_FILE.read_text(errors="replace")[-limit:]
@@ -632,7 +641,8 @@ async def update_check(request: Request, check: bool = True):
     update would overwrite, so it refuses) | needs_root (the version changes
     the service unit, which only root can rewrite) | running | error |
     unsupported. With check=false nothing is run and state is running | idle:
-    the cheap poll the page uses while an update it started is under way."""
+    the cheap poll the page uses while an update is under way, ``last_exit``
+    then saying how it ended (0 = installed)."""
     src = config.SOURCE_DIR
     way, blocker = _install_way(request)
     result = {
@@ -642,6 +652,7 @@ async def update_check(request: Request, check: bool = True):
         "install_blocker": blocker,
         "output": "",
         "last_log": _update_log_tail(),
+        "last_exit": _update_exit(),
     }
     if blocker == "no_checkout":
         return {**result, "state": "unsupported"}
@@ -688,6 +699,7 @@ async def _update_in_place(app) -> None:
             out.write(f"could not start update.sh: {error}\n".encode())
             return
         code = await proc.wait()
+    config.UPDATE_EXIT_FILE.write_text(str(code))
     if code == 0:
         restart_when_idle(app)
         await app.state.idle_restart
@@ -696,8 +708,9 @@ async def _update_in_place(app) -> None:
 @router.post("/update", status_code=202)
 async def update_install(request: Request):
     """Start the update and return at once: it restarts this service, so the
-    caller waits for /system/info to report a new boot_id. Its output goes to
-    logs/update.log (GET /system/update shows it). update.sh itself refuses to
+    caller polls GET /system/update until it no longer runs, then reads
+    ``last_exit``. Its output goes to logs/update.log, its exit code to
+    logs/update.exit. update.sh itself refuses to
     overwrite local work, so the worst case of a stale "available" is an update
     that stops and says why."""
     app = request.app
@@ -709,6 +722,7 @@ async def update_install(request: Request):
         raise HTTPException(409, "An update is already running")
     log = config.UPDATE_LOG_FILE
     log.parent.mkdir(parents=True, exist_ok=True)
+    config.UPDATE_EXIT_FILE.unlink(missing_ok=True)
     if way == "in_place":
         app.state.update_task = asyncio.create_task(_update_in_place(app))
         return {"started": True}
@@ -717,9 +731,9 @@ async def update_install(request: Request):
     if os.environ.get("MYAGENT_HOME"):
         # So the reinstall writes the same state root into the unit.
         cmd += ["-E", f"MYAGENT_HOME={os.environ['MYAGENT_HOME']}"]
-    # The log path rides as $1, never inside the script text.
-    cmd += ["/bin/bash", "-c", 'exec bash ./update.sh >"$1" 2>&1 </dev/null',
-            "update", str(log)]
+    # The paths ride as $1 and $2, never inside the script text.
+    cmd += ["/bin/bash", "-c", 'bash ./update.sh >"$1" 2>&1 </dev/null; echo $? >"$2"',
+            "update", str(log), str(config.UPDATE_EXIT_FILE)]
     proc = await asyncio.create_subprocess_exec(
         *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
     out, _ = await proc.communicate()

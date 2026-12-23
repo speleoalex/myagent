@@ -792,7 +792,7 @@ I18n.translations.en = {
     'settings.updateRunning': 'Updating: the service will restart, the page reloads by itself…',
     'settings.updateDone': 'Update installed',
     'settings.updateNotInstalled': 'The update stopped without installing. Its log:',
-    'settings.updateTimeout': 'The update did not answer within 15 minutes. Check logs/update.log on the server.',
+    'settings.updateTimeout': 'The update did not answer within 30 minutes. Check logs/update.log on the server.',
     'settings.plugins': 'Plugins',
     'settings.pluginsHint': 'Optional extensions that run inside the server, such as the messaging channels. Installed from GitHub into ~/myagent/plugins.',
     'settings.pluginsNone': 'No plugin installed.',

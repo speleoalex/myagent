@@ -793,7 +793,7 @@ I18n.translations.es = {
     'settings.updateRunning': 'Actualizando: el servicio se reiniciará, la página se recarga sola…',
     'settings.updateDone': 'Actualización instalada',
     'settings.updateNotInstalled': 'La actualización se detuvo sin instalar. Su registro:',
-    'settings.updateTimeout': 'La actualización no respondió en 15 minutos. Revisa logs/update.log en el servidor.',
+    'settings.updateTimeout': 'La actualización no respondió en 30 minutos. Revisa logs/update.log en el servidor.',
     'settings.plugins': 'Plugins',
     'settings.pluginsHint': 'Extensiones opcionales que se ejecutan dentro del servidor, como los canales de mensajería. Se instalan desde GitHub en ~/myagent/plugins.',
     'settings.pluginsNone': 'No hay ningún plugin instalado.',

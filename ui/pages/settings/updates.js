@@ -10,22 +10,22 @@ function Updates() {
     useEffect(() => () => clearTimeout(timer.current), []);
 
     // The update restarts this very server, so requests fail for a while: that
-    // is progress, not an error. Done = the update is no longer running. A new
-    // boot_id then means it installed; the same one means it stopped before
-    // installing. Not the pid: a restart in place keeps it.
-    const follow = boot => {
+    // is progress, not an error. Done = the update is no longer running; its
+    // exit code then says whether it installed. Not a new boot_id: a page
+    // opened in the middle of an update never saw the old one, and took an
+    // update that installed for one that stopped.
+    const follow = () => {
         setView({ phase: 'running' });
         const started = Date.now();
         const tick = async () => {
-            if (Date.now() - started > 15 * 60 * 1000) return setView({ phase: 'timeout' });
-            let update = null, info = null;
+            if (Date.now() - started > 30 * 60 * 1000) return setView({ phase: 'timeout' });
+            let update = null;
             try {
                 update = await App.api('GET', '/system/update?check=false');
-                info = await App.api('GET', '/system/info');
             } catch (error) { /* restarting */ }
             if (!update || update.state === 'running') {
                 timer.current = setTimeout(tick, 3000);
-            } else if (boot !== null && info && info.boot_id !== boot) {
+            } else if (update.last_exit === 0) {
                 App.toast(i18n('settings.updateDone'));
                 timer.current = setTimeout(() => location.reload(), 1500);
             } else {
@@ -38,7 +38,7 @@ function Updates() {
         setView({ phase: 'checking' });
         try {
             const update = await App.api('GET', '/system/update');
-            if (update.state === 'running') follow(null);
+            if (update.state === 'running') follow();
             else setView({ phase: 'checked', update });
         } catch (error) {
             setView({ phase: 'failed', error: error.message });
@@ -49,15 +49,13 @@ function Updates() {
         // user unit is restarted by install.sh, answers or not.
         const confirm = update.install_way === 'in_place' ? 'settings.updateConfirmInPlace' : 'settings.updateConfirm';
         if (!await confirmDialog({ text: i18n(confirm), action: i18n('settings.updateInstall') })) return;
-        let boot = null;
-        try { boot = (await App.api('GET', '/system/info')).boot_id; } catch (error) { /* follow anyway */ }
         try {
             await App.api('POST', '/system/update');
         } catch (error) {
             App.toast(error.message, 'danger');
             return check();
         }
-        follow(boot);
+        follow();
     };
 
     const { phase, update } = view;

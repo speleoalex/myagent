@@ -793,7 +793,7 @@ I18n.translations.de = {
     'settings.updateRunning': 'Update läuft: Der Dienst startet neu, die Seite lädt sich von selbst neu…',
     'settings.updateDone': 'Update installiert',
     'settings.updateNotInstalled': 'Das Update wurde ohne Installation beendet. Sein Log:',
-    'settings.updateTimeout': 'Das Update hat innerhalb von 15 Minuten nicht geantwortet. Prüfe logs/update.log auf dem Server.',
+    'settings.updateTimeout': 'Das Update hat innerhalb von 30 Minuten nicht geantwortet. Prüfe logs/update.log auf dem Server.',
     'settings.plugins': 'Plugins',
     'settings.pluginsHint': 'Optionale Erweiterungen, die im Server laufen, etwa die Messaging-Kanäle. Werden von GitHub nach ~/myagent/plugins installiert.',
     'settings.pluginsNone': 'Kein Plugin installiert.',
