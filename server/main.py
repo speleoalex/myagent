@@ -107,8 +107,11 @@ async def lifespan(app: FastAPI):
     await start_plugins(app)
     # Started this far: a change to the code on trial survives the boot guard.
     trial_watch = restore.watch_trial(app)
+    update_check = system.check_at_startup(app)
     yield
     trial_watch.cancel()
+    if update_check:
+        update_check.cancel()
     await stop_plugins(app)
     try:
         await app.state.autonomy.aclose()

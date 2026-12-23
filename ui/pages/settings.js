@@ -137,6 +137,8 @@ function ThisServer({ s, info }) {
                    onInput=${e => s.set('timezone', e.target.value)} />
             <datalist id="timezones" dangerouslySetInnerHTML=${{ __html: App.timezoneOptions() }}></datalist>
         <//>
+        <${Switch} label=${i18n('settings.checkUpdates')} hint=${i18n('settings.checkUpdatesHint')}
+                   checked=${settings.check_updates} onChange=${on => s.set('check_updates', on)} />
     <//>`;
 }
 

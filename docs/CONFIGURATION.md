@@ -430,7 +430,7 @@ Settings are split in six tabs, each with its own URL:
 
 | Tab | URL | What is there |
 |---|---|---|
-| *General* | `#/settings` | *Install app* (until it is installed), *Appearance* (language, theme), *This server* (name, working folder, time zone) |
+| *General* | `#/settings` | *Install app* (until it is installed), *Appearance* (language, theme), *This server* (name, working folder, time zone, check for updates at startup) |
 | *Models* | `#/settings/models` | the default model; under *Advanced* the embedder, the image model, the local backends' URLs and the context compaction |
 | *API key* | `#/settings/access` | the key, and the link that carries it to another device |
 | *Updates and plugins* | `#/settings/updates` | a newer version of MyAgent, the installed plugins and their catalog |

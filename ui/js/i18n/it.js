@@ -15,6 +15,7 @@ I18n.translations.it = {
     'nav.logout': 'Esci',
     'nav.logoutConfirm': 'Uscire? Questo browser dimentica la chiave API e alla prossima apertura la richiede. La chiave resta valida: per revocarla cambiala in Impostazioni → Accesso.',
     'nav.settings': 'Impostazioni',
+    'nav.updateAvailable': 'Aggiornamento disponibile',
 
     // Auth (solo quando il server imposta MYAGENT_API_KEY)
     'auth.title': 'Chiave di accesso',
@@ -774,6 +775,7 @@ I18n.translations.it = {
     'settings.workspaceHint': 'Dove gli agenti leggono e scrivono i file con percorso relativo (file_write, shell_exec, allegati, file consegnati in chat). Lascia vuoto per usare la cartella predefinita. Vale dal turno successivo, senza riavvio; i file già consegnati restano nella cartella precedente.',
     'settings.workspacePinned': 'Fissata dalla variabile d\u2019ambiente MYAGENT_WORKSPACE del servizio: per cambiarla modifica quella.',
     'settings.updateCheck': 'Verifica aggiornamenti',
+    'settings.updateCheckedAt': 'verificato {when}',
     'settings.updateChecking': 'Verifica in corso (confronto con GitHub)…',
     'settings.updateState.up_to_date': 'È già l’ultima versione.',
     'settings.updateState.available': 'È disponibile una nuova versione.',
@@ -979,6 +981,8 @@ I18n.translations.it = {
     'settings.debug': 'Traccia di debug (log dettagliato)',
     'settings.aiMarking': 'Marca le pagine web generate come prodotte da AI',
     'settings.aiMarkingHint': 'Ogni file .html scritto da un agente riceve <meta name="generator" content="MyAgent — AI-generated content">, come chiede l\'AI Act europeo per i contenuti che escono dalla macchina (art. 50). Non serve per uso personale.',
+    'settings.checkUpdates': 'Verifica aggiornamenti all’avvio',
+    'settings.checkUpdatesHint': 'Quando il server parte chiede a GitHub se c’è una versione nuova (un git fetch: non installa niente). Se c’è, lo segnala il menu Configurazione.',
     'settings.debugHint': 'Scrive due file sul server: la cronaca di ogni turno, e ogni chiamata fatta a un modello — compresa quella che sceglie quale agente risponde. Contengono il testo integrale delle tue conversazioni: accendila per indagare qualcosa e rispegnila dopo.',
     'settings.debugView': 'Mostra',
     'settings.debugFile.debug': 'turni',

@@ -911,6 +911,10 @@ class Settings(BaseModel):
     # operator turns it on: for personal use the Act does not apply
     # (docs/COMPLIANCE.md), and a page nobody asked to change should not be.
     ai_marking: bool = False
+    # Once the server is up, ask GitHub whether a newer version is there
+    # (`update.sh --check`: a git fetch, nothing installed); the menu then
+    # says so. Off unless turned on: nothing leaves the machine unasked.
+    check_updates: bool = False
     # How THIS install introduces itself. Several MyAgent servers (the laptop,
     # the Jetson in the kitchen, the one behind the public HTTPS name) serve a
     # UI that looks identical, and the only thing telling them apart used to be

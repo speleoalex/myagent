@@ -54,8 +54,11 @@
                     <a class="nav-link" href="#/chat" aria-label="Chat" data-i18n-aria="nav.chat"><i class="bi bi-chat-dots" aria-hidden="true"></i> <span class="d-none d-sm-inline" data-i18n="nav.chat">Chat</span></a>
                 </li>
                 <li class="nav-item dropdown">
-                    <button type="button" class="nav-link dropdown-toggle" id="nav-config" data-bs-toggle="dropdown" aria-expanded="false"
-                            aria-label="Configuration" data-i18n-aria="nav.config"><i class="bi bi-gear" aria-hidden="true"></i> <span class="d-none d-sm-inline" data-i18n="nav.config">Configuration</span></button>
+                    <!-- [data-update]: a newer version, as the server's last check
+                         found it (App.markUpdate): a dot here, an entry below. -->
+                    <button type="button" class="nav-link dropdown-toggle position-relative" id="nav-config" data-bs-toggle="dropdown" aria-expanded="false"
+                            aria-label="Configuration" data-i18n-aria="nav.config"><i class="bi bi-gear" aria-hidden="true"></i> <span class="d-none d-sm-inline" data-i18n="nav.config">Configuration</span>
+                        <span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-light rounded-circle d-none" data-update aria-hidden="true"></span></button>
                     <ul class="dropdown-menu dropdown-menu-end">
                         <li><a class="dropdown-item" href="#/agents"><i class="bi bi-cpu"></i> <span data-i18n="nav.agents">Agents</span></a></li>
                         <li><a class="dropdown-item" href="#/tasks"><i class="bi bi-alarm"></i> <span data-i18n="nav.tasks">Tasks</span></a></li>
@@ -67,6 +70,7 @@
                              plugin never flashes an entry that leads nowhere. -->
                         <li class="d-none" data-plugin="connectors"><a class="dropdown-item" href="#/connectors"><i class="bi bi-send"></i> <span data-i18n="nav.connectors">Channels</span></a></li>
                         <li><hr class="dropdown-divider"></li>
+                        <li class="d-none" data-update><a class="dropdown-item" href="#/settings/updates"><i class="bi bi-arrow-up-circle text-danger"></i> <span data-i18n="nav.updateAvailable">Update available</span></a></li>
                         <li><a class="dropdown-item" href="#/settings"><i class="bi bi-sliders"></i> <span data-i18n="nav.settings">Settings</span></a></li>
                         <!-- Log out = forget the API key this browser saved. Shown
                              only when there is one: on an open server there is
@@ -90,13 +94,13 @@
     <script src="vendor/katex/katex.min.js"></script>
     <!-- i18n: core before dictionaries, dictionaries before app scripts -->
     <script src="js/i18n.js?v=5"></script>
-    <script src="js/i18n/en.js?v=172"></script>
-    <script src="js/i18n/it.js?v=173"></script>
-    <script src="js/i18n/fr.js?v=33"></script>
-    <script src="js/i18n/de.js?v=33"></script>
-    <script src="js/i18n/es.js?v=33"></script>
+    <script src="js/i18n/en.js?v=173"></script>
+    <script src="js/i18n/it.js?v=174"></script>
+    <script src="js/i18n/fr.js?v=34"></script>
+    <script src="js/i18n/de.js?v=34"></script>
+    <script src="js/i18n/es.js?v=34"></script>
     <script src="vendor/preact/htm-preact.umd.js?v=1"></script>
-    <script src="js/app.js?v=57"></script>
+    <script src="js/app.js?v=58"></script>
     <!-- Pages written with Preact. A file under pages/ answers the URL with
          its own path (pages/settings.js is #/settings): see lib/pages.js. -->
     <script src="lib/pages.js?v=10"></script>
@@ -127,10 +131,10 @@
     <script src="components/notice-bar.js?v=2"></script>
     <script src="components/trial-bar.js?v=2"></script>
     <script src="components/settings-page.js?v=7"></script>
-    <script src="pages/settings.js?v=17"></script>
+    <script src="pages/settings.js?v=18"></script>
     <script src="pages/settings/models.js?v=2"></script>
     <script src="pages/settings/access.js?v=2"></script>
-    <script src="pages/settings/updates.js?v=5"></script>
+    <script src="pages/settings/updates.js?v=6"></script>
     <script src="pages/settings/restore.js?v=3"></script>
     <script src="pages/settings/privacy.js?v=8"></script>
     <script src="pages/settings/diagnostics.js?v=3"></script>

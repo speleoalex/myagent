@@ -3,11 +3,18 @@
  */
 'use strict';   // keeps the functions below local to this block
 {
-/** Checked on demand only: a check is a git fetch. */
+/** A check is a git fetch, so it runs when the button is pressed, or once at
+ *  startup (Settings -> check_updates): the page opens on the last one. */
 function Updates() {
     const [view, setView] = useState(/** @type {{ phase: string, log?: string, update?: any, error?: string }} */ ({ phase: 'idle' }));
     const timer = useRef();
-    useEffect(() => () => clearTimeout(timer.current), []);
+    useEffect(() => {
+        App.api('GET', '/system/update?check=false').then(update => {
+            if (update.state === 'running') follow();
+            else if (update.last_check) setView({ phase: 'checked', update: { ...update, ...update.last_check } });
+        }, () => { /* the button still checks */ });
+        return () => clearTimeout(timer.current);
+    }, []);
 
     // The update restarts this very server, so requests fail for a while: that
     // is progress, not an error. Done = the update is no longer running; its
@@ -40,6 +47,8 @@ function Updates() {
             const update = await App.api('GET', '/system/update');
             if (update.state === 'running') follow();
             else setView({ phase: 'checked', update });
+            // The menu's "update available" follows this check.
+            App.loadInstance();
         } catch (error) {
             setView({ phase: 'failed', error: error.message });
         }
@@ -74,7 +83,8 @@ function Updates() {
         ${phase === 'stopped' && html`<p class="text-warning">${i18n('settings.updateNotInstalled')}</p>
             <pre class="update-output small">${view.log}</pre>`}
         ${phase === 'checked' && html`
-            <p><i class=${'bi ' + (icon[update.state] || 'bi-dash-circle text-secondary')}></i> ${i18n('settings.updateState.' + update.state)}</p>
+            <p><i class=${'bi ' + (icon[update.state] || 'bi-dash-circle text-secondary')}></i> ${i18n('settings.updateState.' + update.state)}
+                ${update.checked_at && html` <small class="text-secondary">${i18n('settings.updateCheckedAt', { when: formatWhen(update.checked_at) })}</small>`}</p>
             ${byHand && html`<p class="small">
                 ${update.install_blocker && i18n('settings.updateBlocker.' + update.install_blocker)} ${i18n('settings.updateRunManually')}<br />
                 <code>${update.command}</code></p>`}

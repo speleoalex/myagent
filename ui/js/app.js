@@ -128,6 +128,14 @@ const App = {
         if (touchIcon) touchIcon.href = 'icons/apple-touch-icon.png' + (color ? `?c=${color.slice(1)}` : '');
         this._applyFavicon(label, color);
         this._applyAccent(color);
+        this.markUpdate(!!(info && info.update_available));
+    },
+
+    /** A newer version, as the server's last check found it (Settings ->
+     * check_updates, or the Updates page): shows the [data-update] marks of
+     * the menu. */
+    markUpdate(available) {
+        document.querySelectorAll('[data-update]').forEach(el => el.classList.toggle('d-none', !available));
     },
 
     /** The instance color as the accent of the whole UI, not just the navbar:

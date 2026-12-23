@@ -321,7 +321,11 @@ reinstall runs as root.
 
 The same is available from the UI, under *Settings → Updates and plugins*:
 *Check for updates* runs `update.sh --check`, and *Install the update* runs
-`update.sh` and reloads the page once the service is back. The installed copy
+`update.sh` and reloads the page once the service is back. With *Check for
+updates at startup* on (*Settings → General → This server*, off by default:
+it is a `git fetch` to GitHub), the server runs the same check once it is up,
+and a newer version shows as a red dot on the *Configuration* menu with an
+entry that leads to the page. The installed copy
 knows its checkout because `install.sh` records it in the unit
 (`MYAGENT_SOURCE_DIR`), so re-run `install.sh` once on an older install. The
 install button needs the checkout to belong to the user the service runs as,

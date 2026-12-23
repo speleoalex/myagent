@@ -15,6 +15,7 @@ I18n.translations.en = {
     'nav.logout': 'Log out',
     'nav.logoutConfirm': 'Log out? This browser forgets the API key and asks for it next time. The key stays valid: to revoke it, change it in Settings → Access.',
     'nav.settings': 'Settings',
+    'nav.updateAvailable': 'Update available',
 
     // Auth (only when the server sets MYAGENT_API_KEY)
     'auth.title': 'Access key',
@@ -774,6 +775,7 @@ I18n.translations.en = {
     'settings.workspaceHint': 'Where agents read and write files given by relative path (file_write, shell_exec, attachments, files delivered to the chat). Leave empty to use the default folder. Applies from the next turn, no restart; files already delivered stay in the previous folder.',
     'settings.workspacePinned': 'Pinned by the service\u2019s MYAGENT_WORKSPACE environment variable: change that to move it.',
     'settings.updateCheck': 'Check for updates',
+    'settings.updateCheckedAt': 'checked {when}',
     'settings.updateChecking': 'Checking (comparing with GitHub)…',
     'settings.updateState.up_to_date': 'This is the latest version.',
     'settings.updateState.available': 'A new version is available.',
@@ -979,6 +981,8 @@ I18n.translations.en = {
     'settings.debug': 'Debug trace (verbose log)',
     'settings.aiMarking': 'Mark generated web pages as AI-generated',
     'settings.aiMarkingHint': 'Every .html file an agent writes gets <meta name="generator" content="MyAgent — AI-generated content">, as the EU AI Act asks for content that leaves the machine (art. 50). Not needed for personal use.',
+    'settings.checkUpdates': 'Check for updates at startup',
+    'settings.checkUpdatesHint': 'Once the server is up it asks GitHub whether there is a newer version (a git fetch: nothing is installed). If there is, the Configuration menu says so.',
     'settings.debugHint': 'Writes two files on the server: the narrative of every turn, and every call made to a model — including the one that picks which agent answers. They contain the full text of your conversations, so turn it on to investigate something and off again afterwards.',
     'settings.debugView': 'View',
     'settings.debugFile.debug': 'turns',

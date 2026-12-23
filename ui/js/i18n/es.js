@@ -16,6 +16,7 @@ I18n.translations.es = {
     'nav.logout': 'Cerrar sesión',
     'nav.logoutConfirm': '¿Cerrar sesión? Este navegador olvida la clave API y te la pedirá la próxima vez. La clave sigue siendo válida: para revocarla, cámbiala en Ajustes → Acceso.',
     'nav.settings': 'Ajustes',
+    'nav.updateAvailable': 'Actualización disponible',
 
     // Auth (only when the server sets MYAGENT_API_KEY)
     'auth.title': 'Clave de acceso',
@@ -775,6 +776,7 @@ I18n.translations.es = {
     'settings.workspaceHint': 'Dónde leen y escriben los agentes los archivos indicados con ruta relativa (file_write, shell_exec, adjuntos, archivos entregados en el chat). Déjalo vacío para usar la carpeta predeterminada. Se aplica desde el siguiente turno, sin reiniciar; los archivos ya entregados se quedan en la carpeta anterior.',
     'settings.workspacePinned': 'Fijada por la variable de entorno MYAGENT_WORKSPACE del servicio: cámbiala para moverla.',
     'settings.updateCheck': 'Buscar actualizaciones',
+    'settings.updateCheckedAt': 'comprobado {when}',
     'settings.updateChecking': 'Comprobando (comparando con GitHub)…',
     'settings.updateState.up_to_date': 'Esta es la última versión.',
     'settings.updateState.available': 'Hay una nueva versión disponible.',
@@ -980,6 +982,8 @@ I18n.translations.es = {
     'settings.debug': 'Traza de depuración (registro detallado)',
     'settings.aiMarking': 'Marcar las páginas web generadas como generadas por IA',
     'settings.aiMarkingHint': 'Cada archivo .html que escribe un agente recibe <meta name="generator" content="MyAgent — AI-generated content">, como exige el Reglamento europeo de IA para el contenido que sale de la máquina (art. 50). No hace falta para uso personal.',
+    'settings.checkUpdates': 'Buscar actualizaciones al iniciar',
+    'settings.checkUpdatesHint': 'Al arrancar, el servidor pregunta a GitHub si hay una versión más reciente (un git fetch: no se instala nada). Si la hay, lo indica el menú Configuración.',
     'settings.debugHint': 'Escribe dos archivos en el servidor: la crónica de cada turno y cada llamada hecha a un modelo — incluida la que elige qué agente responde. Contienen el texto completo de tus conversaciones, así que actívala para investigar algo y vuelve a desactivarla después.',
     'settings.debugView': 'Ver',
     'settings.debugFile.debug': 'turnos',

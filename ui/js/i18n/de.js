@@ -16,6 +16,7 @@ I18n.translations.de = {
     'nav.logout': 'Abmelden',
     'nav.logoutConfirm': 'Abmelden? Dieser Browser vergisst den API-Schlüssel und fragt beim nächsten Mal danach. Der Schlüssel bleibt gültig: Um ihn zu widerrufen, ändere ihn unter Einstellungen → Zugang.',
     'nav.settings': 'Einstellungen',
+    'nav.updateAvailable': 'Update verfügbar',
 
     // Auth (only when the server sets MYAGENT_API_KEY)
     'auth.title': 'Zugangsschlüssel',
@@ -775,6 +776,7 @@ I18n.translations.de = {
     'settings.workspaceHint': 'Wo Agenten Dateien mit relativem Pfad lesen und schreiben (file_write, shell_exec, Anhänge, im Chat gelieferte Dateien). Leer lassen, um den Standardordner zu verwenden. Gilt ab der nächsten Runde, ohne Neustart; bereits gelieferte Dateien bleiben im vorherigen Ordner.',
     'settings.workspacePinned': 'Festgelegt durch die Umgebungsvariable MYAGENT_WORKSPACE des Dienstes: Ändere diese, um ihn zu verschieben.',
     'settings.updateCheck': 'Nach Updates suchen',
+    'settings.updateCheckedAt': 'geprüft {when}',
     'settings.updateChecking': 'Wird geprüft (Abgleich mit GitHub)…',
     'settings.updateState.up_to_date': 'Das ist die neueste Version.',
     'settings.updateState.available': 'Eine neue Version ist verfügbar.',
@@ -980,6 +982,8 @@ I18n.translations.de = {
     'settings.debug': 'Debug-Trace (ausführliches Log)',
     'settings.aiMarking': 'Erzeugte Webseiten als KI-generiert kennzeichnen',
     'settings.aiMarkingHint': 'Jede .html-Datei, die ein Agent schreibt, erhält <meta name="generator" content="MyAgent — AI-generated content">, wie es der EU AI Act für Inhalte verlangt, die den Rechner verlassen (Art. 50). Für den privaten Gebrauch nicht nötig.',
+    'settings.checkUpdates': 'Beim Start nach Updates suchen',
+    'settings.checkUpdatesHint': 'Beim Start fragt der Server GitHub, ob es eine neuere Version gibt (ein git fetch: es wird nichts installiert). Wenn ja, zeigt es das Menü Konfiguration an.',
     'settings.debugHint': 'Schreibt zwei Dateien auf dem Server: den Ablauf jeder Runde und jeden Aufruf an ein Modell — einschließlich desjenigen, der wählt, welcher Agent antwortet. Sie enthalten den vollständigen Text deiner Unterhaltungen, also schalte es ein, um etwas zu untersuchen, und danach wieder aus.',
     'settings.debugView': 'Anzeigen',
     'settings.debugFile.debug': 'Runden',

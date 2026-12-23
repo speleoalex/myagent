@@ -16,6 +16,7 @@ I18n.translations.fr = {
     'nav.logout': 'Se déconnecter',
     'nav.logoutConfirm': 'Se déconnecter ? Ce navigateur oublie la clé API et la redemandera la prochaine fois. La clé reste valide : pour la révoquer, changez-la dans Paramètres → Accès.',
     'nav.settings': 'Paramètres',
+    'nav.updateAvailable': 'Mise à jour disponible',
 
     // Auth (only when the server sets MYAGENT_API_KEY)
     'auth.title': 'Clé d\'accès',
@@ -775,6 +776,7 @@ I18n.translations.fr = {
     'settings.workspaceHint': 'Où les agents lisent et écrivent les fichiers donnés par chemin relatif (file_write, shell_exec, pièces jointes, fichiers livrés dans le chat). Laissez vide pour utiliser le dossier par défaut. S\'applique dès le tour suivant, sans redémarrage ; les fichiers déjà livrés restent dans le dossier précédent.',
     'settings.workspacePinned': 'Fixé par la variable d\'environnement MYAGENT_WORKSPACE du service : modifiez-la pour le déplacer.',
     'settings.updateCheck': 'Rechercher des mises à jour',
+    'settings.updateCheckedAt': 'vérifié {when}',
     'settings.updateChecking': 'Vérification (comparaison avec GitHub)…',
     'settings.updateState.up_to_date': 'C\'est la dernière version.',
     'settings.updateState.available': 'Une nouvelle version est disponible.',
@@ -980,6 +982,8 @@ I18n.translations.fr = {
     'settings.debug': 'Trace de débogage (journal détaillé)',
     'settings.aiMarking': 'Marquer les pages web générées comme produites par IA',
     'settings.aiMarkingHint': 'Chaque fichier .html écrit par un agent reçoit <meta name="generator" content="MyAgent — AI-generated content">, comme l\'exige l\'AI Act européen pour les contenus qui sortent de la machine (art. 50). Inutile pour un usage personnel.',
+    'settings.checkUpdates': 'Rechercher les mises à jour au démarrage',
+    'settings.checkUpdatesHint': 'Au démarrage, le serveur demande à GitHub s’il existe une version plus récente (un git fetch : rien n’est installé). Si oui, le menu Configuration l’indique.',
     'settings.debugHint': 'Écrit deux fichiers sur le serveur : le récit de chaque tour, et chaque appel fait à un modèle — y compris celui qui choisit quel agent répond. Ils contiennent le texte intégral de vos conversations : activez-la pour enquêter sur quelque chose, puis désactivez-la ensuite.',
     'settings.debugView': 'Afficher',
     'settings.debugFile.debug': 'tours',

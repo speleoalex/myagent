@@ -1,10 +1,13 @@
 import asyncio
+import contextlib
 import getpass
+import logging
 import os
 import platform
 import re
 import secrets as secrets_mod
 import shutil
+import signal
 import socket
 import sys
 import time
@@ -19,9 +22,11 @@ from app.engine import channel_turn, default_model, embedding, imagegen
 # Not the module: the /health route below is a function named health.
 from app.engine.health import report as health_report
 from app.models import Settings
+from app.storage.sessions import now_iso
 from app.tools import sandbox
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 
 # Identifies THIS run of the server. A restart in place (POST /restart) keeps
 # the pid, so a page waiting for the new server watches this instead.
@@ -67,7 +72,7 @@ def _host_timezone() -> str:
 
 
 @router.get("/info")
-async def info():
+async def info(request: Request):
     """Who and where this server process is: the account it runs as, the host,
     and the directories it actually uses. Read-only; meant for the Settings
     page so a misconfigured unit (wrong User=, state tree under /root, ...)
@@ -107,6 +112,9 @@ async def info():
         "workspace_default": str(config.WORKSPACE_DIR),
         "workspace_pinned": config.workspace_pinned(),
         "app_dir": str(config.APP_DIR),
+        # The menu reads this endpoint on every page load (Settings ->
+        # check_updates).
+        "update_available": update_available(request.app),
     }
 
 
@@ -456,12 +464,16 @@ def _require_editable() -> None:
 
 # --- Restart ---------------------------------------------------------------- #
 
+def can_restart(app) -> bool:
+    """Only when started through main.py: under another runner (uvicorn's
+    CLI, a test client) there is no server handle and nothing to re-exec."""
+    return getattr(app.state, "server", None) is not None
+
+
 def restart_status(request: Request) -> dict:
     """Whether this process can restart itself, and what a restart would cut."""
     return {
-        # Only when started through main.py: under another runner (uvicorn's
-        # CLI, a test client) there is no server handle and nothing to re-exec.
-        "can_restart": getattr(request.app.state, "server", None) is not None,
+        "can_restart": can_restart(request.app),
         "active_runs": len(turns_in_flight(request.app)),
     }
 
@@ -560,7 +572,7 @@ def _update_command() -> str:
     return f"cd {config.SOURCE_DIR} && {sudo}./update.sh"
 
 
-def _install_way(request: Request) -> tuple[str, str]:
+def _install_way(app) -> tuple[str, str]:
     """How "install" runs from here, or why it cannot: (way, blocker), one of
     the two empty. The install must outlive the restart it causes.
 
@@ -587,7 +599,7 @@ def _install_way(request: Request) -> tuple[str, str]:
     kind, _ = _own_service()
     if kind == "user":
         return ("unit", "") if shutil.which("systemd-run") else ("", "no_systemd_run")
-    if kind == "system" and os.getuid() != 0 and restart_status(request)["can_restart"]:
+    if kind == "system" and os.getuid() != 0 and can_restart(app):
         return "in_place", ""
     return "", "no_service"
 
@@ -632,47 +644,28 @@ def _update_env() -> dict:
     return {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
 
 
-@router.get("/update")
-async def update_check(request: Request, check: bool = True):
-    """Is there a newer version on GitHub? Runs `update.sh --check`, which
-    fetches and changes nothing.
-
-    state: up_to_date | available | blocked (local commits or edits that the
-    update would overwrite, so it refuses) | needs_root (the version changes
-    the service unit, which only root can rewrite) | running | error |
-    unsupported. With check=false nothing is run and state is running | idle:
-    the cheap poll the page uses while an update is under way, ``last_exit``
-    then saying how it ended (0 = installed)."""
-    src = config.SOURCE_DIR
-    way, blocker = _install_way(request)
-    result = {
-        "source_dir": str(src),
-        "command": _update_command(),
-        "install_way": way,
-        "install_blocker": blocker,
-        "output": "",
-        "last_log": _update_log_tail(),
-        "last_exit": _update_exit(),
-    }
-    if blocker == "no_checkout":
-        return {**result, "state": "unsupported"}
-    if await _update_running(request.app, way):
-        return {**result, "state": "running"}
-    if not check:
-        return {**result, "state": "idle"}
+async def _check_update(app, way: str) -> dict:
+    """`update.sh --check`, which fetches and changes nothing: {state, output,
+    checked_at}. Kept as the last check (app.state.update_checked), so the page
+    and the menu show it without fetching again."""
     # --code-only: told the way it would install, update.sh also says whether
     # the version in the checkout needs root (exit 3).
     args = ["--check", "--code-only"] if way == "in_place" else ["--check"]
     proc = await asyncio.create_subprocess_exec(
-        "bash", "update.sh", *args, cwd=src, env=_update_env(),
-        stdin=asyncio.subprocess.DEVNULL,
+        "bash", "update.sh", *args, cwd=config.SOURCE_DIR, env=_update_env(),
+        stdin=asyncio.subprocess.DEVNULL, start_new_session=True,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
     try:
         out, _ = await asyncio.wait_for(proc.communicate(), UPDATE_CHECK_TIMEOUT)
+        text = out.decode(errors="replace")
     except asyncio.TimeoutError:
-        proc.kill()
-        return {**result, "state": "error", "output": "timed out (network?)"}
-    text = out.decode(errors="replace")
+        text = "timed out (network?)"
+    finally:
+        # Timed out, or the server stops during the startup check. The group:
+        # the git fetch under update.sh is what hangs.
+        if proc.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGKILL)
     if proc.returncode == UPDATE_BLOCKED:
         state = "blocked"
     elif proc.returncode == UPDATE_NEEDS_ROOT:
@@ -683,7 +676,67 @@ async def update_check(request: Request, check: bool = True):
         state = "available"
     else:
         state = "up_to_date"
-    return {**result, "state": state, "output": text}
+    app.state.update_checked = {"state": state, "output": text, "checked_at": now_iso()}
+    return app.state.update_checked
+
+
+def update_available(app) -> bool:
+    """A newer version, as the last check found it. needs_root counts: the
+    version is there, only the command to install it differs."""
+    checked = getattr(app.state, "update_checked", None)
+    return bool(checked) and checked["state"] in ("available", "needs_root")
+
+
+def check_at_startup(app) -> asyncio.Task | None:
+    """Settings -> check_updates: one check once the server is up, in the
+    background. Not while the update that restarted us is still finishing
+    (update.sh outlives the restart in a user unit)."""
+    if not config.settings.check_updates:
+        return None
+    way, blocker = _install_way(app)
+    if blocker == "no_checkout":
+        return None
+
+    async def check() -> None:
+        try:
+            if not await _update_running(app, way):
+                await _check_update(app, way)
+        except Exception:
+            log.exception("checking for updates at startup failed")
+
+    return asyncio.create_task(check())
+
+
+@router.get("/update")
+async def update_check(request: Request, check: bool = True):
+    """Is there a newer version on GitHub? Runs `update.sh --check`.
+
+    state: up_to_date | available | blocked (local commits or edits that the
+    update would overwrite, so it refuses) | needs_root (the version changes
+    the service unit, which only root can rewrite) | running | error |
+    unsupported. With check=false nothing is run and state is running | idle:
+    the cheap poll the page uses while an update is under way, ``last_exit``
+    then saying how it ended (0 = installed), and ``last_check`` the last
+    check's {state, output, checked_at} (at startup or from the page), or
+    null."""
+    app = request.app
+    way, blocker = _install_way(app)
+    result = {
+        "source_dir": str(config.SOURCE_DIR),
+        "command": _update_command(),
+        "install_way": way,
+        "install_blocker": blocker,
+        "output": "",
+        "last_log": _update_log_tail(),
+        "last_exit": _update_exit(),
+    }
+    if blocker == "no_checkout":
+        return {**result, "state": "unsupported"}
+    if await _update_running(app, way):
+        return {**result, "state": "running"}
+    if not check:
+        return {**result, "state": "idle", "last_check": getattr(app.state, "update_checked", None)}
+    return {**result, **await _check_update(app, way)}
 
 
 async def _update_in_place(app) -> None:
@@ -714,7 +767,7 @@ async def update_install(request: Request):
     overwrite local work, so the worst case of a stale "available" is an update
     that stops and says why."""
     app = request.app
-    way, blocker = _install_way(request)
+    way, blocker = _install_way(app)
     if blocker:
         raise HTTPException(409, f"Updating from here is not possible ({blocker}); "
                                  f"run: {_update_command()}")
