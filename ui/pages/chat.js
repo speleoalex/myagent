@@ -90,7 +90,7 @@ function ContextGauge({ context }) {
     </div>`;
 }
 
-function Chat({ args }) {
+function Chat({ args, query }) {
     const [, setTick] = useState(0);
     const redraw = () => setTick(n => n + 1);
     const store = useRef(null);
@@ -529,6 +529,32 @@ function Chat({ args }) {
             showStored(shownId);
         } else showCurrent();
     }, [chat.agents, shownId, urlAgent, reloads]);
+
+    // Something shared from another app on the phone: the address carries the
+    // id of what sw.js parked (#/chat?share=...), and the files become
+    // attachments of the box, not a message: what the file is for is the
+    // user's to say. The id leaves the address first, so a reload cannot
+    // attach the same share twice.
+    useEffect(() => {
+        const id = (query && query.share) || '';
+        if (!id) return;
+        history.replaceState(null, '', '#/chat');
+        ShareTarget.take(id).then(shared => {
+            if (!shared) return;
+            // A shared link arrives as the page's text (often just its title)
+            // plus the URL: both belong in the box, the URL only once.
+            const parts = [];
+            for (const part of [shared.text, shared.url]) {
+                const clean = (part || '').trim();
+                if (clean && !parts.some(have => have.includes(clean))) parts.push(clean);
+            }
+            // Something that carries a title only: that is all there is.
+            const said = parts.join('\n') || (shared.title || '').trim();
+            if (said) chat.text = chat.text.trimEnd() ? chat.text.trimEnd() + '\n' + said : said;
+            if (shared.files.length) addFiles(shared.files);
+            redraw();
+        }).catch(() => { /* nothing to attach: the chat is just empty */ });
+    }, [query && query.share]);
 
     // Which model will answer, and whether it can be told not to reason, is
     // the server's to say: it knows the agent's pin, the settings and which

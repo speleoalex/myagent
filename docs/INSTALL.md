@@ -380,6 +380,16 @@ get two icons with two names (and the instance color as title bar), instead of
 two identical *MyAgent* icons. The name is read when the app is installed;
 after renaming a server, remove and reinstall its app to update it.
 
+### Sharing into the app (Android)
+
+Once installed, MyAgent shows up in the phone's share sheet: sharing a file
+or a link from another app opens it on the chat with the file attached to the
+box, or the link's text and address in the box. Nothing is sent: what the file
+is for is yours to say. Only an installed app appears in the sheet, so this
+needs the secure connection described below; iOS has no equivalent. If the app
+was installed before this feature, remove and reinstall it: like the name, the
+share target is read from the manifest at install time.
+
 ### Installing from another device
 
 Browsers only offer this over a **secure connection**. `http://localhost:8888`

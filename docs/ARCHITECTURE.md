@@ -1488,6 +1488,20 @@ Three properties of the service worker are load-bearing:
   rots. Each navigation re-derives the list from the HTML it just fetched,
   caches what is missing and deletes superseded `?v=` copies.
 
+The installed app is also a **share target**: `share_target` in the manifest
+puts it in Android's share sheet (and in any other browser that implements
+it), so a file or a link shared from another app opens MyAgent on the chat
+with it attached to the box, *not sent*: what the file is for is the user's to
+say. A worker cannot hand a response body to a page, so `sw.js` parks the
+posted files in a cache of its own (`myagent-share`, kept across upgrades and
+emptied when the page takes them) and answers the share with a 303 to
+`#/chat?share=<id>`; `ui/lib/share-target.js` reads them back, and the chat
+drops the id from the address before asking, so a reload cannot attach the
+same share twice. One share at a time: whatever is still parked when the next
+one arrives is a share nobody opened. A link arrives as its text plus the
+URL, and both go in the box. Only the installed app appears in the sheet, so
+this needs the secure context above; Safari implements none of it.
+
 The worker takes over as soon as it installs, so an open page keeps running the
 old scripts under the new worker; `pwa.js` watches for that hand-over and shows
 a toast asking to reload, never reloading by itself (a turn may be streaming).
@@ -1545,3 +1559,4 @@ one the navbar shows) rendered white on a blue gradient.
 | API endpoints | `server/app/routers/` |
 | Frontend JS | `ui/js/` |
 | Installable app (manifest, offline shell) | `ui/manifest.webmanifest`, `ui/sw.js`, `ui/js/pwa.js` |
+| Files shared into the app from the phone's share sheet | `share_target` in `ui/manifest.webmanifest`, `parkShare` in `ui/sw.js`, `ui/lib/share-target.js`, and the share effect in `ui/pages/chat.js` |

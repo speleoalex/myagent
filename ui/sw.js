@@ -23,7 +23,12 @@
 // Bump at every release, even when only ?v= stamps moved: a changed sw.js is
 // what makes the browser install a new worker, and that installation is the
 // only signal the page has to tell the user a new version is in (js/pwa.js).
-const CACHE = 'myagent-shell-v162';
+const CACHE = 'myagent-shell-v163';
+
+// Shares from the system share sheet wait here, in a cache of their own: the
+// shell cache is versioned and thrown away at every release, a share may be
+// parked while the app is upgrading.
+const SHARE_CACHE = 'myagent-share';
 
 // Referenced from CSS or the manifest rather than the markup, so the parser
 // above cannot see them.
@@ -93,10 +98,45 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
     event.waitUntil((async () => {
         const names = await caches.keys();
-        await Promise.all(names.filter(n => n !== CACHE).map(n => caches.delete(n)));
+        await Promise.all(names.filter(n => n !== CACHE && n !== SHARE_CACHE)
+            .map(n => caches.delete(n)));
         await self.clients.claim();
     })());
 });
+
+/* ---- Share target ---------------------------------------------------------
+ * The manifest's `share_target` puts the app in Android's share sheet (and in
+ * any browser that implements it). A shared file arrives as a POST of a
+ * multipart form to `./share`, and a worker cannot hand a response body to a
+ * page: so the files are parked in their own cache under a random id, and the
+ * share is answered with a redirect to the chat, which reads them back and
+ * attaches them to the box (lib/share-target.js).
+ *
+ * One share at a time: the sheet is a single user action, so anything still
+ * parked when the next one arrives is a share nobody opened (the page deletes
+ * its own once the files are attached).
+ */
+const SHARE_PATH = new URL('share', self.registration.scope).pathname;
+
+/** Park the share `request` carries; the URL the browser should open next. */
+async function parkShare(request) {
+    const form = await request.formData();
+    const files = form.getAll('files').filter(entry => entry instanceof File);
+    const cache = await caches.open(SHARE_CACHE);
+    for (const key of await cache.keys()) await cache.delete(key);
+    const id = crypto.randomUUID().replace(/-/g, '');
+    const base = new URL(`.share/${id}/`, self.registration.scope).href;
+    const meta = {
+        title: form.get('title') || '',
+        text: form.get('text') || '',
+        url: form.get('url') || '',
+        files: files.map(file => ({ name: file.name, type: file.type, size: file.size })),
+    };
+    await cache.put(base + 'meta', new Response(JSON.stringify(meta),
+        { headers: { 'Content-Type': 'application/json' } }));
+    await Promise.all(files.map((file, i) => cache.put(base + i, new Response(file))));
+    return new URL(`./#/chat?share=${id}`, self.registration.scope).href;
+}
 
 /** Not-cacheable: the live API, FastAPI's own endpoints, and /apps/ — the
  * prefix reserved for the web apps agents publish from public_html
@@ -114,6 +154,23 @@ function isApi(url) {
 
 self.addEventListener('fetch', event => {
     const req = event.request;
+    // The share sheet's POST, before the GET-only rules below: what it carries
+    // never reaches the server, it is parked for the page to pick up.
+    if (req.method === 'POST' && new URL(req.url).pathname === SHARE_PATH) {
+        event.respondWith((async () => {
+            let next;
+            try {
+                next = await parkShare(req);
+            } catch (error) {
+                // An unreadable body must not leave the user on an error page:
+                // the chat opens, with nothing attached. The console keeps why.
+                console.warn('share target:', error);
+                next = new URL('./#/chat', self.registration.scope).href;
+            }
+            return Response.redirect(next, 303);
+        })());
+        return;
+    }
     if (req.method !== 'GET') return;
     const url = new URL(req.url);
     if (url.origin !== self.location.origin || isApi(url)) return;
