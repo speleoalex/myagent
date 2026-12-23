@@ -59,6 +59,12 @@ class _ToolContext:
 
     tool_env_overrides = AgentExecutor.tool_env_overrides
 
+    @staticmethod
+    def room_chars(share: float) -> int:
+        """No turn, so no window to share: the tool sizes its result itself
+        (no MYAGENT_RESULT_CHARS), as before the first fit of a turn."""
+        return 0
+
 
 async def run(check: TaskCheck, agent: Agent, registry, stores) -> str:
     """Run the check for ``agent`` and return what it printed, stripped. A
