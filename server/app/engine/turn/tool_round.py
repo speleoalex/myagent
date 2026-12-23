@@ -41,9 +41,13 @@ _REPEAT_TOOL_NUDGE_AT = 3
 # design limit: a model that fans out to more gets them in batches of this size.
 _DELEGATIONS_AT_ONCE = 4
 #: Share (%) of the turn's free room one result of a tool that sizes its own
-#: output may take (MYAGENT_RESULT_CHARS, read by the `file_read` tool). Half:
-#: the turn still needs room to answer, and the result is demoted later.
-RESULT_SHARE = 50
+#: output may take (MYAGENT_RESULT_CHARS, read by the `file_read` tool). A
+#: quarter: the turn still needs room to answer, the result is demoted later,
+#: and on the 4B a smaller part is 28% of the turn's time less for the same
+#: answers (measured 2026-12-23, 5 runs of 7 questions a quota: 26/35 right at
+#: half against 27/35, 211 s a run against 152; the price is that a far page
+#: of a long PDF is mistaken for the end of the file more often).
+RESULT_SHARE = 25
 
 #: The number of the tool call the current task is running, unique in its
 #: turn (the index of the trace step it becomes). Delegations of one round run
