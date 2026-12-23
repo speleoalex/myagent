@@ -46,9 +46,21 @@ def _write(path, msg: str) -> None:
         pass
 
 
+#: What opens every continuation line in debug.log. A tool result is often a
+#: piece of this very file (an agent grepping its own log): written as it came,
+#: its `=== ... TURN` and `User:` lines read as real turns, and an agent
+#: counting them counted its own earlier greps too. Indented, a line that
+#: starts at column 0 is always the writer's own.
+_CONTINUATION = "\n  | "
+
+
+def _narrative(text: str) -> str:
+    return text.replace("\n", _CONTINUATION)
+
+
 def log(msg: str) -> None:
-    """One line of the TURN narrative (debug.log)."""
-    _write(config.DEBUG_LOG_FILE, msg)
+    """One entry of the TURN narrative (debug.log); its other lines indented."""
+    _write(config.DEBUG_LOG_FILE, _narrative(msg))
 
 
 def api(msg: str) -> None:
@@ -86,7 +98,7 @@ def begin_turn(header: str, first_line: str = "") -> None:
         with open(config.DEBUG_LOG_FILE, "a") as f:
             f.write(f"\n\n{'=' * 78}\n=== {stamp()}  {header}\n{'=' * 78}\n")
             if first_line:
-                f.write(first_line + "\n")
+                f.write(_narrative(first_line) + "\n")
     except Exception:
         pass
 
