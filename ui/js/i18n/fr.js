@@ -868,7 +868,7 @@ I18n.translations.fr = {
     'privacy.tryButton': "Montrer ce qui sortirait",
     'privacy.tryResult': "{n} donnée(s) masquée(s) :",
     'privacy.limits': "Ce que le masquage ne protège pas",
-    'privacy.limitMedia': "Les images et l'audio : ils ne peuvent pas être masqués et arrivent au modèle tels quels.",
+    'privacy.limitMedia': "L'audio : un enregistrement arrive au modèle tel quel. Une image est couverte dans la mesure où son texte peut être lu, et n'est pas envoyée du tout quand il ne peut pas l'être.",
     'privacy.limitTools': "Ce que font les outils : une recherche web, une requête HTTP, un serveur MCP dans le cloud reçoivent les vraies valeurs, car ils doivent fonctionner.",
     'privacy.limitContext': "Le contexte : métier, ville, habitudes et style d'écriture permettent de reconnaître une personne sans son nom. Sans reconnaissance, les noms qui ne sont ni dans le dictionnaire ni dans le carnet d'adresses passent tels quels ; même avec une, certains peuvent échapper.",
     'privacy.limitQuality': "La qualité : un modèle ne peut pas raisonner sur une valeur qu'il ne voit pas (trier par nom de famille, le domaine d'un e-mail, la distance entre deux adresses).",

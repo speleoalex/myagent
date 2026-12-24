@@ -868,7 +868,7 @@ I18n.translations.es = {
     'privacy.tryButton': "Mostrar lo que saldría",
     'privacy.tryResult': "{n} dato(s) oculto(s):",
     'privacy.limits': "Lo que la ocultación no protege",
-    'privacy.limitMedia': "Imágenes y audio: no se pueden ocultar y llegan al modelo tal cual.",
+    'privacy.limitMedia': "El audio: una grabación llega al modelo tal cual. Una imagen se cubre en la medida en que su texto se puede leer, y no se envía en absoluto cuando no se puede.",
     'privacy.limitTools': "Lo que hacen las herramientas: una búsqueda web, una petición HTTP, un servidor MCP en la nube reciben los valores reales, porque deben funcionar.",
     'privacy.limitContext': "El contexto: oficio, ciudad, hábitos y estilo de escritura permiten reconocer a una persona sin su nombre. Sin un reconocimiento, los nombres que no están ni en el diccionario ni en la libreta pasan tal cual; incluso con uno, alguno puede escaparse.",
     'privacy.limitQuality': "La calidad: un modelo no puede razonar sobre un valor que no ve (ordenar por apellido, el dominio de un correo, la distancia entre dos direcciones).",

@@ -868,7 +868,7 @@ I18n.translations.de = {
     'privacy.tryButton': "Zeigen, was hinausginge",
     'privacy.tryResult': "{n} Wert(e) maskiert:",
     'privacy.limits': "Was die Maskierung nicht schützt",
-    'privacy.limitMedia': "Bilder und Audio: Sie lassen sich nicht maskieren und erreichen das Modell unverändert.",
+    'privacy.limitMedia': "Audio: eine Aufnahme erreicht das Modell unverändert. Ein Bild wird so weit abgedeckt, wie sein Text lesbar ist, und gar nicht gesendet, wenn er es nicht ist.",
     'privacy.limitTools': "Was Tools tun: Eine Websuche, eine HTTP-Anfrage, ein MCP-Server in der Cloud erhalten die echten Werte, weil sie funktionieren müssen.",
     'privacy.limitContext': "Der Kontext: Beruf, Stadt, Gewohnheiten und Schreibstil machen eine Person auch ohne Namen erkennbar. Ohne Erkennung gehen Namen, die weder im Wörterbuch noch im Adressbuch stehen, unverändert durch; auch mit einer kann einer entwischen.",
     'privacy.limitQuality': "Die Qualität: Ein Modell kann nicht über einen Wert nachdenken, den es nicht sieht (nach Nachnamen sortieren, die Domain einer E-Mail, die Entfernung zwischen zwei Adressen).",

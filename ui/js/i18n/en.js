@@ -867,7 +867,7 @@ I18n.translations.en = {
     'privacy.tryButton': "Show what would leave",
     'privacy.tryResult': "{n} value(s) masked:",
     'privacy.limits': "What masking does not protect",
-    'privacy.limitMedia': "Pictures and audio: they cannot be masked and reach the model as they are.",
+    'privacy.limitMedia': "Audio: a recording reaches the model as it is. A picture is covered as far as its text can be read, and is not sent at all when it cannot be.",
     'privacy.limitTools': "What tools do: a web search, an HTTP request, a cloud MCP server receive the real values, because they must work.",
     'privacy.limitContext': "The context: job, town, habits and writing style can identify a person without a name. Without a detector, names that are neither in the dictionary nor in the address book pass as they are; even with one, some can slip through.",
     'privacy.limitQuality': "The quality: a model cannot reason on a value it does not see (sorting by surname, the domain of a mail, the distance between two addresses).",

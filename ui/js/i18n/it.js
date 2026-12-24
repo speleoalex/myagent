@@ -867,7 +867,7 @@ I18n.translations.it = {
     'privacy.tryButton': "Mostra cosa uscirebbe",
     'privacy.tryResult': "{n} dati offuscati:",
     'privacy.limits': "Cosa l'offuscamento non protegge",
-    'privacy.limitMedia': "Immagini e audio: non si possono offuscare e arrivano al modello come sono.",
+    'privacy.limitMedia': "L'audio: una registrazione arriva al modello come è. Un'immagine viene coperta per quanto il suo testo si riesce a leggere, e non parte affatto quando non si riesce.",
     'privacy.limitTools': "Ciò che fanno i tool: una ricerca web, una richiesta HTTP, un server MCP nel cloud ricevono i valori veri, perché devono funzionare.",
     'privacy.limitContext': "Il contesto: mestiere, città, abitudini e stile di scrittura fanno riconoscere una persona anche senza nome. Senza un riconoscimento, i nomi che non sono né nel dizionario né nella rubrica passano come sono; anche con uno, qualcuno può sfuggire.",
     'privacy.limitQuality': "La qualità: un modello non può ragionare su un valore che non vede (ordinare per cognome, il dominio di una mail, la distanza fra due indirizzi).",
