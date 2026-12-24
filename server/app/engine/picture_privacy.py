@@ -227,6 +227,36 @@ async def read(url: str, store: bool = True) -> Reading | None:
     return Reading(mime, raw, lines)
 
 
+#: What a picture's bytes start with. The type a file declares is not always
+#: its type: a phone, a server or a browser can say application/octet-stream
+#: for a JPEG, and a picture taken for a document would be READ (its text
+#: OCR'd and masked) instead of COVERED, which is the opposite of the point.
+_PICTURE_STARTS = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a",
+                   b"II*\x00", b"MM\x00*", b"\x00\x00\x01\x00")
+#: The brands of an ISO base media file that hold a picture. A video starts
+#: with ``ftyp`` too (isom, mp42): it must not be taken for a picture.
+_PICTURE_BRANDS = {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis",
+                   b"mif1", b"msf1", b"avif", b"avis"}
+#: Sizes of the header right after a bitmap's file header.
+_BMP_HEADERS = {12, 40, 52, 56, 64, 108, 124}
+
+
+def looks_like_picture(raw: bytes) -> bool:
+    """Whether ``raw`` starts like a picture (PNG, JPEG, GIF, BMP, TIFF, ICO,
+    WebP, HEIC/AVIF). The bytes do not lie, and a picture has to be covered.
+
+    On the whole signature, never on two letters: a text file can begin with
+    ``BM``, and a video with ``ftyp``."""
+    if raw.startswith(_PICTURE_STARTS):
+        return True
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return True
+    if raw[4:8] == b"ftyp" and raw[8:12] in _PICTURE_BRANDS:
+        return True
+    return (raw[:2] == b"BM" and len(raw) >= 18
+            and int.from_bytes(raw[14:18], "little") in _BMP_HEADERS)
+
+
 def data_uri(url: str) -> tuple[str, bytes] | None:
     """``(type, bytes)`` of a ``data:`` URI, None when it is not one or its
     bytes do not decode. A link gives None: it is not bytes this server has,
@@ -243,10 +273,12 @@ def data_uri(url: str) -> tuple[str, bytes] | None:
 
 
 def _decode(url: str) -> tuple[str, bytes] | None:
-    """``(mime, bytes)`` of a ``data:`` URI holding a picture. A link to a
-    picture gives None: it cannot be covered, so it is not sent either."""
+    """``(mime, bytes)`` of a ``data:`` URI holding a picture, by its type or
+    by its bytes (``looks_like_picture``). A link to a picture gives None: it
+    cannot be covered, so it is not sent either."""
     decoded = data_uri(url)
-    if decoded is None or not decoded[0].startswith("image/"):
+    if decoded is None or not (decoded[0].startswith("image/")
+                               or looks_like_picture(decoded[1])):
         return None
     return decoded
 

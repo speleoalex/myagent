@@ -365,8 +365,11 @@ What the user sees, and what each feature does not cover, is in
   with `store=False`, so no words are cached) or, for any other file, the text
   its reader takes out of it, masked — `readerkit.py --text` in a process of its
   own (`privacy._document_text`: a reader is code, and the server never imports
-  one). The UI shows it in a window, from the Try box (*Try a file*) and from the
-  button in the corner of every picture in a chat.
+  one). A picture is recognized by its type or by its bytes
+  (`picture_privacy.looks_like_picture`): a phone that labels a JPEG
+  `application/octet-stream` gets it covered, never read as a document. The UI
+  shows it in a window, from the Try box (*Try a file*) and from the button in
+  the corner of every picture in a chat.
 - **The detectors** (`app/engine/pii_detect.py`), the boxes ticked in
   `privacy.json` (`detectors`; `rules` is masking's own sources 0-2, which
   `privacy.recognizer` leaves empty and without formats when unticked), run

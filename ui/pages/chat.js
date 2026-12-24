@@ -40,7 +40,8 @@ const forSend = attachment => ({ name: attachment.name, kind: attachment.kind, d
  *  draw also gets a preview, one it cannot (HEIC) is just a file. */
 async function uploadAttachment(file) {
     const stored = await App.api('POST', '/chat/attachments?name=' + encodeURIComponent(file.name), file);
-    const preview = file.type.startsWith('image/') ? await downscale(file, 1280).catch(() => null) : null;
+    const picture = file.type.startsWith('image/') || PICTURE_NAME.test(file.name);
+    const preview = picture ? await downscale(file, 1280).catch(() => null) : null;
     return preview
         ? { name: file.name, kind: 'image', data: preview, mime: 'image/jpeg', path: stored.path }
         : { name: file.name, kind: stored.kind, mime: file.type || null, path: stored.path };

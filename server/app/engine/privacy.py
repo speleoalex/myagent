@@ -464,18 +464,19 @@ async def file_preview(data: str, name: str = "", tool_env: dict | None = None) 
     """The Try box with a FILE of any kind: what a model that masks would
     receive of it, nothing sent.
 
-    A picture answers as :func:`picture_preview` does (``kind: "picture"``).
-    Any other file is read by its reader — the one the ``file_read`` tool would
-    pick, so a PDF comes back as its text — and that text is masked like any
-    text (``kind: "text"``): it is what the model reads once a tool has read
-    the file. ``name`` only picks the reader, by its extension. Raises
-    ValueError when the file is not bytes this server has, no reader can take
-    text out of it, or the reader failed."""
+    A picture answers as :func:`picture_preview` does (``kind: "picture"``),
+    whether its type says so or only its bytes do (a phone sends
+    ``application/octet-stream`` for a JPEG). Any other file is read by its
+    reader — the one the ``file_read`` tool would pick, so a PDF comes back as
+    its text — and that text is masked like any text (``kind: "text"``): it is
+    what the model reads once a tool has read the file. ``name`` only picks the
+    reader, by its extension. Raises ValueError when the file is not bytes this
+    server has, no reader can take text out of it, or the reader failed."""
     decoded = picture_privacy.data_uri(data)
     if decoded is None:
         raise ValueError("this is not a file: its bytes are needed, not a link")
     mime, raw = decoded
-    if mime.startswith("image/"):
+    if mime.startswith("image/") or picture_privacy.looks_like_picture(raw):
         return {"kind": "picture", **await picture_preview(data)}
     text = await _document_text(raw, name, tool_env)
     chars = len(text)

@@ -9,6 +9,12 @@
  *  server/app/storage/attachments.py). */
 const MAX_FILE = 20 * 1024 * 1024;
 
+/** A name that says "picture", for the files whose type says nothing: a phone
+ *  or a file manager gives an empty or a generic type as often as not, and a
+ *  picture treated as a document would be read instead of covered. The server
+ *  looks at the bytes anyway (picture_privacy.looks_like_picture). */
+const PICTURE_NAME = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic|heif|avif|ico)$/i;
+
 /** Local vision models are slow on big pictures, and big bodies time out.
  *  Rejects a picture the browser cannot draw (HEIC): there is no preview of
  *  it to send.

@@ -51,8 +51,11 @@ function TryBox() {
             return;
         }
         try {
-            showMaskedFile(chosen.type.startsWith('image/')
-                ? await downscale(chosen, 1280) : await fileData(chosen), chosen.name);
+            // By its type or, when the browser gives none, by its name; one the
+            // browser cannot draw (HEIC) goes as it is, for the server to say.
+            const picture = chosen.type.startsWith('image/') || PICTURE_NAME.test(chosen.name);
+            showMaskedFile(picture ? await downscale(chosen, 1280).catch(() => fileData(chosen))
+                                   : await fileData(chosen), chosen.name);
         } catch (error) {
             App.toast(i18n('masked.failed', { detail: error.message }), 'danger');
         }
