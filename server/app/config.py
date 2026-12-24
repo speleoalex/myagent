@@ -2,6 +2,9 @@ import json
 import logging
 import os
 import shutil
+import socket
+import sys
+import uuid
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -300,6 +303,86 @@ CHANNEL_ROTATE_BYTES = int(
 )
 
 
+# Where this server listens, and the names it answers to. Both live here
+# because two decisions depend on them and neither may guess: whether an
+# unreadable key file means "lock the door" (off loopback) or "let the user
+# back into their own machine" (loopback), and whether a request's Host is one
+# this server answers to.
+#
+# The Host check is the DNS-rebinding defense. A page served from evil.example
+# can point its own name at 127.0.0.1; the browser then sends `Host:
+# evil.example` here, and the request is same-origin from the browser's point
+# of view, so Origin/Referer cannot tell it apart from a local one. Only a list
+# of names this server knows can.
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def _uvicorn_host() -> str:
+    """``--host`` as typed on uvicorn's command line, when it was started so."""
+    argv = sys.argv[1:]
+    for i, arg in enumerate(argv):
+        if arg == "--host" and i + 1 < len(argv):
+            return argv[i + 1]
+        if arg.startswith("--host="):
+            return arg.partition("=")[2]
+    return ""
+
+
+def bind_host() -> str:
+    """The address this server was actually started on.
+
+    MYAGENT_HOST first (what main.py binds and what install.sh writes into the
+    unit), then uvicorn's own ``--host``: `uvicorn server.main:app --host
+    0.0.0.0` bypasses main.py entirely, and reading only the variable made the
+    install guard below believe such a server was on loopback."""
+    return (os.environ.get("MYAGENT_HOST") or _uvicorn_host() or "127.0.0.1").strip()
+
+
+def bound_off_loopback() -> bool:
+    """Whether anything but this machine can reach the port."""
+    return bind_host().strip("[]").lower() not in ("",) + LOOPBACK_HOSTS
+
+
+# Names this server answers to besides the loopback ones: a LAN address, a
+# reverse proxy's public name (Caddy, nginx), a container's host name. Comma
+# separated; "*" accepts any. A proxy forwards the Host the browser sent, so
+# an install behind one must list that name here.
+ALLOWED_HOSTS = [
+    h.strip() for h in os.environ.get("MYAGENT_ALLOWED_HOSTS", "").split(",")
+    if h.strip()
+]
+# The machine's own name, long and short form: reached by name on loopback, the
+# usual way on a desktop. Not attacker-controlled — it is what `hostname` says.
+_MACHINE_NAMES = {n.strip("[]").rstrip(".") for n in (
+    socket.gethostname().lower(),
+    socket.gethostname().lower().partition(".")[0])}
+
+
+def host_allowed(host_header: str) -> bool:
+    """Whether a request carrying this ``Host`` may be answered at all."""
+    host = (host_header or "").strip().lower().rstrip(".")
+    if not host:
+        return False
+    # A port is not part of the name; an IPv6 literal keeps its brackets.
+    if host.startswith("["):
+        host = host.partition("]")[0] + "]"
+    elif host.count(":") == 1:
+        host = host.partition(":")[0]
+    host = host.strip("[]")
+    names = {h.strip("[]").rstrip(".") for h in
+             (n.lower() for n in ALLOWED_HOSTS + list(LOOPBACK_HOSTS))}
+    if "*" in names or host in names or host in _MACHINE_NAMES:
+        return True
+    bind = bind_host().strip("[]").lower().rstrip(".")
+    # Bound to every interface with no list given: there is no sensible default
+    # (this machine's addresses are not knowable here) and the server is
+    # reachable directly anyway, so rebinding adds nothing an attacker did not
+    # already have. A key is what closes that install.
+    if not ALLOWED_HOSTS and bind in ("0.0.0.0", "::"):
+        return True
+    return bool(bind) and host == bind
+
+
 # Optional API key protecting the whole /api surface. Empty (default) = no
 # authentication — fine for a private localhost install. When set, every /api
 # request must present it, either as "Authorization: Bearer <key>" or as an
@@ -325,6 +408,13 @@ API_KEY_FILE = CONFIG_DIR / "api_key"
 # would otherwise keep serving the old key.
 _api_key_cache: tuple[int, str] | None = None
 
+# A value nobody holds. The gate compares against it when the key file exists
+# but cannot be read on a server reachable from the network: refusing every
+# request is the only safe answer there, and an empty string would instead open
+# the API. On loopback the old choice stands (fail open), because the user
+# would otherwise be locked out of their own machine with no way back in.
+_UNREADABLE_KEY = "unreadable-" + uuid.uuid4().hex
+
 
 def get_api_key() -> str:
     """The key the gate must compare against, right now ("" = no auth)."""
@@ -342,9 +432,11 @@ def get_api_key() -> str:
     try:
         key = API_KEY_FILE.read_text(encoding="utf-8").strip()
     except OSError as e:
-        # Present but unreadable: refusing every request would lock the user out
-        # of their own server with no way back through the UI, so fail open and
-        # say why (the same choice load_settings() makes for a corrupt file).
+        if bound_off_loopback():
+            logging.getLogger(__name__).error(
+                "api_key file unreadable (%s): every /api request is refused "
+                "on %s until it is readable again", e, bind_host())
+            return _UNREADABLE_KEY
         logging.getLogger(__name__).warning(
             "api_key file unreadable (%s): API left unauthenticated", e)
         return ""

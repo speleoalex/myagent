@@ -27,6 +27,18 @@ agents' permissions. `install.sh` without sudo runs it as you (your files, and
 only yours); with sudo it offers a dedicated `myagent` account whose home is
 all the agents can touch. See [INSTALL.md](INSTALL.md#install-modes).
 
+"Who can reach the port" includes a web page you visit, unless the server says
+otherwise: a page can point a name it controls at `127.0.0.1`, and the browser
+then makes requests the page can read, thinking they are its own. That is DNS
+rebinding, and no header distinguishes it from a local request — the `Host`
+name does. So the server answers only the names it was installed under:
+`localhost`, `127.0.0.1`, `::1`, this machine's own name, and whatever you list
+in `MYAGENT_ALLOWED_HOSTS`; anything else gets a `403` (`config.host_allowed`,
+`main.py`). A server bound to every interface (`MYAGENT_HOST=0.0.0.0`) with no
+list accepts any name, because there is no sensible default for it and
+rebinding adds nothing an attacker could not already reach directly: there,
+the API key is the boundary.
+
 Two of the bundled agents hold `shell_exec` and are reachable by delegation —
 **System Administrator** and **Coder** — and Coder is the natural destination
 for an everyday "write me a script" request. That does not add a capability the
@@ -69,7 +81,11 @@ Two consequences are easy to miss:
   agent allowed to schedule tasks for others.
 - **Reading is not confined either.** `file_read` reads every file the server
   user can read, `~/myagent/config/api_key` and the tools' saved settings
-  included. `browse_web` can load pages served by this machine.
+  included. `browse_web` can load pages served by this machine; it opens
+  `http` and `https` only, so the key file itself is not one of them — a page
+  that talks the model into "visiting" `file:///…/config/api_key` gets an
+  error. (`browser` does open `file:` addresses, deliberately: see the table
+  above.)
 
 `http_request` is the exception that is enforced: it refuses to talk to this
 server's own API, under any name and through redirects, so an agent that holds
@@ -251,6 +267,12 @@ Two ways to set it, and they are **not** interchangeable:
 A key containing spaces is rejected: it travels both in a header and in a query
 parameter, and one of the two would silently eat it.
 
+If the key file exists but cannot be read (a `chmod`, a restore with the wrong
+owner), the answer depends on where the server listens: on loopback it fails
+open, with a warning, because refusing every request would lock you out of
+your own machine; bound anywhere else it fails closed and answers `401` to
+everything until the file is readable again.
+
 For anything internet-facing, still prefer an authenticating reverse proxy on
 top. An API key is a lock on a door, not a security perimeter.
 
@@ -290,6 +312,15 @@ The chat opens HTML resources through `viewer.html`, which fetches with the key
 in a header and renders in a sandboxed iframe — the key never enters a URL.
 Image tags do append `?api_key=` (an image cannot read its own URL); those URLs
 are built at render time and never persisted.
+
+The UI itself carries a `Content-Security-Policy` too (`main.py`,
+`_SHELL_CSP`): scripts and styles only from this server, images also `data:`
+and `blob:`, the API of a "MyAgent server" hosted elsewhere over http/https,
+and only this origin or the browser extension may frame it. Nothing in
+`index.html` is inline, so the policy needs no exception — a page that ever
+grows one would have to say so here. `api_key=` in the access log is masked at
+module level, so it is redacted whichever way the process was started
+(`python server/main.py` or `uvicorn server.main:app`).
 
 ## Published web apps
 

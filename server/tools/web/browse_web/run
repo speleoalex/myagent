@@ -98,7 +98,14 @@ function findChromePath() {
 async function browseWeb(url, extract) {
     let browser = null;
     try {
-        new URL(url);
+        // http(s) only. Without this a page that talks the model into
+        // "visit file:///home/<user>/myagent/config/api_key" hands it the key
+        // of the API, and with it the whole server. web_screenshot has the
+        // same check; this tool was missing it.
+        const target = new URL(url);
+        if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+            throw new Error(`only http and https can be opened, not ${target.protocol}`);
+        }
 
         const launchOptions = {
             headless: 'new',

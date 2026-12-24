@@ -204,8 +204,16 @@ systemctl --user edit myagent        # per-user install
 sudo systemctl edit myagent          # service account or root
 # [Service]
 # Environment=MYAGENT_HOST=0.0.0.0
+# Environment=MYAGENT_ALLOWED_HOSTS=pc.lan,myagent.example.com
 systemctl --user restart myagent     # or: sudo systemctl restart myagent
 ```
+
+`MYAGENT_ALLOWED_HOSTS` is the list of names the server answers to. It already
+answers `localhost`, `127.0.0.1`, `::1` and this machine's own name; add
+anything else you open it by, and **always** the name a reverse proxy forwards
+(the browser's `Host` reaches the server unchanged). This is what stops a web
+page from reaching a server on `127.0.0.1` through DNS rebinding — see
+[Security](SECURITY.md). A `403 Unknown Host` in the browser is this check.
 
 On macOS the LaunchAgent is `~/Library/LaunchAgents/com.myagent.agent.plist`
 (logs in `~/Library/Logs/myagent.log`); it too is rewritten on every install,
@@ -472,6 +480,10 @@ Remember that the server must also be reachable from the browser's machine
   **Models**, or the base URLs under **Settings**.
 - **`Address already in use`** — something else has 8888:
   `MYAGENT_PORT=8899 server/.venv/bin/python server/main.py`.
+- **`Unknown Host` (403) in the browser** — you opened the server by a name it
+  does not answer to (a LAN name, or the public name a reverse proxy
+  forwards). Add it to `MYAGENT_ALLOWED_HOSTS`, comma-separated, in the
+  drop-in.
 - **"Installed, but the service is NOT answering"** — `install.sh` does not
   claim success on a service it cannot reach: after starting the unit it polls
   the port for 20 seconds, and when nothing replies it prints the last 20 log

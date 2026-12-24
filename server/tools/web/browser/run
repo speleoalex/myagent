@@ -14,10 +14,12 @@
  * reading it keeps two installations (or two agents, when the state folder
  * differs) from fighting over a fixed port.
  *
- * No public-address guard here, unlike browse_web and web_screenshot: this
- * browser exists to act on the user's own services too (router, NAS, the
- * server itself), and MyAgent is meant to run on its own home, not to be a
- * fence around it.
+ * No public-address guard here, unlike web_screenshot: this browser exists to
+ * act on the user's own services too (router, NAS, the server itself), and
+ * MyAgent is meant to run on its own home, not to be a fence around it. What
+ * it does share with web_screenshot is the protocol: http(s) and file:, never
+ * anything else — file: on purpose, because opening a page from this machine
+ * is what makes it the tool that reads the API key (docs/SECURITY.md).
  */
 
 const puppeteer = require('puppeteer-core');

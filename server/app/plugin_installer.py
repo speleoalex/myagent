@@ -428,16 +428,16 @@ def find_entry(kind: str, package_id: str) -> dict:
     raise InstallError(f"'{package_id}' is not in the catalog")
 
 
-_LOOPBACK = ("127.0.0.1", "localhost", "::1")
-
-
 def exposed_without_key() -> bool:
     """Installing is running someone's code with every secret this server
     holds. That is the feature, but it must not be reachable by whoever can
     reach the port: off loopback, an API key is required. Asked by the install
-    routes and by the agent tool manage_addons."""
-    host = os.environ.get("MYAGENT_HOST", "127.0.0.1")
-    return host not in _LOOPBACK and not config.get_api_key()
+    routes and by the agent tool manage_addons.
+
+    The bind is read through config.bind_host(), not from MYAGENT_HOST alone:
+    `uvicorn server.main:app --host 0.0.0.0` never sets the variable, and this
+    guard then answered "loopback" for a server on the network."""
+    return config.bound_off_loopback() and not config.get_api_key()
 
 
 # --------------------------------------------------------------------------- #

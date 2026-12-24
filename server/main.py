@@ -181,6 +181,69 @@ def _redact_api_key(record: logging.LogRecord) -> bool:
     return True
 
 
+# The access log is a second place the key shows up, because the UI appends it
+# to image and download URLs. The filter is attached HERE, at module level, and
+# not only under __main__: `uvicorn server.main:app` (which the install guard
+# now detects, see config.bind_host) configures the same access logger, and a
+# key in the journal is a key in the journal whichever way the process started.
+logging.getLogger("uvicorn.access").addFilter(_redact_api_key)
+
+
+@app.middleware("http")
+async def require_known_host(request: Request, call_next):
+    """Answer only the names this server was installed under.
+
+    The DNS-rebinding defense (config.host_allowed): a page can resolve its own
+    name to 127.0.0.1, and the browser then sends ``Host: that-name`` — a
+    same-origin request it will happily make and read. Nothing else in the
+    request distinguishes it, so the name is the check. Registered after the
+    key gate on purpose: the last middleware added is the outermost, and an
+    unknown name should not even reach the key comparison."""
+    if not config.host_allowed(request.headers.get("host", "")):
+        return JSONResponse(
+            {"detail": "Unknown Host. Add this server's name to "
+                       "MYAGENT_ALLOWED_HOSTS if it is served behind a proxy."},
+            status_code=403)
+    return await call_next(request)
+
+
+# The UI is static HTML and holds no data, but it keeps the API key in
+# localStorage. One policy for the whole shell, so a future page cannot be the
+# one that forgot it: scripts and styles only from this origin (nothing is
+# inlined in index.html), images also data:/blob: (favicon, previews), the API
+# of a "MyAgent server" hosted elsewhere (Settings) is http/https, and the
+# extension's side panel frames the UI from chrome-extension://.
+_SHELL_CSP = "; ".join((
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "media-src 'self' blob:",
+    "connect-src 'self' http: https:",
+    "frame-src 'self'",
+    "worker-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'self' chrome-extension:",
+))
+
+
+@app.middleware("http")
+async def shell_headers(request: Request, call_next):
+    """Security headers on everything that is not the API.
+
+    ``/api/files`` sets its own CSP (``sandbox allow-scripts``, an opaque
+    origin for generated pages) and must keep it: setdefault, never overwrite,
+    and the API is skipped anyway."""
+    response = await call_next(request)
+    if not request.url.path.startswith("/api/"):
+        response.headers.setdefault("Content-Security-Policy", _SHELL_CSP)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    return response
+
+
 # Compression for everything the server sends: index.html pulls ~2 MB of
 # HTML, CSS and JS on a first load (and again after a release, when the ?v=
 # stamps move), which is ~360 KB gzipped — the largest single saving in the
@@ -595,6 +658,9 @@ if __name__ == "__main__":
         app, host=host, port=port,
         ssl_certfile=ssl_certfile, ssl_keyfile=ssl_keyfile)
     # After Config(): building it is what (re)configures uvicorn's loggers.
+    # Already filtered at module level; repeated here because that
+    # reconfiguration is allowed to drop what was attached before it, and a
+    # filter applied twice only rewrites "api_key=***" with itself.
     logging.getLogger("uvicorn.access").addFilter(_redact_api_key)
     server = uvicorn.Server(uv_config)
     app.state.server = server
