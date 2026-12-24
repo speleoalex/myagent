@@ -958,8 +958,10 @@ function Chat({ args, query }) {
     const maskAlways = modelKnown && caps?.masking === 'always';
     const maskOn = maskAlways || (chat.mask ?? (modelKnown ? caps?.masking === 'on' : null));
     const maskState = maskAlways ? 'Always' : maskOn ? 'On' : maskOn === null ? 'Follows' : 'Off';
-    // Pictures and recordings cannot be masked: they go as they are.
-    const mediaUnmasked = maskOn !== false && chat.attachments.some(attachment => ['image', 'audio'].includes(attachment.kind));
+    // Recordings cannot be masked: they go as they are. A picture is covered
+    // where its text can be read, and is not sent when it cannot: either way
+    // it never leaves as it is, so it raises no warning here.
+    const mediaUnmasked = maskOn !== false && chat.attachments.some(attachment => attachment.kind === 'audio');
     const lastContext = [...chat.messages].reverse().find(message => message.role === 'assistant' && message.context)?.context;
     const visible = chat.messages.filter(message => !message.hidden);
     const masked = maskedByMessage(visible);

@@ -169,7 +169,9 @@ and only while it is on. The tools run in your browser, so the
 
 - **Where it goes.** The picture or the position is handed to the model that
   answers. With a cloud model it leaves the machine: the chat's **+** menu
-  says so.
+  says so. With [masking](PRIVACY.md#pictures) on, the names and the numbers
+  the OCR can read in the picture are covered before it leaves, and a picture
+  that cannot be read is not sent.
 - **What is kept.** Screen captures and photos are saved in the workspace
   under `_resources/`, like every file a tool delivers to the chat, and stay
   there until you delete them. Deleting a chat does not remove them.

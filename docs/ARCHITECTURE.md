@@ -341,6 +341,25 @@ What the user sees, and what each feature does not cover, is in
   password found under its label (`pii_formats.passwords`) joins the secrets
   for the rest of that payload: `Masker.scan`, the first of the two passes,
   collects them.
+- **A picture is covered too**, in the same place and by the same table of
+  placeholders: `privacy.mask_call` reads the pictures of the payload first
+  (`engine/picture_privacy.py`: `data:` URI decoded, tesseract through
+  `engine/ocr.py`, two binarization passes, the words cached by hash of the
+  bytes in `cache/pictures/`), the same sources look for their values in what
+  it read, and `masking.mask` is handed `pictures={url: prepared}`: it walks
+  the messages as usual and each `image_url` part is replaced by
+  `prepared.render(masker.tag)`, which paints the boxes with the placeholder
+  this payload's Masker hands out. So a value on the screen and the same value
+  in the text are one `[NAME_1]`, and the answer comes back restored. Two
+  additions only a picture needs: a tolerant match against the dictionary and
+  the address book (`difflib` over runs of words, the value kept is the
+  dictionary's spelling) and a token shaped like an identifier (12 characters
+  with letters and digits, 16 digits) covered whole, because a misread
+  character makes a real IBAN fail its check digit. A picture that could not be
+  read at all is not sent: the part becomes `masking.NOT_SHOWN` and
+  `mask_call` returns how many were withheld, which the turn carries as
+  `context.pictures_withheld`. `engine/ocr.py` is also what the Desktop channel
+  reads the screen with, so `PLUGIN_API` is 2.
 - **The detectors** (`app/engine/pii_detect.py`), the boxes ticked in
   `privacy.json` (`detectors`; `rules` is masking's own sources 0-2, which
   `privacy.recognizer` leaves empty and without formats when unticked), run

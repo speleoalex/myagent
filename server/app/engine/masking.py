@@ -2,7 +2,10 @@
 
 Pure functions, no I/O: app.engine.privacy decides WHEN to mask and gathers
 WHAT to look for (secrets, the dictionary, the address book); this module finds
-it and swaps it.
+it and swaps it. The one exception is a picture: the object handed in for it
+(app.engine.picture_privacy.Prepared) paints the pixels itself, with the
+placeholder this module's Masker hands out, so the code that reads a picture
+stays out of the code that walks a payload.
 
 Four sources, in order of precedence (a text two of them claim goes to the
 first, and between equals to the longer match; a span already taken is not
@@ -50,6 +53,12 @@ MIN_SECRET = 8
 
 #: The line added to the system prompt of a masked payload, and only there.
 NOTE = "Text like [NAME_1] stands for private data. Copy it unchanged."
+
+#: What the model reads in place of a picture whose text could not be read
+#: (app.engine.picture_privacy): the user asked for masking, and a picture
+#: nobody could cover is the one that must not leave. Outcome first, as every
+#: result a model reads.
+NOT_SHOWN = "Image NOT shown: it could not be masked."
 
 #: A placeholder as models write it back: bracketed in any case, or bare in
 #: upper case (a bare lower-case ``name_1`` is too often a variable).
@@ -270,7 +279,10 @@ class Masker:
                                   if len(v) >= MIN_SECRET)
         return text
 
-    def _placeholder(self, kind: str, value: str, rank: int) -> str:
+    def tag(self, kind: str, value: str, rank: int = 2) -> str:
+        """The placeholder for ``value``, handed out now if it has none. A
+        picture (app.engine.picture_privacy) calls it to write the placeholder
+        over the pixels, and the value counts as masked like one in the text."""
         key = (kind, value)
         if key not in self.forward:
             while self._next in self.reserved:
@@ -280,6 +292,10 @@ class Masker:
             self.forward[key] = f"[{kind}_{n}]"
             self.reverse[(kind, n)] = value
             self.sources[self.forward[key]] = SOURCES[rank]
+        # Recorded on every occurrence, not only on the first: mask() drops
+        # what the tool schemas hold (the whole address book is in there), and
+        # a value that reached the model in a message is still masked.
+        self.found[value] = None
         return self.forward[key]
 
     def text(self, text: str) -> str:
@@ -294,8 +310,7 @@ class Masker:
             return text
         parts, last = [], 0
         for start, end, kind, rank in chosen:
-            parts += [text[last:start], self._placeholder(kind, text[start:end], rank)]
-            self.found[text[start:end]] = None
+            parts += [text[last:start], self.tag(kind, text[start:end], rank)]
             last = end
         parts.append(text[last:])
         return "".join(parts)
@@ -330,16 +345,33 @@ def _arguments(arguments, fn):
     return json.dumps(_each_string(decoded, fn), ensure_ascii=False)
 
 
-def _message(message: dict, fn) -> dict:
+def _part(part, fn, pictures=None, tag=None):
+    """One item of a multimodal content: a text part masked, a picture
+    replaced by the same picture covered (app.engine.picture_privacy hands in
+    objects that render themselves), or, when it could not be covered, a line
+    saying so. ``pictures`` None: this payload carries no pictures to handle,
+    and every part passes as it is."""
+    if not isinstance(part, dict):
+        return part
+    if part.get("type") == "text":
+        return {**part, "text": fn(part.get("text") or "")}
+    if pictures is None or part.get("type") != "image_url":
+        return part
+    url = (part.get("image_url") or {}).get("url") or ""
+    prepared = pictures.get(url)
+    covered = prepared.render(tag) if prepared is not None else None
+    if covered is None:
+        return {"type": "text", "text": NOT_SHOWN}
+    return {**part, "image_url": {**(part.get("image_url") or {}), "url": covered}}
+
+
+def _message(message: dict, fn, pictures=None, tag=None) -> dict:
     out = dict(message)
     content = out.get("content")
     if isinstance(content, str):
         out["content"] = fn(content)
     elif isinstance(content, list):
-        out["content"] = [
-            {**part, "text": fn(part.get("text") or "")}
-            if isinstance(part, dict) and part.get("type") == "text" else part
-            for part in content]
+        out["content"] = [_part(part, fn, pictures, tag) for part in content]
     if out.get("tool_calls"):
         calls = []
         for call in out["tool_calls"]:
@@ -382,16 +414,31 @@ def _with_note(messages: list[dict]) -> list[dict]:
 
 
 def mask(messages: list[dict], tools: list[dict] | None,
-         recognizer: Recognizer, detected=()) -> tuple[list[dict], list[dict] | None, "Unmasker"]:
+         recognizer: Recognizer, detected=(),
+         pictures: dict | None = None,
+         extra_texts=()) -> tuple[list[dict], list[dict] | None, "Unmasker"]:
     """``(messages, tools, unmasker)``: copies with the private data replaced,
     and what puts it back into the answer. The inputs are never touched: they
-    are the turn's own history and the registry's cached definitions."""
+    are the turn's own history and the registry's cached definitions.
+
+    ``pictures``: when the payload holds pictures, ``{url: prepared}``, where
+    a ``prepared`` renders itself with the placeholder this payload's Masker
+    hands out (``tag``), or None when it could not be written. A URL missing
+    from it is a picture that could not be covered: it is replaced by
+    :data:`NOT_SHOWN`, not sent. ``extra_texts``: text the payload carries
+    without it being in the messages, the words read in a picture.
+    """
     masker = Masker(recognizer, detected)
     # Two passes: every number already written anywhere is reserved before
     # the first one is handed out, every password found before the first
     # text is masked.
     for m in messages:
         _message(m, masker.scan)
+    # What a picture says is part of the payload too: a placeholder already
+    # printed on a screen must not be handed out again, and a password written
+    # there under its label is a password here as well.
+    for text in extra_texts:
+        masker.scan(text)
     _enums(tools or [], masker.scan)
     # The schemas first, so their numbers stay the same from one call to the
     # next (they come first in the prompt: a provider's cache keeps them).
@@ -399,7 +446,7 @@ def mask(messages: list[dict], tools: list[dict] | None,
     # What the schemas hold is not the conversation's: the whole address book
     # sits in notify_user's enum, on every call.
     masker.found.clear()
-    out = [_message(m, masker.text) for m in messages]
+    out = [_message(m, masker.text, pictures, masker.tag) for m in messages]
     return _with_note(out), out_tools, Unmasker(masker.reverse, masker.found)
 
 

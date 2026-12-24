@@ -6,7 +6,10 @@ Two features, one shared piece:
   placeholders on its way to a model whose ``ModelConfig.masking`` (or the
   chat's shield) says so, and put back in the answer. Only the wire changes:
   sessions, memory, logs and tools keep the real values. The finding and the
-  swapping are app.engine.masking; this module decides and gathers.
+  swapping are app.engine.masking; this module decides and gathers. A picture
+  is covered too: its text is read (app.engine.picture_privacy), the same
+  sources look for their values in it, and a picture nobody could read does
+  not leave at all.
 * the temporary chat: a web chat that, when it ends, leaves nothing on disk.
 
 The shared piece is the TURN'S CHOICE, a ContextVar like ``_OPERATOR`` in
@@ -28,7 +31,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 
 from app import config
-from app.engine import masking, pii_detect, pii_ner
+from app.engine import masking, pii_detect, pii_ner, picture_privacy
 from app.locality import model_in_cloud
 from app.models import ModelConfig
 from app.storage.sessions import read_json, write_json
@@ -174,10 +177,15 @@ def _check_detectors(data: dict) -> None:
 
 def save(data: dict) -> dict:
     """The user's settings. Proposals and ignored values are the server's:
-    kept as stored, changed only through ``resolve``."""
+    kept as stored, changed only through ``resolve``. A request that does not
+    name the detectors keeps the ones stored: the page always sends the list,
+    and a partial write must not switch the rules and the dictionary off."""
+    detectors = data.get("detectors")
+    if not isinstance(detectors, list):
+        detectors = load()["detectors"]
     out = {"contacts": bool(data.get("contacts", True)),
            "dictionary": [check_entry(e) for e in data.get("dictionary") or []],
-           "detectors": list(dict.fromkeys(map(str, data.get("detectors") or []))),
+           "detectors": list(dict.fromkeys(map(str, detectors))),
            "detector_model": str(data.get("detector_model") or ""),
            "unload_idle": bool(data.get("unload_idle")),
            "places": bool(data.get("places"))}
@@ -309,6 +317,18 @@ def _connectors() -> dict:
 _cache: tuple[tuple, masking.Recognizer] | None = None
 
 
+def _entries(settings: dict) -> list[tuple[str, str]]:
+    """The dictionary and the address book as they are written: what the text
+    path compiles into patterns, and what a picture is compared with
+    tolerantly (app.engine.picture_privacy)."""
+    entries = [(e["text"], e["kind"]) for e in settings["dictionary"]]
+    if settings["contacts"]:
+        plugin = _connectors()
+        entries += [(name, "NAME") for name in plugin.get("names") or [] if name]
+        entries += [(phone, "PHONE") for phone in plugin.get("phones") or [] if phone]
+    return entries
+
+
 def recognizer(settings: dict | None = None) -> masking.Recognizer:
     """What to look for now. Rebuilt only when a source changed: the sources
     are read on every masked call, the patterns compiled once per change."""
@@ -317,13 +337,8 @@ def recognizer(settings: dict | None = None) -> masking.Recognizer:
     if RULES not in settings["detectors"]:
         # Unticked: what the detectors find is all that is masked.
         return masking.Recognizer([], [], formats=False)
-    entries = [(e["text"], e["kind"]) for e in settings["dictionary"]]
-    ids: list[str] = []
-    if settings["contacts"]:
-        plugin = _connectors()
-        entries += [(name, "NAME") for name in plugin.get("names") or [] if name]
-        entries += [(phone, "PHONE") for phone in plugin.get("phones") or [] if phone]
-        ids = [i for i in plugin.get("ids") or [] if i]
+    entries = _entries(settings)
+    ids = [i for i in _connectors().get("ids") or [] if i] if settings["contacts"] else []
     secrets = _secrets()
     key = (tuple(secrets), tuple(entries), tuple(ids))
     if _cache is None or _cache[0] != key:
@@ -340,12 +355,12 @@ def _detector_model(settings: dict) -> ModelConfig | None:
     return ModelConfig(**model)
 
 
-async def _detect(settings: dict, messages: list[dict]):
+async def _detect(settings: dict, messages: list[dict], extra_texts=()):
     detectors = [d for d in settings["detectors"] if d != RULES]
     if not detectors:
         return [], [], False
     return await pii_detect.find(messages, detectors, settings["places"],
-                                 _detector_model(settings))
+                                 _detector_model(settings), extra_texts)
 
 
 # ------------------------------------------------------------------ the wire
@@ -353,15 +368,41 @@ async def _detect(settings: dict, messages: list[dict]):
 async def mask_call(model_config, messages: list[dict], tools: list[dict] | None):
     """``None`` when this call goes out as it is (nothing read, nothing
     scanned: with masking off a call is byte for byte what it was), else
-    ``(messages, tools, unmasker, degraded)``: ``degraded`` when the chosen
-    detector could not read the whole payload."""
+    ``(messages, tools, unmasker, degraded, withheld)``: ``degraded`` when the
+    chosen detector could not read the whole payload, ``withheld`` how many
+    pictures could not be covered and were not sent."""
     if not masks(model_config):
         return None
     settings = load()
-    detected, fresh, degraded = await _detect(settings, messages)
+    # The pictures before the text: what they say is read by the same
+    # detectors, and a name read on a screen is a name to mask everywhere.
+    urls = picture_privacy.urls(messages)
+    # Two pictures at a time: each already runs its two thresholds together,
+    # and tesseract is a process per pass. Reading ten at once would take the
+    # machine for nothing: the next chunk starts as soon as one is done.
+    readings: list = []
+    for start in range(0, len(urls), 2):
+        readings += await asyncio.gather(*(picture_privacy.read(url)
+                                           for url in urls[start:start + 2]))
+    said = [reading.text for reading in readings if reading is not None and reading.text]
+    detected, fresh, degraded = await _detect(settings, messages, said)
     if fresh and not temporary():
         await asyncio.to_thread(suggest, fresh)
-    return (*masking.mask(messages, tools, recognizer(settings), detected), degraded)
+    found = recognizer(settings)
+    pictures, withheld = None, 0
+    if urls:
+        entries = _entries(settings) if RULES in settings["detectors"] else []
+        pictures = {}
+        for url, reading in zip(urls, readings):
+            if reading is None:
+                withheld += 1        # nothing read it, so it does not leave
+                continue
+            pictures[url] = picture_privacy.covers(reading, found, entries, detected)
+    # In a thread: painting the boxes is CPU work, and a picture of a few
+    # megapixels would hold the event loop for the time it takes to draw it.
+    sent = await asyncio.to_thread(masking.mask, messages, tools, found, detected,
+                                   pictures, said)
+    return (*sent, degraded, withheld)
 
 
 async def preview(text: str) -> dict:

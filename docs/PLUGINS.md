@@ -94,6 +94,7 @@ unnecessary. What the connectors plugin uses:
 | `app.engine.executor.AgentExecutor` | build an executor for an agent |
 | `app.models.ChatRequest` | the validated turn request |
 | `app.engine.device_tools.DeviceTools` | the tools a device offers, and how a call reaches it |
+| `app.engine.ocr.lines` / `ocr.plain` | the words tesseract reads in a picture, with their boxes: the Desktop channel finds the text to click with them, and the privacy masking covers the names a picture carries with the same run |
 
 A plugin can also be *read* by a core tool through its `app.state` key, which is
 how `notify_user` turns *"message Alessandro on Telegram"* into a chat id: the

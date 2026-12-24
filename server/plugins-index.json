@@ -11,7 +11,7 @@
         "en": "Talk to your agents from Telegram, by e-mail or through a voice satellite, and give them the tools of your devices.",
         "it": "Parla con i tuoi agenti da Telegram, via e-mail o da un satellite vocale, e dai loro gli strumenti dei tuoi dispositivi."
       },
-      "version": "1.1.0",
+      "version": "1.2.0",
       "repo": "speleoalex/myagent",
       "ref": "main",
       "subdir": "connectors/plugin"

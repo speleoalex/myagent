@@ -289,6 +289,9 @@ class LLMProvider:
     # out as it was. The chat greys them out and counts them.
     last_masked: tuple[str, ...] = ()
     last_mask_degraded: bool = False
+    # Pictures the last call did not send because they could not be covered
+    # (no tesseract, a picture out of reach): the chat says how many.
+    last_pictures_withheld: int = 0
 
     @staticmethod
     def _sanitize_messages(messages: list[dict]) -> list[dict]:
@@ -819,15 +822,17 @@ class LLMProvider:
         masked = await privacy.mask_call(self.config, messages, tools)
         self.last_masked = ()
         self.last_mask_degraded = False
+        self.last_pictures_withheld = 0
         if masked is None:
             async with aclosing(self._stream(messages, tools, temperature)) as chunks:
                 async for chunk in chunks:
                     yield chunk
             return
-        messages, tools, unmasker, degraded = masked
+        messages, tools, unmasker, degraded, withheld = masked
         # A detector that did not answer: the call left with the rules and
         # the dictionary only, and the chat says so under the reply.
         self.last_mask_degraded = degraded
+        self.last_pictures_withheld = withheld
         try:
             async with aclosing(self._stream(messages, tools, temperature)) as chunks:
                 async for chunk in chunks:

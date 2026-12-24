@@ -61,10 +61,10 @@ import logging
 import re
 import shutil
 import time
-import unicodedata
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
+from app.engine import ocr
 from myagent_connectors.channels import rfb
 from myagent_connectors.channels.base import Unreachable
 from myagent_connectors.channels.remote_device import DeviceConnector
@@ -176,7 +176,6 @@ DETOUR, DETOUR_WAIT = 60, 0.5
 # At 140 the border of a small button sticks to its text ("Prugnal"); 120
 # alone loses other labels (KolourPaint).
 OCR_ZOOM_BELOW, OCR_THRESHOLDS = 2500, (140, 120)
-OCR_TIMEOUT = 30.0
 
 
 class Refused(Exception):
@@ -280,8 +279,7 @@ def _grid(image):
 def _words(text: str) -> list[str]:
     """Lower case, no accents, no punctuation: the screen and the model write
     the same label differently ("Editor’s Choice", "Search…")."""
-    plain = "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
-    return [w for w in (re.sub(r"[\W_]", "", w) for w in plain.split()) if w]
+    return [word for word in (ocr.plain(part) for part in text.split()) if word]
 
 
 async def _find(image, target: str) -> tuple[list[tuple[int, int]], list[tuple[str, tuple[int, int]]]]:
@@ -295,7 +293,7 @@ async def _find(image, target: str) -> tuple[list[tuple[int, int]], list[tuple[s
     alike: dict[str, tuple[float, tuple[int, int]]] = {}
     for threshold in OCR_THRESHOLDS:
         found: list[list[tuple[int, int]]] = [[] for _ in phrases]
-        for words in (await _lines(grey.point(lambda v: 255 if v > threshold else 0))).values():
+        for words in await _lines(grey.point(lambda v: 255 if v > threshold else 0)):
             for size in {len(phrase) for phrase in phrases if phrase}:
                 for i in range(len(words) - size + 1):
                     run = words[i:i + size]
@@ -322,26 +320,23 @@ async def _find(image, target: str) -> tuple[list[tuple[int, int]], list[tuple[s
     return [], [(text, middle) for text, (_, middle) in best]
 
 
-async def _lines(page) -> dict[tuple, list]:
-    """The words tesseract reads on ``page``, by line of text: each one with
-    its left, top, width and height."""
-    png = io.BytesIO()
-    page.save(png, "PNG")
-    proc = await asyncio.create_subprocess_exec(
-        "tesseract", "stdin", "stdout", "--psm", "11", "tsv",
-        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+async def _lines(page) -> list[list[tuple[str, int, int, int, int]]]:
+    """The words tesseract reads on ``page``, by line of text: each one
+    normalized by :func:`ocr.plain` (the screen and the model write a label
+    differently), with its left, top, width and height. The run itself, its
+    ``--psm`` and its timeout are app.engine.ocr's: the privacy masking reads
+    pictures with the same recipe."""
     try:
-        out, _ = await asyncio.wait_for(proc.communicate(png.getvalue()), OCR_TIMEOUT)
-    except asyncio.TimeoutError:
-        proc.kill()
-        await proc.wait()
-        raise Refused(f"reading the screen took over {OCR_TIMEOUT:.0f} s: use x, y")
-    lines: dict[tuple, list] = {}
-    for row in out.decode("utf-8", "replace").splitlines()[1:]:
-        cells = row.split("\t")
-        words = _words(cells[11]) if len(cells) == 12 else []
-        if words:  # keyed by block, paragraph, line
-            lines.setdefault(tuple(cells[2:5]), []).append((words[0], *map(int, cells[6:10])))
+        found = await ocr.lines(page)
+    except ocr.Unreadable as e:
+        raise Refused(f"{e}: use x, y")
+    lines = []
+    for line in found:
+        words = [(ocr.plain(word.text), word.left, word.top, word.width, word.height)
+                 for word in line]
+        words = [word for word in words if word[0]]     # a dash, a lone bracket
+        if words:
+            lines.append(words)
     return lines
 
 

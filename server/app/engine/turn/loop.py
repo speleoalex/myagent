@@ -465,6 +465,7 @@ class Loop:
         unbacked = traced_unbacked_files(turn, final_text)
         if unbacked:
             trace_out["unbacked_files"] = unbacked
+        withheld = getattr(self.provider, "last_pictures_withheld", 0)
 
         response = ChatResponse(
             reply=final_text,
@@ -475,11 +476,15 @@ class Loop:
             trace=trace_out,
             # "masked": the private values of the last call (app.engine.
             # privacy), greyed out in the chat and counted under the reply;
-            # "mask_degraded": its detector could not read it all.
+            # "mask_degraded": its detector could not read it all;
+            # "pictures_withheld": how many pictures could not be covered and
+            # were not sent. Read leniently: a provider double in a test
+            # carries neither the flag nor the count.
             context=({**turn.ctx_state, "peak_used": turn.ctx_peak, "demoted": turn.ctx_demoted,
                       **({"masked": list(self.provider.last_masked)}
                          if self.provider.last_masked else {}),
-                      **({"mask_degraded": True} if self.provider.last_mask_degraded else {})}
+                      **({"mask_degraded": True} if self.provider.last_mask_degraded else {}),
+                      **({"pictures_withheld": withheld} if withheld else {})}
                      if turn.ctx_state else None),
         )
         yield {"type": "done", "data": response.model_dump()}

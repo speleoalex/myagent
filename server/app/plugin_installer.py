@@ -53,8 +53,10 @@ log = logging.getLogger("myagent.plugin_installer")
 # What the core promises to plugins (docs/PLUGINS.md, "What a plugin may import
 # from the core"). Bumped when that surface changes incompatibly; a manifest
 # asking for a newer one (``requires_api``) is refused with "update MyAgent
-# first" instead of being installed to fail at import.
-PLUGIN_API = 1
+# first" instead of being installed to fail at import. 2: app.engine.ocr, which
+# the Desktop channel reads the screen with (the privacy masking reads
+# pictures with the same run).
+PLUGIN_API = 2
 
 PLUGIN_MANIFEST = "plugin.json"
 PROVENANCE_FILE = ".installed.json"

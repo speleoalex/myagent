@@ -562,15 +562,20 @@ if ! "$VENV/bin/python" -c "import numpy" >/dev/null 2>&1; then
 fi
 
 # onnxruntime + pillow: what remove_background (images/) runs its segmentation
-# network and compositing with. Same rule as numpy — a few tens of MB of wheels
-# that only complete OUR install, so they are installed, not offered; the model
-# they load is the 178 MB fetch and THAT is offered below. Non-fatal: without
-# them the tool alone says what is missing, the rest of the app is unaffected.
+# network and compositing with, and what paints the boxes over the names read in
+# a picture before a masked call sends it (server/app/engine/picture_privacy.py).
+# Same rule as numpy — a few tens of MB of wheels that only complete OUR
+# install, so they are installed, not offered; the model they load is the
+# 178 MB fetch and THAT is offered below. Non-fatal: without them the tool
+# alone says what is missing, the rest of the app is unaffected, and a masked
+# chat sends no picture at all rather than an uncovered one.
 if ! "$VENV/bin/python" -c "import onnxruntime, PIL" >/dev/null 2>&1; then
-    echo "  Installing onnxruntime + pillow (background removal in images)..."
+    echo "  Installing onnxruntime + pillow (background removal in images, and the"
+    echo "  boxes over the pictures of a masked chat)..."
     if ! "$VENV/bin/pip" install -q onnxruntime pillow; then
         echo "  onnxruntime/pillow could not be installed — remove_background stays"
-        echo "  disabled. Retry: $VENV/bin/pip install onnxruntime pillow"
+        echo "  disabled, and a masked chat sends no pictures."
+        echo "  Retry: $VENV/bin/pip install onnxruntime pillow"
     fi
 fi
 
@@ -1158,6 +1163,15 @@ if has pdftotext; then echo "  [ok] PDF text + search    (poppler-utils)"
 else echo "  [--] PDF text + search    (install poppler-utils)"; fi
 if has tesseract; then echo "  [ok] OCR                  (tesseract)"
 else echo "  [--] OCR                  (install tesseract)"; fi
+# A masked chat covers the names it reads in a picture: tesseract reads them,
+# Pillow paints over them. Without either, the picture is not sent (the chat
+# says so under the reply), never sent uncovered.
+if has tesseract && "$VENV/bin/python" -c "import PIL" >/dev/null 2>&1; then
+    echo "  [ok] picture masking      (tesseract + Pillow)"
+else
+    echo "  [--] picture masking      (needs tesseract and Pillow: a masked chat"
+    echo "                             sends no pictures without them)"
+fi
 if has pandoc; then echo "  [ok] document conversion  (pandoc)"
 else echo "  [--] document conversion  (install pandoc)"; fi
 if has ffmpeg; then echo "  [ok] audio transcription  (ffmpeg)"

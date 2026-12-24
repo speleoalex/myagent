@@ -123,8 +123,12 @@ def _cut(paragraph: str):
 
 def pieces(messages: list[dict]) -> list[str]:
     """The payload's text in paragraphs of at most PIECE_CHARS, each once."""
+    return _pieces_of(_texts(messages))
+
+
+def _pieces_of(texts) -> list[str]:
     out: dict[str, None] = {}
-    for text in _texts(messages):
+    for text in texts:
         for paragraph in _PARAGRAPH.split(text):
             for piece in _cut(paragraph):
                 piece = piece.strip()
@@ -214,13 +218,16 @@ def accept(value: str, kind: str, text: str = "") -> bool:
 
 # ------------------------------------------------------------------- find
 
-async def find(messages: list[dict], detectors: list[str], places: bool, model=None):
+async def find(messages: list[dict], detectors: list[str], places: bool, model=None,
+               extra_texts=()):
     """``(found, fresh, degraded)``: the (value, kind) pairs in this payload,
     those among them seen in text read for the first time (the proposals
     for the dictionary), and whether a detector could not read it all.
     ``model``: the local model of the "llm" detector, None if it is not
-    local anymore."""
-    texts = pieces(messages)
+    local anymore. ``extra_texts``: text a turn brings without it being in the
+    payload, the words read in a picture (app.engine.privacy): a name found
+    there is masked in the picture and in the messages alike."""
+    texts = _pieces_of((*_texts(messages), *extra_texts))
     found: dict[str, str] = {}
     fresh: dict[str, str] = {}
     degraded = False

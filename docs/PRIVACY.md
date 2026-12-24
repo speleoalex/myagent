@@ -182,15 +182,72 @@ Tool names and descriptions are your configuration and stay as they are.
   message and in the answer, and the answer says how many: *N private values
   masked for the model*. They are the values of that turn: masked in what
   was sent, or put back into the answer. A name that is only in the
-  address book, and not in the conversation, is not counted.
+  address book, and not in the conversation, is not counted. A value read in
+  a picture is one of them too, and a picture that could not be covered is
+  named under the answer: *N pictures not sent*.
 - With the [debug trace](CONFIGURATION.md#debug-trace) on, `api.log.md`
   records each call as it left and the reply as it arrived, placeholders
   included.
 
+### Pictures
+
+A picture is covered too, when it goes to a model that masks. Its text is read
+on the server with tesseract (the OCR that reads a picture as a file, and the
+one the [Desktop channel](TOOLS.md) clicks with), the same sources look for
+their values in what it read, and a box is painted over each one with the
+placeholder it earned:
+
+- the picture leaves with a box saying `[NAME_1]` in place of the pixels, so a
+  model can answer *the message from [NAME_1]*, and the answer, the chat and a
+  tool call get the real value back;
+- the same value written in the text and on the screen gets one placeholder,
+  not two;
+- a name the OCR read a little differently (`Mato Ross` for `Mario Rossi`) is
+  still found, and comes back with the dictionary's spelling;
+- a token shaped like an identifier (12 characters with letters and digits, or
+  16 digits) is covered whole. A misread character makes a real IBAN fail its
+  check digit, and that is no reason to let it out.
+
+It is the same decision as the text: the model's *Privacy masking*, or the
+chat's shield. It reaches every picture of the payload, the screenshots a tool
+takes included.
+
+What it costs: one OCR pass the first time a picture is sent, about 0.5 to 0.8
+seconds for a screen on a laptop (two to three times that on a Jetson Orin), and
+two passes of it, so up to twice as much. The words read are kept for 7 days in
+`~/myagent/cache/pictures`, one file per picture, mode 0600, holding the text
+of the picture as the OCR read it; with them the boxes are redrawn in a few
+hundredths of a second a call. Placeholder numbers are not cached: they belong
+to one payload and change with it.
+
+How much it covers was measured on three browser screenshots: of 31 values the
+OCR could read before masking, none is readable after. The gap is in what it
+reads: names inside a long sentence, a small mail in a dense panel, and above
+all a photographed screen, where below about three quarters of the original
+size the OCR finds nothing to cover and the picture leaves as it was. That is
+the limit to know about.
+
+**A picture whose text nobody can read is not sent.** No tesseract, no Pillow,
+a link instead of the bytes, a reading that timed out: the model reads `Image
+NOT shown: it could not be masked.` where the picture was, and the chat says
+how many pictures were not sent. Sending it uncovered would be the one thing
+the setting exists to prevent.
+
+### What the pictures do not cover
+
+- handwriting, a face, a logo, a QR code or a barcode;
+- text too small, too stylised, rotated or curved, or in a language whose
+  tesseract pack is not installed (`install.sh` says which are);
+- a phone number written with a wrong digit: the formats need their shape, and
+  a phone number is too short to be caught as an identifier;
+- a name that is neither in the dictionary nor in the address book, when no
+  detector is ticked.
+
 ### What masking does not protect
 
-- **Pictures and audio** cannot be masked: they reach the model as they are.
-  The chat warns you when you attach one.
+- **Audio** cannot be masked: a recording reaches the model as it is, and the
+  chat warns you when you attach one. A picture is covered as far as the OCR
+  reads it, and is not sent at all when it cannot be.
 - **What tools do.** A tool receives the real values, because it has to work:
   the query of a web search, an HTTP request, a cloud MCP server all see the
   real data. Masking protects what the *model* reads.
