@@ -595,6 +595,20 @@ if ! "$VENV/bin/python" -c "import pillow_heif" >/dev/null 2>&1; then
     fi
 fi
 
+# OpenCV: the faces in a picture, covered like the names when the switch is on
+# (engine/face_detect.py drives YuNet, whose model ships with the app). ~50 MB,
+# and the switch is OFF by default, so this is best-effort as well: a platform
+# without a wheel keeps every other picture covered, leaves the faces off, and
+# Settings -> Diagnostics installs it later with a button.
+if ! "$VENV/bin/python" -c "import cv2" >/dev/null 2>&1; then
+    echo "  Installing OpenCV (faces in a picture, covered when the switch is on)..."
+    if ! "$VENV/bin/pip" install -q opencv-python-headless; then
+        echo "  OpenCV could not be installed — faces stay off in the settings, and"
+        echo "  every other picture is covered as before."
+        echo "  Retry: $VENV/bin/pip install opencv-python-headless"
+    fi
+fi
+
 # tokenizers: with onnxruntime and numpy, what rizzo-pii runs on (the privacy
 # masking's in-process detector, server/app/engine/pii_ner.py). Same rule: a
 # few MB that complete OUR install; the model is the download, offered below.
@@ -1189,14 +1203,13 @@ else
     echo "                             sends no pictures without them)"
 fi
 # The faces in a picture (engine/face_detect.py, covered like the names when
-# the switch is on). NOT installed here: OpenCV is ~50 MB and the switch is off
-# by default, so this is the one optional piece the settings offer with a
-# button (Settings -> Diagnostics -> Libraries). The model ships with the app.
+# the switch is on). OpenCV is installed above, best-effort; the model ships
+# with the app. Without it the switch's default stands and nothing is lost.
 if "$VENV/bin/python" -c "import cv2" >/dev/null 2>&1; then
     echo "  [ok] face masking        (OpenCV + YuNet)"
 else
-    echo "  [--] face masking        (off in the settings; install OpenCV from"
-    echo "                             Settings -> Diagnostics to switch it on)"
+    echo "  [--] face masking        (off in the settings; Settings -> Diagnostics"
+    echo "                             installs OpenCV to switch it on)"
 fi
 if has pandoc; then echo "  [ok] document conversion  (pandoc)"
 else echo "  [--] document conversion  (install pandoc)"; fi

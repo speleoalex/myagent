@@ -17,6 +17,8 @@ httpx>=0.27.0
 #                   # like the names when the switch is on. The model ships with
 #                   # the app (server/models/yunet.onnx, 230 KB); with the switch
 #                   # on and this missing, a masked chat sends no picture.
+#                   # ~50 MB: installed best-effort by install.sh, and the switch
+#                   # is off by default, so one could simply not use it.
 #   fastembed       # optional IN-PROCESS embeddings for that index: no endpoint
 #                   # and nothing to register. 8 packages, no torch — against 82
 #                   # (15 of them nvidia wheels) for sentence-transformers.

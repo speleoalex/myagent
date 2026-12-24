@@ -244,11 +244,13 @@ row of grey boxes.
 
 The detector is YuNet through OpenCV, with the model shipped with the app
 (`server/models/yunet.onnx`, 230 KB, MIT): nothing is downloaded while it runs,
-so a face is covered with no network at all. OpenCV is the optional piece, and
-`Settings → Diagnostics → Libraries` installs it (about 50 MB). This is the one
-promise the server keeps only with it in place: with the switch on and no
-OpenCV, a picture is **not sent**, exactly like one whose text cannot be read,
-and the Try box says so before you send anything.
+so a face is covered with no network at all. OpenCV is the optional piece:
+`install.sh` installs it best-effort (about 50 MB, and the switch is off by
+default), and `Settings → Diagnostics → Libraries` installs it afterwards for
+an install made another way. This is the one promise the server keeps only
+with it in place: with the switch on and no OpenCV, a picture is **not sent**,
+exactly like one whose text cannot be read, and the Try box says so before you
+send anything.
 
 A face is found by a detector, not read: a profile in shadow, a face too small
 in a group photo or turned away can be missed, and what the detector misses is
