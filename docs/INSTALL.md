@@ -215,6 +215,14 @@ anything else you open it by, and **always** the name a reverse proxy forwards
 page from reaching a server on `127.0.0.1` through DNS rebinding — see
 [Security](SECURITY.md). A `403 Unknown Host` in the browser is this check.
 
+An instance reachable under many names — several proxies, a LAN address, a VPN
+address — writes `MYAGENT_ALLOWED_HOSTS=*` and stops thinking about it: the
+check is then off, and the API key is the boundary, which is what an install on
+`0.0.0.0` with no list does anyway. Listing names is worth it only where they
+are few and stable. Note that a server bound to ONE address (`MYAGENT_HOST=`
+an IP) answers to that address and to the names above, so a domain proxied to
+it belongs in the list.
+
 On macOS the LaunchAgent is `~/Library/LaunchAgents/com.myagent.agent.plist`
 (logs in `~/Library/Logs/myagent.log`); it too is rewritten on every install,
 so set overrides by re-running `install.sh` with the environment you want.

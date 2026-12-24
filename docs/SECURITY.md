@@ -37,7 +37,10 @@ in `MYAGENT_ALLOWED_HOSTS`; anything else gets a `403` (`config.host_allowed`,
 `main.py`). A server bound to every interface (`MYAGENT_HOST=0.0.0.0`) with no
 list accepts any name, because there is no sensible default for it and
 rebinding adds nothing an attacker could not already reach directly: there,
-the API key is the boundary.
+the API key is the boundary. That is also what `MYAGENT_ALLOWED_HOSTS=*` says
+explicitly — the right setting for an instance reachable under many names
+(several proxies, a LAN address, a VPN address), where listing them would only
+be a list to keep in step with DNS.
 
 Two of the bundled agents hold `shell_exec` and are reachable by delegation —
 **System Administrator** and **Coder** — and Coder is the natural destination
