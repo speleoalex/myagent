@@ -417,3 +417,27 @@ async def preview(text: str) -> dict:
     masker.scan(text)
     return {"text": masker.text(text), "count": len(masker.reverse),
             "sources": masker.sources, "ms": took, "degraded": degraded}
+
+
+async def picture_preview(data: str) -> dict:
+    """The same Try box for a PICTURE: the copy a model that masks would
+    receive, with the values written in it covered, and how many. Nothing is
+    stored, not the picture and not what was read in it (``store=False``): it
+    is looked at once, and the placeholders belong to this one look, so their
+    numbers are not the numbers of any chat. Raises ValueError when this server
+    cannot read the picture at all (the chat would not send it either)."""
+    settings = load()
+    reading = await picture_privacy.read(data, store=False)
+    if reading is None:
+        raise ValueError("this server cannot read the picture: it needs tesseract "
+                         "and Pillow, and a picture a masked chat would send")
+    detected, _fresh, degraded = await _detect(settings, [], [reading.text])
+    found = recognizer(settings)
+    entries = _entries(settings) if RULES in settings["detectors"] else []
+    prepared = picture_privacy.covers(reading, found, entries, detected)
+    masker = masking.Masker(found, detected)
+    masker.scan(reading.text)
+    image = prepared.render(masker.tag)
+    if image is None:
+        raise ValueError("the picture could not be covered")
+    return {"image": image, "count": len(masker.reverse), "degraded": degraded}

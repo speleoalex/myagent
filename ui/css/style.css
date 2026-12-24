@@ -1770,6 +1770,36 @@ details.page-section[open] > summary::before {
     border-radius: 6px;
     object-fit: cover;
 }
+/* The picture, and in its corner the way to see the copy a masked model gets. */
+.msg-attachment-wrap {
+    position: relative;
+    display: inline-block;
+    line-height: 0;
+}
+.msg-attachment-see {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    padding: 1px 5px;
+    border: 0;
+    border-radius: 5px;
+    color: #fff;
+    background: rgba(20, 28, 38, 0.66);
+    line-height: 1.1;
+}
+.msg-attachment-see:hover,
+.msg-attachment-see:focus-visible {
+    background: rgba(20, 28, 38, 0.9);
+}
+.masked-picture {
+    max-width: min(92vw, 1100px);
+}
+.masked-picture-img {
+    display: block;
+    max-width: 100%;
+    max-height: 70vh;
+    border-radius: 6px;
+}
 .msg-audio {
     width: 260px;
     max-width: 100%;

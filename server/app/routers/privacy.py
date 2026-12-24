@@ -109,3 +109,19 @@ async def preview(body: PreviewRequest) -> dict:
     """What ``text`` looks like on its way to a model that masks: the way to
     trust the dictionary and the detectors without switching the debug trace on."""
     return await privacy.preview(body.text)
+
+
+class PictureRequest(BaseModel):
+    #: A data: URI, the shape an attached picture has. Nothing is stored: the
+    #: covered copy exists for as long as the window that asked for it.
+    data: str = Field(max_length=40_000_000)
+
+
+@router.post("/picture")
+async def picture(body: PictureRequest) -> dict:
+    """The same Try box for a picture: the copy a model that masks would
+    receive, with the private data written in it covered."""
+    try:
+        return await privacy.picture_preview(body.data)
+    except ValueError as e:
+        raise HTTPException(400, str(e))

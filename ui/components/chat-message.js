@@ -522,7 +522,13 @@ function UserMessage({ msg, skills, canEdit, followed, onEdit, masked }) {
     return html`<div class="msg msg-user">
         ${msg.attachments.length > 0 && html`<div class="d-flex flex-wrap gap-2 mb-1">
             ${msg.attachments.map((attachment, index) => attachment.kind === 'image'
-                ? html`<img key=${index} class="msg-attachment" src=${attachment.data} alt=${attachment.name} />`
+                ? html`<span key=${index} class="msg-attachment-wrap">
+                    <img class="msg-attachment" src=${attachment.data} alt=${attachment.name} />
+                    ${attachment.data && html`<button type="button" class="btn btn-sm msg-attachment-see"
+                        title=${i18n('chat.showMasked')} aria-label=${i18n('chat.showMasked')}
+                        onClick=${() => showMaskedPicture(attachment.data, attachment.name)}>
+                        <i class="bi bi-incognito"></i></button>`}
+                </span>`
                 : attachment.kind === 'audio' && attachment.data
                 ? html`<audio key=${index} class="msg-audio" controls preload="none" src=${attachment.data} aria-label=${attachment.name}></audio>`
                 : html`<span key=${index} class="badge text-bg-secondary"><i class="bi bi-file-earmark-text"></i> ${attachment.name}</span>`)}

@@ -200,10 +200,14 @@ def urls(messages: list[dict]) -> list[str]:
     return list(found)
 
 
-async def read(url: str) -> Reading | None:
+async def read(url: str, store: bool = True) -> Reading | None:
     """The picture decoded and read, or None when it cannot be: no tesseract,
     no Pillow, a broken ``data:`` URI, a reading that timed out. The caller
-    does not send a picture it could not read (privacy.mask_call)."""
+    does not send a picture it could not read (privacy.mask_call).
+
+    ``store`` keeps the reading on disk for the next turn that sends the same
+    picture; False for a picture looked at once, as the Try box does: its
+    words are the private ones, and a test leaves nothing behind."""
     if Image is None or not ocr.available():
         return None
     # Decoding a photograph is tens of milliseconds of CPU: off the loop, the
@@ -218,7 +222,8 @@ async def read(url: str) -> Reading | None:
         lines = await _words(raw)
         if lines is None:
             return None
-        _store(key, lines)
+        if store:
+            _store(key, lines)
     return Reading(mime, raw, lines)
 
 

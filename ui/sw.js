@@ -23,7 +23,7 @@
 // Bump at every release, even when only ?v= stamps moved: a changed sw.js is
 // what makes the browser install a new worker, and that installation is the
 // only signal the page has to tell the user a new version is in (js/pwa.js).
-const CACHE = 'myagent-shell-v164';
+const CACHE = 'myagent-shell-v166';
 
 // Shares from the system share sheet wait here, in a cache of their own: the
 // shell cache is versioned and thrown away at every release, a share may be

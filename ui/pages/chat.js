@@ -57,25 +57,6 @@ function readDataUrl(file) {
     });
 }
 
-/** Local vision models are slow on big pictures, and big bodies time out. */
-function downscale(file, maxSide) {
-    return new Promise((resolve, reject) => {
-        const url = URL.createObjectURL(file);
-        const image = new Image();
-        image.onload = () => {
-            URL.revokeObjectURL(url);
-            const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
-            const canvas = document.createElement('canvas');
-            canvas.width = Math.round(image.width * scale);
-            canvas.height = Math.round(image.height * scale);
-            canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-            resolve(canvas.toDataURL('image/jpeg', 0.85));
-        };
-        image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image decode failed')); };
-        image.src = url;
-    });
-}
-
 /** How full the model's context was on the last answer. On a small local
  *  window the executor shortens old tool results to fit: amber when close,
  *  red once it did, so a vague answer has its explanation in sight. */

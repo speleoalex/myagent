@@ -177,7 +177,9 @@ Tool names and descriptions are your configuration and stay as they are.
 - *Settings → Privacy → Try*: paste a text and see it as a model that masks
   would receive it. It uses the saved dictionary and boxes, says where each
   placeholder comes from (secret, format, dictionary, detector) and how long
-  the detector took.
+  the detector took. The same box takes a picture, and shows the copy a model
+  would receive with the boxes painted. Nothing of that picture stays on the
+  server: it is not uploaded, and the words read in it are not cached.
 - In the chat, the values the model did not see are greyed out, in your
   message and in the answer, and the answer says how many: *N private values
   masked for the model*. They are the values of that turn: masked in what
@@ -217,8 +219,9 @@ seconds for a screen on a laptop (two to three times that on a Jetson Orin), and
 two passes of it, so up to twice as much. The words read are kept for 7 days in
 `~/myagent/cache/pictures`, one file per picture, mode 0600, holding the text
 of the picture as the OCR read it; with them the boxes are redrawn in a few
-hundredths of a second a call. Placeholder numbers are not cached: they belong
-to one payload and change with it.
+hundredths of a second a call. A picture looked at in the Try box is not
+cached: it is read once and nothing of it is written. Placeholder numbers are
+not cached: they belong to one payload and change with it.
 
 How much it covers was measured on three browser screenshots: of 31 values the
 OCR could read before masking, none is readable after. The gap is in what it
@@ -324,7 +327,7 @@ possible while an answer is being written.
 | The chat's shield | `mask: true \| false \| null` in `POST /api/chat` and `POST /api/chat/stream`, kept with the chat |
 | Dictionary, address-book switch, detectors | `GET` / `PUT /api/system/privacy` (`{dictionary: [{text, kind}], contacts, detectors: ["rules", <NER model id>..., "llm"], detector_model, places}`; `GET` also lists `ner_models` with their downloads), stored in `~/myagent/config/privacy.json` (0600). An entry with quotes or a backslash is refused: a value is put back inside JSON. A `detector_model` that is not local is refused. A file with the older `detector: rules\|ner\|llm\|both` is read as the matching boxes |
 | Proposals | listed in `suggested` by `GET`; `POST /api/system/privacy/suggestions` `{text, action: add\|ignore}` |
-| The Try box | `POST /api/system/privacy/preview` `{text}` → `{text, count, sources, ms, degraded}` |
+| The Try box | `POST /api/system/privacy/preview` `{text}` → `{text, count, sources, ms, degraded}`; `POST /api/system/privacy/picture` `{data}` (a `data:` URI) → `{image, count, degraded}`, read once and not cached |
 | NER models | catalog `MODELS` in `server/app/engine/pii_ner.py`, one folder each in `~/myagent/cache/models/pii/`; `POST` / `DELETE /api/system/privacy/models/{id}/download` fetch or remove one (409 while ticked or downloading); from `server/`, `python -m app.engine.pii_ner --refresh` fetches the ticked ones whose pin changed, `--download` the default too when none is ticked |
 | New temporary chat | `POST /api/sessions/new` `{agent_id, temporary: true}` |
 | Keep this chat | `POST /api/sessions/current/keep` (409 while an answer is being written) |

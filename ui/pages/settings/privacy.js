@@ -20,13 +20,14 @@ const editable = d => d && ({ dictionary: d.dictionary, contacts: d.contacts, de
                               detector_model: d.detector_model, unload_idle: d.unload_idle,
                               places: d.places });
 
-/** The Try box: a text as a masking model would receive it. Asks the server,
- *  so it shows the dictionary and the method as saved, with the formats and
- *  the secrets, and where each placeholder comes from. */
+/** The Try box: a text or a picture as a masking model would receive it.
+ *  Asks the server, so it shows the dictionary and the method as saved, with
+ *  the formats and the secrets, and where each placeholder comes from. */
 function TryBox() {
     const [text, setText] = useState('');
     const [result, setResult] = useState(null);
     const [busy, setBusy] = useState(false);
+    const file = useRef(/** @type {HTMLElement | null} */ (null));
     const run = async () => {
         setBusy(true);
         try {
@@ -37,12 +38,30 @@ function TryBox() {
             setBusy(false);
         }
     };
+    // The picture is downscaled in this window, like one attached to a chat,
+    // and sent as it is: it is not uploaded anywhere, and the server reads it
+    // once without keeping what it read (store=False in picture_preview).
+    const pick = async event => {
+        const chosen = event.target.files[0];
+        event.target.value = '';        // the same file can be picked again
+        if (!chosen) return;
+        try {
+            showMaskedPicture(await downscale(chosen, 1280), chosen.name);
+        } catch (error) {
+            App.toast(i18n('masked.failed', { detail: error.message }), 'danger');
+        }
+    };
     const sources = Object.entries(result?.sources || {});
     return html`
         <textarea class="form-control mb-2" rows="4" value=${text} placeholder=${i18n('privacy.tryPlaceholder')}
                   aria-label=${i18n('privacy.try')} onInput=${e => { setText(e.target.value); setResult(null); }}></textarea>
-        <button type="button" class="btn btn-outline-secondary" disabled=${!text.trim() || busy} onClick=${run}>
-            <i class=${'bi ' + (busy ? 'bi-hourglass-split' : 'bi-eye')}></i> ${i18n('privacy.tryButton')}</button>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-outline-secondary" disabled=${!text.trim() || busy} onClick=${run}>
+                <i class=${'bi ' + (busy ? 'bi-hourglass-split' : 'bi-eye')}></i> ${i18n('privacy.tryButton')}</button>
+            <button type="button" class="btn btn-outline-secondary" onClick=${() => file.current?.click()}>
+                <i class="bi bi-image"></i> ${i18n('privacy.tryPicture')}</button>
+            <input type="file" accept="image/*" hidden ref=${file} onChange=${pick} />
+        </div>
         ${result && html`<div class="mt-3">
             <div class="form-text mb-1">${i18n('privacy.tryResult', { n: result.count })}
                 ${result.ms > 0 && ' ' + i18n('privacy.tryTime', { ms: result.ms })}</div>
