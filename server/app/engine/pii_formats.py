@@ -85,6 +85,30 @@ _STAND_IN = re.compile(
     rf"|true|false|null|none|nil|.*(?:\.\*|\[\^).*|{_PASSWORD_WORD}")
 
 
+# A document number after its label. The number printed on an identity card, a
+# licence or a health card is short — nine or ten characters — so the
+# identifier rule of the text (twelve characters with letters and digits) never
+# sees it, and no model is trained to look for one. The label is the sign, as it
+# is for a password; the value must carry a digit, so "il documento allegato"
+# is a sentence and not a number.
+_DOCUMENT_LABEL = (r"(?:documento|document\s+number|identity\s+card|id\s+card"
+                   r"|carta\s+d['’]?\s*identit[àa]|carta\s+identit[àa]"
+                   r"|patente(?:\s+di\s+guida)?|driv\w+\s+licen[cs]e|licen[cs]e"
+                   r"|tessera(?:\s+sanitaria)?|passaporto|passport"
+                   r"|permesso\s+di\s+soggiorno)")
+_DOCUMENT = re.compile(
+    rf"(?i)(?<![\w])(?:numer[oi]?|number|n(?:um)?\.?|n°|nr\.?)?\s*(?:del\s+|della\s+|di\s+)?"
+    rf"(?:{_DOCUMENT_LABEL})\b"
+    rf"(?:[ \t]*(?:numer[oi]?|number|di|del|della|n\.|n°|nr\.?))?[ \t]*[:=#]?[ \t]*"
+    r"(?P<value>[A-Z0-9][A-Z0-9./-]{3,19})(?![\w])")
+
+
+def document_numbers(text: str) -> list[str]:
+    """The document numbers written under a label in ``text``."""
+    return [m.group("value") for m in _DOCUMENT.finditer(text)
+            if any(c.isdigit() for c in m.group("value"))]
+
+
 def _iban_ok(text: str) -> bool:
     s = text.replace(" ", "")
     if not 15 <= len(s) <= 34:
@@ -251,4 +275,6 @@ def spans(text: str) -> list[tuple[int, int, str, int]]:
         if (abs(lat) <= 90 and abs(lon) <= 180 and (abs(lat) >= 1 or abs(lon) >= 1)
                 and (precise or _GPS_CONTEXT.search(text[max(0, m.start() - 30):m.start()]))):
             out.append((m.start(), m.end(), "GPS", 1))
+    out += [(m.start("value"), m.end("value"), "ID", 1) for m in _DOCUMENT.finditer(text)
+            if any(c.isdigit() for c in m.group("value"))]
     return out

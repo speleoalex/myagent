@@ -24,6 +24,9 @@ class PrivacySettings(BaseModel):
     detector_model: str = ""
     unload_idle: bool = False
     places: bool = False
+    #: Whether the names written in a picture are covered too, as they are in
+    #: the text. Off, a masked call sends its pictures as they are.
+    pictures: bool = True
 
 
 class PreviewRequest(BaseModel):

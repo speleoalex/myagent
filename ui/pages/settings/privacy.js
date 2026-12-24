@@ -1,10 +1,10 @@
 /* #/settings/privacy — what is masked on its way to a model (server/app/engine/
- * privacy.py): the detectors ticked, the rules and the dictionary with the
- * address book, the models that find what no list names (engine/pii_detect.py),
- * the Try box that shows what would leave, and last
- * the two lists that can grow long, the dictionary and the detectors' proposals
- * (#/settings/privacy/suggestions). Which models mask is each model's own
- * choice, on its page.
+ * privacy.py): four views of one draft, each on an address of its own under the
+ * page's — what to recognise (the rules with the address book, the models that
+ * find what no list names, engine/pii_detect.py), what would leave (the Try
+ * box), the dictionary, and the detectors' proposals. The pill row is the title
+ * of the view, and its counts say the state of the page. Which models mask is
+ * each model's own choice, on its page.
  */
 'use strict';   // keeps the functions below local to this block
 {
@@ -18,7 +18,7 @@ const LLM = 'llm';
 /** What the user edits: the rest (proposals, the detectors' state) is the server's. */
 const editable = d => d && ({ dictionary: d.dictionary, contacts: d.contacts, detectors: d.detectors,
                               detector_model: d.detector_model, unload_idle: d.unload_idle,
-                              places: d.places });
+                              places: d.places, pictures: d.pictures });
 
 /** The Try box: a text or a file as a masking model would receive them.
  *  Asks the server, so it shows the dictionary and the method as saved, with
@@ -252,23 +252,26 @@ function Privacy({ args }) {
     const dirty = !!stored && JSON.stringify(editable(draft)) !== JSON.stringify(editable(stored));
     // Only a local chat model may find the data: a cloud one would receive it.
     const locals = (models || []).filter(m => (m.kind || 'chat') === 'chat' && !m.cloud);
-    // The two lists that can grow long go last, one at a time, each on an
-    // address of its own under the page's (FormPage `home`).
-    const proposals = args[0] === 'suggestions';
+    // The page is four views of one draft, each on an address of its own under
+    // the page's (FormPage `home`), so a link opens the one it names and going
+    // from one to the other keeps the draft. The pills carry what each view
+    // holds, so the row says the state of the page before it is read: no
+    // detector ticked is a 0 beside "what to recognise".
+    const asked = args[0] || '';
+    const view = ['try', 'dictionary', 'suggestions'].includes(asked) ? asked : '';
+    const hidden = name => view === name ? '' : ' d-none';
     /** @type {TabItem[]} */
-    const lists = draft ? [['#/settings/privacy', 'privacy.dictionary', 'bi-book', draft.dictionary.length],
+    const views = draft ? [['#/settings/privacy', 'privacy.method', 'bi-search', draft.detectors.length],
+                           ['#/settings/privacy/try', 'privacy.try', 'bi-eye'],
+                           ['#/settings/privacy/dictionary', 'privacy.dictionary', 'bi-book', draft.dictionary.length],
                            ['#/settings/privacy/suggestions', 'privacy.suggestions', 'bi-lightbulb', stored.suggested.length]] : [];
-    // Opened on a list's address, the page shows that list.
-    const listsBlock = useRef(/** @type {HTMLElement | null} */ (null));
-    useEffect(() => { if (args.length) listsBlock.current?.scrollIntoView(); }, [!!draft]);
 
     return html`<${SettingsPage} ready=${!!stored} failed=${stored === null} dirty=${dirty} onSave=${save}
                                  onDiscard=${() => setDraft(stored)} home="#/settings/privacy">
         ${draft && html`
-            <${Section} icon="bi-incognito" title=${i18n('privacy.masking')}>
-                <p class="mb-0">${i18n('privacy.intro')} <a href="#/models">${i18n('privacy.introModels')}</a></p>
-            <//>
-            <${Section} icon="bi-search" title=${i18n('privacy.method')}>
+            <p class="form-text mb-2">${i18n('privacy.intro')} <a href="#/models">${i18n('privacy.introModels')}</a></p>
+            <${Tabs} items=${views} />
+            <section class=${'page-section' + hidden('')} aria-label=${i18n('privacy.method')}>
                 <p class="form-text mt-0">${i18n('privacy.methodHint')}</p>
                 <${Switch} box label=${i18n('privacy.rules')} hint=${i18n('privacy.rulesHint')}
                            checked=${ticked(RULES)} onChange=${on => tick(RULES, on)}>
@@ -276,6 +279,8 @@ function Privacy({ args }) {
                         hint=${i18n('privacy.contactsHint')} checked=${draft.contacts}
                         onChange=${checked => set('contacts', checked)} /></div>`}
                 <//>
+                <${Switch} box label=${i18n('privacy.pictures')} hint=${i18n('privacy.picturesHint')}
+                           checked=${draft.pictures} onChange=${checked => set('pictures', checked)} />
                 ${stored.ner_models.map(model => html`<${NerBox} key=${model.id} model=${model} packages=${stored.ner_packages}
                     checked=${ticked(model.id)} onChange=${on => tick(model.id, on)}
                     onDownload=${download} onDelete=${erase} onUnload=${unload} />`)}
@@ -297,24 +302,25 @@ function Privacy({ args }) {
                 ${stored.problem && html`<${Note} tone="warning" text=${i18n('privacy.problem', { detail: stored.problem })} />`}
                 ${draft.detectors.some(d => d !== RULES) && html`<div class="mt-3"><${Switch} label=${i18n('privacy.places')}
                     hint=${i18n('privacy.placesHint')} checked=${draft.places} onChange=${checked => set('places', checked)} /></div>`}
-            <//>
-            <${Section} icon="bi-eye" title=${i18n('privacy.try')}>
+                <details class="advanced mt-3">
+                    <summary>${i18n('privacy.limits')}</summary>
+                    <ul class="mb-0 mt-2">
+                        ${['Media', 'Tools', 'Context', 'Quality', 'Images'].map(item =>
+                            html`<li key=${item}>${i18n('privacy.limit' + item)}</li>`)}
+                    </ul>
+                </details>
+            </section>
+            <section class=${'page-section' + hidden('try')} aria-label=${i18n('privacy.try')}>
                 <p class="form-text mt-0">${i18n('privacy.tryHint')}</p>
                 <${TryBox} />
-            <//>
-            <${Section} icon="bi-exclamation-triangle" title=${i18n('privacy.limits')}>
-                <ul class="mb-0">
-                    ${['Media', 'Tools', 'Context', 'Quality', 'Images'].map(item =>
-                        html`<li key=${item}>${i18n('privacy.limit' + item)}</li>`)}
-                </ul>
-            <//>
-            <div ref=${listsBlock}>
-                <${Tabs} items=${lists} />
-                <section class="page-section">${proposals
-                    ? html`<${Suggestions} suggested=${stored.suggested} onResolve=${resolve} />`
-                    : html`<${Dictionary} entries=${draft.dictionary} kinds=${draft.kinds}
-                                          onChange=${dictionary => set('dictionary', dictionary)} />`}</section>
-            </div>`}
+            </section>
+            <section class=${'page-section' + hidden('dictionary')} aria-label=${i18n('privacy.dictionary')}>
+                <${Dictionary} entries=${draft.dictionary} kinds=${draft.kinds}
+                              onChange=${dictionary => set('dictionary', dictionary)} />
+            </section>
+            <section class=${'page-section' + hidden('suggestions')} aria-label=${i18n('privacy.suggestions')}>
+                <${Suggestions} suggested=${stored.suggested} onResolve=${resolve} />
+            </section>`}
     <//>`;
 }
 

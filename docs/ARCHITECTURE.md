@@ -344,32 +344,41 @@ What the user sees, and what each feature does not cover, is in
 - **A picture is covered too**, in the same place and by the same table of
   placeholders: `privacy.mask_call` reads the pictures of the payload first
   (`engine/picture_privacy.py`: `data:` URI decoded, tesseract through
-  `engine/ocr.py`, two binarization passes, the words cached by hash of the
-  bytes in `cache/pictures/`), the same sources look for their values in what
-  it read, and `masking.mask` is handed `pictures={url: prepared}`: it walks
-  the messages as usual and each `image_url` part is replaced by
-  `prepared.render(masker.tag)`, which paints the boxes with the placeholder
-  this payload's Masker hands out. So a value on the screen and the same value
-  in the text are one `[NAME_1]`, and the answer comes back restored. Two
-  additions only a picture needs: a tolerant match against the dictionary and
-  the address book (`difflib` over runs of words, the value kept is the
-  dictionary's spelling) and a token shaped like an identifier (12 characters
-  with letters and digits, 16 digits) covered whole, because a misread
-  character makes a real IBAN fail its check digit. A picture that could not be
-  read at all is not sent: the part becomes `masking.NOT_SHOWN` and
-  `mask_call` returns how many were withheld, which the turn carries as
-  `context.pictures_withheld`. `engine/ocr.py` is also what the Desktop channel
-  reads the screen with, so `PLUGIN_API` is 2. The same copy can be seen without
-  sending anything: `POST /api/system/privacy/file` (`privacy.file_preview`) takes
-  a `data:` URI and answers the covered picture (`picture_preview`, read once
-  with `store=False`, so no words are cached) or, for any other file, the text
-  its reader takes out of it, masked — `readerkit.py --text` in a process of its
-  own (`privacy._document_text`: a reader is code, and the server never imports
-  one). A picture is recognized by its type or by its bytes
-  (`picture_privacy.looks_like_picture`): a phone that labels a JPEG
-  `application/octet-stream` gets it covered, never read as a document. The UI
-  shows it in a window, from the Try box (*Try a file*) and from the button in
-  the corner of every picture in a chat.
+  `engine/ocr.py`, the words cached by hash of the bytes in `cache/pictures/`),
+  the same sources look for their values in what it read, and `masking.mask` is
+  handed `pictures={url: prepared}`: it walks the messages as usual and each
+  `image_url` part is replaced by `prepared.render(masker.tag)`, which paints
+  the boxes with the placeholder this payload's Masker hands out. So a value on
+  the screen and the same value in the text are one `[NAME_1]`, and the answer
+  comes back restored. The reading is several ways at once — the grey picture,
+  the same larger, two binarizations, and a smoothed page read as one block
+  (`--psm 6`) — joined under a confidence floor: a photograph of a health card
+  read at a global threshold yields a thousand words of guilloche and none of
+  its fields, and the tax code was the value that got out. A reading nobody is
+  sure of (mean confidence under 50) is read again at the three quarter turns,
+  and the boxes of a turned page are mapped back onto the picture as it came,
+  never onto the turned frame. Two additions only a picture needs: a tolerant
+  match against the dictionary and the address book (`difflib` over runs of
+  words, the value kept is the dictionary's spelling) and a token shaped like
+  an identifier (12 characters with letters and digits, 16 digits) covered
+  whole, because a misread character makes a real IBAN fail its check digit. A
+  picture that could not be read at all is not sent: the part becomes
+  `masking.NOT_SHOWN` and `mask_call` returns how many were withheld, which the
+  turn carries as `context.pictures_withheld`. `privacy.load()["pictures"]` is
+  the switch of the settings: off, `mask_call` reads no picture at all and the
+  call goes out with its text masked and its pixels untouched. `engine/ocr.py`
+  is also what the
+  Desktop channel reads the screen with, so `PLUGIN_API` is 2. The same copy can
+  be seen without sending anything: `POST /api/system/privacy/file`
+  (`privacy.file_preview`) takes a `data:` URI and answers the covered picture
+  (`picture_preview`, read once with `store=False`, so no words are cached) or,
+  for any other file, the text its reader takes out of it, masked —
+  `readerkit.py --text` in a process of its own (`privacy._document_text`: a
+  reader is code, and the server never imports one). A picture is recognized by
+  its type or by its bytes (`picture_privacy.looks_like_picture`): a phone that
+  labels a JPEG `application/octet-stream` gets it covered, never read as a
+  document. The UI shows it in a window, from the Try box (*Try a file*) and
+  from the button in the corner of every picture in a chat.
 - **The detectors** (`app/engine/pii_detect.py`), the boxes ticked in
   `privacy.json` (`detectors`; `rules` is masking's own sources 0-2, which
   `privacy.recognizer` leaves empty and without formats when unticked), run

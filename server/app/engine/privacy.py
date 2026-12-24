@@ -107,9 +107,12 @@ RULES = "rules"
 def _defaults() -> dict:
     # The address book is on by default: whoever filled it named exactly the
     # people a conversation is about.
+    # Pictures are covered by default: with masking on, a screenshot full of
+    # names is the thing the feature exists for. The switch is there for the
+    # one who wants a masked chat that still sees photographs.
     return {"dictionary": [], "contacts": True, "detectors": [RULES],
             "detector_model": "", "unload_idle": False, "places": False,
-            "suggested": [], "ignored": []}
+            "pictures": True, "suggested": [], "ignored": []}
 
 
 def _known(detector: str) -> bool:
@@ -138,6 +141,7 @@ def load() -> dict:
         out["detector_model"] = str(data.get("detector_model") or "")
         out["unload_idle"] = bool(data.get("unload_idle"))
         out["places"] = bool(data.get("places"))
+        out["pictures"] = bool(data.get("pictures", True))
         out["suggested"] = [e for e in data.get("suggested") or []
                             if isinstance(e, dict) and e.get("text")]
         out["ignored"] = [str(x) for x in data.get("ignored") or [] if x]
@@ -195,7 +199,8 @@ def save(data: dict) -> dict:
            "detectors": list(dict.fromkeys(map(str, detectors))),
            "detector_model": str(data.get("detector_model") or ""),
            "unload_idle": bool(data.get("unload_idle")),
-           "places": bool(data.get("places"))}
+           "places": bool(data.get("places")),
+           "pictures": bool(data.get("pictures", True))}
     _check_detectors(out)
     with _write_lock:
         stored = load()
@@ -383,7 +388,9 @@ async def mask_call(model_config, messages: list[dict], tools: list[dict] | None
     settings = load()
     # The pictures before the text: what they say is read by the same
     # detectors, and a name read on a screen is a name to mask everywhere.
-    urls = picture_privacy.urls(messages)
+    # With the switch off no picture is read at all: the call goes out as the
+    # text alone would, pixels untouched.
+    urls = picture_privacy.urls(messages) if settings["pictures"] else []
     # Two pictures at a time: each already runs its two thresholds together,
     # and tesseract is a process per pass. Reading ten at once would take the
     # machine for nothing: the next chunk starts as soon as one is done.
@@ -434,6 +441,11 @@ async def picture_preview(data: str) -> dict:
     numbers are not the numbers of any chat. Raises ValueError when this server
     cannot read the picture at all (the chat would not send it either)."""
     settings = load()
+    if not settings["pictures"]:
+        # Covering the pictures is switched off: what a masked model receives
+        # of this one is the picture itself, and the window says so instead of
+        # showing boxes the call would not paint.
+        return {"image": data, "count": 0, "degraded": False, "covered": False}
     reading = await picture_privacy.read(data, store=False)
     if reading is None:
         raise ValueError("this server cannot read the picture: it needs tesseract "
@@ -447,7 +459,8 @@ async def picture_preview(data: str) -> dict:
     image = prepared.render(masker.tag)
     if image is None:
         raise ValueError("the picture could not be covered")
-    return {"image": image, "count": len(masker.reverse), "degraded": degraded}
+    return {"image": image, "count": len(masker.reverse), "degraded": degraded,
+            "covered": True}
 
 
 #: How long the Try box waits for a reader. A big PDF through LibreOffice is

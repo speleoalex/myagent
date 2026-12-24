@@ -73,8 +73,13 @@ ticked by default; unticked, only what a detector finds is masked.
    card network, in one run or grouped as on a card, not inside a URL), a pair
    of GPS coordinates with at least five decimals, or four with a sign just
    before (a bracket, `@` or `=` in a map link, a word such as `GPS`, `lat`,
-   `coordinate`). Dates, versions, order numbers, ids and rows of decimal
-   numbers are left alone.
+   `coordinate`). A document number written under its label — *patente …*,
+   *numero documento: …*, *documento n. …*, *carta d'identità n. …*, *tessera
+   sanitaria …*, passport, licence, in Italian and English — is masked too: the
+   numbers on a card are nine or ten characters, and the identifier rule
+   (twelve, in a picture) does not reach them. The value has to carry a digit,
+   so *il documento allegato* stays as it is. Dates, versions, order numbers,
+   ids and rows of decimal numbers are left alone.
 3. **Your dictionary**, in *Settings → Privacy*: names, addresses,
    organizations, places, identifiers, phone numbers, each with its kind.
    Matched as whole words, ignoring case and accents. A name of several words
@@ -223,11 +228,28 @@ cannot read.
 
 It is the same decision as the text: the model's *Privacy masking*, or the
 chat's shield. It reaches every picture of the payload, the screenshots a tool
-takes included.
+takes included, and it can be switched off on its own: *Settings → Privacy →
+Cover pictures*. Off, a masked call sends its pictures as they are — the text
+is still masked — and the Try box says so instead of painting boxes the call
+would not paint. It is the one switch that lets a picture out uncovered, so the
+hint under it says it in as many words.
 
-What it costs: one OCR pass the first time a picture is sent, about 0.5 to 0.8
-seconds for a screen on a laptop (two to three times that on a Jetson Orin), and
-two passes of it, so up to twice as much. The words read are kept for 7 days in
+The text read in a picture goes through the detectors too — the ticked NER
+models and the local model, exactly as a paragraph of the conversation does
+(`privacy._detect` receives it along with the payload). So a name that is on
+the card and in nobody's dictionary is still found, provided the model
+recognizes it in what the OCR wrote; a tax code or a document number is the
+*rules*' business, which is why they are covered even with every detector
+unticked. What no model and no rule can do is read a value the OCR did not
+read at all.
+
+What it costs: the first time a picture is sent it is read several ways at
+once — as it is, larger, blackened at two thresholds, and smoothed for the
+pages whose text sits on a pattern — and the readings are joined, because one
+way finds what another loses. They run together, so it is one wait: about 2
+seconds for a screen on this laptop and 5 for a photograph of a document (two
+to three times that on a Jetson Orin), and a reading nobody is sure of is tried
+again turned by a quarter, because a page scanned sideways reads as noise. The words read are kept for 7 days in
 `~/myagent/cache/pictures`, one file per picture, mode 0600, holding the text
 of the picture as the OCR read it; with them the boxes are redrawn in a few
 hundredths of a second a call. A picture looked at in the Try box is not
@@ -236,10 +258,14 @@ not cached: they belong to one payload and change with it.
 
 How much it covers was measured on three browser screenshots: of 31 values the
 OCR could read before masking, none is readable after. The gap is in what it
-reads: names inside a long sentence, a small mail in a dense panel, and above
-all a photographed screen, where below about three quarters of the original
-size the OCR finds nothing to cover and the picture leaves as it was. That is
-the limit to know about.
+reads, not in what it covers: a name inside a long sentence, a small mail in a
+dense panel, and above all a photograph whose text sits on a pattern — a
+health card read at the wrong threshold yields a thousand words of guilloche
+and none of its fields. Reading the same picture several ways is what closes
+most of that gap (a tax code that no threshold read is now found and covered);
+what tesseract still cannot read is not covered, and that is the limit to know
+about. A value written in a picture that nobody read is also not in the
+detectors' hands: the OCR text is what they read.
 
 **A picture whose text nobody can read is not sent.** No tesseract, no Pillow,
 a link instead of the bytes, a reading that timed out: the model reads `Image
@@ -336,6 +362,7 @@ possible while an answer is being written.
 |---|---|
 | The model's setting | `ModelConfig.masking`: `off`, `on`, `always` |
 | The chat's shield | `mask: true \| false \| null` in `POST /api/chat` and `POST /api/chat/stream`, kept with the chat |
+| Covering the pictures, on or off | `pictures: true \| false` in the same `GET` / `PUT /api/system/privacy` body (in `privacy.json`), on by default; off, a masked call sends its pictures as they are |
 | Dictionary, address-book switch, detectors | `GET` / `PUT /api/system/privacy` (`{dictionary: [{text, kind}], contacts, detectors: ["rules", <NER model id>..., "llm"], detector_model, places}`; `GET` also lists `ner_models` with their downloads), stored in `~/myagent/config/privacy.json` (0600). An entry with quotes or a backslash is refused: a value is put back inside JSON. A `detector_model` that is not local is refused. A file with the older `detector: rules\|ner\|llm\|both` is read as the matching boxes |
 | Proposals | listed in `suggested` by `GET`; `POST /api/system/privacy/suggestions` `{text, action: add\|ignore}` |
 | The Try box | `POST /api/system/privacy/preview` `{text}` → `{text, count, sources, ms, degraded}`; `POST /api/system/privacy/file` `{data, name}` (a `data:` URI) → `{kind: "picture", image, count, degraded}` for a picture, read once and not cached, or `{kind: "text", text, count, sources, ms, degraded, cut, chars}` for any other file, read by its reader (`readerkit.py --text`, a process of its own) |

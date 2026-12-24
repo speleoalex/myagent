@@ -52,7 +52,7 @@ from app import config
 from app.engine import masking, ocr
 
 try:                                    # a server without Pillow sends no picture
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
 except ImportError:                     # pragma: no cover - exercised by the test
     Image = ImageDraw = ImageFont = None
 
@@ -71,18 +71,37 @@ log = logging.getLogger(__name__)
 
 #: A cached reading is valid for this long, and holds this version of the rules
 #: that turned pixels into words. Bump it when the reading changes (another
-#: zoom, another pass): what is cached is the reading, never what to cover.
-CACHE_VERSION = 1
+#: zoom, another pass, the quarter turn): what is cached is the reading, never
+#: what to cover.
+CACHE_VERSION = 2
 CACHE_DAYS = 7
 #: OCR runs on a copy no longer than this on its longest side: a 24-megapixel
 #: photo takes seconds and reads no better.
 MAX_SIDE = 2600
-#: Below this width the screen is small enough that its text is tiny: read it
-#: twice as large (measured on 75 labels of a Plasma desktop and a web page).
-ZOOM_BELOW = 2500
-#: Grey read as black or white at these levels. Both passes run and their words
-#: are joined: one threshold finds what the other loses.
+#: A screen narrow enough that its text is tiny is read twice as large (measured
+#: on 75 labels of a Plasma desktop and a web page) — as long as the doubled page
+#: still fits MAX_SIDE: a photograph of a document must not become ten
+#: megapixels of noise, which is twenty seconds of OCR for nothing.
+ZOOM_BELOW = MAX_SIDE // 2
+#: Grey read as black or white at these levels. One pass finds what the other
+#: loses, and the plain grey picture is read too: on a photograph of a card the
+#: two thresholds find only the guilloche.
 THRESHOLDS = (140, 120)
+#: A reading is scored by the mean confidence of its words, and one below this
+#: is one nobody is sure of: the picture is tried again at the three quarter
+#: turns, and a turn wins only with this much more of what tesseract is sure of.
+TURN_BELOW = 50.0
+TURN_GAIN = 1.25
+MIN_SURE_TURN = 6
+#: Confidence at which a word counts as read rather than guessed.
+SURE = 60
+#: Below this a word of a way of reading that is NOT the surest one is the noise
+#: of a patterned page or of the wrong orientation, and is dropped instead of
+#: becoming a box.
+WORD_FLOOR = 45
+#: Fewer words than this is not a reading to score: a logo, a border.
+MIN_WORDS = 3
+TURNS = (90, 180, 270)
 #: A word run compared with an entry of the dictionary, at most this many
 #: words (a name with a particle) and at least this alike.
 MAX_WORDS = 4
@@ -295,33 +314,128 @@ def _decode(url: str) -> tuple[str, bytes] | None:
 
 
 async def _words(raw: bytes) -> list[list[ocr.Word]] | None:
-    """The words on the picture, boxes back in ITS pixels. None when no pass
-    could read it."""
-    # Opening, shrinking, greying and blackening a picture is CPU work: it
-    # happens off the loop, like the encoding tesseract's call does.
-    prepared = await asyncio.to_thread(_pages, raw)
-    if prepared is None:
+    """The words on the picture, boxes back in ITS pixels. None when no way of
+    reading it gave anything.
+
+    The picture is read several ways at once — as it is, larger, blackened at
+    the two thresholds, and smoothed for the pages whose text sits on a pattern
+    — and their words are joined: one way finds what another loses, which is
+    why the two thresholds were joined before. It matters more than it sounds:
+    on a photograph of a health card the thresholds read 950 words of guilloche
+    and miss the tax code, while the smoothed page with the other segmentation
+    reads it. The join is bounded by confidence, so the noise a way invents
+    does not become boxes: only the way tesseract is surest of contributes all
+    its words.
+
+    A reading nobody is sure of is tried again turned by a quarter, because a
+    page scanned sideways reads as noise."""
+    # Opening, shrinking, greying, smoothing, turning and blackening a picture
+    # is CPU work: it happens off the loop, like the encoding of tesseract's call.
+    ways = await asyncio.to_thread(_pages, raw)
+    if not ways:
         return None
-    pages, factor = prepared
     lang = ocr.languages("eng", "ita")
-    results = await asyncio.gather(*(ocr.lines(page, lang=lang) for page in pages),
-                                   return_exceptions=True)
-    if all(isinstance(result, Exception) for result in results):
-        log.info("privacy: a picture could not be read: %s", results[0])
+    reads = await asyncio.gather(*(ocr.lines(page, lang=lang, psm=psm) for page, _factor, psm in ways),
+                                 return_exceptions=True)
+    read_ok = [(index, read) for index, read in enumerate(reads)
+               if not isinstance(read, Exception)]
+    if not read_ok:
+        log.info("privacy: a picture could not be read: %s", reads[0])
         return None
-    lines = [line for result in results if not isinstance(result, Exception)
-             for line in result]
-    if factor != 1:
-        lines = [[ocr.Word(word.text, round(word.left / factor), round(word.top / factor),
-                           max(1, round(word.width / factor)), max(1, round(word.height / factor)),
-                           word.conf) for word in line]
-                 for line in lines]
+    score, best = max((_score(read), index) for index, read in read_ok)
+    if score < TURN_BELOW:
+        page, factor, psm = ways[best]
+        turns = await asyncio.gather(*(ocr.lines(_turned(page, angle), lang=lang, psm=psm)
+                                       for angle in TURNS), return_exceptions=True)
+        for angle, read in zip(TURNS, turns):
+            if isinstance(read, Exception) or not _surpasses(read, reads[best]):
+                continue
+            # The turned page speaks for the whole picture: what the ways read
+            # of it as it came is the noise of the wrong orientation.
+            return _scaled(_unturned(read, angle, page.width, page.height), factor)
+    lines: list[list[ocr.Word]] = []
+    for index, read in read_ok:
+        lines += _scaled(read, ways[index][1], floor=0 if index == best else WORD_FLOOR)
     return lines
 
 
+def _scaled(read: list[list[ocr.Word]], factor: float, floor: float = 0):
+    """A reading with its boxes back in the picture's own pixels (``factor`` is
+    what they were enlarged by, if anything) and, below ``floor``, its words
+    dropped: a word tesseract is not even half sure of is not a word to cover
+    or to match a name on, and it is what the noise of a patterned page or of
+    the wrong orientation looks like."""
+    out = []
+    for line in read:
+        kept = []
+        for word in line:
+            if word.conf < floor:
+                continue
+            kept.append(ocr.Word(word.text, round(word.left / factor),
+                                 round(word.top / factor),
+                                 max(1, round(word.width / factor)),
+                                 max(1, round(word.height / factor)), word.conf))
+        if kept:
+            out.append(kept)
+    return out
+
+
+def _score(lines: list[list[ocr.Word]]) -> float:
+    """How sure tesseract is of a reading: the mean confidence of its words.
+    A picture read as noise has many words and little confidence in any of
+    them, which is why a count alone would prefer the noise."""
+    words = [word for line in lines for word in line if word.conf >= 0]
+    if len(words) < MIN_WORDS:
+        return 0.0
+    return sum(word.conf for word in words) / len(words)
+
+
+def _surpasses(lines: list[list[ocr.Word]], than: list[list[ocr.Word]]) -> bool:
+    """Whether ``lines`` is a reading of a page TURNED, and clearly better than
+    ``than``: the same page upright can be read with a low mean confidence and
+    still be the right way up, so a turn has to bring more words tesseract is
+    sure of, not merely a different average."""
+    return _sure(lines) >= max(MIN_SURE_TURN, TURN_GAIN * _sure(than))
+
+
+def _sure(lines: list[list[ocr.Word]]) -> int:
+    return sum(1 for line in lines for word in line if word.conf >= SURE)
+
+
+def _turned(page, degrees: int):
+    """``page`` turned clockwise by a quarter, a half or three quarters."""
+    return page.rotate(-degrees, expand=True)
+
+
+def _unturned(lines: list[list[ocr.Word]], degrees: int, width: int, height: int):
+    """The words of a turned page, back in the pixels of the page as it came:
+    ``width`` and ``height`` are its size BEFORE the turn. Without this the
+    boxes would sit on the picture where the turned page had them, and paint
+    over whatever is there — a name left in clear under a box somewhere else."""
+    out = []
+    for line in lines:
+        words = []
+        for word in line:
+            left, top, wide, tall = word.left, word.top, word.width, word.height
+            if degrees == 90:                  # the page was turned clockwise
+                left, top = top, height - (left + wide)
+                wide, tall = tall, wide
+            elif degrees == 180:
+                left, top = width - (left + wide), height - (top + tall)
+            else:                              # 270: turned the other way
+                left, top = width - (top + tall), left
+                wide, tall = tall, wide
+            words.append(ocr.Word(word.text, left, top, wide, tall, word.conf))
+        out.append(words)
+    return out
+
+
 def _pages(raw: bytes):
-    """The picture as the pages tesseract reads (one per threshold), and the
-    factor their boxes are divided by to come back to its pixels."""
+    """The ways tesseract reads this picture: ``(page, factor, psm)``, the
+    factor being what its boxes are divided by to come back to the picture's
+    own pixels. The smoothed page is read as one block (``--psm 6``) because
+    that is what reads a card's fields where the sparse mode (``--psm 11``)
+    reads none of them."""
     try:
         image = Image.open(io.BytesIO(raw))
         image.load()
@@ -330,11 +444,23 @@ def _pages(raw: bytes):
         return None
     picture, scale = _fit(image)
     grey = picture.convert("L")
-    zoom = 2 if grey.width < ZOOM_BELOW else 1
+    # Twice as large, for the screens whose text is tiny — but never past the
+    # size OCR is allowed to work on: a photograph already near MAX_SIDE
+    # doubled becomes ten megapixels of guilloche, which tesseract reads in
+    # twenty seconds and finds nothing in.
+    zoom = 2 if grey.width * 2 <= MAX_SIDE else 1
+    large = grey
+    ways = [(grey, scale, 11)]
     if zoom > 1:
-        grey = grey.resize((grey.width * zoom, grey.height * zoom), Image.Resampling.LANCZOS)
-    return ([grey.point(lambda value, level=level: 255 if value > level else 0)
-             for level in THRESHOLDS], zoom * scale)
+        large = grey.resize((grey.width * zoom, grey.height * zoom), Image.Resampling.LANCZOS)
+        ways.append((large, zoom * scale, 11))
+    ways += [(_blackened(large, level), zoom * scale, 11) for level in THRESHOLDS]
+    ways.append((grey.filter(ImageFilter.MedianFilter(3)), scale, 6))
+    return ways
+
+
+def _blackened(page, level: int):
+    return page.point(lambda value, cut=level: 255 if value > cut else 0)
 
 
 def _fit(image):
@@ -451,7 +577,9 @@ def _joined(words: list[ocr.Word]) -> tuple[str, list[tuple[int, int]]]:
 
 def _box(words, offsets, start: int, end: int):
     """The union of the words a span touches: a name of two words is one
-    rectangle, like the one placeholder it earns."""
+    rectangle, like the one placeholder it earns. A margin of an eighth of the
+    height, because tesseract's box is tighter than the glyphs it read: a
+    covered tax code whose first letter still shows is not covered."""
     picked = [word for word, (left, right) in zip(words, offsets) if left < end and start < right]
     if not picked:
         return None
@@ -459,6 +587,9 @@ def _box(words, offsets, start: int, end: int):
     top = min(word.top for word in picked)
     right = max(word.right for word in picked)
     bottom = max(word.bottom for word in picked)
+    pad = max(3, (bottom - top) // 3)
+    left, top, right, bottom = left - pad, top - pad, right + pad, bottom + pad
+    left, top = max(0, left), max(0, top)
     return left, top, max(1, right - left), max(1, bottom - top)
 
 

@@ -35,8 +35,10 @@ function showMaskedFile(data, name = '') {
                 ${answer.kind === 'picture'
                     ? html`<img class="masked-file-img" src=${answer.image} alt=${i18n('masked.title')} />`
                     : html`<pre class="inset mb-0 text-wrap masked-file-text">${answer.text}</pre>`}
-                <div class="form-text mt-2">${i18n(answer.kind === 'picture' ? 'masked.note' : 'masked.noteText',
-                    { n: answer.count })}${answer.cut && ' ' + i18n('masked.cut', { chars: answer.chars })}</div>
+                <div class="form-text mt-2">${answer.covered === false
+                    ? html`<span class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i>
+                        ${i18n('masked.notCovered')}</span>`
+                    : i18n(answer.kind === 'picture' ? 'masked.note' : 'masked.noteText', { n: answer.count })}${answer.cut && ' ' + i18n('masked.cut', { chars: answer.chars })}</div>
                 ${sources.length > 0 && html`<div class="small mt-1">${sources.map(([placeholder, source]) =>
                     html`<span class="me-2 text-nowrap" key=${placeholder}><code>${placeholder}</code>
                         <${Badge} tone="light">${i18n('privacy.source_' + source)}<//></span>`)}</div>`}
