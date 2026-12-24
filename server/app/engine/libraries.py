@@ -1,0 +1,209 @@
+"""The optional pieces this install can do without, and what is missing of
+them: Settings -> Diagnostics offers the fix instead of sending someone to a
+shell.
+
+One entry per capability the interface offers and this server may not be able
+to deliver as it stands: the text in a picture (tesseract + Pillow, which is
+also the picture masking), the PDF text and its scans (poppler-utils), a Word
+or an OpenDocument file (LibreOffice), an HTML file (pandoc), a voice message
+(ffmpeg, then faster-whisper), the sandbox of the tools (bubblewrap), the
+offline library (libzim), the semantic search (numpy + fastembed), the web
+pages (Node + a browser) and the background removal of the images tool.
+
+Two halves, and only one of them is ours to install:
+
+* a PYTHON package goes into this process's venv, by this process's python —
+  ``sys.executable -m pip install``. The app already installs its own add-ons
+  and plugins from the interface, and a package of its own venv is the same
+  kind of thing. A capability whose package was missing when the module that
+  needs it was imported stays off until the server restarts: the answer says
+  ``restart``.
+* a SYSTEM program is a package of the distribution: whoever installed the
+  server runs the command with sudo. The page shows it, per platform, and
+  installs nothing.
+
+The same checks ``install.sh`` prints at the end of an install (its section 5).
+Two lists on purpose — the installer reports before the server runs, this one
+afterwards — so keep the capabilities and their words aligned.
+"""
+from __future__ import annotations
+
+import asyncio
+import importlib.util
+import os
+import platform
+import shutil
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+#: The package manager and how it installs, per family. ``None`` = a system
+#: this file has no line for: the page shows the names alone.
+_PACKAGING = {
+    "debian": "sudo apt update && sudo apt install -y",
+    "fedora": "sudo dnf install -y",
+    "arch": "sudo pacman -S --needed",
+    "suse": "sudo zypper install -y",
+    "darwin": "brew install",
+}
+
+
+@dataclass(frozen=True)
+class Library:
+    """One capability: what it is, what it needs, and how to get what is
+    missing. ``modules`` are checked by import, ``binaries`` with ``which``."""
+    id: str
+    binaries: tuple[str, ...] = ()
+    modules: tuple[str, ...] = ()
+    #: pip name per module, for the ones we can install ourselves.
+    packages: dict[str, str] = field(default_factory=dict)
+    #: The distribution's package that carries the binaries.
+    system_package: str = ""
+    #: Another binary that does the same job (libreoffice/soffice).
+    either: tuple[str, ...] = ()
+
+
+#: The list, in the order the page shows it: what the app promises first.
+LIBRARIES = (
+    Library("ocr", binaries=("tesseract",), system_package="tesseract-ocr tesseract-ocr-ita"),
+    Library("pictures", binaries=("tesseract",), modules=("PIL",),
+            packages={"PIL": "pillow"}, system_package="tesseract-ocr tesseract-ocr-ita"),
+    Library("pdf", binaries=("pdftotext", "pdftoppm", "pdfimages"),
+            system_package="poppler-utils"),
+    Library("office", either=("libreoffice", "soffice"), system_package="libreoffice"),
+    Library("documents", binaries=("pandoc",), system_package="pandoc"),
+    Library("audio", binaries=("ffmpeg", "ffprobe"), system_package="ffmpeg"),
+    Library("speech", modules=("faster_whisper",), packages={"faster_whisper": "faster-whisper"}),
+    Library("sandbox", either=("bwrap", "sandbox-exec"), system_package="bubblewrap"),
+    Library("library", modules=("libzim",), packages={"libzim": "libzim"}),
+    Library("semantic", modules=("numpy", "fastembed"),
+            packages={"numpy": "numpy", "fastembed": "fastembed"}),
+    Library("browser", binaries=("node", "npm"), system_package="nodejs"),
+    Library("background", modules=("onnxruntime", "PIL", "numpy"),
+            packages={"onnxruntime": "onnxruntime", "PIL": "pillow", "numpy": "numpy"}),
+)
+
+#: The browsers `browse_web` can drive, which no package manager installs for
+#: us on every platform.
+_BROWSERS = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable")
+
+
+def _family() -> str:
+    if platform.system() == "Darwin":
+        return "darwin"
+    for family, probe in (("debian", "apt-get"), ("fedora", "dnf"),
+                          ("arch", "pacman"), ("suse", "zypper")):
+        if shutil.which(probe):
+            return family
+    return ""
+
+
+def _system_command(package: str, family: str) -> str:
+    """``package`` with the platform's own installer, or the names alone: a
+    guess at a distribution we did not recognize is worse than none."""
+    if not package:
+        return ""
+    if family in _PACKAGING:
+        return f"{_PACKAGING[family]} {package}"
+    return package
+
+
+def _has(binary: str) -> bool:
+    return shutil.which(binary) is not None
+
+
+def _installed(module: str) -> bool:
+    try:
+        return importlib.util.find_spec(module) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def _browser() -> bool:
+    """A browser ``browse_web`` can start: one of the names it looks for, or
+    the one ``PUPPETEER_EXECUTABLE_PATH`` points at."""
+    if os.environ.get("PUPPETEER_EXECUTABLE_PATH"):
+        return True
+    if any(_has(name) for name in _BROWSERS):
+        return True
+    return any(Path(path).exists() for path in
+               ("/Applications/Google Chrome.app", "/Applications/Chromium.app"))
+
+
+def state(entry: Library, family: str | None = None) -> dict:
+    """One entry as the page reads it: ``ready``, what is missing of it, and
+    the steps that would make it ready (an install we can run, a command
+    someone else must)."""
+    family = _family() if family is None else family
+    missing: list[str] = []
+    steps: list[dict] = []
+    for module in entry.modules:
+        if not _installed(module):
+            missing.append(module)
+            package = entry.packages.get(module)
+            if package:
+                steps.append({"kind": "python", "package": package, "label": module})
+    if entry.binaries:
+        absent = [name for name in entry.binaries if not _has(name)]
+        missing += absent
+        if absent and entry.system_package:
+            steps.append({"kind": "system", "label": " ".join(absent),
+                          "command": _system_command(entry.system_package, family)})
+    if entry.either and not any(_has(name) for name in entry.either):
+        missing += list(entry.either)
+        if entry.system_package:
+            steps.append({"kind": "system", "label": " / ".join(entry.either),
+                          "command": _system_command(entry.system_package, family)})
+    # A browser is a package like the others, but what matters is the one
+    # browse_web can start, not a name sitting in a package manager.
+    if entry.id == "browser" and not _browser():
+        missing.append("Chrome/Chromium")
+        steps.append({"kind": "system", "label": "Chrome/Chromium",
+                      "command": _system_command("chromium", family)})
+    return {"id": entry.id, "ready": not missing, "missing": missing, "steps": steps}
+
+
+def catalog(family: str | None = None) -> list[dict]:
+    """Every capability with its state, for ``GET /api/system/libraries``."""
+    family = _family() if family is None else family
+    return [state(entry, family) for entry in LIBRARIES]
+
+
+def entry(library_id: str) -> Library | None:
+    return next((item for item in LIBRARIES if item.id == library_id), None)
+
+
+def python_steps(library_id: str) -> list[str]:
+    """The pip packages that would fix ``library_id``, only those we may
+    install: a name from this module's own table, never from a request."""
+    entry_ = entry(library_id)
+    if entry_ is None:
+        raise ValueError(f"unknown library '{library_id}'")
+    found = state(entry_)
+    return [step["package"] for step in found["steps"] if step["kind"] == "python"]
+
+
+INSTALL_TIMEOUT_S = 300
+
+
+async def install(library_id: str) -> dict:
+    """Install the Python half of ``library_id`` in this process's venv.
+    Raises ValueError when there is nothing to install that way, RuntimeError
+    with what pip said when it fails."""
+    packages = python_steps(library_id)
+    if not packages:
+        raise ValueError("nothing to install here: this one is a system package")
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable, "-m", "pip", "install", "--upgrade", *packages,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), INSTALL_TIMEOUT_S)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.wait()
+        raise RuntimeError("pip took too long")
+    text = out.decode("utf-8", "replace").strip()
+    if proc.returncode != 0:
+        raise RuntimeError(text[-800:] or f"pip exited {proc.returncode}")
+    importlib.invalidate_caches()      # the next check finds what was installed
+    return {"packages": packages, "output": text[-800:], "restart": True}

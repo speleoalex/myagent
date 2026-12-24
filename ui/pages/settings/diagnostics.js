@@ -110,6 +110,64 @@ function SystemStatus() {
     </div>`;
 }
 
+/** The optional pieces this server can do without, and what is missing of
+ *  them (server/app/engine/libraries.py): a Python package is installed by the
+ *  server itself — and needs a restart, because the module that wanted it was
+ *  imported without it — while a system program comes with the command whoever
+ *  installed the server runs. */
+function Libraries() {
+    const [data, reload] = useApi('/system/libraries');
+    const [busy, setBusy] = useState('');
+    const [restarting, setRestarting] = useState(false);
+    const timer = useRef(/** @type {any} */ (null));
+    useEffect(() => () => clearTimeout(timer.current), []);
+    const install = async item => {
+        setBusy(item.id);
+        try {
+            const done = await App.api('POST', `/system/libraries/${encodeURIComponent(item.id)}/install`);
+            App.toast(i18n('settings.libraryInstalled', { packages: done.packages.join(', ') }));
+            await reload();
+        } catch (error) {
+            App.toast(error.message, 'danger');
+        } finally {
+            setBusy('');
+        }
+    };
+    const restart = async () => {
+        let boot;
+        try {
+            boot = (await App.api('GET', '/system/info')).boot_id;
+            await App.api('POST', '/system/restart', { force: false });
+        } catch (error) {
+            return App.toast(error.message, 'danger');
+        }
+        setRestarting(true);
+        reloadAfterRestart(boot, timer, () => setRestarting(false));
+    };
+    if (restarting) return html`<${Spinner} text=${i18n('settings.restarting')} />`;
+    if (!data) return html`<${Spinner} />`;
+    const missing = data.filter(item => !item.ready);
+    return html`<div>
+        <p class="form-text">${i18n('settings.librariesHint')}</p>
+        ${missing.length === 0 && html`<${Check} ok=${true}>${i18n('settings.librariesAllOk')}<//>`}
+        ${data.map(item => html`<div class="d-flex flex-wrap align-items-center gap-2 py-1" key=${item.id}>
+            <i class=${'bi ' + (item.ready ? 'bi-check-circle text-success' : 'bi-x-circle text-danger')}
+               title=${i18n(item.ready ? 'settings.librariesReady' : 'settings.librariesMissing')}></i>
+            <span class="flex-grow-1">${i18n('settings.library.' + item.id)}
+                <span class="small text-secondary d-block">${item.missing.join(', ')}</span></span>
+            ${item.steps.map(step => step.kind === 'python'
+                ? html`<button type="button" class="btn btn-sm btn-outline-secondary" key=${step.package}
+                        disabled=${!!busy} onClick=${() => install(item)}>
+                    <i class=${'bi ' + (busy === item.id ? 'bi-hourglass-split' : 'bi-download')}></i>
+                    ${i18n('settings.libraryInstall')} ${step.label}</button>`
+                : html`<code class="small text-break" key=${step.command}>${step.command}</code>`)}
+        </div>`)}
+        ${missing.some(item => item.steps.some(step => step.kind === 'python')) && html`
+            <div class="mt-2"><button type="button" class="btn btn-sm btn-outline-secondary" onClick=${restart}>
+                <i class="bi bi-arrow-repeat"></i> ${i18n('settings.libraryRestart')}</button></div>`}
+    </div>`;
+}
+
 function SettingsDiagnostics() {
     const s = useSettings();
     const [info] = useApi('/system/info');
@@ -118,6 +176,7 @@ function SettingsDiagnostics() {
     return html`<${SettingsPage} s=${s} ready=${ready} onSave=${save}>
         ${ready && html`
             <${Section} icon="bi-heart-pulse" title=${i18n('settings.systemStatus')}><${SystemStatus} /><//>
+            <${Section} icon="bi-box-seam" title=${i18n('settings.libraries')}><${Libraries} /><//>
             <${Section} icon="bi-hdd-network" title=${i18n('settings.server')}><${ServerFacts} info=${info} /><//>
             <${Section} icon="bi-tools" title=${i18n('settings.troubleshooting')}>
                 <${DebugTrace} s=${s} />

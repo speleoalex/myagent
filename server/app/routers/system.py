@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from app import config, voices
 from app.config import save_settings
 from app.engine import channel_turn, default_model, embedding, imagegen
+from app.engine import libraries as library_state
 # Not the module: the /health route below is a function named health.
 from app.engine.health import report as health_report
 from app.models import Settings
@@ -141,6 +142,29 @@ async def problems(request: Request):
     (engine.health): the default model, the tools that keep failing."""
     return await health_report(request.app.state.stores.models,
                                request.app.state.tool_registry)
+
+
+@router.get("/libraries")
+async def libraries() -> list[dict]:
+    """The optional pieces this server does without, one entry per capability
+    (app.engine.libraries): ``{id, ready, missing, steps}``. A step is either a
+    Python package this server can install itself or a command for the
+    distribution's package manager."""
+    return await asyncio.to_thread(library_state.catalog)
+
+
+@router.post("/libraries/{library_id}/install")
+async def install_library(library_id: str) -> dict:
+    """Install the Python half of a capability in this process's venv. The
+    answer carries what pip said and ``restart``: a module imported without its
+    package stays without it until the server starts again."""
+    try:
+        done = await library_state.install(library_id)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+    return {**done, "libraries": await asyncio.to_thread(library_state.catalog)}
 
 
 @router.get("/activity")
