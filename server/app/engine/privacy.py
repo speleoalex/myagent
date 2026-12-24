@@ -23,12 +23,19 @@ call follows its own flag.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import json
 import logging
+import os
 import re
+import signal
+import sys
+import tempfile
 import threading
 import time
 from contextvars import ContextVar
 from dataclasses import dataclass
+from pathlib import Path
 
 from app import config
 from app.engine import masking, pii_detect, pii_ner, picture_privacy
@@ -441,3 +448,74 @@ async def picture_preview(data: str) -> dict:
     if image is None:
         raise ValueError("the picture could not be covered")
     return {"image": image, "count": len(masker.reverse), "degraded": degraded}
+
+
+#: How long the Try box waits for a reader. A big PDF through LibreOffice is
+#: the slowest thing one does (the conversion has a 180 s timeout of its own):
+#: this is the outer guard, not the expected time.
+READ_TIMEOUT_S = 120
+
+#: How much of a file's text the Try box shows, and therefore masks: a
+#: preview, not the whole document, with the detectors run on what is shown.
+FILE_PREVIEW_CHARS = 20_000
+
+
+async def file_preview(data: str, name: str = "", tool_env: dict | None = None) -> dict:
+    """The Try box with a FILE of any kind: what a model that masks would
+    receive of it, nothing sent.
+
+    A picture answers as :func:`picture_preview` does (``kind: "picture"``).
+    Any other file is read by its reader — the one the ``file_read`` tool would
+    pick, so a PDF comes back as its text — and that text is masked like any
+    text (``kind: "text"``): it is what the model reads once a tool has read
+    the file. ``name`` only picks the reader, by its extension. Raises
+    ValueError when the file is not bytes this server has, no reader can take
+    text out of it, or the reader failed."""
+    decoded = picture_privacy.data_uri(data)
+    if decoded is None:
+        raise ValueError("this is not a file: its bytes are needed, not a link")
+    mime, raw = decoded
+    if mime.startswith("image/"):
+        return {"kind": "picture", **await picture_preview(data)}
+    text = await _document_text(raw, name, tool_env)
+    chars = len(text)
+    answer = await preview(text[:FILE_PREVIEW_CHARS])
+    return {"kind": "text", **answer, "cut": chars > FILE_PREVIEW_CHARS, "chars": chars}
+
+
+async def _document_text(raw: bytes, name: str, tool_env: dict | None) -> str:
+    """The text a reader takes out of ``raw``, read in a process of its own
+    (``readerkit.py --text``): a reader is code, and the server never imports
+    one. The file is written to a temporary folder that goes with this call,
+    under the extension that picks the reader."""
+    suffix = Path(name).suffix.lower()
+    if not re.fullmatch(r"\.[a-z0-9]{1,12}", suffix):
+        suffix = ""
+    kit = config.DEFAULT_READERS_DIR / "readerkit.py"
+    if not kit.is_file():
+        raise ValueError("the readers are missing from this install")
+    with tempfile.TemporaryDirectory(prefix="myagent-try-") as tmp:
+        path = Path(tmp) / ("file" + suffix)
+        await asyncio.to_thread(path.write_bytes, raw)
+        proc = await asyncio.create_subprocess_exec(
+            sys.executable, str(kit), "--text", str(path),
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            env={**os.environ, **(tool_env or {})}, start_new_session=True)
+        try:
+            out, err = await asyncio.wait_for(proc.communicate(), READ_TIMEOUT_S)
+        except asyncio.TimeoutError:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGKILL)
+            await proc.wait()
+            raise ValueError("the reader took too long on this file")
+    try:
+        answer = json.loads(out.decode("utf-8", "replace").strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        said = (err or out).decode("utf-8", "replace").strip()
+        raise ValueError(f"the reader failed: {said[:200] or 'it said nothing'}")
+    if answer.get("error"):
+        raise ValueError(str(answer["error"])[:300])
+    text = str(answer.get("text") or "")
+    if not text.strip():
+        raise ValueError("the reader found no text in this file")
+    return text

@@ -17,7 +17,9 @@ is what left three copies of the Office extractor in three tools.
 
 This module is imported by the ``file_read`` tool, by ``local_search`` and
 ``local_read`` (``full_text``), and run as ``readerkit.py --serve`` by the
-server's transcriber (``app/speech.py``). It is stdlib only: the library
+server's transcriber (``app/speech.py``) and as ``readerkit.py --text`` by its
+Try box (``app/engine/privacy.py``): a reader is code, and the server runs it
+in a process of its own instead of importing it. It is stdlib only: the library
 tools fall back to the system python when the app's venv is missing.
 """
 from __future__ import annotations
@@ -586,12 +588,28 @@ def serve() -> None:
         replies.flush()
 
 
+def text_of(path: str) -> None:
+    """``--text PATH``: the whole text of one file, as one JSON line,
+    ``{"text"}`` or ``{"error"}`` — the Try box of the Privacy settings
+    (``app/engine/privacy.py``), which shows a file as a masked model would
+    read it. One file and out: there is no state to keep, unlike the
+    transcriber."""
+    try:
+        document = open_document(Path(path), context_from_env())
+        reply = {"text": document.text()}
+    except Exception as e:      # what the reader said, for the window
+        reply = {"error": str(e) or type(e).__name__}
+    print(json.dumps(reply))
+
+
 if __name__ == "__main__":
     # The readers import this module by name: without the alias they would
     # get a second copy, with classes of their own.
     sys.modules.setdefault("readerkit", sys.modules["__main__"])
     if sys.argv[1:] == ["--serve"]:
         serve()
+    elif sys.argv[1:2] == ["--text"] and len(sys.argv) == 3:
+        text_of(sys.argv[2])
     else:
-        print("usage: readerkit.py --serve", file=sys.stderr)
+        print("usage: readerkit.py --serve | --text <file>", file=sys.stderr)
         sys.exit(2)

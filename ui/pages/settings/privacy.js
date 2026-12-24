@@ -20,7 +20,7 @@ const editable = d => d && ({ dictionary: d.dictionary, contacts: d.contacts, de
                               detector_model: d.detector_model, unload_idle: d.unload_idle,
                               places: d.places });
 
-/** The Try box: a text or a picture as a masking model would receive it.
+/** The Try box: a text or a file as a masking model would receive them.
  *  Asks the server, so it shows the dictionary and the method as saved, with
  *  the formats and the secrets, and where each placeholder comes from. */
 function TryBox() {
@@ -38,15 +38,21 @@ function TryBox() {
             setBusy(false);
         }
     };
-    // The picture is downscaled in this window, like one attached to a chat,
-    // and sent as it is: it is not uploaded anywhere, and the server reads it
-    // once without keeping what it read (store=False in picture_preview).
+    // A file of any kind: the server does with it what it does with one sent in
+    // a chat — a picture is covered, a document is read by its reader and the
+    // text is masked. A picture is downscaled here first, like one attached to
+    // a chat; anything else goes as it is, and nothing is uploaded anywhere.
     const pick = async event => {
         const chosen = event.target.files[0];
         event.target.value = '';        // the same file can be picked again
         if (!chosen) return;
+        if (chosen.size > MAX_FILE) {
+            App.toast(i18n('chat.fileTooLarge', { name: chosen.name }), 'danger');
+            return;
+        }
         try {
-            showMaskedPicture(await downscale(chosen, 1280), chosen.name);
+            showMaskedFile(chosen.type.startsWith('image/')
+                ? await downscale(chosen, 1280) : await fileData(chosen), chosen.name);
         } catch (error) {
             App.toast(i18n('masked.failed', { detail: error.message }), 'danger');
         }
@@ -59,8 +65,8 @@ function TryBox() {
             <button type="button" class="btn btn-outline-secondary" disabled=${!text.trim() || busy} onClick=${run}>
                 <i class=${'bi ' + (busy ? 'bi-hourglass-split' : 'bi-eye')}></i> ${i18n('privacy.tryButton')}</button>
             <button type="button" class="btn btn-outline-secondary" onClick=${() => file.current?.click()}>
-                <i class="bi bi-image"></i> ${i18n('privacy.tryPicture')}</button>
-            <input type="file" accept="image/*" hidden ref=${file} onChange=${pick} />
+                <i class="bi bi-file-earmark"></i> ${i18n('privacy.tryFile')}</button>
+            <input type="file" hidden ref=${file} onChange=${pick} />
         </div>
         ${result && html`<div class="mt-3">
             <div class="form-text mb-1">${i18n('privacy.tryResult', { n: result.count })}

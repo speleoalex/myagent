@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.engine import masking, pii_detect, pii_ner, privacy
@@ -111,17 +111,23 @@ async def preview(body: PreviewRequest) -> dict:
     return await privacy.preview(body.text)
 
 
-class PictureRequest(BaseModel):
-    #: A data: URI, the shape an attached picture has. Nothing is stored: the
-    #: covered copy exists for as long as the window that asked for it.
+class FileRequest(BaseModel):
+    #: A data: URI, the shape an attached file has — a picture, a PDF, a sheet.
+    #: Nothing is stored: the answer exists for as long as the window that
+    #: asked for it.
     data: str = Field(max_length=40_000_000)
+    #: Its name, read for the extension that picks the reader alone.
+    name: str = Field(default="", max_length=255)
 
 
-@router.post("/picture")
-async def picture(body: PictureRequest) -> dict:
-    """The same Try box for a picture: the copy a model that masks would
-    receive, with the private data written in it covered."""
+@router.post("/file")
+async def file(body: FileRequest, request: Request) -> dict:
+    """The same Try box for a file of any kind: a picture comes back with the
+    values written in it covered, any other file as the text its reader takes
+    out of it, masked like any text."""
+    registry = request.app.state.tool_registry
     try:
-        return await privacy.picture_preview(body.data)
+        return await privacy.file_preview(body.data, body.name,
+                                          registry.tool_env_for_index())
     except ValueError as e:
         raise HTTPException(400, str(e))

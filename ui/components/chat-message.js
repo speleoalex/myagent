@@ -526,7 +526,7 @@ function UserMessage({ msg, skills, canEdit, followed, onEdit, masked }) {
                     <img class="msg-attachment" src=${attachment.data} alt=${attachment.name} />
                     ${attachment.data && html`<button type="button" class="btn btn-sm msg-attachment-see"
                         title=${i18n('chat.showMasked')} aria-label=${i18n('chat.showMasked')}
-                        onClick=${() => showMaskedPicture(attachment.data, attachment.name)}>
+                        onClick=${() => showMaskedFile(attachment.data, attachment.name)}>
                         <i class="bi bi-incognito"></i></button>`}
                 </span>`
                 : attachment.kind === 'audio' && attachment.data

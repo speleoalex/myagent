@@ -177,10 +177,14 @@ Tool names and descriptions are your configuration and stay as they are.
 - *Settings → Privacy → Try*: paste a text and see it as a model that masks
   would receive it. It uses the saved dictionary and boxes, says where each
   placeholder comes from (secret, format, dictionary, detector) and how long
-  the detector took. *Try a picture* in the same box does the same for an
-  image: the copy a model would receive, boxes painted. It is downscaled in
-  your browser like one attached to a chat, read once on the server, and
-  nothing of it is kept: not the picture, not the words read in it.
+  the detector took. *Try a file* in the same box takes any file and does with
+  it what a chat does: a picture comes back with its boxes painted (downscaled
+  in your browser like one attached to a chat, read once on the server, and
+  nothing of it kept: not the picture, not the words read in it); a PDF, a Word
+  file, a sheet or a text file comes back as the text its reader takes out of
+  it, masked with the same placeholders — the first 20,000 characters, with a
+  line saying so when there are more. Nothing is uploaded anywhere: the file is
+  looked at once, and the window lives in your browser.
 - **Every picture you send carries the same button**, in its corner: it opens
   that copy for the picture as it was sent, so what the model received is one
   click away instead of a promise.
@@ -331,7 +335,7 @@ possible while an answer is being written.
 | The chat's shield | `mask: true \| false \| null` in `POST /api/chat` and `POST /api/chat/stream`, kept with the chat |
 | Dictionary, address-book switch, detectors | `GET` / `PUT /api/system/privacy` (`{dictionary: [{text, kind}], contacts, detectors: ["rules", <NER model id>..., "llm"], detector_model, places}`; `GET` also lists `ner_models` with their downloads), stored in `~/myagent/config/privacy.json` (0600). An entry with quotes or a backslash is refused: a value is put back inside JSON. A `detector_model` that is not local is refused. A file with the older `detector: rules\|ner\|llm\|both` is read as the matching boxes |
 | Proposals | listed in `suggested` by `GET`; `POST /api/system/privacy/suggestions` `{text, action: add\|ignore}` |
-| The Try box | `POST /api/system/privacy/preview` `{text}` → `{text, count, sources, ms, degraded}`; `POST /api/system/privacy/picture` `{data}` (a `data:` URI) → `{image, count, degraded}`, read once and not cached |
+| The Try box | `POST /api/system/privacy/preview` `{text}` → `{text, count, sources, ms, degraded}`; `POST /api/system/privacy/file` `{data, name}` (a `data:` URI) → `{kind: "picture", image, count, degraded}` for a picture, read once and not cached, or `{kind: "text", text, count, sources, ms, degraded, cut, chars}` for any other file, read by its reader (`readerkit.py --text`, a process of its own) |
 | NER models | catalog `MODELS` in `server/app/engine/pii_ner.py`, one folder each in `~/myagent/cache/models/pii/`; `POST` / `DELETE /api/system/privacy/models/{id}/download` fetch or remove one (409 while ticked or downloading); from `server/`, `python -m app.engine.pii_ner --refresh` fetches the ticked ones whose pin changed, `--download` the default too when none is ticked |
 | New temporary chat | `POST /api/sessions/new` `{agent_id, temporary: true}` |
 | Keep this chat | `POST /api/sessions/current/keep` (409 while an answer is being written) |

@@ -1048,11 +1048,6 @@ details.page-section[open] > summary::before {
     line-height: 1.6;
 }
 
-.msg-error {
-    background: var(--bs-danger-bg-subtle);
-    color: var(--bs-danger-text-emphasis);
-}
-
 /* "Answering with X because your default model is down." Not a failure — the
    turn succeeded — so it is warning-coloured, not danger, and full width:
    it explains the answer below it rather than being part of the conversation. */
@@ -1465,92 +1460,6 @@ details.page-section[open] > summary::before {
     min-height: 200px;
 }
 
-/* ---- Agent form tabs ---------------------------------------------------- */
-
-/* Title (with the agent's name) + tab strip stay on screen while a pane
-   scrolls. The navbar is not fixed, so top: 0 is the viewport edge. */
-.agent-form-head {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    background: var(--bs-body-bg);
-    padding-top: 0.5rem;
-    margin-bottom: 1rem;
-}
-
-/* Five tabs don't fit a phone, and a wrapped .nav-tabs stops reading as a tab
-   strip (two rows, only one of them joined to the panel). Scroll instead:
-   flex-nowrap + overflow-x is the whole trick, and the scrollbar is hidden
-   because the active tab is scrolled into view for you. */
-.agent-tabs {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;                       /* Firefox */
-    -webkit-overflow-scrolling: touch;
-    /* A scrolling container clips the tabs' own 1px bottom border against the
-       panel; carry the line on the container so it stays continuous. */
-    border-bottom: var(--bs-nav-tabs-border-width) solid var(--bs-nav-tabs-border-color);
-}
-
-.agent-tabs::-webkit-scrollbar {
-    display: none;
-}
-
-.agent-tabs .nav-link {
-    white-space: nowrap;
-}
-
-/* State indicators in a tab label: the pane is hidden, its state is not. */
-.tab-state:not(:empty) {
-    margin-left: 0.25rem;
-}
-
-.tab-dot {
-    display: inline-block;
-    width: 0.5rem;
-    height: 0.5rem;
-    border-radius: 50%;
-    vertical-align: middle;
-    background: var(--bs-success);
-}
-
-/* Amber = saving would widen this agent's grants (see AgentsPage.refreshState). */
-.tab-dot.tab-dot-warn {
-    background: var(--bs-warning);
-}
-
-/* Agent form help texts: two lines, the rest on click (AgentsPage.wireLongHints
-   makes the cut ones focusable). The clamp ellipsis says there is more.
-   Warnings are never cut: they are the part that must be read. */
-#agent-form .form-text:not(.text-warning-emphasis):not(.text-danger) {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
-#agent-form .form-text[tabindex] {
-    cursor: pointer;
-}
-#agent-form .form-text.expanded {
-    display: block;
-    -webkit-line-clamp: unset;
-    cursor: auto;
-}
-
-/* The tab a failed submit points at (see validateAcrossTabs). */
-.agent-tabs .nav-link.tab-error,
-.agent-tabs .nav-link.tab-error.active {
-    color: var(--bs-danger);
-}
-
-@media (pointer: coarse) {
-    /* Real touch target on the strip; Bootstrap's default row is ~38px tall. */
-    .agent-tabs .nav-link {
-        padding-block: 0.6rem;
-    }
-}
-
 /* ---- Explained numeric fields (RangeField) ------------------------------
    Slider + number input pair. Bootstrap already themes .form-range's track with
    var(--bs-secondary-bg); only the thumb is a hardcoded #0d6efd, so it is the one
@@ -1791,14 +1700,21 @@ details.page-section[open] > summary::before {
 .msg-attachment-see:focus-visible {
     background: rgba(20, 28, 38, 0.9);
 }
-.masked-picture {
+.masked-file {
     max-width: min(92vw, 1100px);
 }
-.masked-picture-img {
+.masked-file-img {
     display: block;
     max-width: 100%;
     max-height: 70vh;
     border-radius: 6px;
+}
+/* A document as the model reads it: one scroll box, the text wrapped. */
+.masked-file-text {
+    max-height: 65vh;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 .msg-audio {
     width: 260px;
@@ -2183,10 +2099,6 @@ details.page-section[open] > summary::before {
 .setup-guide ol li {
     margin-bottom: 0.4rem;
 }
-.setup-advanced summary {
-    cursor: pointer;
-    color: var(--bs-secondary-color);
-}
 
 /* ---- Mobile / touch adjustments ---------------------------------------- */
 
@@ -2201,10 +2113,6 @@ details.page-section[open] > summary::before {
     }
     .table .btn-sm {
         padding: 0.375rem 0.75rem;
-    }
-    /* Attachment chip remove button: enlarge the hit box, not the icon */
-    .attach-remove {
-        padding: 0.55rem;
     }
     /* Address-book chips on the bot form: btn-sm is ~31px, under the 44px a
        finger needs. Outside a table, so .table .btn-sm above doesn't cover it. */
@@ -2387,39 +2295,6 @@ details.page-section[open] > summary::before {
 }
 .agent-tree details > summary:hover {
     color: var(--bs-primary);
-}
-
-/* Tool description under the name: one line, so every row in the list has the
-   same height and the list stays scannable. The full text is in the title. */
-.tool-desc {
-    display: -webkit-box;
-    -webkit-line-clamp: 1;
-    line-clamp: 1;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
-
-/* Collapsible section on the Tools page: the summary IS the card header, so it
-   keeps the default triangle out and draws its own (same idiom as .tool-call). */
-.tool-section > summary {
-    cursor: pointer;
-    user-select: none;
-    list-style: none;
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-}
-.tool-section > summary::-webkit-details-marker {
-    display: none;
-}
-.tool-section > summary::after {
-    content: "\25B8";  /* ▸ */
-    margin-left: auto;
-    font-size: 0.75rem;
-    opacity: 0.6;
-}
-.tool-section[open] > summary::after {
-    content: "\25BE";  /* ▾ */
 }
 
 /* Full-screen viewer for the images in a message (resource thumbnails and the

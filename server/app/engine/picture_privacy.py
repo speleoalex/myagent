@@ -227,19 +227,28 @@ async def read(url: str, store: bool = True) -> Reading | None:
     return Reading(mime, raw, lines)
 
 
-def _decode(url: str) -> tuple[str, bytes] | None:
-    """``(mime, bytes)`` of a ``data:`` URI. A link to a picture gives None:
-    it cannot be covered, so it is not sent either."""
+def data_uri(url: str) -> tuple[str, bytes] | None:
+    """``(type, bytes)`` of a ``data:`` URI, None when it is not one or its
+    bytes do not decode. A link gives None: it is not bytes this server has,
+    so it can neither be read nor covered. Shared with the Try box of the
+    settings (``privacy.file_preview``), which takes any file this way."""
     if not url.startswith("data:") or "," not in url:
         return None
     header, _, encoded = url.partition(",")
-    mime = header[5:].split(";", 1)[0].strip().lower() or "image/png"
-    if not mime.startswith("image/"):
-        return None
+    mime = header[5:].split(";", 1)[0].strip().lower() or "application/octet-stream"
     try:
         return mime, base64.b64decode(encoded, validate=False)
     except (ValueError, binascii.Error):
         return None
+
+
+def _decode(url: str) -> tuple[str, bytes] | None:
+    """``(mime, bytes)`` of a ``data:`` URI holding a picture. A link to a
+    picture gives None: it cannot be covered, so it is not sent either."""
+    decoded = data_uri(url)
+    if decoded is None or not decoded[0].startswith("image/"):
+        return None
+    return decoded
 
 
 async def _words(raw: bytes) -> list[list[ocr.Word]] | None:

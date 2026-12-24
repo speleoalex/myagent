@@ -14,8 +14,6 @@
  * long async flows, and each must read what is true now, not what was true
  * when it started.
  */
-// The server's limit too (MAX_BYTES in server/app/storage/attachments.py).
-const MAX_FILE = 20 * 1024 * 1024;
 // Past this, pasted text goes in as a file: a wall of text in the box hides
 // the question, and a file keeps its own name in the turn.
 const PASTE_AS_FILE = 4000;
@@ -46,15 +44,6 @@ async function uploadAttachment(file) {
     return preview
         ? { name: file.name, kind: 'image', data: preview, mime: 'image/jpeg', path: stored.path }
         : { name: file.name, kind: stored.kind, mime: file.type || null, path: stored.path };
-}
-
-function readDataUrl(file) {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(reader.error || new Error('read error'));
-        reader.readAsDataURL(file);
-    });
 }
 
 /** How full the model's context was on the last answer. On a small local
@@ -701,7 +690,7 @@ function Chat({ args, query }) {
     /** The voice message `blob` holds: its transcript, the recording
      *  attached. null when nothing was said. */
     const voiceDraft = async (blob, extension) => {
-        const data = await readDataUrl(blob);
+        const data = await fileData(blob);
         // The UI's language as a hint: whisper misreads short clips
         // ("Ciao!" came out as Portuguese) unless told what to expect.
         const result = await App.api('POST', '/chat/transcribe', { data, language: I18n.locale });

@@ -1,8 +1,13 @@
-/* What a picture picked in the browser becomes before it goes to the server:
- * one JPEG no wider than a chat sends. Shared by the chat (an attached
- * picture) and the Privacy settings (the Try box), which both show the model
- * the same copy.
+/* What a file picked in the browser becomes before it goes to the server: a
+ * picture as one JPEG no wider than a chat sends (downscale), any other file as
+ * it is (fileData). Shared by the chat and the Privacy settings' Try box, which
+ * both show the model the same copy.
  */
+
+/** The largest file a chat takes, and the largest the Try box of the Privacy
+ *  settings will read: the server's own limit (MAX_BYTES in
+ *  server/app/storage/attachments.py). */
+const MAX_FILE = 20 * 1024 * 1024;
 
 /** Local vision models are slow on big pictures, and big bodies time out.
  *  Rejects a picture the browser cannot draw (HEIC): there is no preview of
@@ -25,5 +30,18 @@ function downscale(file, maxSide) {
         };
         image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image decode failed')); };
         image.src = url;
+    });
+}
+
+/** A file as it is, as a data: URI: the shape an attachment has on the wire,
+ *  kept for the ones a browser cannot draw (a PDF, a sheet, a text file).
+ *  @param {Blob} file
+ *  @returns {Promise<string>} a data: URI */
+function fileData(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(/** @type {string} */ (reader.result));
+        reader.onerror = () => reject(reader.error || new Error('read error'));
+        reader.readAsDataURL(file);
     });
 }
