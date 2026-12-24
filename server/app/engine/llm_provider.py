@@ -1000,6 +1000,13 @@ class LLMProvider:
         for key in DROPPABLE_PARAMS:
             if key not in payload or key not in low:
                 continue
+            if key in self._tools_param_adds:
+                # A parameter THIS endpoint was told to want next to `tools`
+                # (reasoning_effort): the refusal is about the combination, and
+                # the rung below — give up the tools — is the one for it.
+                # Dropping it here would undo the rung above and loop, none ->
+                # absent -> none, with a real 400 at every iteration.
+                continue
             if key == "max_tokens" and self.backend.requires_max_tokens:
                 # Required by this API: dropping it would only trade
                 # this 400 for another. But the refusal NAMES the model's real

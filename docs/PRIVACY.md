@@ -77,9 +77,14 @@ ticked by default; unticked, only what a detector finds is masked.
    *numero documento: …*, *documento n. …*, *carta d'identità n. …*, *tessera
    sanitaria …*, passport, licence, in Italian and English — is masked too: the
    numbers on a card are nine or ten characters, and the identifier rule
-   (twelve, in a picture) does not reach them. The value has to carry a digit,
-   so *il documento allegato* stays as it is. Dates, versions, order numbers,
-   ids and rows of decimal numbers are left alone.
+   (twelve, in a picture) does not reach them. So is the number under the
+   card's own field, *Numero CA12345AB*, when the card's name (*carta
+   d'identità*, *patente*, *passport*, …) is in the heading just above it and
+   the value looks like one: seven characters or more, a digit, and either two
+   letters or digits alone. The value has to carry a digit, so *il documento
+   allegato* stays as it is, and *Numero ordine 1234567* is an order number and
+   not a document. Dates, versions, order numbers, ids and rows of decimal
+   numbers are left alone.
 3. **Your dictionary**, in *Settings → Privacy*: names, addresses,
    organizations, places, identifiers, phone numbers, each with its kind.
    Matched as whole words, ignoring case and accents. A name of several words
@@ -389,7 +394,7 @@ possible while an answer is being written.
 | Covering the pictures, on or off | `pictures: true \| false` in the same `GET` / `PUT /api/system/privacy` body (in `privacy.json`), on by default; off, a masked call sends its pictures as they are |
 | Dictionary, address-book switch, detectors | `GET` / `PUT /api/system/privacy` (`{dictionary: [{text, kind}], contacts, detectors: ["rules", <NER model id>..., "llm"], detector_model, places}`; `GET` also lists `ner_models` with their downloads), stored in `~/myagent/config/privacy.json` (0600). An entry with quotes or a backslash is refused: a value is put back inside JSON. A `detector_model` that is not local is refused. A file with the older `detector: rules\|ner\|llm\|both` is read as the matching boxes |
 | Proposals | listed in `suggested` by `GET`; `POST /api/system/privacy/suggestions` `{text, action: add\|ignore}` |
-| The Try box | `POST /api/system/privacy/preview` `{text}` → `{text, count, sources, ms, degraded}`; `POST /api/system/privacy/file` `{data, name}` (a `data:` URI) → `{kind: "picture", image, count, degraded}` for a picture, read once and not cached, or `{kind: "text", text, count, sources, ms, degraded, cut, chars}` for any other file, read by its reader (`readerkit.py --text`, a process of its own) |
+| The Try box | `POST /api/system/privacy/preview` `{text}` → `{text, count, sources, ms, degraded}`; `POST /api/system/privacy/file` `{data, name}` (a `data:` URI) → `{kind: "picture", image, count, degraded, covered}` for a picture (`covered: false`, with the picture as it is, when *Cover pictures* is off), read once and not cached, or `{kind: "text", text, count, sources, ms, degraded, cut, chars}` for any other file, read by its reader (`readerkit.py --text`, a process of its own) |
 | NER models | catalog `MODELS` in `server/app/engine/pii_ner.py`, one folder each in `~/myagent/cache/models/pii/`; `POST` / `DELETE /api/system/privacy/models/{id}/download` fetch or remove one (409 while ticked or downloading); from `server/`, `python -m app.engine.pii_ner --refresh` fetches the ticked ones whose pin changed, `--download` the default too when none is ticked |
 | New temporary chat | `POST /api/sessions/new` `{agent_id, temporary: true}` |
 | Keep this chat | `POST /api/sessions/current/keep` (409 while an answer is being written) |

@@ -49,12 +49,12 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 from app import config
-from app.engine import face_detect, masking, ocr
+from app.engine import face_detect, masking, ocr, pii_formats
 
 try:                                    # a server without Pillow sends no picture
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
 except ImportError:                     # pragma: no cover - exercised by the test
-    Image = ImageDraw = ImageFont = None
+    Image = ImageDraw = ImageFilter = ImageFont = None
 
 # HEIC (the photo of an iPhone) is a container Pillow does not open by itself:
 # the decoder is a plugin, registered here when install.sh managed to install
@@ -73,7 +73,7 @@ log = logging.getLogger(__name__)
 #: that turned pixels into words. Bump it when the reading changes (another
 #: zoom, another pass, the quarter turn): what is cached is the reading, never
 #: what to cover.
-CACHE_VERSION = 2
+CACHE_VERSION = 3
 CACHE_DAYS = 7
 #: OCR runs on a copy no longer than this on its longest side: a 24-megapixel
 #: photo takes seconds and reads no better.
@@ -347,7 +347,8 @@ async def _words(raw: bytes) -> list[list[ocr.Word]] | None:
     and miss the tax code, while the smoothed page with the other segmentation
     reads it. The join is bounded by confidence, so the noise a way invents
     does not become boxes: only the way tesseract is surest of contributes all
-    its words.
+    its words. The ways that agree are joined once (:func:`_dedupe`): the same
+    line read five times is one line.
 
     A reading nobody is sure of is tried again turned by a quarter, because a
     page scanned sideways reads as noise."""
@@ -378,7 +379,27 @@ async def _words(raw: bytes) -> list[list[ocr.Word]] | None:
     lines: list[list[ocr.Word]] = []
     for index, read in read_ok:
         lines += _scaled(read, ways[index][1], floor=0 if index == best else WORD_FLOOR)
-    return lines
+    return _dedupe(lines)
+
+
+def _dedupe(lines: list[list[ocr.Word]]) -> list[list[ocr.Word]]:
+    """One line per line of the picture, not one per way of reading it: the
+    ways that agree repeat the same words over the same pixels, four or five
+    times over, and the repeat is what the detectors, the NER model's window
+    and the cached text would read. Two lines of the same text far apart are
+    two lines of the picture (a name printed twice) and stay."""
+    kept: dict[str, list[tuple[int, int]]] = {}
+    out: list[list[ocr.Word]] = []
+    for line in lines:
+        text = " ".join(word.text for word in line)
+        left = min(word.left for word in line)
+        top = min(word.top for word in line)
+        spots = kept.setdefault(text, [])
+        if any(abs(left - l) <= 12 and abs(top - t) <= 12 for l, t in spots):
+            continue
+        spots.append((left, top))
+        out.append(line)
+    return out
 
 
 def _scaled(read: list[list[ocr.Word]], factor: float, floor: float = 0):
@@ -470,7 +491,7 @@ def _pages(raw: bytes):
     # size OCR is allowed to work on: a photograph already near MAX_SIDE
     # doubled becomes ten megapixels of guilloche, which tesseract reads in
     # twenty seconds and finds nothing in.
-    zoom = 2 if grey.width * 2 <= MAX_SIDE else 1
+    zoom = 2 if grey.width <= ZOOM_BELOW else 1
     large = grey
     ways = [(grey, scale, 11)]
     if zoom > 1:
@@ -554,9 +575,18 @@ def covers(reading: Reading, recognizer, entries=(), detected=(),
     ``faces``: cover the faces too (the settings' switch)."""
     index = _index(entries)
     found_rec = masking.Recognizer([], list(detected), as_written=True) if detected else None
+    # A document number under the card's own "NUMERO" field is found by what
+    # sits ABOVE the line (the card's name), and the sources are asked one line
+    # at a time: the whole page is read once for those values, then each is
+    # covered where it is written.
+    whole = "\n".join(_joined(line)[0] for line in reading.lines)
+    document_numbers: list[str] = []
+    # A rule like the others: unticked, nothing found by shape is covered.
+    if recognizer is not None and recognizer.formats:
+        document_numbers = list(dict.fromkeys(pii_formats.field_document_numbers(whole)))
     found: list[Cover] = []
     for line in reading.lines:
-        found += _line(line, recognizer, found_rec, index)
+        found += _line(line, recognizer, found_rec, index, document_numbers)
     if faces:
         found += [Cover(value="", kind="PERSON", rank=2, left=left, top=top,
                         width=width, height=height, label=FACE_LABEL)
@@ -564,13 +594,17 @@ def covers(reading: Reading, recognizer, entries=(), detected=(),
     return Prepared(reading.mime, reading.raw, tuple(found))
 
 
-def _line(words: list[ocr.Word], recognizer, detected_rec, index) -> list[Cover]:
+def _line(words: list[ocr.Word], recognizer, detected_rec, index,
+          document_numbers=()) -> list[Cover]:
     """One line of text: what the sources find in it, resolved by masking's
-    own rule for overlaps, and turned into boxes."""
+    own rule for overlaps, and turned into boxes. ``document_numbers`` are the
+    values the whole page found under a field label, covered on the line they
+    are written on."""
     text, offsets = _joined(words)
     if not text:
         return []
     spans = list(recognizer.spans(text)) if recognizer is not None else []
+    spans += masking.exact_spans(text, ((value, "ID") for value in document_numbers))
     if detected_rec is not None:
         spans += detected_rec.entry_spans(text, masking.DETECTED)
     spans += _identifiers(text, recognizer)

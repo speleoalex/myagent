@@ -127,7 +127,7 @@ def _phone_alternation(numbers: list[str]) -> re.Pattern | None:
                       + "|".join(branches) + r")(?!\w)")
 
 
-def _exact_spans(text: str, values) -> list[tuple[int, int, str, int]]:
+def exact_spans(text: str, values) -> list[tuple[int, int, str, int]]:
     """Every occurrence of each ``(value, kind)``, as written, at rank 0."""
     out: list[tuple[int, int, str, int]] = []
     for value, kind in values:
@@ -189,7 +189,7 @@ class Recognizer:
         """Every candidate ``(start, end, kind, rank)``; overlaps included,
         ``select`` resolves them."""
         found = pii_formats.spans(text) if self.formats else []
-        return _exact_spans(text, self.exact) + found + self.entry_spans(text)
+        return exact_spans(text, self.exact) + found + self.entry_spans(text)
 
     def entry_spans(self, text: str, rank: int = 2) -> list[tuple[int, int, str, int]]:
         """The entries' matches alone, at ``rank``: the dictionary's (2), or
@@ -302,7 +302,7 @@ class Masker:
         if not text:
             return text
         taken = [m.span() for m in PLACEHOLDER.finditer(text)]
-        spans = self.recognizer.spans(text) + _exact_spans(text, self.passwords.items())
+        spans = self.recognizer.spans(text) + exact_spans(text, self.passwords.items())
         if self.detected is not None:
             spans += self.detected.entry_spans(text, DETECTED)
         chosen = select(spans, taken)

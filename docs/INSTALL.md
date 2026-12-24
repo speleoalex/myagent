@@ -124,12 +124,16 @@ and `./install.sh` tells you which ones are dark.
 The same list is in **Settings → Diagnostics → Libraries**, once the server is
 running: each feature with a green tick or a red cross, what is missing, and
 the fix beside it. A Python package (`pillow`, `faster-whisper`, `libzim`,
-`onnxruntime`, `numpy`, `fastembed`) is installed by the server itself with its
-own python — the button, then a restart, because the module that wanted it was
-imported without it. A system program is a package of the distribution and the
-page shows the command to run with sudo, chosen for the platform it
-recognizes (`apt`, `dnf`, `pacman`, `zypper`, Homebrew); when it recognizes
-none it prints the names alone rather than a guess.
+`onnxruntime`, `numpy`, `fastembed`, `opencv-python-headless` for the faces in
+a picture) is installed by the server itself with its own python — the button,
+then a restart, because the module that wanted it was imported without it. A
+system program is a package of the distribution and the page shows the command
+to run with sudo, under the name that distribution gives it (`poppler-utils`,
+`poppler` or `poppler-tools`, `tesseract` or `tesseract-ocr`), chosen for the
+platform it recognizes (`apt`, `dnf`, `pacman`, `zypper`, Homebrew); when it
+recognizes none it prints the names alone rather than a guess. A browser is
+named and never installed for you: on Ubuntu apt's `chromium` is a snap shim
+that fails in containers, and a headless server often wants none.
 
 ## First run
 

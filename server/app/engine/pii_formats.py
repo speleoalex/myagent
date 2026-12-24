@@ -96,17 +96,60 @@ _DOCUMENT_LABEL = (r"(?:documento|document\s+number|identity\s+card|id\s+card"
                    r"|patente(?:\s+di\s+guida)?|driv\w+\s+licen[cs]e|licen[cs]e"
                    r"|tessera(?:\s+sanitaria)?|passaporto|passport"
                    r"|permesso\s+di\s+soggiorno)")
+_DOCUMENT_NAME = re.compile(rf"(?i)(?<![\w])(?:{_DOCUMENT_LABEL})\b")
 _DOCUMENT = re.compile(
     rf"(?i)(?<![\w])(?:numer[oi]?|number|n(?:um)?\.?|n°|nr\.?)?\s*(?:del\s+|della\s+|di\s+)?"
     rf"(?:{_DOCUMENT_LABEL})\b"
     rf"(?:[ \t]*(?:numer[oi]?|number|di|del|della|n\.|n°|nr\.?))?[ \t]*[:=#]?[ \t]*"
     r"(?P<value>[A-Z0-9][A-Z0-9./-]{3,19})(?![\w])")
+# The FIELD label on its own: an identity card prints the card's name as a
+# heading and then "NUMERO CA12345AB", with the card's name nowhere on that
+# line — the one layout that matters, and the one the rule above misses. The
+# value has to look like a document number (seven characters or more, a digit
+# and either two letters or all digits) and a document name has to sit close by
+# (the heading above), so "Numero ordine 1234567" and a bare "Numero 5" stay
+# what they are. Across a line break on purpose: the field is often printed
+# with its value on the next line.
+_FIELD = re.compile(
+    r"(?i)(?<![\w])(?:numer[oi]?|number|n°|nr\.?|num\.|n\.)\s*"
+    r"(?::|=|#)?\s*(?P<value>[A-Z0-9][A-Z0-9./-]{3,19})(?![\w])")
+#: How far from the field label the document's own name may sit: the heading is
+#: right above it, and further away is another document's.
+_DOCUMENT_WINDOW = 240
 
 
-def document_numbers(text: str) -> list[str]:
-    """The document numbers written under a label in ``text``."""
-    return [m.group("value") for m in _DOCUMENT.finditer(text)
-            if any(c.isdigit() for c in m.group("value"))]
+def _document_shaped(value: str) -> bool:
+    """Whether ``value`` is the shape of a document number and not a count, a
+    year or an order number: seven characters or more, a digit, and either two
+    letters (``CA12345AB``) or digits alone (``1234567``)."""
+    digits = sum(c.isdigit() for c in value)
+    letters = sum(c.isalpha() for c in value)
+    return len(value) >= 7 and digits > 0 and (letters >= 2 or digits == len(value))
+
+
+def _field_spans(text: str, covered=()) -> list[tuple[int, int, str, int]]:
+    """The number under a bare FIELD label, with the document's own name close
+    by (see _FIELD). ``covered`` are the spans found already: one of them may
+    cover the value (the label form, a phone, an IBAN)."""
+    out = []
+    for m in _FIELD.finditer(text):
+        start, end = m.start("value"), m.end("value")
+        if not _document_shaped(m.group("value")):
+            continue
+        window = text[max(0, start - _DOCUMENT_WINDOW):min(len(text), end + 60)]
+        if not _DOCUMENT_NAME.search(window):
+            continue
+        if any(not (end <= s or start >= e) for s, e, _k, _ in covered):
+            continue
+        out.append((start, end, "ID", 1))
+    return out
+
+
+def field_document_numbers(text: str) -> list[str]:
+    """The values :func:`spans` finds under a bare field label. For a reader
+    that scans one line at a time — a picture, where the document's name is the
+    heading above the field — the context has to be the whole page."""
+    return [text[start:end] for start, end, _kind, _rank in _field_spans(text)]
 
 
 def _iban_ok(text: str) -> bool:
@@ -277,4 +320,7 @@ def spans(text: str) -> list[tuple[int, int, str, int]]:
             out.append((m.start(), m.end(), "GPS", 1))
     out += [(m.start("value"), m.end("value"), "ID", 1) for m in _DOCUMENT.finditer(text)
             if any(c.isdigit() for c in m.group("value"))]
+    # The number under the card's own "NUMERO" field, with the card's name in
+    # the heading above.
+    out += _field_spans(text, out)
     return out

@@ -22,8 +22,11 @@ Two halves, and only one of them is ours to install:
   server runs the command with sudo. The page shows it, per platform, and
   installs nothing.
 
-The same checks ``install.sh`` prints at the end of an install (its section 5).
-Two lists on purpose — the installer reports before the server runs, this one
+The same checks ``install.sh`` prints at the end of an install (its section 5),
+and a superset of them: the installer reports what it installs or offers, this
+one is every capability the interface has, the ones the installer takes for
+granted included (LibreOffice, the offline library, the semantic search). Two
+lists on purpose — the installer reports before the server runs, this one
 afterwards — so keep the capabilities and their words aligned.
 """
 from __future__ import annotations
@@ -37,8 +40,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-#: The package manager and how it installs, per family. ``None`` = a system
-#: this file has no line for: the page shows the names alone.
+#: The package manager and how it installs, per family. A family that is not
+#: here is one this file has no line for: the page shows the names alone.
 _PACKAGING = {
     "debian": "sudo apt update && sudo apt install -y",
     "fedora": "sudo dnf install -y",
@@ -57,24 +60,46 @@ class Library:
     modules: tuple[str, ...] = ()
     #: pip name per module, for the ones we can install ourselves.
     packages: dict[str, str] = field(default_factory=dict)
-    #: The distribution's package that carries the binaries.
-    system_package: str = ""
+    #: The distribution's package that carries the binaries: a name, or one per
+    #: family when the distributions disagree (``{"arch": "poppler"}``, the
+    #: others falling back to ``debian``). A name is not portable — Fedora has
+    #: no tesseract-ocr and Arch no poppler-utils — and the page's command is
+    #: meant to be run as printed.
+    system_package: str | dict[str, str] = ""
     #: Another binary that does the same job (libreoffice/soffice).
     either: tuple[str, ...] = ()
 
 
+def _per_family(debian: str, **others: str) -> dict[str, str]:
+    """The Debian package names, and the ones a family spells differently: the
+    name is the distribution's, and four of them call poppler three things."""
+    return {"debian": debian, **others}
+
+
 #: The list, in the order the page shows it: what the app promises first.
 LIBRARIES = (
-    Library("ocr", binaries=("tesseract",), system_package="tesseract-ocr tesseract-ocr-ita"),
+    # The Italian OCR data, where each distribution keeps it: without it
+    # tesseract reads an Italian card with the English model.
+    Library("ocr", binaries=("tesseract",), system_package=_per_family(
+        "tesseract-ocr tesseract-ocr-ita", fedora="tesseract tesseract-langpack-ita",
+        arch="tesseract tesseract-data-ita", suse="tesseract-ocr",
+        darwin="tesseract tesseract-lang")),
     Library("pictures", binaries=("tesseract",), modules=("PIL",),
-            packages={"PIL": "pillow"}, system_package="tesseract-ocr tesseract-ocr-ita"),
+            packages={"PIL": "pillow"}, system_package=_per_family(
+                "tesseract-ocr tesseract-ocr-ita",
+                fedora="tesseract tesseract-langpack-ita",
+                arch="tesseract tesseract-data-ita", suse="tesseract-ocr",
+                darwin="tesseract tesseract-lang")),
     # The faces in a picture (engine/face_detect.py). Its model ships with the
     # app, so OpenCV is all that is missing; switched on without it, a masked
     # chat sends no picture rather than one it cannot promise anything about.
     Library("faces", modules=("cv2",), packages={"cv2": "opencv-python-headless"}),
     Library("pdf", binaries=("pdftotext", "pdftoppm", "pdfimages"),
-            system_package="poppler-utils"),
-    Library("office", either=("libreoffice", "soffice"), system_package="libreoffice"),
+            system_package=_per_family("poppler-utils", fedora="poppler-utils",
+                                       arch="poppler", suse="poppler-tools",
+                                       darwin="poppler")),
+    Library("office", either=("libreoffice", "soffice"),
+            system_package=_per_family("libreoffice", arch="libreoffice-fresh")),
     Library("documents", binaries=("pandoc",), system_package="pandoc"),
     Library("audio", binaries=("ffmpeg", "ffprobe"), system_package="ffmpeg"),
     Library("speech", modules=("faster_whisper",), packages={"faster_whisper": "faster-whisper"}),
@@ -82,7 +107,9 @@ LIBRARIES = (
     Library("library", modules=("libzim",), packages={"libzim": "libzim"}),
     Library("semantic", modules=("numpy", "fastembed"),
             packages={"numpy": "numpy", "fastembed": "fastembed"}),
-    Library("browser", binaries=("node", "npm"), system_package="nodejs"),
+    Library("browser", binaries=("node", "npm"), system_package=_per_family(
+        "nodejs npm", fedora="nodejs", arch="nodejs npm", suse="nodejs",
+        darwin="node")),
     Library("background", modules=("onnxruntime", "PIL", "numpy"),
             packages={"onnxruntime": "onnxruntime", "PIL": "pillow", "numpy": "numpy"}),
 )
@@ -102,9 +129,19 @@ def _family() -> str:
     return ""
 
 
-def _system_command(package: str, family: str) -> str:
-    """``package`` with the platform's own installer, or the names alone: a
+def _package(entry_: Library, family: str) -> str:
+    """The package names for ``family``: a single name, or the family's spelling
+    of it (Debian's where it has none)."""
+    if isinstance(entry_.system_package, str):
+        return entry_.system_package
+    return (entry_.system_package.get(family)
+            or entry_.system_package.get("debian", ""))
+
+
+def _system_command(entry_: Library, family: str) -> str:
+    """The package with the platform's own installer, or the names alone: a
     guess at a distribution we did not recognize is worse than none."""
+    package = _package(entry_, family)
     if not package:
         return ""
     if family in _PACKAGING:
@@ -152,18 +189,19 @@ def state(entry: Library, family: str | None = None) -> dict:
         missing += absent
         if absent and entry.system_package:
             steps.append({"kind": "system", "label": " ".join(absent),
-                          "command": _system_command(entry.system_package, family)})
+                          "command": _system_command(entry, family)})
     if entry.either and not any(_has(name) for name in entry.either):
         missing += list(entry.either)
         if entry.system_package:
             steps.append({"kind": "system", "label": " / ".join(entry.either),
-                          "command": _system_command(entry.system_package, family)})
+                          "command": _system_command(entry, family)})
     # A browser is a package like the others, but what matters is the one
-    # browse_web can start, not a name sitting in a package manager.
+    # browse_web can start, not a name sitting in a package manager. No command
+    # for it, on purpose: on Ubuntu apt's chromium is a snap shim that fails in
+    # containers, and a headless server often wants no browser at all.
+    # install.sh makes the same call and only names it.
     if entry.id == "browser" and not _browser():
         missing.append("Chrome/Chromium")
-        steps.append({"kind": "system", "label": "Chrome/Chromium",
-                      "command": _system_command("chromium", family)})
     return {"id": entry.id, "ready": not missing, "missing": missing, "steps": steps}
 
 

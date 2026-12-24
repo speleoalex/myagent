@@ -4,9 +4,11 @@ One definition for two callers that came to the same recipe from different
 problems: the privacy masking covers the names written in a picture before it
 leaves (app.engine.picture_privacy), and the Desktop channel looks for the
 text to click (connectors/.../desktop/channel.py). Both need a word with its
-box, both read with ``--psm 11`` (sparse text: a screen is not an article) and
-a TSV table, and both were tuned on the same grey picture blackened at a
-threshold. Keeping the run here is what makes the recipe one.
+box and a TSV table, and both were tuned on the same grey picture blackened at
+a threshold. The privacy reader asks for the segmentation it wants: ``--psm
+11`` (sparse text: a screen is not an article) and, for the smoothed page that
+reads a card's fields, ``--psm 6``. Keeping the run here is what makes the
+recipe one.
 
 What the caller does with the words stays the caller's: this module never
 decides what a word means.
