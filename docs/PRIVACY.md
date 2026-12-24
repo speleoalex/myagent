@@ -205,7 +205,10 @@ A picture is covered too, when it goes to a model that masks. Its text is read
 on the server with tesseract (the OCR that reads a picture as a file, and the
 one the [Desktop channel](TOOLS.md) clicks with), the same sources look for
 their values in what it read, and a box is painted over each one with the
-placeholder it earned:
+placeholder it earned. A HEIC photo from an iPhone is read too: Pillow alone
+does not open that container, so `install.sh` puts the `pillow-heif` plugin
+next to it; without the plugin the picture is refused like any one this server
+cannot read.
 
 - the picture leaves with a box saying `[NAME_1]` in place of the pixels, so a
   model can answer *the message from [NAME_1]*, and the answer, the chat and a

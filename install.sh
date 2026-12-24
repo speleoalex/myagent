@@ -579,6 +579,22 @@ if ! "$VENV/bin/python" -c "import onnxruntime, PIL" >/dev/null 2>&1; then
     fi
 fi
 
+# pillow-heif: the HEIC photos of an iPhone. Pillow alone does not open them,
+# and a masked chat would refuse the picture; the plugin is a wheel with
+# libheif inside. Below 1.9 on purpose: 1.9 demands Pillow 13, and fastembed
+# (the optional in-process embedder) holds Pillow below 13 — 1.8 works with
+# both, and raises no conflict in the same venv. Installed on its own and
+# best-effort: a platform without a wheel keeps remove_background and the boxes
+# over every other picture, and only HEIC stays refused.
+if ! "$VENV/bin/python" -c "import pillow_heif" >/dev/null 2>&1; then
+    echo "  Installing pillow-heif (HEIC photos, covered like any other picture)..."
+    if ! "$VENV/bin/pip" install -q 'pillow-heif<1.9'; then
+        echo "  pillow-heif could not be installed — a HEIC photo is refused by a"
+        echo "  masked chat and by the Try box of the settings."
+        echo "  Retry: $VENV/bin/pip install 'pillow-heif<1.9'"
+    fi
+fi
+
 # tokenizers: with onnxruntime and numpy, what rizzo-pii runs on (the privacy
 # masking's in-process detector, server/app/engine/pii_ner.py). Same rule: a
 # few MB that complete OUR install; the model is the download, offered below.

@@ -56,6 +56,17 @@ try:                                    # a server without Pillow sends no pictu
 except ImportError:                     # pragma: no cover - exercised by the test
     Image = ImageDraw = ImageFont = None
 
+# HEIC (the photo of an iPhone) is a container Pillow does not open by itself:
+# the decoder is a plugin, registered here when install.sh managed to install
+# it. Without it a HEIC is refused like any picture this server cannot read
+# (privacy.picture_preview says so) and a masked chat does not send it.
+if Image is not None:
+    try:
+        from pillow_heif import register_heif_opener
+        register_heif_opener()
+    except ImportError:
+        pass
+
 log = logging.getLogger(__name__)
 
 #: A cached reading is valid for this long, and holds this version of the rules
