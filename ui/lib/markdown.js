@@ -260,19 +260,48 @@ const Markdown = {
                 continue;
             }
 
+            // A list, with its items' continuation lines and nested bullets.
+            // The indented lines belong to the item above them: without that,
+            // every numbered item that carries sub-bullets opened a NEW list
+            // and the chat showed "1." four times down the page.
+            const listBlock = (start, ordered) => {
+                const marker = ordered ? /^\s*\d+[.)]\s+(.*)$/ : /^\s*[-*+]\s+(.*)$/;
+                const items = [];
+                let j = start;
+                while (j < lines.length) {
+                    const m = lines[j].match(marker);
+                    if (m) { items.push(inline(m[1])); j++; continue; }
+                    const raw = lines[j];
+                    if (raw.trim() === '') {
+                        // A blank line inside a loose list keeps it going.
+                        const ahead = lines[j + 1] ?? '';
+                        if (marker.test(ahead) || /^\s+\S/.test(ahead)) { j++; continue; }
+                        break;
+                    }
+                    if (!items.length || !/^\s+\S/.test(raw)) break;
+                    const t = raw.trim();
+                    if (/^[-*+]\s+/.test(t)) items[items.length - 1] += '<br>• ' + inline(t.replace(/^[-*+]\s+/, ''));
+                    else if (/^\d+[.)]\s+/.test(t)) items[items.length - 1] += '<br>' + inline(t);
+                    else items[items.length - 1] += ' ' + inline(t);
+                    j++;
+                }
+                const tag = ordered ? 'ol' : 'ul';
+                return { html: `<${tag}>` + items.map(t => `<li>${t}</li>`).join('') + `</${tag}>`, next: j };
+            };
+
             // Unordered list
             if (/^\s*[-*+]\s+/.test(line)) {
-                const items = [];
-                while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) { items.push(lines[i].replace(/^\s*[-*+]\s+/, '')); i++; }
-                out.push('<ul>' + items.map(it => `<li>${inline(it)}</li>`).join('') + '</ul>');
+                const list = listBlock(i, false);
+                out.push(list.html);
+                i = list.next;
                 continue;
             }
 
             // Ordered list
             if (/^\s*\d+[.)]\s+/.test(line)) {
-                const items = [];
-                while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) { items.push(lines[i].replace(/^\s*\d+[.)]\s+/, '')); i++; }
-                out.push('<ol>' + items.map(it => `<li>${inline(it)}</li>`).join('') + '</ol>');
+                const list = listBlock(i, true);
+                out.push(list.html);
+                i = list.next;
                 continue;
             }
 
