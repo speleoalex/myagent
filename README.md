@@ -196,15 +196,17 @@ already built in to help: **[docs/COMPLIANCE.md](docs/COMPLIANCE.md)**.
 
 ## Next to similar projects
 
-MyAgent is a small project with one maintainer. OpenClaw, Hermes Agent, Agent
-Zero, Project NOMAD and Khoj are larger, and each is stronger at what it is
-built for: more messaging channels, phone apps, registries of ready-made
-skills, a community. What MyAgent puts together is a stated minimum that is
-tested (a 4B model, on an 8 GB board or a 4 GB GPU), an offline path that
-includes the library and the pictures, and very little to install. In the
-author's tests, OpenClaw and other agent harnesses were not usable with a 4B
-model: MyAgent is built around that size. The comparison, project by project,
-with what MyAgent lacks:
+MyAgent is a small project with one maintainer. OpenClaw, Hermes Agent,
+OpenJarvis, Agent Zero, Project NOMAD and Khoj are larger, and each is stronger
+at what it is built for: more messaging channels, phone apps, registries of
+ready-made skills, a community. What MyAgent puts together is a tested minimum
+(a 4B model, on an 8 GB board or a 4 GB GPU), an offline path that includes the
+library and the pictures, and very little to install. Naming a size is no
+longer unusual: OpenClaw states a Qwen3.5 4B on 8 GiB, and Hermes Agent refuses
+a context below 64,000 tokens. In the author's tests of December 2026, before
+OpenClaw's `openclaw/small` profile existed, OpenClaw and other agent harnesses
+were not usable with a 4B model: MyAgent is built around that size. The
+comparison, project by project, with what MyAgent lacks:
 [docs/DESIGN.md](docs/DESIGN.md#next-to-similar-projects).
 
 ## Documentation

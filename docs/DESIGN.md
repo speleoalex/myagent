@@ -96,16 +96,28 @@ ever a command it prints, onto a disk only you can choose.
 
 ## Next to similar projects
 
-As of December 2026, going by each project's own README. These are larger
-projects, each stronger than MyAgent at what it is built for:
+As of December 2026, going by each project's own README, release notes or
+paper. These are larger projects, each stronger than MyAgent at what it is
+built for:
 
 | Project | Strongest at | MyAgent, by comparison |
 | ------- | ------------ | ---------------------- |
-| [OpenClaw](https://github.com/openclaw/openclaw) | reach: more than twenty messaging channels, companion apps for phone and desktop, a public skill registry | Telegram, email and voice satellites only, and a small add-on catalog. It states a minimum model and is tested on it |
-| [Hermes Agent](https://github.com/NousResearch/hermes-agent) | a learning loop: the agent writes and refines its own skills from experience; several execution backends (Docker, SSH, serverless) | a simpler, opt-in memory (summaries by topic). Self-change reaches its own code, behind restore points |
+| [OpenClaw](https://github.com/openclaw/openclaw) | reach: more than twenty messaging channels, companion apps for phone and desktop, a public skill registry. It states a minimum model, a Qwen3.5 4B on 8 GiB of host memory | Telegram, email and voice satellites only, and a small add-on catalog |
+| [Hermes Agent](https://github.com/NousResearch/hermes-agent) | a learning loop: the agent writes and refines its own skills from experience; several execution backends (Docker, SSH, serverless). It refuses a context window below 64,000 tokens | a simpler, opt-in memory (summaries by topic). Self-change reaches its own code, behind restore points |
+| [OpenJarvis](https://arxiv.org/abs/2605.17172) | the same bet, measured: prompts, tools, engine and memory as a spec an LLM searches, so a local Qwen3.5-9B loses 5.6–16.5 points of accuracy against a cloud model where other frameworks lose 25–39 | the stack is fixed and tuned by hand on the 4B. Nothing here searches for a better configuration |
 | [Agent Zero](https://github.com/agent0ai/agent-zero) | gives the agent a whole Linux desktop in a container, with a browser, shared documents and rollback | runs on the host without Docker; each agent gets a list of tools instead of a container |
 | [Project NOMAD](https://github.com/Crosstalk-Solutions/project-nomad) | an offline knowledge server: Kiwix, school courses, maps, chat over documents | the same kind of library (ZIM archives), with agents that act on it: tools, schedules, devices. No maps, no courses |
-| [Khoj](https://github.com/khoj-ai/khoj) | a second brain over your notes, with clients for Obsidian, Emacs and WhatsApp | about acting on a machine and its network more than about retrieving notes |
+| [Khoj](https://github.com/khoj-ai/khoj) (maintenance mode since 2.0.0, December 2026) | a second brain over your notes, with clients for Obsidian, Emacs and WhatsApp | about acting on a machine and its network more than about retrieving notes |
+
+OpenJarvis is the closest to this document's thesis, and the only one above
+that measures the cost of the swap: a frontier cloud model replaced by a local
+Qwen3.5-9B costs 25 to 39 points of accuracy in existing agent frameworks, and
+5.6 to 16.5 in theirs, because prompts, tool descriptions and runtime settings
+were co-designed for the cloud model being replaced. That is the same claim as
+"small local models are the target, not a compatibility mode", measured from
+the other side: what a local model can do is mostly a property of the software
+around it. MyAgent makes that bet by hand, for one size; OpenJarvis searches
+for it.
 
 What MyAgent does not have: a community (it has one maintainer), a skill
 registry, more than two messaging channels, mobile apps (the UI installs as a
@@ -118,7 +130,8 @@ on an 8 GB board or a 4 GB GPU), an offline path that includes the library and
 the pictures, tools that are plain folders in any language, no Docker, Node or
 database needed by the core, and changes to its own code that can be undone.
 
-None of the agent projects above (OpenClaw, Hermes Agent, Agent Zero, Khoj)
-states a minimum model. In the author's
-tests, OpenClaw and other agent harnesses were not usable with a 4B model:
-MyAgent is built around that size.
+Naming a size is no longer unusual, as the table above shows. In the author's
+tests of December 2026, OpenClaw and other agent harnesses were not usable with
+a 4B model, which is why MyAgent is built around that size. That test predates
+OpenClaw's `openclaw/small` profile, the one a 4B is meant to run under, and
+has to be redone against that profile before it is quoted again.
