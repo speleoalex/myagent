@@ -13,6 +13,10 @@ httpx>=0.27.0
 #   pillow-heif     # HEIC photos: the decoder Pillow lacks, for the pictures a
 #                   # masked chat covers and the Try box of the settings. Installed
 #                   # best-effort by install.sh; without it a HEIC is refused.
+#   opencv-python-headless  # faces in a picture (engine/face_detect.py), covered
+#                   # like the names when the switch is on. The model ships with
+#                   # the app (server/models/yunet.onnx, 230 KB); with the switch
+#                   # on and this missing, a masked chat sends no picture.
 #   fastembed       # optional IN-PROCESS embeddings for that index: no endpoint
 #                   # and nothing to register. 8 packages, no torch — against 82
 #                   # (15 of them nvidia wheels) for sentence-transformers.

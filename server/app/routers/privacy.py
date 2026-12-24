@@ -27,6 +27,10 @@ class PrivacySettings(BaseModel):
     #: Whether the names written in a picture are covered too, as they are in
     #: the text. Off, a masked call sends its pictures as they are.
     pictures: bool = True
+    #: Whether the faces in a picture are covered as well. Off by default: it
+    #: is the one part of the promise this server keeps only with OpenCV
+    #: installed, and with it on and no detector the picture is not sent.
+    faces: bool = False
 
 
 class PreviewRequest(BaseModel):

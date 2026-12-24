@@ -110,9 +110,13 @@ def _defaults() -> dict:
     # Pictures are covered by default: with masking on, a screenshot full of
     # names is the thing the feature exists for. The switch is there for the
     # one who wants a masked chat that still sees photographs.
+    # Faces are OFF, and the difference is honest: the text and the names a
+    # picture carries are what masking promises, a face is a promise this
+    # server keeps only if OpenCV is installed — and with the switch on and no
+    # detector, the picture does not leave at all.
     return {"dictionary": [], "contacts": True, "detectors": [RULES],
             "detector_model": "", "unload_idle": False, "places": False,
-            "pictures": True, "suggested": [], "ignored": []}
+            "pictures": True, "faces": False, "suggested": [], "ignored": []}
 
 
 def _known(detector: str) -> bool:
@@ -142,6 +146,7 @@ def load() -> dict:
         out["unload_idle"] = bool(data.get("unload_idle"))
         out["places"] = bool(data.get("places"))
         out["pictures"] = bool(data.get("pictures", True))
+        out["faces"] = bool(data.get("faces"))
         out["suggested"] = [e for e in data.get("suggested") or []
                             if isinstance(e, dict) and e.get("text")]
         out["ignored"] = [str(x) for x in data.get("ignored") or [] if x]
@@ -200,7 +205,8 @@ def save(data: dict) -> dict:
            "detector_model": str(data.get("detector_model") or ""),
            "unload_idle": bool(data.get("unload_idle")),
            "places": bool(data.get("places")),
-           "pictures": bool(data.get("pictures", True))}
+           "pictures": bool(data.get("pictures", True)),
+           "faces": bool(data.get("faces"))}
     _check_detectors(out)
     with _write_lock:
         stored = load()
@@ -403,6 +409,7 @@ async def mask_call(model_config, messages: list[dict], tools: list[dict] | None
     if fresh and not temporary():
         await asyncio.to_thread(suggest, fresh)
     found = recognizer(settings)
+    cover_faces = settings["faces"]
     pictures, withheld = None, 0
     if urls:
         entries = _entries(settings) if RULES in settings["detectors"] else []
@@ -411,7 +418,14 @@ async def mask_call(model_config, messages: list[dict], tools: list[dict] | None
             if reading is None:
                 withheld += 1        # nothing read it, so it does not leave
                 continue
-            pictures[url] = picture_privacy.covers(reading, found, entries, detected)
+            if cover_faces and reading.faces is None:
+                # The switch asks for faces to be covered and this server
+                # cannot look for one: the picture does not leave, the same
+                # rule as one that cannot be read. Diagnostics names the fix.
+                withheld += 1
+                continue
+            pictures[url] = picture_privacy.covers(reading, found, entries, detected,
+                                                   faces=cover_faces)
     # In a thread: painting the boxes is CPU work, and a picture of a few
     # megapixels would hold the event loop for the time it takes to draw it.
     sent = await asyncio.to_thread(masking.mask, messages, tools, found, detected,
@@ -450,17 +464,24 @@ async def picture_preview(data: str) -> dict:
     if reading is None:
         raise ValueError("this server cannot read the picture: it needs tesseract "
                          "and Pillow, and a picture a masked chat would send")
+    cover_faces = settings["faces"]
+    if cover_faces and reading.faces is None:
+        # The same refusal a masked chat makes, said where the switch is: the
+        # picture would not be sent, so there is nothing to show here either.
+        raise ValueError("covering faces needs OpenCV: install it from Diagnostics "
+                         "-> Libraries, or switch faces off")
     detected, _fresh, degraded = await _detect(settings, [], [reading.text])
     found = recognizer(settings)
     entries = _entries(settings) if RULES in settings["detectors"] else []
-    prepared = picture_privacy.covers(reading, found, entries, detected)
+    prepared = picture_privacy.covers(reading, found, entries, detected,
+                                      faces=cover_faces)
     masker = masking.Masker(found, detected)
     masker.scan(reading.text)
     image = prepared.render(masker.tag)
     if image is None:
         raise ValueError("the picture could not be covered")
     return {"image": image, "count": len(masker.reverse), "degraded": degraded,
-            "covered": True}
+            "covered": True, "faces": len(reading.faces or ()) if cover_faces else 0}
 
 
 #: How long the Try box waits for a reader. A big PDF through LibreOffice is

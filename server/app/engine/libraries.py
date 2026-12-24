@@ -68,6 +68,10 @@ LIBRARIES = (
     Library("ocr", binaries=("tesseract",), system_package="tesseract-ocr tesseract-ocr-ita"),
     Library("pictures", binaries=("tesseract",), modules=("PIL",),
             packages={"PIL": "pillow"}, system_package="tesseract-ocr tesseract-ocr-ita"),
+    # The faces in a picture (engine/face_detect.py). Its model ships with the
+    # app, so OpenCV is all that is missing; switched on without it, a masked
+    # chat sends no picture rather than one it cannot promise anything about.
+    Library("faces", modules=("cv2",), packages={"cv2": "opencv-python-headless"}),
     Library("pdf", binaries=("pdftotext", "pdftoppm", "pdfimages"),
             system_package="poppler-utils"),
     Library("office", either=("libreoffice", "soffice"), system_package="libreoffice"),

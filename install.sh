@@ -1188,6 +1188,16 @@ else
     echo "  [--] picture masking      (needs tesseract and Pillow: a masked chat"
     echo "                             sends no pictures without them)"
 fi
+# The faces in a picture (engine/face_detect.py, covered like the names when
+# the switch is on). NOT installed here: OpenCV is ~50 MB and the switch is off
+# by default, so this is the one optional piece the settings offer with a
+# button (Settings -> Diagnostics -> Libraries). The model ships with the app.
+if "$VENV/bin/python" -c "import cv2" >/dev/null 2>&1; then
+    echo "  [ok] face masking        (OpenCV + YuNet)"
+else
+    echo "  [--] face masking        (off in the settings; install OpenCV from"
+    echo "                             Settings -> Diagnostics to switch it on)"
+fi
 if has pandoc; then echo "  [ok] document conversion  (pandoc)"
 else echo "  [--] document conversion  (install pandoc)"; fi
 if has ffmpeg; then echo "  [ok] audio transcription  (ffmpeg)"

@@ -18,7 +18,7 @@ const LLM = 'llm';
 /** What the user edits: the rest (proposals, the detectors' state) is the server's. */
 const editable = d => d && ({ dictionary: d.dictionary, contacts: d.contacts, detectors: d.detectors,
                               detector_model: d.detector_model, unload_idle: d.unload_idle,
-                              places: d.places, pictures: d.pictures });
+                              places: d.places, pictures: d.pictures, faces: d.faces });
 
 /** The Try box: a text or a file as a masking model would receive them.
  *  Asks the server, so it shows the dictionary and the method as saved, with
@@ -280,7 +280,11 @@ function Privacy({ args }) {
                         onChange=${checked => set('contacts', checked)} /></div>`}
                 <//>
                 <${Switch} box label=${i18n('privacy.pictures')} hint=${i18n('privacy.picturesHint')}
-                           checked=${draft.pictures} onChange=${checked => set('pictures', checked)} />
+                           checked=${draft.pictures} onChange=${checked => set('pictures', checked)}>
+                    ${draft.pictures && html`<div class="ms-4 mt-2"><${Switch} label=${i18n('privacy.faces')}
+                        hint=${i18n('privacy.facesHint')} checked=${draft.faces}
+                        onChange=${checked => set('faces', checked)} /></div>`}
+                <//>
                 ${stored.ner_models.map(model => html`<${NerBox} key=${model.id} model=${model} packages=${stored.ner_packages}
                     checked=${ticked(model.id)} onChange=${on => tick(model.id, on)}
                     onDownload=${download} onDelete=${erase} onUnload=${unload} />`)}

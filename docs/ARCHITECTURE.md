@@ -377,8 +377,17 @@ What the user sees, and what each feature does not cover, is in
   reader is code, and the server never imports one). A picture is recognized by
   its type or by its bytes (`picture_privacy.looks_like_picture`): a phone that
   labels a JPEG `application/octet-stream` gets it covered, never read as a
-  document. The UI shows it in a window, from the Try box (*Try a file*) and
-  from the button in the corner of every picture in a chat.
+  document. **Faces** are covered as well when the settings say so
+  (`privacy.load()["faces"]`, off by default): `engine/face_detect.py` runs
+  YuNet (OpenCV, `server/models/yunet.onnx`, MIT) through `cv2.FaceDetectorYN`
+  on the picture as it came, and `covers()` turns each box into a `Cover` with
+  the label `[PERSON]` — not a Masker placeholder, because there is no value to
+  put back in the answer. `find` answers None, never `[]`, when OpenCV or the
+  model is missing: that is "cannot tell", and `mask_call` withholds the
+  picture, the same rule as one that cannot be read. OpenCV is one more
+  optional capability in `engine/libraries.py`. The UI shows it in a window,
+  from the Try box (*Try a file*) and from the button in the corner of every
+  picture in a chat.
 - **The detectors** (`app/engine/pii_detect.py`), the boxes ticked in
   `privacy.json` (`detectors`; `rules` is masking's own sources 0-2, which
   `privacy.recognizer` leaves empty and without formats when unticked), run

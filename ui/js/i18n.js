@@ -25,7 +25,7 @@ const I18n = {
      *  them, because only one is ever fetched per visit and a change to any
      *  must reach the browsers that cached it. English keeps its own, in
      *  index.html. */
-    VERSION: 42,
+    VERSION: 43,
     translations: {},
     // Texts the app ships in English (the native agents' names and
     // descriptions), translated: see native().

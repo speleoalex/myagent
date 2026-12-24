@@ -49,7 +49,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 from app import config
-from app.engine import masking, ocr
+from app.engine import face_detect, masking, ocr
 
 try:                                    # a server without Pillow sends no picture
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -129,6 +129,11 @@ LABEL_MIN = 11
 #: the same picture (white on black is read by neither reliably). The value
 #: underneath is covered all the same: the fill is opaque.
 FILL, INK = (210, 210, 210), (0, 0, 0)
+#: What a covered face says. Not a placeholder: there is no value behind it,
+#: and the Masker would register a name to put back into the answer. It still
+#: says a person is there, because an unlabelled grey rectangle leaves the
+#: model guessing what was removed.
+FACE_LABEL = "[PERSON]"
 
 CACHE_DIR = config.CACHE_DIR / "pictures"
 
@@ -137,10 +142,17 @@ CACHE_DIR = config.CACHE_DIR / "pictures"
 
 @dataclass(frozen=True)
 class Reading:
-    """A picture decoded and read: its words, in the pixels of the picture."""
+    """A picture decoded and read: its words, in the pixels of the picture,
+    and the faces in it.
+
+    ``faces`` is None when this server cannot look for a face at all (no
+    OpenCV, no model): that is NOT the same as no face found, and the caller
+    that asked for faces to be covered withholds the picture rather than send
+    one it cannot promise anything about."""
     mime: str
     raw: bytes
     lines: list[list[ocr.Word]]
+    faces: list[tuple[int, int, int, int]] | None = None
 
     @property
     def text(self) -> str:
@@ -150,7 +162,11 @@ class Reading:
 
 @dataclass(frozen=True)
 class Cover:
-    """One rectangle, and the value behind the placeholder that covers it."""
+    """One rectangle, and the value behind the placeholder that covers it.
+
+    ``label`` is painted as it is, and is for what has no value behind it: a
+    face is covered, never restored, so it does not go through the Masker's
+    placeholders (which would register a name to put back in the answer)."""
     value: str
     kind: str
     rank: int
@@ -158,6 +174,7 @@ class Cover:
     top: int
     width: int
     height: int
+    label: str | None = None
 
 
 @dataclass(frozen=True)
@@ -189,7 +206,8 @@ class Prepared:
         for cover in self.covers:
             draw.rectangle([cover.left, cover.top,
                             cover.left + cover.width, cover.top + cover.height], fill=FILL)
-            label = tag(cover.kind, cover.value, cover.rank)
+            label = (cover.label if cover.label is not None
+                     else tag(cover.kind, cover.value, cover.rank))
             if cover.height < LABEL_MIN:
                 continue
             font = fonts.setdefault(cover.height, _font(cover.height))
@@ -254,7 +272,11 @@ async def read(url: str, store: bool = True) -> Reading | None:
             return None
         if store:
             _store(key, lines)
-    return Reading(mime, raw, lines)
+    # Faces every time, not stored with the words: finding them is tens of
+    # milliseconds against the hundreds of the reading, and a cache written
+    # when OpenCV was not installed would answer "cannot tell" for good.
+    faces = await asyncio.to_thread(face_detect.find, raw)
+    return Reading(mime, raw, lines, faces)
 
 
 #: What a picture's bytes start with. The type a file declares is not always
@@ -523,16 +545,22 @@ def _store(key: str, lines: list[list[ocr.Word]]) -> None:
 
 # ------------------------------------------------------------------- covers
 
-def covers(reading: Reading, recognizer, entries=(), detected=()) -> Prepared:
+def covers(reading: Reading, recognizer, entries=(), detected=(),
+           faces: bool = False) -> Prepared:
     """What to cover in ``reading``, in the order the values appear.
     ``recognizer``: the payload's (None when the rules are unticked);
     ``entries``: the dictionary and the address book as written, for the
-    tolerant match; ``detected``: what the detectors found in this payload."""
+    tolerant match; ``detected``: what the detectors found in this payload;
+    ``faces``: cover the faces too (the settings' switch)."""
     index = _index(entries)
     found_rec = masking.Recognizer([], list(detected), as_written=True) if detected else None
     found: list[Cover] = []
     for line in reading.lines:
         found += _line(line, recognizer, found_rec, index)
+    if faces:
+        found += [Cover(value="", kind="PERSON", rank=2, left=left, top=top,
+                        width=width, height=height, label=FACE_LABEL)
+                  for left, top, width, height in reading.faces or ()]
     return Prepared(reading.mime, reading.raw, tuple(found))
 
 

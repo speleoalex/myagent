@@ -35,6 +35,8 @@ function showMaskedFile(data, name = '') {
                 ${answer.kind === 'picture'
                     ? html`<img class="masked-file-img" src=${answer.image} alt=${i18n('masked.title')} />`
                     : html`<pre class="inset mb-0 text-wrap masked-file-text">${answer.text}</pre>`}
+                ${answer.faces > 0 && html`<div class="form-text mt-2">
+                    <i class="bi bi-person-bounding-box"></i> ${i18n('masked.faces', { n: answer.faces })}</div>`}
                 <div class="form-text mt-2">${answer.covered === false
                     ? html`<span class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i>
                         ${i18n('masked.notCovered')}</span>`

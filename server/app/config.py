@@ -118,6 +118,13 @@ READERS_DIR = _runtime_dir("MYAGENT_READERS", "readers")
 # {docs_dir} (app/skills.py): every install mode puts it somewhere else.
 DOCS_DIR = PROJECT_ROOT / "docs"
 
+# The face detector the picture masking paints over (engine/face_detect.py).
+# Shipped, not downloaded like the PII models: it is 230 KB, and a masked chat
+# has to cover a face with no network at all. The one file that lives in
+# `server/models/`, which is code's neighbour on purpose — `app/models` is the
+# Pydantic module and a directory of that name would shadow it.
+FACE_MODEL = APP_DIR / "models" / "yunet.onnx"
+
 # Restore points (app/restore_points.py): archives of the code, the user's
 # tools and skills, and CONFIG_DIR. They hold every credential CONFIG_DIR
 # holds, hence 0700 and a place in the sandbox's hidden folders.

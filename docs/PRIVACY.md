@@ -234,6 +234,26 @@ is still masked — and the Try box says so instead of painting boxes the call
 would not paint. It is the one switch that lets a picture out uncovered, so the
 hint under it says it in as many words.
 
+**Faces can be covered too**, and are off by default: *Settings → Privacy →
+Cover pictures → Cover faces*. On, every face the detector finds is a grey box
+with `[PERSON]` on it (no placeholder: there is nothing to put back in the
+answer), drawn a little larger than the face, because hair, ears and the jaw
+line identify as much as the face itself. It reaches the screenshots a tool
+takes as well, so a video call left open on the desktop an agent controls is a
+row of grey boxes.
+
+The detector is YuNet through OpenCV, with the model shipped with the app
+(`server/models/yunet.onnx`, 230 KB, MIT): nothing is downloaded while it runs,
+so a face is covered with no network at all. OpenCV is the optional piece, and
+`Settings → Diagnostics → Libraries` installs it (about 50 MB). This is the one
+promise the server keeps only with it in place: with the switch on and no
+OpenCV, a picture is **not sent**, exactly like one whose text cannot be read,
+and the Try box says so before you send anything.
+
+A face is found by a detector, not read: a profile in shadow, a face too small
+in a group photo or turned away can be missed, and what the detector misses is
+not covered. The Try box is where to look at the result before sending.
+
 The text read in a picture goes through the detectors too — the ticked NER
 models and the local model, exactly as a paragraph of the conversation does
 (`privacy._detect` receives it along with the payload). So a name that is on
@@ -275,7 +295,9 @@ the setting exists to prevent.
 
 ### What the pictures do not cover
 
-- handwriting, a face, a logo, a QR code or a barcode;
+- handwriting, a logo, a QR code or a barcode;
+- a face, unless *Cover faces* is on (it is off by default) and OpenCV is
+  installed — and even then one the detector misses;
 - text too small, too stylised, rotated or curved, or in a language whose
   tesseract pack is not installed (`install.sh` says which are);
 - a phone number written with a wrong digit: the formats need their shape, and
