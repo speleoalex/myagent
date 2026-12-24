@@ -22,7 +22,7 @@ from app.storage.sessions import now_iso
 from app import markdown_html
 from myagent_connectors import config
 from myagent_connectors.channels.base import (BaseConnector, Unreachable,
-                                             redact)
+                                             media_kind, redact)
 
 log = logging.getLogger("connectors.telegram")
 
@@ -80,25 +80,6 @@ MENU_KEYBOARD = {
     "resize_keyboard": True,
     "is_persistent": True,
 }
-
-# Documents we hand the model as text (by mime or extension). Any other file
-# goes as a file: the model gets its path, never its bytes.
-_TEXT_MIMES = {
-    "application/json", "application/xml", "application/x-yaml",
-    "application/yaml", "application/javascript", "application/x-sh",
-    "application/x-python", "application/toml", "application/csv",
-}
-_TEXT_EXTS = {
-    ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".yaml", ".yml",
-    ".xml", ".ini", ".cfg", ".conf", ".toml", ".log", ".py", ".js", ".ts",
-    ".html", ".htm", ".css", ".sh", ".sql", ".c", ".cpp", ".h", ".java",
-    ".go", ".rs", ".rb", ".php", ".srt", ".vtt",
-}
-_AUDIO_EXTS = {
-    ".oga", ".ogg", ".opus", ".mp3", ".m4a", ".aac", ".wav", ".flac",
-    ".wma", ".amr", ".weba",
-}
-
 
 # ------------------------------------------------------ Markdown -> Telegram
 # Telegram's HTML parse mode draws inline tags, <pre> and one level of
@@ -646,19 +627,16 @@ class TelegramConnector(BaseConnector):
         if doc:
             name = doc.get("file_name") or "file"
             mime = (doc.get("mime_type") or "").lower()
-            ext = ("." + name.rsplit(".", 1)[-1].lower()) if "." in name else ""
-            is_image = mime.startswith("image/")
-            is_text = mime.startswith("text/") or mime in _TEXT_MIMES or ext in _TEXT_EXTS
-            is_audio = mime.startswith("audio/") or ext in _AUDIO_EXTS
+            kind = media_kind(mime, name)
             try:
                 content = await self._fetch_file(doc["file_id"])
             except Exception as e:
                 return [], caption, f"⚠️ Could not download the file: {redact(str(e), self.binding.token)}"
-            if is_image:
+            if kind == "image":
                 return [self._b64_attachment("image", content, mime or "image/jpeg", name)], caption, None
-            if is_text:
+            if kind == "text":
                 return [self._text_attachment(content, name)], caption, None
-            if is_audio:
+            if kind == "audio":
                 return [self._b64_attachment("audio", content, mime or "audio/ogg", name)], caption, None
             return [self._b64_attachment("file", content, mime, name)], caption, None
 

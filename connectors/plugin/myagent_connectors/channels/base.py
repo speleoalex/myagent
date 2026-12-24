@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 import re
 
 from app import config as app_config
@@ -37,6 +38,43 @@ DEFAULT_AI_DISCLOSURE = (
 # one Telegram answer into an album, and each send is a full upload.
 MAX_FILES_PER_REPLY = 5
 MAX_FILE_BYTES = 15 * 1024 * 1024
+
+# What an inbound file may be handed to the model as. Telegram and mail accept
+# the same sets (a .log or a .vtt is readable, an .iso is not), so the lists
+# live here once: two copies of a list like this one drift, and the channel
+# that drifted reads one file as text and the other as bytes.
+TEXT_MIMES = {
+    "application/json", "application/xml", "application/x-yaml",
+    "application/yaml", "application/javascript", "application/x-sh",
+    "application/x-python", "application/toml", "application/csv",
+}
+TEXT_EXTS = {
+    ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".yaml", ".yml",
+    ".xml", ".ini", ".cfg", ".conf", ".toml", ".log", ".py", ".js", ".ts",
+    ".html", ".htm", ".css", ".sh", ".sql", ".c", ".cpp", ".h", ".java",
+    ".go", ".rs", ".rb", ".php", ".srt", ".vtt",
+}
+AUDIO_EXTS = {
+    ".oga", ".ogg", ".opus", ".mp3", ".m4a", ".aac", ".wav", ".flac",
+    ".wma", ".amr", ".weba",
+}
+
+
+def media_kind(mime: str, name: str) -> str:
+    """How an inbound file reaches the model: "image", "text", "audio", or
+    "file" (its path, never its bytes).
+
+    By mime first, then by extension: servers send application/octet-stream
+    for anything they do not know."""
+    mime = (mime or "").lower()
+    ext = os.path.splitext(name or "")[1].lower()
+    if mime.startswith("image/"):
+        return "image"
+    if mime.startswith("text/") or mime in TEXT_MIMES or ext in TEXT_EXTS:
+        return "text"
+    if mime.startswith("audio/") or ext in AUDIO_EXTS:
+        return "audio"
+    return "file"
 
 
 class Unreachable(RuntimeError):

@@ -73,6 +73,7 @@ import poplib
 import re
 import smtplib
 import time
+from collections.abc import Callable
 from contextvars import ContextVar
 from email.message import EmailMessage
 from email.policy import default as default_policy
@@ -85,7 +86,7 @@ from app.storage.store import JsonStore
 
 from myagent_connectors import config
 from myagent_connectors.channels.base import (BaseConnector, Unreachable,
-                                             redact)
+                                             media_kind, redact)
 
 log = logging.getLogger("connectors.mail")
 
@@ -131,23 +132,6 @@ _DEFAULTS: dict = {f["key"]: f.get("default") for f in _FIELDS if "key" in f}
 _CHECKS: tuple[str, ...] = tuple(t["id"] for sec in _MANIFEST.get("sections") or []
                                  for t in sec.get("tests") or [])
 
-# Same acceptance sets as the Telegram channel: a document we can hand the
-# model as text, and audio we hand it as audio.
-_TEXT_MIMES = {
-    "application/json", "application/xml", "application/x-yaml",
-    "application/yaml", "application/javascript", "application/x-sh",
-    "application/x-python", "application/toml", "application/csv",
-}
-_TEXT_EXTS = {
-    ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".yaml", ".yml",
-    ".xml", ".ini", ".cfg", ".conf", ".toml", ".log", ".py", ".js", ".ts",
-    ".html", ".htm", ".css", ".sh", ".sql", ".c", ".cpp", ".h", ".java",
-    ".go", ".rs", ".rb", ".php", ".srt", ".vtt",
-}
-_AUDIO_EXTS = {
-    ".oga", ".ogg", ".opus", ".mp3", ".m4a", ".aac", ".wav", ".flac",
-    ".wma", ".amr", ".weba",
-}
 # A signed message carries its signature as an attachment the person never
 # chose: every reply would otherwise list an smime.p7s.
 _SIGNATURE_MIMES = {"application/pkcs7-signature", "application/x-pkcs7-signature",
@@ -468,7 +452,6 @@ def extract_attachments(msg: email.message.Message) -> tuple[list[dict], list[st
             continue
         name = part.get_filename() or "attachment"
         mime = (part.get_content_type() or "").lower()
-        ext = os.path.splitext(name)[1].lower()
         try:
             content = part.get_payload(decode=True) or b""
         except Exception:
@@ -478,13 +461,12 @@ def extract_attachments(msg: email.message.Message) -> tuple[list[dict], list[st
         if len(content) > MAX_FILE:
             notes.append(f"{name} is too large ({len(content) // (1024 * 1024)} MB)")
             continue
-        is_text = mime.startswith("text/") or mime in _TEXT_MIMES or ext in _TEXT_EXTS
-        is_audio = mime.startswith("audio/") or ext in _AUDIO_EXTS
-        if mime.startswith("image/"):
+        kind = media_kind(mime, name)
+        if kind == "image":
             out.append(_b64_attachment("image", content, mime, name))
-        elif is_text:
+        elif kind == "text":
             out.append(_text_attachment(content, name))
-        elif is_audio:
+        elif kind == "audio":
             out.append(_b64_attachment("audio", content, mime or "audio/mpeg", name))
         else:
             # Any other file: the model gets its path, never its bytes, so
@@ -609,12 +591,12 @@ def _unreachable(host: str, port: int, e: BaseException) -> Unreachable:
     return Unreachable(f"cannot reach {host}:{port}: {e or type(e).__name__}")
 
 
-def imap_fetch(s: dict, password: str, known: set[str],
-               limit: int = MAX_PER_POLL) -> tuple[list[tuple[str, bytes]], int]:
-    """New messages from the IMAP folder: ``[(key, raw)]`` plus the folder's
-    total count (for the status line). Fetched with BODY.PEEK so a message we
-    fail to hand over is not flagged; the \\Seen flag is set explicitly once the
-    bytes are in hand. ``known`` keys are skipped without being fetched."""
+def _imap_open(s: dict, password: str) -> imaplib.IMAP4:
+    """Connect, upgrade to STARTTLS when the server offers it, and log in.
+
+    One copy for the three callers: the timeout, the STARTTLS test and the
+    wording of a refused login are exactly the things that must not drift
+    apart. A login that fails closes the socket it opened."""
     host, port = s["host"], s["port"]
     if not host:
         raise RuntimeError("no IMAP host configured")
@@ -630,11 +612,73 @@ def imap_fetch(s: dict, password: str, known: set[str],
     except OSError as e:
         raise _unreachable(host, port, e)
     try:
+        box.login(s["username"], password)
+    except imaplib.IMAP4.error as e:
+        _imap_close(box)
+        raise RuntimeError(f"IMAP login refused for {s['username']}: "
+                           f"{str(e).strip() or 'authentication failed'}")
+    except Exception:
+        _imap_close(box)
+        raise
+    return box
+
+
+def _imap_close(box: imaplib.IMAP4) -> None:
+    try:
+        box.logout()
+    except Exception:
+        pass
+
+
+def _smtp_call(s: dict, password: str,
+               action: Callable[[smtplib.SMTP], None]) -> None:
+    """Open a session, log in, run ``action(smtp)`` and close it.
+
+    The two callers differ by that one call (send the message, or noop for the
+    test button); everything around it, including how a refusal is reported,
+    is the same and lives here once."""
+    host, port = s["smtp_host"], s["smtp_port"]
+    if not host:
+        raise RuntimeError("no SMTP host configured")
+    try:
+        if s["smtp_security"] == "ssl":
+            smtp = smtplib.SMTP_SSL(host, port, timeout=TIMEOUT)
+        else:
+            smtp = smtplib.SMTP(host, port, timeout=TIMEOUT)
+            smtp.ehlo()
+            if s["smtp_security"] == "starttls":
+                smtp.starttls()
+                smtp.ehlo()
+    except smtplib.SMTPException as e:
+        raise RuntimeError(f"SMTP {host}:{port}: {e}")
+    except OSError as e:
+        raise _unreachable(host, port, e)
+    try:
+        if password and s["username"]:
+            smtp.login(s["username"], password)
+        return action(smtp)
+    except smtplib.SMTPAuthenticationError as e:
+        raise RuntimeError(f"SMTP login refused for {s['username']}: "
+                           f"{e.smtp_error.decode(errors='replace') if isinstance(e.smtp_error, bytes) else e.smtp_error}")
+    except smtplib.SMTPException as e:
+        raise RuntimeError(f"SMTP {host}:{port}: {e}")
+    except OSError as e:
+        raise _unreachable(host, port, e)
+    finally:
         try:
-            box.login(s["username"], password)
-        except imaplib.IMAP4.error as e:
-            raise RuntimeError(f"IMAP login refused for {s['username']}: "
-                               f"{str(e).strip() or 'authentication failed'}")
+            smtp.quit()
+        except Exception:
+            pass
+
+
+def imap_fetch(s: dict, password: str, known: set[str],
+               limit: int = MAX_PER_POLL) -> tuple[list[tuple[str, bytes]], int]:
+    """New messages from the IMAP folder: ``[(key, raw)]`` plus the folder's
+    total count (for the status line). Fetched with BODY.PEEK so a message we
+    fail to hand over is not flagged; the \\Seen flag is set explicitly once the
+    bytes are in hand. ``known`` keys are skipped without being fetched."""
+    box = _imap_open(s, password)
+    try:
         typ, data = box.select(_imap_quote(s["folder"]))
         if typ != "OK":
             raise RuntimeError(f"IMAP folder {s['folder']!r} not found")
@@ -658,12 +702,9 @@ def imap_fetch(s: dict, password: str, known: set[str],
             out.append((key, raw))
         return out, total
     except OSError as e:
-        raise _unreachable(host, port, e)
+        raise _unreachable(s["host"], s["port"], e)
     finally:
-        try:
-            box.logout()
-        except Exception:
-            pass
+        _imap_close(box)
 
 
 def _imap_quote(folder: str) -> str:
@@ -755,30 +796,19 @@ def pop3_list(s: dict, password: str) -> tuple[list[str], int]:
 def imap_list_unseen(s: dict, password: str) -> tuple[list[str], int]:
     """Every UNSEEN uid in the folder, for the baseline pass (nothing fetched,
     nothing flagged: the mail stays unread for the human who owns the box)."""
-    host, port = s["host"], s["port"]
+    box = _imap_open(s, password)
     try:
-        if s["ssl"]:
-            box = imaplib.IMAP4_SSL(host, port, timeout=TIMEOUT)
-        else:
-            box = imaplib.IMAP4(host, port, timeout=TIMEOUT)
-            if "STARTTLS" in box.capabilities:
-                box.starttls()
-        try:
-            box.login(s["username"], password)
-        except imaplib.IMAP4.error as e:
-            raise RuntimeError(f"IMAP login refused for {s['username']}: {e}")
         typ, data = box.select(_imap_quote(s["folder"]))
         if typ != "OK":
             raise RuntimeError(f"IMAP folder {s['folder']!r} not found")
         total = int((data[0] or b"0").decode(errors="replace") or 0)
         typ, data = box.uid("SEARCH", None, "UNSEEN")
         uids = [f"uid:{u.decode()}" for u in (data[0] or b"").split()]
-        box.logout()
-    except imaplib.IMAP4.error as e:
-        raise RuntimeError(f"IMAP {host}:{port}: {e}")
+        return uids, total
     except OSError as e:
-        raise _unreachable(host, port, e)
-    return uids, total
+        raise _unreachable(s["host"], s["port"], e)
+    finally:
+        _imap_close(box)
 
 
 # Where accounts keep what they sent, most specific first. Consulted only
@@ -831,26 +861,8 @@ def imap_append_sent(s: dict, password: str, msg: EmailMessage) -> str:
     The message goes out with CRLF line endings and flagged \\Seen: a copy of
     something already read is not news, and an unread Sent folder would make
     the operator think the account had mail waiting."""
-    host, port = s["host"], s["port"]
-    if not host:
-        raise RuntimeError("no IMAP host configured")
+    box = _imap_open(s, password)
     try:
-        if s["ssl"]:
-            box = imaplib.IMAP4_SSL(host, port, timeout=TIMEOUT)
-        else:
-            box = imaplib.IMAP4(host, port, timeout=TIMEOUT)
-            if "STARTTLS" in box.capabilities:
-                box.starttls()
-    except imaplib.IMAP4.error as e:
-        raise RuntimeError(f"IMAP {host}:{port}: {e}")
-    except OSError as e:
-        raise _unreachable(host, port, e)
-    try:
-        try:
-            box.login(s["username"], password)
-        except imaplib.IMAP4.error as e:
-            raise RuntimeError(f"IMAP login refused for {s['username']}: "
-                               f"{str(e).strip() or 'authentication failed'}")
         folder = _sent_folder(box)
         raw = msg.as_bytes(policy=msg.policy.clone(linesep="\r\n"))
         typ, data = box.append(_imap_quote(folder), r"(\Seen)",
@@ -861,75 +873,18 @@ def imap_append_sent(s: dict, password: str, msg: EmailMessage) -> str:
                                f"{detail.decode(errors='replace') or typ}")
         return folder
     except OSError as e:
-        raise _unreachable(host, port, e)
+        raise _unreachable(s["host"], s["port"], e)
     finally:
-        try:
-            box.logout()
-        except Exception:
-            pass
+        _imap_close(box)
 
 
 def smtp_send(s: dict, password: str, msg: EmailMessage) -> None:
-    host, port = s["smtp_host"], s["smtp_port"]
-    if not host:
-        raise RuntimeError("no SMTP host configured")
-    try:
-        if s["smtp_security"] == "ssl":
-            smtp = smtplib.SMTP_SSL(host, port, timeout=TIMEOUT)
-        else:
-            smtp = smtplib.SMTP(host, port, timeout=TIMEOUT)
-            smtp.ehlo()
-            if s["smtp_security"] == "starttls":
-                smtp.starttls()
-                smtp.ehlo()
-        try:
-            if password and s["username"]:
-                smtp.login(s["username"], password)
-            smtp.send_message(msg)
-        finally:
-            try:
-                smtp.quit()
-            except Exception:
-                pass
-    except smtplib.SMTPAuthenticationError as e:
-        raise RuntimeError(f"SMTP login refused for {s['username']}: "
-                           f"{e.smtp_error.decode(errors='replace') if isinstance(e.smtp_error, bytes) else e.smtp_error}")
-    except smtplib.SMTPException as e:
-        raise RuntimeError(f"SMTP {host}:{port}: {e}")
-    except OSError as e:
-        raise _unreachable(host, port, e)
+    _smtp_call(s, password, lambda smtp: smtp.send_message(msg))
 
 
 def smtp_check(s: dict, password: str) -> None:
     """Connect and log in without sending: the test button's half of SMTP."""
-    host, port = s["smtp_host"], s["smtp_port"]
-    if not host:
-        raise RuntimeError("no SMTP host configured")
-    try:
-        if s["smtp_security"] == "ssl":
-            smtp = smtplib.SMTP_SSL(host, port, timeout=TIMEOUT)
-        else:
-            smtp = smtplib.SMTP(host, port, timeout=TIMEOUT)
-            smtp.ehlo()
-            if s["smtp_security"] == "starttls":
-                smtp.starttls()
-                smtp.ehlo()
-        try:
-            if password and s["username"]:
-                smtp.login(s["username"], password)
-            smtp.noop()
-        finally:
-            try:
-                smtp.quit()
-            except Exception:
-                pass
-    except smtplib.SMTPAuthenticationError as e:
-        raise RuntimeError(f"SMTP login refused for {s['username']}: "
-                           f"{e.smtp_error.decode(errors='replace') if isinstance(e.smtp_error, bytes) else e.smtp_error}")
-    except smtplib.SMTPException as e:
-        raise RuntimeError(f"SMTP {host}:{port}: {e}")
-    except OSError as e:
-        raise _unreachable(host, port, e)
+    _smtp_call(s, password, lambda smtp: smtp.noop())
 
 
 # ---------------------------------------------------------------- connector
