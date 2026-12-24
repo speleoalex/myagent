@@ -1206,9 +1206,9 @@ fi
 # the switch is on). OpenCV is installed above, best-effort; the model ships
 # with the app. Without it the switch's default stands and nothing is lost.
 if "$VENV/bin/python" -c "import cv2" >/dev/null 2>&1; then
-    echo "  [ok] face masking        (OpenCV + YuNet)"
+    echo "  [ok] face masking         (OpenCV + YuNet)"
 else
-    echo "  [--] face masking        (off in the settings; Settings -> Diagnostics"
+    echo "  [--] face masking         (off in the settings; Settings -> Diagnostics"
     echo "                             installs OpenCV to switch it on)"
 fi
 if has pandoc; then echo "  [ok] document conversion  (pandoc)"
