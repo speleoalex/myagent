@@ -359,7 +359,11 @@ What the user sees, and what each feature does not cover, is in
   read at all is not sent: the part becomes `masking.NOT_SHOWN` and
   `mask_call` returns how many were withheld, which the turn carries as
   `context.pictures_withheld`. `engine/ocr.py` is also what the Desktop channel
-  reads the screen with, so `PLUGIN_API` is 2.
+  reads the screen with, so `PLUGIN_API` is 2. The same copy can be seen without
+  sending anything: `POST /api/system/privacy/picture` (`privacy.picture_preview`,
+  read once with `store=False`, so no words are cached) answers the covered
+  picture, and the UI shows it in a window from the Try box (*Try a picture*) and
+  from the button in the corner of every picture in a chat.
 - **The detectors** (`app/engine/pii_detect.py`), the boxes ticked in
   `privacy.json` (`detectors`; `rules` is masking's own sources 0-2, which
   `privacy.recognizer` leaves empty and without formats when unticked), run

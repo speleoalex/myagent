@@ -177,9 +177,13 @@ Tool names and descriptions are your configuration and stay as they are.
 - *Settings → Privacy → Try*: paste a text and see it as a model that masks
   would receive it. It uses the saved dictionary and boxes, says where each
   placeholder comes from (secret, format, dictionary, detector) and how long
-  the detector took. The same box takes a picture, and shows the copy a model
-  would receive with the boxes painted. Nothing of that picture stays on the
-  server: it is not uploaded, and the words read in it are not cached.
+  the detector took. *Try a picture* in the same box does the same for an
+  image: the copy a model would receive, boxes painted. It is downscaled in
+  your browser like one attached to a chat, read once on the server, and
+  nothing of it is kept: not the picture, not the words read in it.
+- **Every picture you send carries the same button**, in its corner: it opens
+  that copy for the picture as it was sent, so what the model received is one
+  click away instead of a promise.
 - In the chat, the values the model did not see are greyed out, in your
   message and in the answer, and the answer says how many: *N private values
   masked for the model*. They are the values of that turn: masked in what
