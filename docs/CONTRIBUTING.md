@@ -11,7 +11,9 @@ first contribution does not need the whole codebase:
   without being registered ([guide](ARCHITECTURE.md#model-providers)).
 - **A messaging channel or a plugin**: [the plugin contract](PLUGINS.md).
 - **A UI language**: one file in `ui/js/i18n/` with every key of `en.js`,
-  plus its `<script>` in `ui/index.html`.
+  plus its code in `I18n.LANGUAGES` (`ui/js/i18n.js`). index.html lists only
+  English: the dictionary of the language in use is the one written onto the
+  page, and the others arrive when they are chosen in Settings.
 - **A report from a small model.** With debug on in Settings,
   `~/myagent/logs/api.log.md` holds every call to the model word for word:
   the turn where a small model went wrong is the most useful thing to attach

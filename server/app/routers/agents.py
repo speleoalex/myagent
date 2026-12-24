@@ -198,6 +198,11 @@ async def list_agents(request: Request, selectable: bool = False):
     connector pickers. The admin management list omits the param and also sees
     disabled agents.
 
+    ``selectable`` also drops ``system_prompt``: no picker shows it, it is the
+    bulk of the payload (about 1.7 KB per agent, 23 KB of the 29 KB the home
+    and the chat's agent menu download on every mount), and the one page that
+    edits it asks ``GET /{agent_id}`` for the agent alone.
+
     ``callable`` is deliberately NOT applied here: it gates agent→agent
     delegation only (see ``turn.permissions.agent_can_call``). A task-specific
     agent may well be one the user drives directly from chat or Telegram while
@@ -207,7 +212,13 @@ async def list_agents(request: Request, selectable: bool = False):
         agents = [a for a in agents if a.get("enabled", True)]
     # Concurrently: each check may wait out its timeout on a dead mount.
     registry, tasks = request.app.state.tool_registry, request.app.state.tasks
-    return list(await asyncio.gather(*(_with_status(a, registry, tasks) for a in agents)))
+    out = list(await asyncio.gather(*(_with_status(a, registry, tasks) for a in agents)))
+    # Stripped after _with_status, not before, so the status checks keep
+    # reading the whole stored agent.
+    if selectable:
+        for row in out:
+            row.pop("system_prompt", None)
+    return out
 
 
 # --- Native agent catalog ------------------------------------------------

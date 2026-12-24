@@ -472,6 +472,9 @@ function Chat({ args, query }) {
 
     useEffect(() => {
         Voice.onchange = DeviceTools.onchange = redraw;
+        // KaTeX is not in index.html (265 KB for a rare formula): it arrives
+        // here, and redraw is what draws a formula that was shown as source.
+        Markdown.preload(redraw);
         loadPage();
         return () => {
             stopHandsFree();

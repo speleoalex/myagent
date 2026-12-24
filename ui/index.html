@@ -89,16 +89,13 @@
     <div id="app" class="container-fluid mt-3"></div>
 
     <script src="vendor/bootstrap/bootstrap.bundle.min.js"></script>
-    <!-- KaTeX, MathML output only: no stylesheet and no font files, the browser
-         draws the <math> it emits. Vendored like everything else (offline). -->
-    <script src="vendor/katex/katex.min.js"></script>
-    <!-- i18n: core before dictionaries, dictionaries before app scripts -->
-    <script src="js/i18n.js?v=5"></script>
-    <script src="js/i18n/en.js?v=178"></script>
-    <script src="js/i18n/it.js?v=179"></script>
-    <script src="js/i18n/fr.js?v=39"></script>
-    <script src="js/i18n/de.js?v=39"></script>
-    <script src="js/i18n/es.js?v=39"></script>
+    <!-- i18n: the core before the dictionary. Only English is listed: it is
+         the fallback that answers any key, and js/i18n.js writes the tag of
+         the language actually in use before the app scripts run. The other
+         four dictionaries are fetched when that language is chosen — about
+         156 KB gzipped of text nobody reads, off every first load. -->
+    <script src="js/i18n.js?v=6"></script>
+    <script src="js/i18n/en.js?v=181"></script>
     <script src="vendor/preact/htm-preact.umd.js?v=1"></script>
     <script src="js/app.js?v=58"></script>
     <!-- Pages written with Preact. A file under pages/ answers the URL with
@@ -106,7 +103,7 @@
     <script src="lib/pages.js?v=10"></script>
     <script src="lib/format.js?v=5"></script>
     <script src="lib/schedule.js?v=4"></script>
-    <script src="lib/markdown.js?v=3"></script>
+    <script src="lib/markdown.js?v=4"></script>
     <script src="lib/chat-turn.js?v=16"></script>
     <script src="lib/speech.js?v=4"></script>
     <script src="lib/device-tools.js?v=3"></script>
@@ -128,7 +125,7 @@
     <script src="components/agent-page.js?v=1"></script>
     <script src="components/image-viewer.js?v=2"></script>
     <script src="components/masked-file.js?v=1"></script>
-    <script src="components/chat-message.js?v=21"></script>
+    <script src="components/chat-message.js?v=22"></script>
     <script src="components/chat-history.js?v=3"></script>
     <script src="components/inject-menu.js?v=7"></script>
     <script src="components/code-field.js?v=3"></script>
@@ -136,7 +133,7 @@
     <script src="components/notice-bar.js?v=2"></script>
     <script src="components/trial-bar.js?v=2"></script>
     <script src="components/settings-page.js?v=7"></script>
-    <script src="pages/settings.js?v=18"></script>
+    <script src="pages/settings.js?v=19"></script>
     <script src="pages/settings/models.js?v=2"></script>
     <script src="pages/settings/access.js?v=2"></script>
     <script src="pages/settings/updates.js?v=6"></script>
@@ -162,7 +159,7 @@
     <script src="pages/connectors/edit.js?v=8"></script>
     <script src="pages/connectors/contacts.js?v=2"></script>
     <script src="pages/connectors/contacts/edit.js?v=3"></script>
-    <script src="pages/chat.js?v=44"></script>
+    <script src="pages/chat.js?v=45"></script>
     <script src="pages/home.js?v=8"></script>
 </body>
 </html>

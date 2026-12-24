@@ -18,12 +18,18 @@
  *    Duplicating the ?v=N stamps in two files means one of them rots; parsing
  *    the markup keeps index.html the single source of truth. A missed asset
  *    degrades to runtime caching, so the parse failing is not fatal.
+ *    What index.html deliberately does NOT list — the four dictionaries other
+ *    than English, and KaTeX — is not precached either: it is fetched the
+ *    first time it is used (the dictionary of the chosen language, KaTeX when
+ *    the chat opens) and cached at runtime from then on. So an install that
+ *    never opened its Settings in another language still works offline, in
+ *    the language it was used in; what never loaded is what is not there.
  */
 
 // Bump at every release, even when only ?v= stamps moved: a changed sw.js is
 // what makes the browser install a new worker, and that installation is the
 // only signal the page has to tell the user a new version is in (js/pwa.js).
-const CACHE = 'myagent-shell-v168';
+const CACHE = 'myagent-shell-v171';
 
 // Shares from the system share sheet wait here, in a cache of their own: the
 // shell cache is versioned and thrown away at every release, a share may be

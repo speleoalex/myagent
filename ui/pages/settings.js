@@ -12,11 +12,13 @@ const browserLook = () => ({ locale: I18n.locale, theme: ThemeManager.getPrefere
 function useLook() {
     const [applied, setApplied] = useState(browserLook);
     const [look, setLook] = useState(applied);
-    const apply = () => {
+    const apply = async () => {
         ThemeManager.setTheme(look.theme);
         setApplied(look);
         // Redraws the page: last, so what follows is said in the new language.
-        if (look.locale !== I18n.locale) I18n.setLocale(look.locale);
+        // A language whose dictionary cannot be fetched (offline, first time)
+        // is fetched here and now: until it arrives the page keeps the old one.
+        if (look.locale !== I18n.locale) await I18n.setLocale(look.locale);
     };
     return { look, apply, dirty: look.locale !== applied.locale || look.theme !== applied.theme,
              set: patch => setLook(current => ({ ...current, ...patch })), discard: () => setLook(applied) };
@@ -28,7 +30,7 @@ function Appearance({ look }) {
         <div class="row g-3">
             <${Field} class="col-sm-6" label=${i18n('settings.language')}>
                 <select class="form-select" value=${look.look.locale} onChange=${e => look.set({ locale: e.target.value })}>
-                    ${Object.keys(I18n.translations).map(code => html`<option value=${code}>${languageName(code)}</option>`)}
+                    ${I18n.LANGUAGES.map(code => html`<option value=${code}>${languageName(code)}</option>`)}
                 </select>
             <//>
             <${Field} class="col-sm-6" label=${i18n('settings.theme')}>

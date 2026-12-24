@@ -87,15 +87,20 @@ function greyHtml(rendered, values) {
 }
 
 /** Markdown of `text`, cached on `holder` (a text part, a sub-agent) and
- *  rendered again only when the text or the masked values changed.
- *  @param {{ text?: string, rendered?: string, renderedFrom?: string, maskedFrom?: readonly string[] }} holder
+ *  rendered again only when the text, the masked values, or the presence of
+ *  KaTeX changed (a formula drawn as source before the file arrived stays
+ *  source otherwise).
+ *  @param {{ text?: string, rendered?: string, renderedFrom?: string, maskedFrom?: readonly string[],
+ *            mathEpoch?: number }} holder
  *  @param {string} [text]
  *  @param {readonly string[]} [masked] */
 function markdownOf(holder, text = holder.text, masked = NO_MASKED) {
-    if (holder.renderedFrom !== text || holder.maskedFrom !== masked) {
+    if (holder.renderedFrom !== text || holder.maskedFrom !== masked
+        || holder.mathEpoch !== Markdown.mathEpoch) {
         holder.rendered = greyHtml(Markdown.render(text), masked);
         holder.renderedFrom = text;
         holder.maskedFrom = masked;
+        holder.mathEpoch = Markdown.mathEpoch;
     }
     return holder.rendered;
 }

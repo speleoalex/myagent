@@ -1316,10 +1316,17 @@ Static SPA in `ui/`, served by FastAPI at `/` (mounted after the `/api/*`
 routers). Hash routing and the `App.api(method, path, body)` helper live in
 `ui/js/app.js`; chat streaming uses `fetch` on `/api/chat/stream`.
 UI strings go through `i18n('key')` with one dictionary per language in
-`ui/js/i18n/` (`en`, `it`, `fr`, `de`, `es`), each loaded by a `<script>` in
-`ui/index.html`; Settings lists whatever is loaded. English is the reference:
-a key a language lacks is shown in English, but every dictionary is kept
-complete. No build step; Bootstrap is vendored under `ui/vendor/`, and so
+`ui/js/i18n/` (`en`, `it`, `fr`, `de`, `es`). Only English is a `<script>` in
+`ui/index.html`: `js/i18n.js` writes the tag of the language actually in use,
+and `I18n.LANGUAGES` is what Settings offers. The other four are fetched when
+they are chosen, about 156 KB gzipped that a visit does not otherwise read.
+English is the reference: a key a language lacks is shown in English, but
+every dictionary is kept complete. Everything the server sends is gzipped (a
+`GZipMiddleware` subclass in `server/main.py`, which also leaves partial
+content alone): the shell is about 360 KB on the wire instead of 2 MB, and
+`text/event-stream` is left alone by the middleware itself, so the chat's
+stream is never buffered. No build step; Bootstrap is vendored under
+`ui/vendor/`, and so
 are the three fonts (`ui/vendor/fonts/`, precached by `sw.js` like the rest):
 Atkinson Hyperlegible Next for the interface, its mono for tool calls and code,
 Literata for the agents' answers. The greys are `hsl()` of the instance
@@ -1515,7 +1522,11 @@ Three properties of the service worker are load-bearing:
 - **The precache list is derived from `index.html`**, not written out in
   `sw.js`. Duplicating the `?v=N` stamps across two files means one of them
   rots. Each navigation re-derives the list from the HTML it just fetched,
-  caches what is missing and deletes superseded `?v=` copies.
+  caches what is missing and deletes superseded `?v=` copies. What
+  `index.html` deliberately leaves out — the four dictionaries other than
+  English, and KaTeX (fetched when the chat opens) — is not precached either:
+  it is cached the first time it is used, so an install works offline with
+  the language and the features it was actually used with.
 
 The installed app is also a **share target**: `share_target` in the manifest
 puts it in Android's share sheet (and in any other browser that implements

@@ -20,6 +20,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 
 from app import config
 from app.config import (
@@ -179,6 +180,33 @@ def _redact_api_key(record: logging.LogRecord) -> bool:
                             for a in record.args)
     return True
 
+
+# Compression for everything the server sends: index.html pulls ~2 MB of
+# HTML, CSS and JS on a first load (and again after a release, when the ?v=
+# stamps move), which is ~360 KB gzipped — the largest single saving in the
+# frontend. Registered BEFORE CORS so that CORS stays the outermost layer (the
+# last one added is), because a preflight OPTIONS must be answered before any
+# other layer looks at it. Level 6 rather than the default 9 because it costs a
+# fraction of the CPU for a percent of size.
+class _GZip(GZipMiddleware):
+    """GZipMiddleware that leaves partial content alone.
+
+    A 206 promises, in Content-Range, a slice of the plain bytes; compressing
+    the slice makes that promise false and breaks seeking in a video or
+    resuming a download (verified: `Range: bytes=0-99` came back gzipped).
+    A request that asks for a range is answered by the identity path, which is
+    what the middleware does anyway for a client that cannot decode gzip.
+    text/event-stream is already left alone by the middleware itself, so the
+    chat's stream is never buffered."""
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and any(k.lower() == b"range" for k, _ in scope["headers"]):
+            scope = dict(scope, headers=[(k, v) for k, v in scope["headers"]
+                                         if k.lower() != b"accept-encoding"])
+        await super().__call__(scope, receive, send)
+
+
+app.add_middleware(_GZip, minimum_size=1024, compresslevel=6)
 
 # Optional CORS consent (MYAGENT_CORS_ORIGINS) for a UI hosted off this server:
 # the frontend is static HTML, so Apache/nginx can carry it and point back here

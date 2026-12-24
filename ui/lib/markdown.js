@@ -12,6 +12,38 @@ const Markdown = {
     // App.esc() runs and put back as rendered MathML at the very end, under
     // \x02 placeholders. The vendored KaTeX is MathML-only: no stylesheet and
     // no font files, the browser draws the <math> it emits.
+    //
+    // It is 265 KB raw (74 KB gzipped) for a formula most answers do not
+    // have, so index.html does not list it: the chat asks for it when it
+    // opens (preload below), always well before an answer arrives. Until it
+    // is there _extractMath leaves math exactly as written — which is also
+    // what a page shows when the file cannot be fetched — and mathEpoch is
+    // what gets those messages drawn again once it lands.
+
+    /** Bumped when KaTeX arrives. A rendered message is cached on its text
+     *  (chat-message.js markdownOf), so the epoch is part of that key: without
+     *  it a formula shown as source would stay source for good. */
+    mathEpoch: 0,
+
+    /** Fetch KaTeX once; `onLoaded` runs when it is usable, at once if it
+     *  already is. One callback is enough: the chat is the only caller.
+     *  A failed fetch is forgotten, so opening the chat again tries again —
+     *  at the first offline start the file is not cached yet. */
+    preload(onLoaded) {
+        if (this._loaded) { onLoaded?.(); return; }
+        if (this._asked) return;
+        this._asked = true;
+        const script = document.createElement('script');
+        script.src = 'vendor/katex/katex.min.js';
+        script.onload = () => {
+            this._loaded = true;
+            this.mathEpoch++;
+            this._mathCache?.clear();
+            onLoaded?.();
+        };
+        script.onerror = () => { this._asked = false; script.remove(); };
+        document.head.append(script);
+    },
 
     // Opening delimiter -> [closing, display mode]. Longest first: `$$` must
     // be tried before `$`.
