@@ -14,7 +14,7 @@ harness, the cases and the way to repeat the run are in
 
 | Condition | Value |
 |---|---|
-| Model | Qwen3.5-4B-abliterated, Q4_K_M, 32,768-token window |
+| Model | Qwen3.5-4B-abliterated (the refusal direction removed), Q4_K_M, 32,768-token window |
 | Engine | llama.cpp `1.1.0-dev` build 12934, Vulkan, flash-attn, KV `q8_0` |
 | Sampling | **not identical**: each harness sends only what its config sets, and a request that omits a value gets llama-server's (`temperature` 0.80, `repeat_penalty` 1.00). MyAgent sent 0 and 1.15, OpenJarvis 0 and nothing, OpenClaw neither. See [What this does not say](#what-this-does-not-say) |
 | Thinking | on, for all three (OpenJarvis cannot turn it off through a request) |
@@ -115,11 +115,12 @@ machine that ran them. They should be attached to this page after a check that
 they carry no path or content from the user's home: the sandbox hides `/home`,
 but an answer can still quote what the agent read.
 
-**One machine, one model.** An abliterated Q4_K_M quantisation, one window,
-thinking on for everyone. OpenClaw was measured from its main branch, because
-the `openclaw/small` profile is not in the npm releases of the same date;
-OpenJarvis from the agent it ships. This is a comparison of three harnesses
-under these conditions, not a ranking of three projects.
+**One machine, one model.** An abliterated Q4_K_M quantisation — the refusal
+direction removed, so not the plain Qwen3.5-4B — one window, thinking on for
+everyone. OpenClaw was measured from its main branch, because the
+`openclaw/small` profile is not in the npm releases of the same date; OpenJarvis
+from the agent it ships. This is a comparison of three harnesses under these
+conditions, not a ranking of three projects.
 
 ## Repeating it
 

@@ -212,7 +212,8 @@ una GPU da 4 GB), un percorso offline che comprende la biblioteca e le immagini,
 e pochissimo da installare. Dichiarare una taglia non è più insolito: OpenClaw
 dichiara un Qwen3.5 4B su 8 GiB, e Hermes Agent rifiuta un contesto sotto i
 64.000 token. Ciò che è insolito è misurarla: in un benchmark di 24 compiti con
-lo stesso Qwen3.5-4B, lo stesso motore e gli stessi tool, MyAgent ha superato 72
+lo stesso Qwen3.5-4B — una variante abliterated, con i rifiuti rimossi,
+quantizzata Q4_K_M — lo stesso motore e gli stessi tool, MyAgent ha superato 72
 turni su 72, OpenClaw 69 su 72 e OpenJarvis 66 su 72 — due casi di distanza,
 mentre il prompt di OpenClaw è 3,2 volte quello di MyAgent: lo stesso lavoro con
 un terzo del prompt, non un diverso livello di affidabilità (tre ripetizioni per
