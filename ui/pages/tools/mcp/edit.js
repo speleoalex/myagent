@@ -314,7 +314,10 @@ function McpEdit({ args, query }) {
         <${Field} label=${i18n('mcp.allowTools')} hint=${i18n('mcp.allowHint')}>${text('allow_tools', { class: 'form-control font-monospace' })}<//>
         <${Field} label=${i18n('mcp.denyTools')} hint=${i18n('mcp.denyHint')}>${text('deny_tools', { class: 'form-control font-monospace' })}<//>`;
 
-    return html`<${FormPage} tabs=${TOOLS_TABS} title=${id ? stored.name || id : i18n(preset ? 'mcp.presetTitle' : 'mcp.newTitle')}
+    const heading = id ? (stored.name || id)
+        : preset ? i18n('mcp.presetTitle', { name: localText(preset.name) })
+        : i18n('mcp.newTitle');
+    return html`<${FormPage} tabs=${TOOLS_TABS} title=${heading}
             back="#/tools/mcp"
             dirty=${JSON.stringify(form) !== JSON.stringify(stored) || (!id && !!preset)} onSave=${save}
             saveLabel=${i18n(id ? 'common.save' : 'common.create')}
