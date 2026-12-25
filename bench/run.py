@@ -93,14 +93,23 @@ CLI_TIMEOUT_S = RUN_BUDGET_S
 #: three (proxy.py explains why the buffering is worth it).
 BASE_URL = MODEL["base_url"]
 PROXY_PORT = 0
-CONTEXT_LOG = HERE / "results" / "context.jsonl"
+#: Where this run writes (report, raw turns, context log, server logs). One
+#: directory per run, so two runs cannot overwrite each other's evidence:
+#: the proxy truncates its log at start, and a shared folder would throw away
+#: the other run's requests. `--out` changes it.
+OUT_DIR = HERE / "results"
+
+
+def context_log() -> Path:
+    return OUT_DIR / "context.jsonl"
 
 
 def _context_lines() -> list[dict]:
-    if not CONTEXT_LOG.exists():
+    path = context_log()
+    if not path.exists():
         return []
     out = []
-    for line in CONTEXT_LOG.read_text().splitlines():
+    for line in path.read_text().splitlines():
         try:
             out.append(json.loads(line))
         except ValueError:
@@ -114,11 +123,12 @@ def start_proxy(upstream: str = "127.0.0.1:8080") -> subprocess.Popen:
     global BASE_URL, PROXY_PORT
     PROXY_PORT = _free_port()
     BASE_URL = f"http://127.0.0.1:{PROXY_PORT}"
-    CONTEXT_LOG.parent.mkdir(parents=True, exist_ok=True)
-    CONTEXT_LOG.write_text("")
+    log = context_log()
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("")
     proc = subprocess.Popen(
         [str(PYTHON), str(HERE / "proxy.py"), "--port", str(PROXY_PORT),
-         "--upstream", upstream, "--log", str(CONTEXT_LOG)],
+         "--upstream", upstream, "--log", str(log)],
         cwd=HERE, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     deadline = time.time() + 10
     while time.time() < deadline:
@@ -226,7 +236,7 @@ class MyAgent(Harness):
                "MYAGENT_HOME": str(self.home), "MYAGENT_PORT": str(self.port),
                "PYTHONPATH": str(SERVER), "PYTHONUNBUFFERED": "1",
                "PYTHONDONTWRITEBYTECODE": "1"}
-        log = open(HERE / "results" / "server-myagent.log", "w")
+        log = open(OUT_DIR / "server-myagent.log", "w")
         # The whole server inside the same boundary as the two CLIs: its tools
         # are subprocesses of it, so they cannot see the user's home either.
         args = _confine([str(PYTHON), "main.py"], chdir=SERVER,
@@ -236,7 +246,8 @@ class MyAgent(Harness):
         deadline = time.time() + 60
         while time.time() < deadline:
             if self.proc.poll() is not None:
-                raise RuntimeError("MyAgent exited, see results/server-myagent.log")
+                raise RuntimeError("MyAgent exited, see "
+                                   f"{OUT_DIR / 'server-myagent.log'}")
             try:
                 if _api(self.port, "GET", "/api/system/health").get("status") == "ok":
                     return
@@ -651,7 +662,13 @@ def main() -> int:
     parser.add_argument("--harness", default="myagent",
                         help="myagent, openclaw, openjarvis, or a comma list")
     parser.add_argument("--validate", action="store_true")
+    parser.add_argument("--out", default="",
+                        help="directory for this run's report and logs "
+                             "(default: bench/results)")
     args = parser.parse_args()
+    global OUT_DIR
+    if args.out:
+        OUT_DIR = Path(args.out).resolve()
 
     cases = [json.loads(path.read_text())
              for path in sorted((HERE / "cases").glob("*.json"))]
@@ -679,9 +696,10 @@ def main() -> int:
         print(f"unknown harness: {', '.join(unknown)}")
         return 2
 
-    (HERE / "results").mkdir(exist_ok=True)
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
     proxy = start_proxy()
     print(f"proxy: {BASE_URL} -> 127.0.0.1:8080")
+    print(f"results: {OUT_DIR}")
     seed_home(home)          # the model points at the proxy
     print(f"instance: {home}")
     runs: list[dict] = []
@@ -709,7 +727,7 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             proxy.kill()
     print()
-    print(report(runs, cases, names, HERE / "results"))
+    print(report(runs, cases, names, OUT_DIR))
     return 0
 
 

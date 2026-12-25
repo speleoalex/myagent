@@ -165,6 +165,13 @@ class Handler(BaseHTTPRequestHandler):
             "body_bytes": len(body), "prompt_tokens": prompt,
             "completion_tokens": completion, "estimate": len(body) // 4,
             "request_tokens": _request_tokens(request), "error": error,
+            # What the harness asked for, when it asked at all: a request that
+            # omits these takes llama-server's, and the benchmark pins those
+            # at the server (see run.py SERVER_SAMPLING) so the omission no
+            # longer means a different sampler per harness.
+            "temperature": request.get("temperature"),
+            "repeat_penalty": request.get("repeat_penalty"),
+            "repeat_last_n": request.get("repeat_last_n"),
         }
         with open(LOG_PATH, "a") as log:
             log.write(json.dumps(record) + "\n")

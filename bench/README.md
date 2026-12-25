@@ -77,6 +77,10 @@ records one line per request. Two measures, kept apart:
   4,000-token prompt. They say how much work the engine did, not how big the
   prompt was.
 
+Each line also records the sampling the request carried (`temperature`,
+`repeat_penalty`, `repeat_last_n`), with `null` where the harness sent
+nothing: that is the field that shows whether a run had one sampler or three.
+
 The chat template adds a few dozen tokens, not counted. The proxy holds the
 whole response before handing it back: content and chunk order are kept, the
 arrival timing is not.
@@ -150,6 +154,11 @@ bench/run.py --validate
 bench/run.py --harness myagent,openclaw,openjarvis --runs 5
 bench/run.py --cases create_file,long_context --runs 1
 ```
+
+`--out DIR` writes this run's report, raw turns, context log and server logs
+there instead of `bench/results/`: one directory per run, because the proxy
+truncates its log at start and two runs sharing a folder would erase each
+other's evidence.
 
 Five is the number to publish: three show a failure that repeats, not a
 confidence interval.
