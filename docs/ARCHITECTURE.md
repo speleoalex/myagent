@@ -1341,7 +1341,7 @@ they are chosen, about 156 KB gzipped that a visit does not otherwise read.
 English is the reference: a key a language lacks is shown in English, but
 every dictionary is kept complete. Everything the server sends is gzipped (a
 `GZipMiddleware` subclass in `server/main.py`, which also leaves partial
-content alone): the shell is about 360 KB on the wire instead of 2 MB, and
+content alone): the shell is about 340 KB on the wire instead of 1.2 MB, and
 `text/event-stream` is left alone by the middleware itself, so the chat's
 stream is never buffered. No build step; Bootstrap is vendored under
 `ui/vendor/`, and so

@@ -117,7 +117,7 @@ in the answer, JSON that parses. No LLM judge.
 
 - **The oracles**, before any run: the reference solution applied by hand
   passes, the initial state does not pass the case, and a synthetic transcript
-  passes or fails where it should (`run.py --validate`, 48 checks).
+  passes or fails where it should (`run.py --validate`, 47 checks).
 - **The tool**: a temporary instance, a wiped workspace, a new chat per
   repetition, per-run measurements (pass, tools, iterations, seconds, tokens
   from the context log), infrastructure failures kept apart from the agent's.
