@@ -1,9 +1,8 @@
 # Writing skills
 
-A skill is a set of instructions for one kind of job: how to build a web page,
-how to file an expense report, how your office names its documents. It adds no
-capability. The agent uses the tools it already holds, and the skill tells it
-how to use them for that job.
+A skill is instructions for one kind of job: build a web page, file an expense
+report, name documents your office's way. It adds no capability: the
+agent uses the tools it holds, and the skill says how.
 
 ```text
 ~/myagent/skills/my-skill/
@@ -11,46 +10,43 @@ how to use them for that job.
 └── template.html   # optional: anything the instructions refer to
 ```
 
-The layout is the one Claude Code uses for its skills, so a skill written for
-that drops in unchanged. Keys MyAgent does not know are ignored.
+The layout is Claude Code's, so its skills drop in unchanged.
+Unknown keys are ignored.
 
 ## Two layers
 
-Skills come from two layers, like [tools](TOOLS.md), with no install step:
+Skills come from two layers, like [tools](TOOLS.md), with no install:
 
-- `server/skills/` in the repo is shipped with the app, read-only;
-- `~/myagent/skills/` (moved with `MYAGENT_SKILLS`, created at startup) is
-  yours. A folder there with the same name as a shipped skill replaces it.
+- `server/skills/` ships with the app, read-only;
+- `~/myagent/skills/` is yours (`MYAGENT_SKILLS` moves it; it is created at
+  startup), and a folder with a shipped skill's name replaces it.
 
 Folders are read at every turn, so changes need no restart.
 
 ## Managing them in the UI
 
-**Tools → Skills** (`#/tools/skills`) works like the tools page:
+**Tools → Skills** (`#/tools/skills`):
 
 - **Your skills** can be edited, switched off and deleted.
-- **Built-in skills** can be edited: saving copies the whole folder into
-  `~/myagent/skills/` first and writes there, so the shipped file is never
-  changed. *Reset to original* deletes the copy. They cannot be deleted, only
-  switched off.
+- **Built-in skills** can be edited: saving copies the folder into
+  `~/myagent/skills/` first, so the shipped file never changes. *Reset to
+  original* deletes the copy; they cannot be deleted, only switched off.
 - *Switch off* writes `enabled: false` into the front matter (into a copy, for
-  a built-in skill). *Switch on* removes it again, and drops a copy that is
-  back to the original.
-- The editor changes `SKILL.md` only. Other files of a skill, such as a
-  template, are listed and are written with the file tools or an editor.
+  a built-in). *Switch on* removes it, and drops a copy matching the original.
+- The editor changes `SKILL.md` only; other files, such as a template, are
+  listed and written with the file tools or an editor.
 - Above the text, *Who starts it* (the agent and you, only the agent, only
   you) and *What to write after /id* set `user-invocable`,
-  `disable-model-invocation` and `argument-hint` in the front matter you are
-  editing. The text stays what is saved.
-- The badges *only the user starts it* and *only agents load it* mark the
-  skills that are not started both ways.
+  `disable-model-invocation` and `argument-hint` in the front matter; the text
+  stays what is saved.
+- The badges *only the user starts it* and *only agents load it* mark skills
+  not started both ways.
 - A skill marked *not valid* has no `SKILL.md`, or no `description`: agents do
   not see it.
 
-The same operations are available as `GET|POST /api/skills`,
-`GET|PUT|DELETE /api/skills/{id}`, `PUT /api/skills/{id}/enabled` and
-`POST /api/skills/{id}/reset`. An agent with file tools can also write a skill
-folder in `~/myagent/skills/` directly.
+The same operations: `GET|POST /api/skills`, `GET|PUT|DELETE /api/skills/{id}`,
+`PUT /api/skills/{id}/enabled`, `POST /api/skills/{id}/reset`. An agent with
+file tools can also write a skill folder in `~/myagent/skills/`.
 
 ## `SKILL.md`
 
@@ -77,11 +73,10 @@ tools: file_write, make_dir, show_file
 | `agent` | no | the agent the skill runs on when you start it, see [Starting a skill yourself](#starting-a-skill-yourself). An id that names no agent on this install is ignored |
 | `argument-hint` | no | what to write after the id, shown next to it in the chat's **+** menu, e.g. `[subnet]` |
 
-The last four keys are Claude Code's, with its defaults. A value in quotes
-is read without them.
+The last four keys are Claude Code's, with its defaults; quotes are stripped.
 
-To switch off a shipped skill on one install, give it a folder of its own in
-`~/myagent/skills/` holding only this:
+To switch off a shipped skill on one install, give it a folder in
+`~/myagent/skills/` with only this:
 
 ```markdown
 ---
@@ -91,109 +86,105 @@ enabled: false
 
 The folder name is the skill's id: lowercase letters, digits, `-` and `_`.
 
-`{docs_dir}` in the instructions is replaced with the folder that holds this
-manual when the agent reads them. That folder is in a different place in every
-install mode, so a skill cannot write it out. The other placeholders are for a
-skill you start yourself, below.
+`{docs_dir}`, when the agent reads the instructions, becomes the folder
+holding this manual; the path differs in every install mode, so a skill
+cannot write it out. The other placeholders are for a skill you start
+yourself, below.
 
 ## How the agent gets it
 
-Skills are offered through `activate_tools`, the tool an agent with lazy
-tools uses to switch on a category. Its list holds the categories and, after
-them, the id and description of each skill the agent is offered. Asked for a
-skill, it returns the text of `SKILL.md` without the front matter and the
-tools that are now ready. Nothing about skills is in the system prompt, and a
-long skill costs nothing until it is used.
+Skills are offered through `activate_tools`, which an agent with lazy tools
+uses to switch on a category. Its list holds the categories, then each skill's
+id and description; asked for one, it returns `SKILL.md` without front matter
+and the tools now ready. Nothing about skills is in the system prompt, and a
+long skill costs nothing until used.
 
 - With lazy tools, loading a skill switches on only the tools named in its
-  `tools` line, not their whole categories: for a web page the agent gets the
-  three file tools it needs instead of all ten.
-- An agent without lazy tools gets `activate_tools` too when it is offered a
-  skill, listing only the skills.
-- `activate_tools` is added by the server and is not in the agent form's tool
-  list.
+  `tools` line, not whole categories: for a web page, three file tools instead
+  of all ten.
+- An agent without lazy tools gets `activate_tools` too when offered a skill,
+  listing only the skills.
+- `activate_tools` is added by the server, not in the agent form's tool list.
 
-There used to be a separate `use_skill` tool. Its description asked the model
-to call it first, and Qwen3.5-4B loaded the web-page skill even for a Python
+A separate `use_skill` tool existed once; its description asked the model to
+call it first, and Qwen3.5-4B loaded the web-page skill even for a Python
 script.
 
 When the skill's folder holds other files, the reply ends with the folder and
-their names. The agent needs `file_read` to open them.
+their names; the agent needs `file_read` to open them.
 
 A skill with `disable-model-invocation: true` is not in the list.
 
 ## Pinning a skill to an agent
 
-Loading relies on the model choosing to do it, and on a small model
-that is not guaranteed. An agent can instead **pin** skills (agent form,
-Tools tab, *Pinned skills*): their text, without the front matter, is then part
-of its instructions at every turn.
+Loading depends on the model choosing to; a small model may not. An agent can
+instead **pin** skills (agent form, Tools tab, *Pinned skills*): their text,
+without front matter, is in its instructions every turn.
 
-- The agent does not have to load anything.
+- Nothing has to be loaded.
 - The text cannot be trimmed away in a long job, as an old tool result can.
-- It costs its full size at every step of every turn. Pin only the skills an
-  agent exists for, and keep them short.
+- It costs its full size at every step. Pin only skills the agent exists for,
+  and keep them short.
 - A `SKILL.md` over 8 KB cannot be pinned: it is skipped rather than cut, and
   the agent list shows a *Skill problem* badge. The same badge appears when a
   pinned skill is missing or switched off, needs a tool the agent lacks, or
   has `disable-model-invocation: true` (then it is not injected either).
-- A pinned skill is not offered again by `activate_tools`. The other skills
-  still are.
+- A pinned skill is not offered again by `activate_tools`; the others still
+  are.
 
 Exporting an agent (*Agents → ⋯ → Export*) includes the pinned skills of your
-layer. Shipped skills are not included, since every install has them; one that
-the other install lacks is listed when the package is imported.
+layer. Shipped skills are not included, since every install has them; one the other
+lacks is listed on import.
 
 ## Starting a skill yourself
 
-Write `/` and the skill's id at the start of a message. Whatever follows is
+Write `/` and the skill's id at the start of a message; whatever follows is
 its arguments:
 
 ```text
 /html-page a page with this week's sales
 ```
 
-The agent gets the skill's text in place of your message, with the arguments
-filled in, and the tools the skill names are switched on. It does not have to
-decide to load anything, which is what a small model gets wrong. This works in
-the web chat, from a messaging channel (Telegram commands have no `-`: write
-`/html_page`, the `_` is read as `-`) and as the prompt of a scheduled task.
+The agent gets the skill's text in place of your message, arguments filled in,
+the tools it names switched on; no decision to load anything, which a small
+model gets wrong. It works in the web chat, from a messaging channel (Telegram
+commands have no `-`: write `/html_page`, the `_` reads as `-`) and as a task's
+prompt.
 
-In the web chat you do not have to remember the id:
+In the web chat:
 
 - The **+** left of the message box lists the skills you can start with the
-  selected agent. Typing `/` at the start of a message lists them too: arrows
-  and Enter (or Tab) pick one.
-- The list says what picking a skill does: the agent the chat moves to, the
-  tools [lent to the chat](SECURITY.md#what-a-tool-grant-guarantees), or the tools no
-  agent has. A skill with missing tools cannot be picked.
-- A picked skill becomes a label above the box. What you type, or dictate,
-  is its arguments, and the message is sent as `/id arguments`, as if typed.
-- A sent message that opens with a skill shows it as the same label.
-  Editing the message keeps the label, and the box holds only the
-  arguments; removing the label sends the text alone.
+  selected agent; typing `/` at the start of a message does too, with arrows
+  and Enter (or Tab) to pick.
+- The list says what picking does: the agent the chat moves to, the tools
+  [lent to the chat](SECURITY.md#what-a-tool-grant-guarantees), or the tools no
+  agent has; a skill with missing tools cannot be picked.
+- A picked skill becomes a label above the box; what you type, or dictate, is
+  its arguments, sent as `/id arguments`.
+- A sent message opening with a skill shows the same label; editing keeps it,
+  and the box holds only the arguments. Removing the label sends the text
+  alone.
 
-A Telegram bot lists in its `/` menu, after its own commands, the skills its
-agent can run from a channel: not one of another agent, nor one that needs
-a tool the agent lacks or a tool that changes MyAgent, which a turn from a
-channel never gets. On a bot set to Auto, a skill is listed when the agent
-it would be sent to can run it. The menu is built when the bot starts, and
-saving the binding restarts it: after adding a skill or changing the
-agent's tools, save the binding to see the change.
+A Telegram bot's `/` menu lists, after its own commands, the skills its agent
+can run from a channel: not another agent's, nor one needing a tool the agent
+lacks or one that changes MyAgent, which a channel turn never gets. On Auto, a
+skill is listed when the agent it would go to can run it. The menu is built at
+bot start, and saving the binding restarts it: save after adding a skill or
+changing the agent's tools.
 
-- The text stays in the conversation, so your next message can build on it.
-  It is paid again at every later turn, like a pinned skill, and has the same
+- The text stays in the conversation, so your next message can build on it; it
+  is paid again at every later turn, like a pinned skill, and has the same
   8 KB cap.
 - A message that only looks like a command, such as `/tmp/notes.txt` or an
   id no skill has, is sent as it is.
-- A skill gives the agent no tool it lacks. When the agent cannot run it, the
-  turn ends with an error that names the missing tools and the agents that
-  have them, and no model is called.
+- A skill gives the agent no tool it lacks: when it cannot run it, the turn
+  ends with an error naming the missing tools and the agents that have them,
+  and no model is called.
 - In the web chat a skill can move the chat to another agent: the one its
   `agent` key names or, when the selected agent lacks its tools, the first
-  agent that has them. The agent selector follows, and the next messages go
-  there too. On Auto the skill decides, with no classification. A channel's
-  agent is fixed: there a skill of another agent is refused.
+  that has them. The selector follows, and so do the next messages. On Auto
+  the skill decides, with no classification; a channel's agent is fixed, and
+  another agent's skill refused.
 - A task an agent scheduled cannot start a skill with
   `disable-model-invocation: true`, and `manage_tasks` refuses to create one.
 
@@ -206,23 +197,21 @@ In the text of the skill, when you start it:
 | `${CLAUDE_SKILL_DIR}` | the skill's folder |
 | `\$0` | the text `$0` |
 
-When the text uses none of them, the arguments are added at the end as
-`ARGUMENTS: ...`. These are Claude Code's placeholders. Claude Code's
-`` !`command` `` lines, which run a shell before the text is sent, are not
-run here: they would run in the server, outside the agent's tools and
-sandbox.
+With none of them, the arguments are appended as `ARGUMENTS: ...`. These are
+Claude Code's placeholders; its `` !`command` `` lines, which run a shell
+before sending, are not run here: they would run in the server, outside the
+agent's tools and sandbox.
 
 ## Writing one
 
 - Write for a small model: few lines, short sentences, the exact tool to call
   and the exact path to write. Every rule you add makes the others less likely
   to be followed.
-- Keep `SKILL.md` short and move long material into separate files that the
+- Keep `SKILL.md` short; move long material into separate files that the
   instructions name.
-- Write paths in the home directory as `~/...` and tell the model to copy
-  them as written: the file tools expand `~` to the home of the account the
-  server runs as. A small model asked to work out a path tends to copy an
-  example instead.
+- Write home paths as `~/...` and tell the model to copy them: the file tools
+  expand `~` to the account's home; asked to work out a path, a small model
+  copies an example.
 - A template the model copies works better than a page of rules describing
   the result.
 - Write it in English, like the rest of the prompt. The agent still answers in
@@ -241,7 +230,6 @@ sandbox.
 | `myagent-code` | changing MyAgent's own code with `manage_code`: open, find, edit the working copy, diff, apply ([how it is guarded](CONFIGURATION.md#changes-to-the-code-by-an-agent)) |
 | `myagent-integrations` | setting up what `network_scan` found: an add-on with `manage_addons` (then its tools to an agent), an MCP server with `manage_mcp` (the password entered by the user), a device in Home Automation's list, the task that watches for new devices |
 
-The last five are what the bundled MyAgent Manager knows: it holds every tool
-they need, so all five are offered to it, and each is loaded only when a job
-needs it. An agent that holds `manage_tools` for another reason finds the same
-instructions.
+The last five are the bundled MyAgent Manager's: it holds every tool they
+need, so all five are offered, each loaded only when needed. An agent
+holding `manage_tools` for another reason finds the same instructions.

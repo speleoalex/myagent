@@ -1,16 +1,15 @@
 # Plugins
 
 A plugin extends a running myagent: it can mount API routes, publish services on
-`app.state` and run background tasks. It is **not** shipped with the core — it is
-installed separately, under the user's home, and discovered at startup.
+`app.state` and run background tasks. It is **not** in the core: it is
+installed separately under the user's home and discovered at startup.
 
-That separation is the point. myagent standalone works offline and carries no
-code for optional online services; adding one is an explicit act, and removing it
-is deleting a directory.
+myagent standalone works offline and carries no code for optional online
+services; adding one is explicit, removing it is deleting a directory.
 
-The `connectors` plugin (messaging channels) is the reference implementation:
-`connectors/plugin/` in this repo, installed from **Settings → Updates and plugins**
-or with `connectors/install.sh`.
+The `connectors` plugin (messaging channels) is the reference:
+`connectors/plugin/`, installed from **Settings → Updates and plugins** or with
+`connectors/install.sh`.
 
 ## Layout
 
@@ -32,18 +31,18 @@ or with `connectors/install.sh`.
 }
 ```
 
-`id` must equal the directory the plugin is installed in — the installer takes
-the directory name from it. `name` and `description` are a string or a
-per-language object. `requires_api` is the plugin API level the code was written
-against (`PLUGIN_API` in `server/app/plugin_installer.py`, bumped when the
-surface listed below changes incompatibly): a plugin asking for a newer one is
-refused with "update MyAgent first" instead of being installed to fail at
-import. Override the root with `MYAGENT_PLUGINS`.
+`id` must equal the install directory: the installer takes the directory name
+from it. `name` and `description` are a string or a per-language object.
+`requires_api` is the plugin API level the code was written against
+(`PLUGIN_API` in `server/app/plugin_installer.py`, bumped when the surface
+below changes incompatibly): a plugin asking for a newer one is refused with
+"update MyAgent first", not installed to fail at import.
+`MYAGENT_PLUGINS` overrides the root.
 
 A directory is **skipped** when its name starts with `.` or `_`, or ends with
-`.disabled`. Renaming `connectors` to `connectors.disabled` is therefore the way
-to park a plugin without deleting it. The installer relies on the same rule: it
-stages a new version as `.<id>.new` and keeps the replaced one as `.<id>.prev`.
+`.disabled`. Renaming `connectors` to `connectors.disabled` parks a plugin
+without deleting it. The installer uses the same rule: a new version is staged
+as `.<id>.new`, the replaced one kept as `.<id>.prev`.
 
 ## Entry point
 
@@ -54,8 +53,8 @@ async def shutdown(app) -> None:      # optional, called from the lifespan
 ```
 
 `register(app)` receives the FastAPI application. That is the whole contract:
-`app.state` is already how every router in this codebase reaches its services, so
-there is no separate context object to keep in sync.
+`app.state` is how every router reaches its services, so there is no context
+object to keep in sync.
 
 ```python
 def register(app) -> None:
@@ -65,18 +64,18 @@ def register(app) -> None:
 
 Rules that are not optional:
 
-- **Mount routes under `/api/<plugin>/`.** Everything under `/api/` inherits the
-  `MYAGENT_API_KEY` gate, and a plugin-specific prefix keeps two plugins from
+- **Mount routes under `/api/<plugin>/`.** Everything under `/api/` inherits
+  the `MYAGENT_API_KEY` gate, and a plugin prefix keeps two plugins from
   fighting over a generic name like `/api/contacts`.
-- **Publish exactly one `app.state` key, named after the plugin.** That namespace
-  is shared with the core and with every other plugin.
-- **Start background tasks in `startup`, not in `register`.** Tasks need the
-  running event loop, which does not exist yet when `register` is called.
-- **Never use `app.router.on_startup.append(...)`.** This app passes a custom
-  `lifespan=` to FastAPI, which replaces Starlette's default handler, so those
-  callbacks never run — and never tell you they didn't.
+- **Publish exactly one `app.state` key, named after the plugin.** That
+  namespace is shared with the core and every other plugin.
+- **Start background tasks in `startup`, not `register`.** Tasks need the
+  running event loop, which does not exist yet at `register`.
+- **Never use `app.router.on_startup.append(...)`.** The app passes a custom
+  `lifespan=`, which replaces Starlette's default handler, so those callbacks
+  never run and never say so.
 - **Put `register`'s router mounts last.** If building the services raises, no
-  endpoint should be left mounted with nothing behind it.
+  endpoint is left mounted with nothing behind it.
 
 ## What a plugin may import from the core
 
@@ -96,37 +95,35 @@ unnecessary. What the connectors plugin uses:
 | `app.engine.device_tools.DeviceTools` | the tools a device offers, and how a call reaches it |
 | `app.engine.ocr.lines` / `ocr.plain` | the words tesseract reads in a picture, with their boxes: the Desktop channel finds the text to click with them, and the privacy masking covers the names a picture carries with the same run |
 
-A plugin can also be *read* by a core tool through its `app.state` key, which is
-how `notify_user` turns *"message Alessandro on Telegram"* into a chat id: the
-connectors plugin exposes `resolve_recipients(name, channel, binding_id, agent_id)`
-and the tool calls it when given a name instead of an id. Keep such a seam a plain method returning
-`(results, error)` — an error the caller can read and correct beats an exception,
-because the caller here is a language model. The same tool then calls the
-connector's `notify(chat_id, text, subject, files)` — optional, looked up with
-`getattr`, so a plugin that predates it still works through `send` — and reads
-the names of the files the transport could not carry from its return value.
-When one call names several recipients on the same bot, it first looks for
-`notify_group(chat_ids, text, subject, files)`, with the same return value: ONE
-message to all of them (the mail channel puts every address in `To:`). A
-connector without it gets one `notify` per recipient, which is the right thing
-for a chat transport.
+A core tool can also *read* a plugin through its `app.state` key: `notify_user`
+turns *"message Alessandro on Telegram"* into a chat id with the connectors
+plugin's `resolve_recipients(name, channel, binding_id, agent_id)`, called when
+it is given a name. Keep such a seam a plain method returning `(results, error)`;
+an error the caller can read beats an exception, because the caller is a
+language model. The same tool calls `notify(chat_id, text, subject, files)`, optional, found
+with `getattr` so older plugins work through `send`; the return names the files
+the transport could not carry. For several
+recipients on one bot it first tries
+`notify_group(chat_ids, text, subject, files)`, with the same return: ONE
+message to all (mail puts every address in `To:`); without it, one `notify` per
+recipient, right for a chat transport.
 
 Every turn asks the plugin's `devices(agent)` for the devices that offer their
 tools to that agent (`remote_devices` in `app/engine/device_tools.py`), as a
-list of `DeviceTools`. Which agents a device serves is the plugin's rule, so it
-is decided there, before any device is called.
+list of `DeviceTools`. Which agents a device serves is the plugin's rule,
+decided before any call.
 
-These are internal APIs, not a frozen surface: a plugin that imports them is
-choosing to follow the core. Keep the list short and stated, so a core
-refactoring knows what it can break.
+These are internal APIs, not frozen: a plugin importing them follows the core.
+Keep the list short and stated, so a refactoring knows what it may break.
 
 ## Where plugin state goes
 
 **Under `~/myagent/<plugin>/`, never inside `~/myagent/plugins/`.**
 
-`plugins/` holds code and is replaced wholesale on reinstall (`rsync --delete`).
-State — the connectors plugin's bot tokens, for instance — must survive that, and
-must survive uninstalling the plugin entirely. Follow the core's pattern:
+`plugins/` holds code: a reinstall replaces that plugin's own folder and keeps
+the previous one as `.<id>.prev` for a rollback, leaving the other plugins
+alone. State, such as the connectors plugin's bot tokens, must survive that and
+an uninstall. Follow the core's pattern:
 
 ```python
 STATE_DIR = Path(
@@ -134,42 +131,41 @@ STATE_DIR = Path(
 ).expanduser()
 ```
 
-`.expanduser()` matters: without it `MYAGENT_MYPLUGIN_DIR=~/…` — the natural
-thing to write in a systemd unit — creates a directory literally named `~` in the
-process's working directory, and the data silently disappears on the next deploy.
+`.expanduser()` matters: without it `MYAGENT_MYPLUGIN_DIR=~/…`, as in a systemd
+unit, creates a directory literally named `~` in the working directory, and
+the data disappears on the next deploy.
 
 ## Isolation: a plugin shares the process
 
-This is the real cost of in-process plugins, and the rules exist because the
-failure modes were measured, not imagined.
+The rules exist because the failure modes of a shared process were measured.
 
 - **Every background task catches its own exceptions.** A task that raises does
-  not stop the server, but it does stop that task with no explanation unless it
+  not stop the server, but it stops that task with no explanation unless it
   records why.
-- **Every retry loop has a counter and an auto-pause.** An unbounded backoff loop
-  fills the *agent's* journal forever, and a status that flips back to "running"
-  after each failure hides an outage that has lasted for hours.
-- **Nothing blocking on the event loop.** It serves the UI and every SSE stream.
-  Base64-encoding a 15 MB upload, or any CPU work, goes in `asyncio.to_thread`.
-- **Bound your concurrency.** Inbound work shares the process — and the local
-  model — with the web UI. An unbounded burst makes the UI unusable.
-- **Heavy native dependencies belong in a subprocess.** A segfault inside a
-  native library takes down every chat in the process. The connectors plugin
-  transcribes voice notes through `app.speech`, which keeps the Audio reader's
-  transcriber (`readerkit.py --serve`) running as a process of its own, with a timeout and a
-  guaranteed kill, rather than loading a Whisper runtime in-process.
-- **Namespace your loggers** (`logging.getLogger("myplugin.…")`). The journal is
-  shared now: `journalctl -u myagent -f | grep myplugin` is how anyone finds your
-  lines.
+- **Every retry loop has a counter and an auto-pause.** An unbounded backoff
+  loop fills the *agent's* journal forever, and a status that flips back to
+  "running" after each failure hides an outage of hours.
+- **Nothing blocking on the event loop.** It serves the UI and every SSE
+  stream; Base64-encoding a 15 MB upload, or any CPU work, goes in
+  `asyncio.to_thread`.
+- **Bound your concurrency.** Inbound work shares the process and the local
+  model with the web UI; an unbounded burst makes the UI unusable.
+- **Heavy native dependencies belong in a subprocess.** A segfault in a native
+  library takes down every chat; the connectors plugin transcribes voice notes
+  through `app.speech`, which keeps the Audio reader's transcriber
+  (`readerkit.py --serve`) in its own process, with a timeout and a guaranteed
+  kill, not a Whisper runtime in-process.
+- **Namespace your loggers** (`logging.getLogger("myplugin.…")`): the journal
+  is shared, and `journalctl -u myagent -f | grep myplugin` finds your lines.
 - **Never let a secret reach a user-facing string or a log line.** If your
-  transport builds URLs containing credentials, remember that HTTP client errors
-  quote the failing URL — and that `httpx` logs every request line at INFO.
+  transport builds URLs with credentials, HTTP client errors quote the failing
+  URL, and `httpx` logs every request line at INFO.
 
 ## Failures are contained by the loader
 
 Discovery, import, `register`, `startup` and `shutdown` are each guarded: a
-failure is logged as a warning and the server starts anyway. Losing an optional
-service is bad; an agent runtime that refuses to boot is worse.
+failure is logged as a warning and the server starts anyway, which matters
+more than the lost optional service.
 
 A plugin that failed to load is **reported, not hidden**: `GET /api/plugins`
 returns it with `loaded: false` and the error, so the UI can say "installed but
@@ -180,11 +176,11 @@ $ curl -s localhost:8888/api/plugins
 {"plugins":[{"id":"connectors","loaded":true,"error":""}]}
 ```
 
-The frontend uses that endpoint to decide whether to show a plugin's menu entry:
-mark it `class="d-none" data-plugin="<id>"` in `ui/index.html` and
-`App.pluginsReady()` reveals it. A plugin's routes simply do not exist when it
-isn't loaded, so they answer 404 — the core does not shim them, since knowing
-which prefixes to shim would mean naming a specific plugin.
+The frontend uses it to decide whether to show a plugin's menu entry: mark it
+`class="d-none" data-plugin="<id>"` in `ui/index.html`, and
+`App.pluginsReady()` reveals it. A plugin's routes do not exist when it isn't
+loaded, so they answer 404; the core does not shim them, since that would mean
+naming a specific plugin.
 
 ## Installing
 
@@ -198,26 +194,26 @@ ways:
 | a terminal | `cd server && .venv/bin/python -m app.plugin_installer install --repo owner/name [--ref main] [--subdir path]` (or `--path dir`) |
 
 A source is a **GitHub repository + ref + subdirectory**, downloaded as a
-tarball over HTTPS: no git and no checkout are needed, so it works for a
-service-account install too. The subdirectory is what lets one repository hold
-several packages. What the installer does, in order:
+tarball over HTTPS: no git and no checkout, so it works for a service-account
+install too. The subdirectory lets one repository hold several packages. In
+order, the installer:
 
 1. extracts only regular files and directories under the subdirectory (links
    and `..` members are dropped), and records the commit the archive was cut
    from in `<plugin>/.installed.json`;
-2. validates the manifest: safe `id`, the id the caller asked for, a `plugin.py`,
-   a `requires_api` this core provides;
+2. validates the manifest: safe `id`, the id the caller asked for, a
+   `plugin.py`, a `requires_api` this core provides;
 3. installs every `requirements.txt` into the server's virtualenv, never with
-   `--upgrade`, so core dependencies do not move underneath a working setup — a
-   failure here is a warning and that part of the plugin degrades;
-4. verifies the core still imports, and only then swaps the new tree in, keeping
-   the previous one for `POST /api/plugins/{id}/rollback`.
+   `--upgrade`, so core dependencies do not move; a failure here is a warning
+   and that part of the plugin degrades;
+4. verifies the core still imports, then swaps the new tree in, keeping the
+   previous one for `POST /api/plugins/{id}/rollback`.
 
-Plugins are loaded at startup, so a change takes effect at the next restart. The
-install does not restart anything: `GET /api/plugins` reports `restart_needed`
-and the page offers **Restart now** (`POST /api/system/restart`), which stops
-gracefully and re-executes the server in place — same pid, same unit — so it
-works in every install mode. It refuses while answers are being generated
+Plugins load at startup, so a change takes effect at the next restart. The
+install restarts nothing: `GET /api/plugins` reports `restart_needed`, and the
+page offers **Restart now** (`POST /api/system/restart`), which stops
+gracefully and re-executes in place (same pid, same unit), in every install
+mode. It refuses while answers are being generated
 unless forced.
 
 Uninstalling (`DELETE /api/plugins/{id}`, or `rm -rf ~/myagent/plugins/<id>`
@@ -226,8 +222,8 @@ behind.
 
 ### The catalog
 
-`server/plugins-index.json` lists the installable packages. The server reads it
-from GitHub (`MYAGENT_PLUGIN_INDEX` overrides the URL) and falls back to the
+`server/plugins-index.json` lists the installable packages. The server reads
+it from GitHub (`MYAGENT_PLUGIN_INDEX` overrides the URL) and falls back to the
 copy shipped with the install when offline.
 
 ```json
@@ -239,18 +235,19 @@ copy shipped with the install when offline.
 }]}
 ```
 
-`version` must match the manifest at that location: it is what the UI compares
-with the installed one to offer an update. `kind` is `plugin`, `addon` (tools
-and skills, see [ADDONS.md](ADDONS.md)), or a kind a plugin defines for its own
-extensions — the connectors plugin uses `channel` (see `connectors/README.md`). Publishing a plugin kept in another repository is
+`version` must match the manifest at that location: the UI compares it with
+the installed one to offer an update. `kind` is `plugin`, `addon` (tools and
+skills, see [ADDONS.md](ADDONS.md)), or a kind a plugin defines for its own
+extensions; the connectors plugin uses `channel` (see
+`connectors/README.md`). Publishing a plugin from another repository is
 adding an entry here; nothing else in the core changes.
 
 ### Trust
 
 A plugin is code running inside the server, with every API key, bot token and
-conversation in reach. The installer protects the install step — HTTPS only,
-validated ids, nothing written outside the target — and cannot make an untrusted
-plugin safe. So: installing requires the API key whenever the server listens
-beyond loopback, the UI asks for confirmation naming the repository for anything
-outside the catalog, the installed commit is recorded, and no agent tool exposes
-installation.
+conversation in reach. The installer protects the install step (HTTPS only,
+validated ids, nothing written outside the target) but cannot make an untrusted
+plugin safe. Installing requires the API key whenever the server listens beyond
+loopback, the UI asks for confirmation naming the repository for
+anything outside the catalog, the installed commit is recorded, and no agent
+tool exposes installation.
