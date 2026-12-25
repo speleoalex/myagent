@@ -223,26 +223,31 @@ def _check_detectors(data: dict) -> None:
 
 def save(data: dict) -> dict:
     """The user's settings. Proposals and ignored values are the server's:
-    kept as stored, changed only through ``resolve``. A request that does not
-    name the detectors keeps the ones stored: the page always sends the list,
-    and a partial write must not switch the rules and the dictionary off."""
+    kept as stored, changed only through ``resolve``.
+
+    A field the request does not name keeps what is stored. The page always
+    sends every field; a partial write — a script, a PUT that changes one
+    switch — must not switch the dictionary, the rules or the detectors off."""
+    stored = load()
     detectors = data.get("detectors")
-    if not isinstance(detectors, list):
-        detectors = load()["detectors"]
+    dictionary = data.get("dictionary")
     rules = data.get("rules")
-    out = {"contacts": bool(data.get("contacts", True)),
-           "dictionary": [check_entry(e) for e in data.get("dictionary") or []],
-           "detectors": list(dict.fromkeys(map(str, detectors))),
-           "detector_model": str(data.get("detector_model") or ""),
-           "unload_idle": bool(data.get("unload_idle")),
-           "places": bool(data.get("places")),
-           "pictures": bool(data.get("pictures", True)),
-           "faces": bool(data.get("faces")),
-           "rules": [check_rule(r) for r in (rules if isinstance(rules, list) else [])]}
+    out = {"contacts": bool(data.get("contacts", stored["contacts"])),
+           "dictionary": ([check_entry(e) for e in dictionary]
+                          if isinstance(dictionary, list) else stored["dictionary"]),
+           "detectors": list(dict.fromkeys(map(str, detectors if isinstance(detectors, list)
+                                               else stored["detectors"]))),
+           "detector_model": str(data.get("detector_model", stored["detector_model"]) or ""),
+           "unload_idle": bool(data.get("unload_idle", stored["unload_idle"])),
+           "places": bool(data.get("places", stored["places"])),
+           "pictures": bool(data.get("pictures", stored["pictures"])),
+           "faces": bool(data.get("faces", stored["faces"])),
+           "rules": ([check_rule(r) for r in rules] if isinstance(rules, list)
+                     else stored["rules"])}
     _check_detectors(out)
     with _write_lock:
-        stored = load()
-        out.update(suggested=stored["suggested"], ignored=stored["ignored"])
+        current = load()
+        out.update(suggested=current["suggested"], ignored=current["ignored"])
         _write(out)
     # Applied now: a model loaded before the switch was hit follows it too.
     pii_ner.set_idle_unload(out["unload_idle"])

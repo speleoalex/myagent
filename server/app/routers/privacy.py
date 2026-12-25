@@ -18,22 +18,26 @@ router = APIRouter()
 
 
 class PrivacySettings(BaseModel):
-    dictionary: list[dict] = []
+    #: Every field is optional and None means "not named": the router dumps what
+    #: the request carried alone (``exclude_unset``), and privacy.save keeps what
+    #: is stored for a field it does not see. A page sends them all; a script
+    #: that changes one switch must not empty the dictionary.
+    dictionary: list[dict] | None = None
     #: The rules of the user's: a pattern, the kind of placeholder it earns and
     #: the check that tells a value from a look-alike (pii_formats.user_rule).
-    rules: list[dict] = []
-    contacts: bool = True
-    detectors: list[str] = ["rules"]
-    detector_model: str = ""
-    unload_idle: bool = False
-    places: bool = False
+    rules: list[dict] | None = None
+    contacts: bool | None = None
+    detectors: list[str] | None = None
+    detector_model: str | None = None
+    unload_idle: bool | None = None
+    places: bool | None = None
     #: Whether the names written in a picture are covered too, as they are in
     #: the text. Off, a masked call sends its pictures as they are.
-    pictures: bool = True
+    pictures: bool | None = None
     #: Whether the faces in a picture are covered as well. Off by default: it
     #: is the one part of the promise this server keeps only with OpenCV
     #: installed, and with it on and no detector the picture is not sent.
-    faces: bool = False
+    faces: bool | None = None
 
 
 class PreviewRequest(BaseModel):
@@ -63,7 +67,8 @@ async def get_privacy() -> dict:
 @router.put("")
 async def put_privacy(body: PrivacySettings) -> dict:
     try:
-        saved = await asyncio.to_thread(privacy.save, body.model_dump())
+        saved = await asyncio.to_thread(privacy.save,
+                                        body.model_dump(exclude_unset=True))
     except ValueError as e:
         raise HTTPException(400, str(e))
     return _out(saved)
