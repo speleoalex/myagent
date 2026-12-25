@@ -1,15 +1,28 @@
 """Private data found by its shape: formats with a check digit (IBAN, codice
 fiscale, partita IVA, card) or a strict shape (mail, phone, GPS pair),
-credentials inside a URL, and a password written after its label.
+credentials inside a URL, and a value written after its label (a password, a
+document's number).
 
 Pure functions, used by app.engine.masking as its source 1 (URL credentials
 and passwords are source 0, a secret). Each check is here and not in a model
 because a check digit is exact: a model would only add mistakes. No detector
 labels passwords (rizzo-pii has no such label), so the label is the sign.
+
+A rule is a row of :data:`RULES` or :data:`SECRETS`: a pattern that finds
+candidates, and a check that keeps a candidate and says which part of it is
+the value. Adding a shape is a row plus its regex, and a check only when the
+shape alone would take a look-alike (``[A-Z]{2}\\d{11}`` is also half a
+sentence); the row costs what the shape costs, not a loop of its own. Two
+rules are not rows because they need more than a match: the number under a
+bare field label (it needs the card's name in the heading above, and what the
+rows already found) and the dictionary, which is not here but in
+app.engine.masking.
 """
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
+from dataclasses import dataclass
 
 _EMAIL = re.compile(
     r"(?<![\w.+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])")
@@ -21,6 +34,10 @@ _TAXCODE = re.compile(
     rf"\b[A-Za-z]{{6}}[{_OMOCODE}]{{2}}[A-EHLMPRSTa-ehlmprst][{_OMOCODE}]{{2}}"
     rf"[A-Za-z][{_OMOCODE}]{{3}}[A-Za-z]\b")
 _VAT = re.compile(r"(?<![\w])(IT ?)?(\d{11})(?!\w)")
+#: How far before a value a word that vouches for it may sit (a bare eleven
+#: digits run is a VAT number only with "p.iva" before it, a pair of decimals
+#: with a sign of a position).
+_CONTEXT = 30
 _VAT_CONTEXT = re.compile(r"(?i)(p\.?\s?iva|partita\s+iva|\bvat\b|\biva\b)")
 # Digits in one run, or grouped as printed on a card: 4-4-4-4(-3), Amex
 # 4-6-5, Diners 4-6-4. A 5-8 split is an id, not a card.
@@ -274,66 +291,157 @@ def _password_span(m: re.Match, first: int, direct: bool, flag: bool):
     return start, start + len(value)
 
 
-def _password_spans(text: str) -> set[tuple[int, int]]:
-    if not _PASSWORD_ANY.search(text):
-        return set()
+# ---------------------------------------------------------------- the table
+
+def _before(text: str, m: re.Match) -> str:
+    """What sits just before the match: where a word that vouches for it is."""
+    return text[max(0, m.start() - _CONTEXT):m.start()]
+
+
+def _whole(_text: str, m: re.Match):
+    """The row a shape alone settles: the value is what the pattern matched."""
+    return m.start(), m.end()
+
+
+def _url_credentials(_text: str, m: re.Match):
+    """The ``user:password`` of a URL, not the URL."""
+    return m.start(1), m.end(1)
+
+
+def _iban_span(_text: str, m: re.Match):
+    """The match, shortened by the groups it swallowed: a grouped IBAN may
+    have taken the next word with it, and the check digits say where it ends."""
+    value, end = m.group(), m.end()
+    while value and not _iban_ok(value):
+        cut = value.rfind(" ")
+        if cut < 0:
+            return None
+        value = value[:cut]
+        end = m.start() + len(value)
+    return (m.start(), end) if value else None
+
+
+def _taxcode_span(_text: str, m: re.Match):
+    return (m.start(), m.end()) if _taxcode_ok(m.group()) else None
+
+
+def _vat_span(text: str, m: re.Match):
+    """Eleven digits whose check agrees, with the country prefix or the word
+    that says what they are just before them."""
+    if _vat_ok(m.group(2)) and (m.group(1) or _VAT_CONTEXT.search(_before(text, m))):
+        return m.start(), m.end()
+    return None
+
+
+def _card_span(text: str, m: re.Match):
+    # In a URL a digit run is a path or a query id (a listing), not a card.
+    if _card_ok(re.sub(r"\D", "", m.group())) and not _in_url(text, m.start()):
+        return m.start(), m.end()
+    return None
+
+
+def _phone_span(_text: str, m: re.Match):
+    return (m.start(), m.end()) if _phone_ok(m.group()) else None
+
+
+def _gps_span(text: str, m: re.Match):
+    """A pair in range, precise enough on its own or with the sign of a
+    position before it (see _GPS_CONTEXT)."""
+    lat, lon = float(m.group(1)), float(m.group(3))
+    precise = min(len(m.group(2)), len(m.group(4))) >= 5
+    if (abs(lat) <= 90 and abs(lon) <= 180 and (abs(lat) >= 1 or abs(lon) >= 1)
+            and (precise or _GPS_CONTEXT.search(_before(text, m)))):
+        return m.start(), m.end()
+    return None
+
+
+def _document_span(_text: str, m: re.Match):
+    value = m.group("value")
+    return (m.start("value"), m.end("value")) if any(c.isdigit() for c in value) else None
+
+
+def _labelled_password(_text: str, m: re.Match):
     # A quoted label with words after it is a value among HTML attributes
     # (``type="password" id="pw"``), not a key.
-    found = [_password_span(m, 4, not m.group(3), False) for m in _PASSWORD.finditer(text)
-             if not (m.group(1) and m.group(3)) and _password_label(m.group(2))]
-    found += [_password_span(m, 1, True, True) for m in _PASSWORD_FLAG.finditer(text)]
-    return set(filter(None, found))     # ``--password=x`` is a label and an option
+    if m.group(1) and m.group(3):
+        return None
+    if not _password_label(m.group(2)):
+        return None
+    return _password_span(m, 4, not m.group(3), False)
+
+
+def _password_argument(_text: str, m: re.Match):
+    return _password_span(m, 1, True, True)
+
+
+@dataclass(frozen=True)
+class Rule:
+    """One row: what to look for, and how to tell a value from a look-alike.
+
+    ``check`` keeps or drops a candidate and says which part of it is the
+    value: the whole match, a group, or a prefix trimmed of the groups it
+    swallowed. None is the row of a rule that needs no proof, because the shape
+    is the proof (a mail has no check digit to verify).
+
+    ``guard`` is a cheaper pattern answered first: a rule whose word is absent
+    costs one search instead of a scan of the whole text."""
+    kind: str
+    rank: int
+    pattern: re.Pattern
+    check: Callable[[str, re.Match], tuple[int, int] | None] | None = None
+    guard: re.Pattern | None = None
+
+
+#: The shapes, in the order they are scanned. A new one is a row here plus its
+#: regex, and a check only when the shape alone would take a look-alike:
+#: ``[A-Z]{2}\d{11}`` is also half a sentence. ``masking.select`` sorts by
+#: rank, so this order is not a precedence.
+RULES: tuple[Rule, ...] = (
+    Rule("SECRET", 0, _URL_CREDENTIALS, _url_credentials),
+    Rule("EMAIL", 1, _EMAIL),
+    Rule("IBAN", 1, _IBAN, _iban_span),
+    Rule("TAXCODE", 1, _TAXCODE, _taxcode_span),
+    Rule("VAT", 1, _VAT, _vat_span),
+    Rule("CARD", 1, _CARD, _card_span),
+    Rule("PHONE", 1, _PHONE, _phone_span),
+    Rule("GPS", 1, _GPS, _gps_span),
+    Rule("ID", 1, _DOCUMENT, _document_span),
+)
+
+#: The passwords written under their label: two patterns with one answer, and
+#: the same rows are what :func:`passwords` hands to the payload's Masker. A
+#: password given to a command matches both; the repeat costs nothing, because
+#: ``select`` takes one and the payload keeps values in a dict.
+SECRETS: tuple[Rule, ...] = (
+    Rule("SECRET", 0, _PASSWORD, _labelled_password, _PASSWORD_ANY),
+    Rule("SECRET", 0, _PASSWORD_FLAG, _password_argument),
+)
+
+
+def _matched(text: str, rules: tuple[Rule, ...]) -> list[tuple[int, int, str, int]]:
+    """The rows applied to ``text``. Every candidate comes back, overlaps
+    included: resolving them is ``masking.select``'s job."""
+    out: list[tuple[int, int, str, int]] = []
+    for rule in rules:
+        if rule.guard is not None and not rule.guard.search(text):
+            continue
+        check = rule.check or _whole
+        for m in rule.pattern.finditer(text):
+            span = check(text, m)
+            if span is not None and span[1] > span[0]:
+                out.append((span[0], span[1], rule.kind, rule.rank))
+    return out
 
 
 def passwords(text: str) -> list[str]:
     """The passwords written under a label in ``text``."""
-    return [text[start:end] for start, end in _password_spans(text)]
+    return [text[span[0]:span[1]] for span in _matched(text, SECRETS)]
 
 
 def spans(text: str) -> list[tuple[int, int, str, int]]:
-    """Every match in ``text``, as ``(start, end, kind, rank)`` for masking.select."""
-    out: list[tuple[int, int, str, int]] = []
-    for m in _URL_CREDENTIALS.finditer(text):
-        out.append((m.start(1), m.end(1), "SECRET", 0))
-    out += [(start, end, "SECRET", 0) for start, end in _password_spans(text)]
-    for m in _EMAIL.finditer(text):
-        out.append((m.start(), m.end(), "EMAIL", 1))
-    for m in _IBAN.finditer(text):
-        value, end = m.group(), m.end()
-        # A grouped IBAN may have swallowed a following word: drop groups
-        # from the end until the check digits agree.
-        while value and not _iban_ok(value):
-            cut = value.rfind(" ")
-            if cut < 0:
-                value = ""
-                break
-            value = value[:cut]
-            end = m.start() + len(value)
-        if value:
-            out.append((m.start(), end, "IBAN", 1))
-    for m in _TAXCODE.finditer(text):
-        if _taxcode_ok(m.group()):
-            out.append((m.start(), m.end(), "TAXCODE", 1))
-    for m in _VAT.finditer(text):
-        before = text[max(0, m.start() - 30):m.start()]
-        if _vat_ok(m.group(2)) and (m.group(1) or _VAT_CONTEXT.search(before)):
-            out.append((m.start(), m.end(), "VAT", 1))
-    for m in _CARD.finditer(text):
-        # In a URL a digit run is a path or query id (a listing), not a card.
-        if _card_ok(re.sub(r"\D", "", m.group())) and not _in_url(text, m.start()):
-            out.append((m.start(), m.end(), "CARD", 1))
-    for m in _PHONE.finditer(text):
-        if _phone_ok(m.group()):
-            out.append((m.start(), m.end(), "PHONE", 1))
-    for m in _GPS.finditer(text):
-        lat, lon = float(m.group(1)), float(m.group(3))
-        precise = min(len(m.group(2)), len(m.group(4))) >= 5
-        if (abs(lat) <= 90 and abs(lon) <= 180 and (abs(lat) >= 1 or abs(lon) >= 1)
-                and (precise or _GPS_CONTEXT.search(text[max(0, m.start() - 30):m.start()]))):
-            out.append((m.start(), m.end(), "GPS", 1))
-    out += [(m.start("value"), m.end("value"), "ID", 1) for m in _DOCUMENT.finditer(text)
-            if any(c.isdigit() for c in m.group("value"))]
-    # The number under the card's own "NUMERO" field, with the card's name in
-    # the heading above.
-    out += _field_spans(text, out)
-    return out
+    """Every match in ``text``, as ``(start, end, kind, rank)`` for
+    ``masking.select``. The field rule is not a row: it needs the whole page
+    (the card's name is the heading above the field) and what the rows already
+    found, so it runs last."""
+    out = _matched(text, SECRETS) + _matched(text, RULES)
+    return out + _field_spans(text, out)
