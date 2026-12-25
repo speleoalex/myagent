@@ -605,6 +605,34 @@ def sampling_text() -> str:
             f"with `{' '.join(SERVER_SAMPLING)}`.")
 
 
+def sampling_table(runs: list[dict], harnesses: list[str]) -> list[str]:
+    """What each harness actually put in its requests, read from the proxy's
+    log: a dash means the value was omitted and the server's applied. Printed
+    because a pin at the server is not the whole story — a harness with its own
+    value overrides it, and that difference must be visible, not assumed."""
+    rows = []
+    for harness in harnesses:
+        seen: list[tuple] = []
+        for run in runs:
+            if run["harness"] != harness:
+                continue
+            for request in run.get("requests") or []:
+                key = (request.get("temperature"), request.get("repeat_penalty"),
+                       request.get("repeat_last_n"))
+                if key not in seen:
+                    seen.append(key)
+        if not seen:
+            continue
+        cells = []
+        for temperature, penalty, last_n in seen:
+            cells.append(
+                f"temperature {temperature if temperature is not None else '—'}, "
+                f"repeat_penalty {penalty if penalty is not None else '—'}, "
+                f"repeat_last_n {last_n if last_n is not None else '—'}")
+        rows.append(f"- {harness}: " + "; ".join(cells))
+    return rows
+
+
 def report(runs: list[dict], cases: list[dict], harnesses: list[str],
            out_dir: Path) -> str:
     lines = [
@@ -614,6 +642,9 @@ def report(runs: list[dict], cases: list[dict], harnesses: list[str],
         f"{'on' if MODEL['reasoning'] else 'off'}. "
         f"Tools: {', '.join(TOOLS)}.",
         sampling_text(),
+        "Sampling each harness sent (a dash = omitted, so the server's value "
+        "applied):",
+        *sampling_table(runs, harnesses),
         f"Runs per case: {len(runs) // max(1, len(cases) * len(harnesses))}.", "",
     ]
     for harness in harnesses:
@@ -683,10 +714,17 @@ def main() -> int:
     parser.add_argument("--out", default="",
                         help="directory for this run's report and logs "
                              "(default: bench/results)")
+    parser.add_argument("--repeat-penalty", type=float, default=None,
+                        help="MyAgent's own repeat_penalty (default: the model "
+                             "config's). A harness that sends a value overrides "
+                             "the server's pin, so this is the only way to give "
+                             "all three the same one")
     args = parser.parse_args()
     global OUT_DIR
     if args.out:
         OUT_DIR = Path(args.out).resolve()
+    if args.repeat_penalty is not None:
+        MODEL["options"]["repeat_penalty"] = args.repeat_penalty
 
     cases = [json.loads(path.read_text())
              for path in sorted((HERE / "cases").glob("*.json"))]
