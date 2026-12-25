@@ -28,14 +28,16 @@ function Switch({ label, hint, checked, onChange, box, children }) {
 /** A secret: covered until the eye is pressed, and always there to be seen
  *  (the server returns it as it is). Password managers are kept out: one
  *  silently replacing a token is a bug nobody sees. `children` go after the
- *  eye, in the same group (a Test button).
- *  @param {{ value: string, onInput: (value: string) => void, placeholder?: string, label?: string, children?: Child }} props */
-function SecretField({ value, onInput, placeholder, label, children }) {
+ *  eye, in the same group (a Test button). `readonly` is for a secret that is
+ *  only shown (an OAuth token): the eye stays, the field does not take edits.
+ *  @param {{ value: string, onInput?: (value: string) => void, placeholder?: string, label?: string, readonly?: boolean, children?: Child }} props */
+function SecretField({ value, onInput, placeholder, label, readonly, children }) {
     const [shown, setShown] = useState(false);
     const eye = i18n(shown ? 'common.hide' : 'common.reveal');
     return html`<div class="input-group">
         <input type=${shown ? 'text' : 'password'} class="form-control font-monospace" value=${value} placeholder=${placeholder}
-               aria-label=${label} autocomplete="new-password" spellcheck="false" onInput=${e => onInput(e.target.value)} />
+               aria-label=${label} autocomplete="new-password" spellcheck="false" readonly=${readonly}
+               onInput=${e => onInput?.(e.target.value)} />
         <button type="button" class="btn btn-outline-secondary" title=${eye} aria-label=${eye}
                 aria-pressed=${shown} onClick=${() => setShown(!shown)}>
             <i class=${'bi ' + (shown ? 'bi-eye-slash' : 'bi-eye')}></i></button>

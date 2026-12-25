@@ -1,0 +1,37 @@
+{
+  "id": "gmail",
+  "name": { "en": "Gmail", "it": "Gmail" },
+  "description": {
+    "en": "Search and read your Google mailbox from the chat.",
+    "it": "Cerca e leggi la tua casella Google dalla chat."
+  },
+  "docs": "https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server",
+  "transport": "http",
+  "url": "https://gmailmcp.googleapis.com/mcp/v1self",
+  "auth": "oauth",
+  "oauth": {
+    "authorization_endpoint": "https://accounts.google.com/o/oauth2/v2/auth",
+    "token_endpoint": "https://oauth2.googleapis.com/token",
+    "revocation_endpoint": "https://oauth2.googleapis.com/revoke",
+    "scopes": ["https://www.googleapis.com/auth/gmail.readonly"],
+    "authorize_params": { "access_type": "offline", "prompt": "consent" }
+  },
+  "setup": {
+    "en": [
+      "Open console.cloud.google.com, create a project, and enable both the Gmail API and the Gmail MCP API.",
+      "Credentials, Create credentials, OAuth client ID, application type Web application.",
+      "Under Authorized redirect URIs paste the address MyAgent shows below, then tick 'Use this client for an AI-powered agent'.",
+      "Copy the client ID and secret above, save, then press Authorize.",
+      "If the project is still in testing, add your Google account as a test user on the consent screen.",
+      "The default scope is read-only. This endpoint leaves out sending and replying; for those Google requires form elicitation, which MyAgent does not implement."
+    ],
+    "it": [
+      "Apri console.cloud.google.com, crea un progetto e attiva sia l'API Gmail sia l'API Gmail MCP.",
+      "Credenziali, Crea credenziali, ID client OAuth, tipo di applicazione «Applicazione web».",
+      "Sotto «URI di reindirizzamento autorizzati» incolla l'indirizzo che MyAgent mostra qui sotto, poi accendi «Use this client for an AI-powered agent».",
+      "Copia l'ID client e il segreto qui sopra, salva, poi premi Autorizza.",
+      "Se il progetto è ancora in prova, aggiungi il tuo account Google fra gli utenti di prova nella schermata del consenso.",
+      "Il permesso predefinito è di sola lettura. Questo endpoint non offre invio e risposta: per quelli Google richiede l'elicitazione dei form, che MyAgent non implementa."
+    ]
+  }
+}

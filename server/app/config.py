@@ -93,6 +93,14 @@ def ensure_config_dir() -> Path:
 # MYAGENT_CONFIG and is covered by the same backup story.
 MCP_DIR = CONFIG_DIR / "mcp"
 MCP_CACHE_DIR = MCP_DIR / "cache"
+# OAuth tokens, one file per server. NOT inside the server's own JSON: the
+# manager reconnects when a server's config changes, and a token written into
+# it would force a reconnect on every refresh. 0600 like every other secret.
+MCP_TOKENS_DIR = MCP_DIR / "tokens"
+
+# Server presets shipped with the app (one folder each: preset.json + icon),
+# read in place and never copied, like the bundled tools, skills and readers.
+DEFAULT_MCP_PRESETS_DIR = APP_DIR / "mcp-presets"
 
 # Tools the user (or the AI itself) creates or edits. This dir is the OVERLAY
 # on the bundled catalog: native tools are served straight from

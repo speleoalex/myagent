@@ -1,0 +1,25 @@
+{
+  "id": "filesystem",
+  "name": { "en": "Files in a folder", "it": "File in una cartella" },
+  "description": {
+    "en": "The official reference server: read, write, move and search files inside one folder you choose.",
+    "it": "Il server di riferimento ufficiale: legge, scrive, sposta e cerca file dentro una cartella che scegli tu."
+  },
+  "docs": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
+  "transport": "stdio",
+  "command": "npx",
+  "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path/to/folder"],
+  "auth": "none",
+  "setup": {
+    "en": [
+      "Replace /path/to/folder in the arguments with the folder the agent may touch, one absolute path per line.",
+      "Needs Node.js on this machine. Under systemd, npx is often not in PATH: use /usr/bin/npx.",
+      "This runs third-party code from npm on this machine, like any stdio server. Save it only if you trust that package."
+    ],
+    "it": [
+      "Sostituisci /path/to/folder negli argomenti con la cartella che l'agente può toccare, un percorso assoluto per riga.",
+      "Serve Node.js su questa macchina. Sotto systemd npx spesso non è nel PATH: usa /usr/bin/npx.",
+      "Esegue codice di terzi da npm su questa macchina, come ogni server stdio. Salvalo solo se ti fidi di quel pacchetto."
+    ]
+  }
+}

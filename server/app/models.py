@@ -166,6 +166,33 @@ class ModelConfig(BaseModel):
         return data
 
 
+class McpOAuth(BaseModel):
+    """How an MCP server is authorized, when `auth == "oauth"`.
+
+    Empty endpoints mean "discover them" (RFC 9728 resource metadata, then
+    RFC 8414 authorization server metadata). A preset fills them in where the
+    provider publishes no discovery document, which is the case for Google.
+    """
+
+    client_id: str = ""
+    client_secret: str = ""   # a secret like `bearer`: 0600, shown by the API
+    authorization_endpoint: str = ""
+    token_endpoint: str = ""
+    revocation_endpoint: str = ""
+    scopes: list[str] = []
+    # Extra query parameters of the authorization request, e.g. Google's
+    # access_type=offline and prompt=consent (without them, no refresh token).
+    authorize_params: dict[str, str] = {}
+    # "" = what the authorization server metadata says (client_secret_post by
+    # default when a secret is configured).
+    token_auth_method: str = ""
+
+
+def valid_mcp_id(value: str) -> bool:
+    """Whether a string can be an MCP server id (single definition of the rule)."""
+    return bool(_VALID_MCP_ID.match(value or ""))
+
+
 class McpServer(BaseModel):
     """An external MCP (Model Context Protocol) server providing tools.
 
@@ -189,6 +216,9 @@ class McpServer(BaseModel):
     url: str = ""
     headers: dict[str, str] = {}  # may hold secrets
     bearer: str = ""              # convenience, folded into Authorization
+    # authorization: "none" (bearer or nothing above) or "oauth" (app.mcp.oauth)
+    auth: str = "none"
+    oauth: McpOAuth = McpOAuth()
     # limits
     connect_timeout: int = 20  # initialize + tools/list budget inside a chat turn
     timeout: int = 60          # per tools/call
@@ -208,7 +238,7 @@ class McpServer(BaseModel):
     @field_validator("id")
     @classmethod
     def validate_id(cls, v: str) -> str:
-        if not _VALID_MCP_ID.match(v or ""):
+        if not valid_mcp_id(v):
             raise ValueError(
                 "MCP server id must be 1-24 chars, lowercase letters, digits, "
                 "hyphens or underscores, and start with a letter or digit"
@@ -222,11 +252,20 @@ class McpServer(BaseModel):
             raise ValueError("transport must be 'stdio' or 'http'")
         return v
 
+    @field_validator("auth")
+    @classmethod
+    def validate_auth(cls, v: str) -> str:
+        if v not in ("none", "oauth"):
+            raise ValueError("auth must be 'none' or 'oauth'")
+        return v
+
     @model_validator(mode="after")
     def check_transport_fields(self):
         if self.transport == "stdio":
             if not (self.command or "").strip():
                 raise ValueError("stdio transport requires a command")
+            if self.auth != "none":
+                raise ValueError("OAuth applies to the http transport only")
         elif not (self.url or "").startswith(("http://", "https://")):
             raise ValueError("http transport requires an http(s):// url")
         return self

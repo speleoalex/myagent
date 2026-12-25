@@ -1,6 +1,7 @@
 /* #/tools/mcp — external MCP servers, whose tools the agents get like any
- * other. A configuration from another client (Claude Desktop, VS Code,
- * Cursor) can be pasted in at the bottom.
+ * other. A preset from the catalogue fills a new server's form; a
+ * configuration from another client (Claude Desktop, VS Code, Cursor) can be
+ * pasted in at the bottom.
  */
 'use strict';   // keeps the functions below local to this block
 {
@@ -8,7 +9,8 @@ const EXAMPLE = JSON.stringify({ mcpServers: { filesystem: { command: 'npx', arg
 
 function StateBadge({ server }) {
     const state = server.enabled === false ? 'disabled' : server.status?.state || 'idle';
-    return html`<${Badge} tone=${{ ready: 'success', error: 'danger' }[state]} title=${state === 'error' ? server.status.last_error : undefined}>
+    return html`<${Badge} tone=${{ ready: 'success', error: 'danger', auth: 'warning' }[state]}
+                             title=${state === 'error' ? server.status.last_error : undefined}>
         ${i18n('mcp.state' + state[0].toUpperCase() + state.slice(1))}<//>`;
 }
 
@@ -50,6 +52,34 @@ function Import({ onDone }) {
     <//>`;
 }
 
+/* The servers shipped with the app (server/mcp-presets): a row each, and the
+ * button opens the new-server form already filled in. Nothing is created
+ * here: the form is where the credentials and the folder paths go. */
+function Catalog() {
+    const [presets, , failed] = useApi('/mcp/presets');
+    const open = preset => {
+        // An installed one is edited where it lives; a preset only fills a new
+        // form, and saving it would collide with the id it already has.
+        location.hash = preset.installed
+            ? '#/tools/mcp/edit/' + encodeURIComponent(preset.id)
+            : '#/tools/mcp/edit?preset=' + encodeURIComponent(preset.id);
+    };
+    const rows = (presets || []).map(preset => html`
+        <${PackageRow} key=${preset.id} title=${localText(preset.name)} detail=${localText(preset.description)}
+                icon=${'/api/mcp/presets/' + encodeURIComponent(preset.id) + '/icon'}
+                badge=${preset.installed && ['secondary', 'mcp.catalogInstalled']}>
+            <button type="button" class="btn btn-sm btn-primary" onClick=${() => open(preset)}>
+                <i class=${'bi ' + (preset.installed ? 'bi-pencil' : 'bi-plus-lg')}></i>
+                ${i18n(preset.installed ? 'mcp.catalogOpen' : 'mcp.catalogAdd')}</button>
+        <//>`);
+    return html`<${Section} closed icon="bi-grid" title=${i18n('mcp.catalogTitle')}>
+        <p class="form-text mt-0">${i18n('mcp.catalogHint')}</p>
+        ${failed?.message && html`<p class="text-danger mb-2">${failed.message}</p>`}
+        ${presets === undefined && !failed ? html`<${Spinner} />`
+            : html`<${PackageList} empty=${i18n('mcp.catalogEmpty')} rows=${rows} />`}
+    <//>`;
+}
+
 function Mcp() {
     const [servers, reload, failed] = useApi('/mcp');
 
@@ -57,6 +87,7 @@ function Mcp() {
         try {
             const status = (await App.api('POST', `/mcp/${encodeURIComponent(server.id)}/refresh`, {})).status || {};
             if (status.state === 'ready') App.toast(i18n('mcp.refreshed', { n: status.tool_count || 0 }));
+            else if (status.state === 'auth') App.toast(i18n('mcp.authRequired'), 'warning');
             else App.toast(status.last_error || i18n('mcp.stateError'), 'danger');
         } catch (error) {
             App.toast(error.message, 'danger');
@@ -78,9 +109,10 @@ function Mcp() {
         const status = server.status || {};
         const href = `#/tools/mcp/edit/${encodeURIComponent(server.id)}`;
         const target = server.transport === 'http' ? server.url : [server.command, ...(server.args || [])].join(' ');
+        const auth = server.auth === 'oauth' ? i18n('mcp.oauth') : '';
         return {
             key: server.id, href, title: server.name || server.id,
-            detail: [server.id, target, i18n('mcp.toolCount', { n: status.tool_count || 0 })
+            detail: [server.id, target, auth, i18n('mcp.toolCount', { n: status.tool_count || 0 })
                      + (status.tools_cached ? ` (${i18n('mcp.cachedTools')})` : ''),
                      status.state === 'error' && status.last_error].filter(Boolean).join(' · '),
             badges: html`<${Locality} cloud=${server.cloud} /><${StateBadge} server=${server} />`,
@@ -95,6 +127,7 @@ function Mcp() {
         <${List} tabs=${TOOLS_TABS} add=${{ href: '#/tools/mcp/edit', label: i18n('mcp.new') }}
                  rows=${servers === undefined ? undefined : (servers || []).map(row)} empty=${i18n('mcp.emptyHint')}
                  error=${failed?.message} hint=${i18n('mcp.hint')} />
+        <${Catalog} />
         <${Import} onDone=${reload} />`;
 }
 

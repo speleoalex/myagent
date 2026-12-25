@@ -1,0 +1,25 @@
+{
+  "id": "fetch",
+  "name": { "en": "Web pages", "it": "Pagine web" },
+  "description": {
+    "en": "The official reference server: fetches a page and turns it into Markdown the model can read.",
+    "it": "Il server di riferimento ufficiale: scarica una pagina e la trasforma in Markdown che il modello può leggere."
+  },
+  "docs": "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch",
+  "transport": "stdio",
+  "command": "uvx",
+  "args": ["mcp-server-fetch"],
+  "auth": "none",
+  "setup": {
+    "en": [
+      "Needs uv (astral.sh/uv) on this machine: the server runs from a Python package uv fetches the first time.",
+      "Under systemd, uvx is often not in PATH: use the absolute path that 'command -v uvx' prints.",
+      "It reads pages from the network on the agent's behalf: this is a way out of the machine, like the web tools."
+    ],
+    "it": [
+      "Serve uv (astral.sh/uv) su questa macchina: il server gira da un pacchetto Python che uv scarica la prima volta.",
+      "Sotto systemd uvx spesso non è nel PATH: usa il percorso assoluto che stampa 'command -v uvx'.",
+      "Legge pagine dalla rete per conto dell'agente: è un'uscita dalla macchina, come i tool del web."
+    ]
+  }
+}

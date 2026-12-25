@@ -554,6 +554,10 @@ details.page-section[open] > summary::before {
 }
 /* pages/tools/mcp/edit.js: a server can list a hundred tools. */
 .mcp-tools,
+.package-icon {
+    vertical-align: text-bottom;
+}
+
 .mcp-stderr {
     max-height: 18rem;
     overflow: auto;

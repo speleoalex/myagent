@@ -323,6 +323,9 @@ button in Settings. Traffic to the outside comes only from:
 - the web tools of the **Web Researcher** agent (search and page reading).
   Disable or delete that agent on a box that must stay offline;
 - the Telegram and email channels, and remote MCP servers, if you add them;
+- the authorization of an MCP server: you press *Authorize*, the browser goes to
+  the provider, and the consent screen sees who is asking (this installation's
+  address) but no conversation;
 - downloads you start: library archives, add-ons, plugins, updates.
 
 Conversations, documents and device commands stay under `~/myagent/`.
@@ -334,7 +337,8 @@ Conversations, documents and device commands stay under `~/myagent/`.
 |---|---|---|
 | API key of this server | `~/myagent/config/api_key` | `0600` |
 | Model API keys (OpenAI, Anthropic …) | `~/myagent/config/models/*.json` | `0600` |
-| MCP tokens and headers | `~/myagent/config/mcp/` | `0600` |
+| MCP tokens and headers | `~/myagent/config/mcp/*.json` | `0600` |
+| MCP OAuth tokens (access and refresh) | `~/myagent/config/mcp/tokens/` | `0600` |
 | Bot tokens, device keys | `~/myagent/connectors/bindings/` | `0600` |
 
 The API returns all of them as they are, plus tool settings marked `secret`:

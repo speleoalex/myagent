@@ -11,12 +11,13 @@ const localText = value => (typeof value === 'string' ? value : value?.[I18n.loc
 const PackageList = ({ rows, empty }) => rows.length ? html`<div class="list-group mb-3">${rows}</div>`
     : html`<p class="text-secondary">${empty}</p>`;
 
-/** One package: `badge` is [tone, i18n key], `children` its buttons.
- *  @param {{ title: string, detail?: Child, badge?: [Tone, string] | Falsy, error?: string, children?: Child }} props */
-function PackageRow({ title, detail, badge, error, children }) {
+/** One package: `badge` is [tone, i18n key], `icon` a small image URL,
+ *  `children` its buttons.
+ *  @param {{ title: string, detail?: Child, badge?: [Tone, string] | Falsy, error?: string, icon?: string, children?: Child }} props */
+function PackageRow({ title, detail, badge, error, icon, children }) {
     return html`<div class="list-group-item">
         <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center">
-            <div><strong>${title}</strong>${badge && html`<${Badge} tone=${badge[0]}>${i18n(badge[1])}<//>`}
+            <div>${icon && html`<img class="package-icon me-1" src=${icon} alt="" width="20" height="20" />`}<strong>${title}</strong>${badge && html`<${Badge} tone=${badge[0]}>${i18n(badge[1])}<//>`}
                 <div class="small text-secondary text-break">${detail}</div></div>
             <div class="d-flex flex-wrap gap-2">${children}</div>
         </div>

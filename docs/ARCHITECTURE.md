@@ -657,12 +657,30 @@ tools alongside the folders. One JSON file per server under
   `ping`, plus `notifications/cancelled` on timeout and `tools/list_changed` to
   invalidate the cache (on HTTP it only arrives if a server interleaves it into a
   reply, since there is no background listen stream, so the TTL and the Refresh
-  button are the real mechanism). No OAuth, no legacy HTTP+SSE transport, no
-  resources/prompts/sampling.
+  button are the real mechanism). Legacy HTTP+SSE transport, and
+  resources/prompts/sampling, are out of scope.
 - **No new dependencies**: the client is `server/app/mcp/client.py` (asyncio
   subprocesses + the httpx already in use), the only module that knows the wire
   format, behind five methods (`connect`, `list_tools`, `call_tool`, `ping`,
   `aclose`).
+- **Authorization (OAuth 2.1)**: `server/app/mcp/oauth.py` is the only module
+  that knows the authorization wire format: protected-resource and
+  authorization-server discovery (RFC 9728 / 8414, skipped when a preset
+  carries the endpoints), dynamic client registration where offered, PKCE
+  (S256) plus `state` and the RFC 8707 `resource` parameter, token refresh and
+  revocation. Tokens live in `~/myagent/config/mcp/tokens/<id>.json` and not in
+  the server's own config: the manager reconnects when a config changes, so a
+  token there would force a reconnect on every refresh. A 401 with a token in
+  hand refreshes once and replays; a 401 that survives makes the server's state
+  `auth`, which the UI shows as "needs authorization" and the model hears as a
+  request to ask the user. The browser round trip is a redirect to
+  `/api/mcp/oauth/callback`, exempt from the API key because it is a browser
+  navigation, and protected by the one-shot `state` the server keeps in memory.
+- **Presets**: `server/mcp-presets/<id>/preset.json` plus an icon, read in
+  place like the bundled tools, skills and readers (`app/mcp/presets.py`). A
+  preset is data only: the address or command, the OAuth endpoints and scopes,
+  and the steps to activate the server at the provider. The catalogue never
+  touches the network.
 - **Tool names**: a remote tool becomes `mcp_<server_id>_<name>`, sanitized to
   `^[a-zA-Z0-9_-]{1,64}$` (remote OpenAI-compatible gateways reject dots), with a
   short digest appended when the name had to be rewritten or truncated. The *tool*
@@ -695,10 +713,13 @@ Endpoints: `GET/POST /api/mcp`, `GET/PUT/DELETE /api/mcp/{id}`,
 `POST /api/mcp/{id}/refresh`, `POST /api/mcp/test` (probes an unsaved draft and
 returns `{"ok": false, "error": ...}` with HTTP 200 on failure),
 `POST /api/mcp/import` (a Claude Desktop / VS Code `mcpServers` blob),
-`GET /api/mcp/status`. The tool catalogue reaches the UI through the unified
-`GET /api/tools` (each MCP entry marked `source: "mcp"`). Secrets (`bearer`, `env`
-and `headers` values) are returned as they are, like every secret of the app (see
-SECURITY.md, *Where the secrets are*). Configuring a stdio server means running a
+`GET /api/mcp/status`, `GET /api/mcp/presets` and
+`GET /api/mcp/presets/{id}/icon`, `POST /api/mcp/{id}/auth/start`,
+`GET /api/mcp/oauth/callback`, `GET`/`DELETE /api/mcp/{id}/auth`. The tool
+catalogue reaches the UI through the unified `GET /api/tools` (each MCP entry
+marked `source: "mcp"`). Secrets (`bearer`, `oauth.client_secret`, `env` and
+`headers` values, and the OAuth tokens from `GET …/auth`) are returned as they
+are, like every secret of the app (see SECURITY.md, *Where the secrets are*). Configuring a stdio server means running a
 local command, the same capability `POST /api/tools` grants by writing an
 executable `run` script.
 

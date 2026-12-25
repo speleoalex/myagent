@@ -24,10 +24,11 @@ from datetime import datetime, timezone
 
 from pydantic import ValidationError
 
+from app import config
 from app.models import McpServer
 from app.storage.store import JsonStore
 from app.mcp import client as mcp_client
-from app.mcp import naming, result
+from app.mcp import naming, oauth as mcp_oauth, result
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +36,10 @@ log = logging.getLogger(__name__)
 # retried on every turn (each retry costs up to its connect_timeout). A manual
 # refresh or a config edit clears it immediately.
 FAILURE_COOLDOWN = 60.0
+
+# How long an authorization started in the browser may take to come back. The
+# user has to sign in at the provider in between.
+AUTH_STATE_TTL = 900.0
 
 
 def _now_iso() -> str:
@@ -92,6 +97,14 @@ class McpManager:
         # asyncio.Lock() binds to a loop lazily, so creating these at import time
         # (before uvicorn starts one) is safe.
         self._refresh_locks: dict[str, asyncio.Lock] = {}
+
+        # OAuth: tokens live beside the server configs (app.mcp.oauth) and the
+        # flows in flight live here, because they must not survive a restart.
+        self.oauth = mcp_oauth.OAuth(JsonStore(config.MCP_TOKENS_DIR))
+        self._pending_auth: dict[str, dict] = {}  # state -> flow
+        # Servers that answered 401 for a token we had: the UI says "authorize
+        # again" instead of a bare connection error.
+        self._auth_needed: set[str] = set()
 
         self._defs: dict[str, list[dict]] = {}   # sid -> usable tool metas
         self._skipped: dict[str, list[dict]] = {}
@@ -238,6 +251,9 @@ class McpManager:
     async def delete_config(self, server_id: str) -> None:
         await self.forget(server_id)
         self.drop_cache(server_id)
+        self.oauth.forget_tokens(server_id)  # a deleted server keeps no grant
+        self.oauth.forget(server_id)
+        self._auth_needed.discard(server_id)
         self._store.delete(server_id)
         self.reload()
 
@@ -351,9 +367,18 @@ class McpManager:
             current = "error"
         else:
             current = "idle"
+        auth = None
+        if cfg is not None and cfg.auth == "oauth":
+            auth = self.oauth.status(cfg)
+            if server_id in self._auth_needed and auth["state"] != "required":
+                # The server rejected a token we still held (revoked, or the
+                # account changed): it is the user who has to act.
+                auth["state"] = "expired"
+            if auth["state"] != "authorized" and current in ("idle", "error"):
+                current = "auth"
         cached = self._cached.get(server_id) or {}
         live = self._defs.get(server_id)
-        return {
+        out = {
             "state": current,
             "tool_count": len(live) if live is not None else len(cached.get("mapped") or []),
             "tools_cached": live is None and bool(cached.get("mapped")),
@@ -365,6 +390,9 @@ class McpManager:
             "skipped": self._skipped.get(server_id) or cached.get("skipped") or [],
             "stderr_tail": conn.stderr_tail[-10:] if conn is not None else [],
         }
+        if auth is not None:
+            out["auth"] = auth
+        return out
 
     # ------------------------------------------------------------------
     # connect / discover
@@ -412,6 +440,10 @@ class McpManager:
             await asyncio.wait_for(asyncio.shield(task), timeout=cfg.connect_budget)
         except asyncio.CancelledError:
             raise
+        except mcp_client.AuthRequired as e:
+            self._auth_needed.add(sid)
+            self._mark_error(sid, str(e))
+            log.info("mcp[%s] needs authorization", sid)
         except Exception as e:
             message = _err_msg(e)
             self._mark_error(sid, message)
@@ -427,6 +459,8 @@ class McpManager:
         # away, otherwise asyncio logs "exception was never retrieved".
         error = task.exception()
         if error is not None:
+            if isinstance(error, mcp_client.AuthRequired):
+                self._auth_needed.add(sid)
             self._mark_error(sid, str(error))
 
     def _fresh(self, sid: str, cfg: McpServer) -> bool:
@@ -455,7 +489,8 @@ class McpManager:
             await self._close(conn, sid)
             conn = None
         if conn is None:
-            conn = mcp_client.create_connection(cfg)
+            conn = mcp_client.create_connection(
+                cfg, self.oauth if cfg.auth == "oauth" else None)
             # A tools/list_changed notification just marks the list stale; the
             # next turn re-lists over the same connection.
             conn.on_tools_changed = lambda s=sid: self._listed_at.pop(s, None)
@@ -475,6 +510,7 @@ class McpManager:
         self._skipped[sid] = skipped
         self._listed_at[sid] = time.monotonic()
         self._failed_at.pop(sid, None)
+        self._auth_needed.discard(sid)
         self._status[sid] = {
             "last_error": "",
             "server_info": conn.server_info,
@@ -549,7 +585,8 @@ class McpManager:
         Used by the UI before a config is saved, so it must never leave a
         subprocess behind and never touch the live pool.
         """
-        conn = mcp_client.create_connection(cfg)
+        conn = mcp_client.create_connection(
+            cfg, self.oauth if cfg.auth == "oauth" else None)
         started = time.monotonic()
         budget = cfg.connect_budget
         try:
@@ -561,6 +598,14 @@ class McpManager:
                 tools = await asyncio.wait_for(conn.list_tools(), timeout=budget)
             except asyncio.CancelledError:
                 raise
+            except mcp_client.AuthRequired as e:
+                return {
+                    "ok": False,
+                    "error": str(e),
+                    "auth_required": True,
+                    "elapsed_ms": int((time.monotonic() - started) * 1000),
+                    "stderr_tail": conn.stderr_tail[-20:],
+                }
             except Exception as e:
                 message = f"timed out after {budget:g}s" if isinstance(e, asyncio.TimeoutError) else str(e)
                 return {
@@ -594,6 +639,89 @@ class McpManager:
             await conn.aclose()
 
     # ------------------------------------------------------------------
+    # authorization (app.mcp.oauth)
+    # ------------------------------------------------------------------
+
+    async def begin_auth(self, server_id: str, redirect_uri: str) -> dict:
+        """Prepare an authorization in the browser: discovery, client
+        registration when the server offers it, PKCE and state.
+
+        The draft must be SAVED first: registration persists a client_id into
+        the config, and the callback has to find the same server afterwards.
+        """
+        cfg = self._servers.get(server_id)
+        if cfg is None:
+            raise mcp_client.McpError("unknown server")
+        if cfg.auth != "oauth":
+            raise mcp_client.McpError("this server does not use OAuth")
+        self._drop_stale_auth()
+        meta = await self.oauth.discover(cfg)
+        if not (cfg.oauth.client_id or "").strip():
+            client = await self.oauth.register(cfg, meta, redirect_uri)
+            if not client:
+                raise mcp_client.McpError(
+                    "the authorization server requires a client_id: register "
+                    "an OAuth client with this redirect URI and paste its id "
+                    "and secret")
+            cfg = cfg.model_copy(update={"oauth": cfg.oauth.model_copy(update={
+                "client_id": str(client["client_id"]),
+                "client_secret": str(client.get("client_secret") or ""),
+                "token_auth_method": (
+                    cfg.oauth.token_auth_method
+                    or str(client.get("token_endpoint_auth_method") or "")),
+            })})
+            self.save_config(cfg)
+        flow = self.oauth.authorize(cfg, meta, redirect_uri)
+        self._pending_auth[flow["state"]] = {
+            "server_id": server_id,
+            "verifier": flow["verifier"],
+            "redirect_uri": redirect_uri,
+            "at": time.monotonic(),
+        }
+        return {"authorize_url": flow["authorize_url"], "redirect_uri": redirect_uri}
+
+    async def complete_auth(self, state: str, code: str) -> str:
+        """The browser came back: turn the code into tokens and reconnect."""
+        flow = self._pending_auth.pop(state or "", None)
+        if flow is None or (time.monotonic() - flow["at"]) > AUTH_STATE_TTL:
+            # An unknown state is either a forged callback or a flow older than
+            # the TTL; the two deserve the same answer.
+            raise mcp_client.McpError("unknown or expired authorization state")
+        cfg = self._servers.get(flow["server_id"])
+        if cfg is None:
+            raise mcp_client.McpError("the server was deleted meanwhile")
+        await self.oauth.exchange(cfg, code, flow["verifier"], flow["redirect_uri"])
+        self._auth_needed.discard(cfg.id)
+        # The live connection was opened without a token: replace it, and warm
+        # the catalogue so the tool picker is not empty until the next turn.
+        await self.aclose_server(cfg.id)
+        self.schedule_refresh(cfg.id)
+        return cfg.id
+
+    def auth_view(self, server_id: str) -> dict:
+        """Status plus the tokens in clear, like every other secret."""
+        cfg = self._servers.get(server_id)
+        if cfg is None:
+            raise mcp_client.McpError("unknown server")
+        if cfg.auth != "oauth":
+            raise mcp_client.McpError("this server does not use OAuth")
+        return self.oauth.visible(cfg)
+
+    async def disconnect(self, server_id: str) -> None:
+        cfg = self._servers.get(server_id)
+        if cfg is None:
+            raise mcp_client.McpError("unknown server")
+        await self.oauth.revoke(cfg)
+        self._auth_needed.discard(server_id)
+        await self.aclose_server(server_id)
+
+    def _drop_stale_auth(self) -> None:
+        now = time.monotonic()
+        for state in [s for s, flow in self._pending_auth.items()
+                      if now - flow["at"] > AUTH_STATE_TTL]:
+            self._pending_auth.pop(state, None)
+
+    # ------------------------------------------------------------------
     # execution
     # ------------------------------------------------------------------
 
@@ -607,6 +735,12 @@ class McpManager:
             return f"ERROR: MCP server '{sid}' is not configured"
         if not cfg.enabled:
             return f"ERROR: MCP server '{sid}' is disabled"
+        if cfg.auth == "oauth" and not self.oauth.tokens(sid):
+            # ensure_for() would swallow the 401 into "no tools"; the model
+            # needs the one fact it can pass on: the user has to authorize it.
+            self._auth_needed.add(sid)
+            return (f"ERROR: MCP server '{sid}' needs the user to authorize it "
+                    f"(Tools -> MCP servers -> Authorize)")
         # Defence in depth: discovery already filtered, re-check in case the
         # allow/deny lists changed after the definition was handed to the model.
         if not _tool_allowed(cfg, remote):
@@ -622,6 +756,10 @@ class McpManager:
             raw = await conn.call_tool(remote, arguments or {}, timeout)
         except asyncio.CancelledError:
             raise
+        except mcp_client.AuthRequired:
+            self._auth_needed.add(sid)
+            return (f"ERROR: MCP server '{sid}' needs the user to authorize it "
+                    f"(Tools -> MCP servers -> Authorize)")
         except mcp_client.McpError as e:
             # Never retried: MCP tools are not idempotent and the request may
             # well have been executed before the failure.

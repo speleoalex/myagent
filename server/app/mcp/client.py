@@ -11,9 +11,9 @@ Implemented surface (tools only):
   request (we advertise no capabilities, but a sloppy server that asks for
   sampling would otherwise block waiting for an answer).
 
-Deliberately out of scope: OAuth 2.1, the deprecated 2024-11-05 HTTP+SSE
-transport, resources/prompts/sampling/roots, JSON-RPC batching (removed from the
-spec; still tolerated when *reading*).
+Deliberately out of scope: the OAuth wire format (app/mcp/oauth.py), the
+deprecated 2024-11-05 HTTP+SSE transport, resources/prompts/sampling/roots,
+JSON-RPC batching (removed from the spec; still tolerated when *reading*).
 """
 
 from __future__ import annotations
@@ -51,6 +51,14 @@ class McpError(Exception):
     """Any MCP-level failure: transport, protocol or JSON-RPC error."""
 
 
+class AuthRequired(McpError):
+    """The server answered 401 and no usable token could be obtained.
+
+    A distinct type because it is the one failure whose cure is a user action
+    (press Authorize), not a fix of the connection: the manager reports it as
+    its own state and tells the model to ask the user."""
+
+
 # ----------------------------------------------------------------------
 # shared protocol logic
 # ----------------------------------------------------------------------
@@ -58,8 +66,11 @@ class McpError(Exception):
 class BaseConnection:
     """Transport-independent MCP session handling."""
 
-    def __init__(self, cfg):
+    def __init__(self, cfg, auth=None):
         self.cfg = cfg
+        # app.mcp.oauth.OAuth when the server uses OAuth: the ONLY thing this
+        # module asks of it is a bearer token, so the wire format stays here.
+        self.auth = auth
         self.protocol_version = ""
         self.server_info: dict = {}
         self.capabilities: dict = {}
@@ -199,8 +210,8 @@ class BaseConnection:
 class StdioConnection(BaseConnection):
     """MCP over a local subprocess: newline-delimited JSON on stdin/stdout."""
 
-    def __init__(self, cfg):
-        super().__init__(cfg)
+    def __init__(self, cfg, auth=None):
+        super().__init__(cfg, auth)
         self._proc: asyncio.subprocess.Process | None = None
         self._pending: dict[int, asyncio.Future] = {}
         self._reader_task: asyncio.Task | None = None
@@ -435,8 +446,8 @@ class HttpConnection(BaseConnection):
     refresh cover the rest).
     """
 
-    def __init__(self, cfg):
-        super().__init__(cfg)
+    def __init__(self, cfg, auth=None):
+        super().__init__(cfg, auth)
         self._client: httpx.AsyncClient | None = None
         self._session_id: str | None = None
         # Sticky endpoint-unreachable marker: parity with stdio's dead-process
@@ -453,7 +464,9 @@ class HttpConnection(BaseConnection):
     async def connect(self) -> dict:
         cfg = self.cfg
         headers = {str(k): str(v) for k, v in (cfg.headers or {}).items()}
-        if (cfg.bearer or "").strip():
+        # With OAuth the bearer token is fetched per request (_post): a static
+        # header here would be the empty string at connect time.
+        if cfg.auth != "oauth" and (cfg.bearer or "").strip():
             headers["authorization"] = f"Bearer {cfg.bearer.strip()}"
         self._client = httpx.AsyncClient(
             headers=headers,
@@ -501,7 +514,7 @@ class HttpConnection(BaseConnection):
             log.debug("mcp[%s] notification '%s' failed: %s", self.cfg.id, method, e)
 
     async def _post(self, payload: dict, timeout: float, *, want_id,
-                    allow_reinit: bool) -> dict | None:
+                    allow_reinit: bool, auth_retry: bool = True) -> dict | None:
         client = self._client
         if client is None:
             raise McpError("connection is closed")
@@ -514,13 +527,24 @@ class HttpConnection(BaseConnection):
         if self._ready and self.protocol_version:
             # Mandatory on every post-initialize request from 2025-06-18 on.
             headers["mcp-protocol-version"] = self.protocol_version
+        if self.auth is not None:
+            # Every request, per the spec: the token may have been refreshed
+            # since the last one. A missing/expired token raises AuthRequired.
+            headers["authorization"] = f"Bearer {await self.auth.access_token(self.cfg)}"
 
         stale_session = False
+        unauthorized = False
         async with client.stream(
             "POST", self.cfg.url, json=payload, headers=headers, timeout=timeout
         ) as resp:
             if resp.status_code == 202:
                 return None  # accepted notification: no body to parse
+            elif resp.status_code == 401:
+                body = _clean_error_body(await resp.aread())
+                if self.auth is not None and auth_retry:
+                    unauthorized = True
+                else:
+                    raise AuthRequired(body or "authorization required")
             elif resp.status_code >= 400:
                 body = _clean_error_body(await resp.aread())
                 # The spec says an expired session answers 404, but the reference
@@ -550,12 +574,19 @@ class HttpConnection(BaseConnection):
                 except ValueError as e:
                     raise McpError(f"malformed JSON response: {e}") from e
 
+        # A token the server no longer accepts: refresh once and replay. The
+        # refresh is where a revoked grant surfaces (AuthRequired).
+        if unauthorized:
+            await self.auth.refresh(self.cfg)
+            return await self._post(payload, timeout, want_id=want_id,
+                                    allow_reinit=allow_reinit, auth_retry=False)
         # The server dropped our session: re-initialize once and replay.
         if stale_session:
             self._session_id = None
             self._ready = False
             await self._handshake()
-            return await self._post(payload, timeout, want_id=want_id, allow_reinit=False)
+            return await self._post(payload, timeout, want_id=want_id,
+                                    allow_reinit=False, auth_retry=auth_retry)
         return None
 
     async def _reply_unsupported(self, request_id, method: str) -> None:
@@ -629,11 +660,11 @@ class HttpConnection(BaseConnection):
 # helpers
 # ----------------------------------------------------------------------
 
-def create_connection(cfg) -> BaseConnection:
+def create_connection(cfg, auth=None) -> BaseConnection:
     if cfg.transport == "stdio":
-        return StdioConnection(cfg)
+        return StdioConnection(cfg, auth)
     if cfg.transport == "http":
-        return HttpConnection(cfg)
+        return HttpConnection(cfg, auth)
     raise McpError(f"unsupported transport '{cfg.transport}'")
 
 

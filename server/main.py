@@ -140,7 +140,13 @@ app = FastAPI(title="MyAgent", version="0.1.0", lifespan=lifespan)
 # read at request time, so registration order does not matter. INVARIANT: a
 # prefix listed here MUST enforce its own credential — this is an auth
 # handoff, never an auth exemption.
-app.state.self_authenticated_prefixes = set()
+app.state.self_authenticated_prefixes = {
+    # The OAuth callback is a browser navigation and cannot carry the key: its
+    # credential is the `state` this server generated and holds in memory
+    # (app/mcp/manager.py). Nothing else is mounted under this prefix, so the
+    # startswith match below exempts this one route and 404s everything else.
+    "/api/mcp/oauth/callback",
+}
 
 # Optional API-key gate. When a key is set, it protects the API and the OpenAPI
 # docs; the static UI stays public (it holds no data — it prompts for the key on
@@ -171,13 +177,19 @@ async def require_api_key(request: Request, call_next):
 # whole: on the Orin, 2026-12-03, the journal held the key in clear 155 times in
 # one day, readable by anyone who can read the logs.
 _API_KEY_IN_URL = re.compile(r"(api_key=)[^&\s\"]+")
+# The OAuth callback carries the authorization code and the state in its query,
+# and the access log prints the whole URL: a code is single-use and short-lived,
+# but it is still a credential in the journal.
+_OAUTH_PARAMS = re.compile(r"((?:code|state)=)[^&\s\"]+")
 
 
-def _redact_api_key(record: logging.LogRecord) -> bool:
-    """Mask the key in an access-log line; never drops the line."""
+def _redact_secrets(record: logging.LogRecord) -> bool:
+    """Mask credentials in an access-log line; never drops the line."""
     if isinstance(record.args, tuple):
-        record.args = tuple(_API_KEY_IN_URL.sub(r"\1***", a) if isinstance(a, str) else a
-                            for a in record.args)
+        record.args = tuple(
+            _OAUTH_PARAMS.sub(r"\1***", _API_KEY_IN_URL.sub(r"\1***", a))
+            if isinstance(a, str) else a
+            for a in record.args)
     return True
 
 
@@ -186,7 +198,7 @@ def _redact_api_key(record: logging.LogRecord) -> bool:
 # not only under __main__: `uvicorn server.main:app` (which the install guard
 # now detects, see config.bind_host) configures the same access logger, and a
 # key in the journal is a key in the journal whichever way the process started.
-logging.getLogger("uvicorn.access").addFilter(_redact_api_key)
+logging.getLogger("uvicorn.access").addFilter(_redact_secrets)
 
 
 @app.middleware("http")
@@ -661,7 +673,7 @@ if __name__ == "__main__":
     # Already filtered at module level; repeated here because that
     # reconfiguration is allowed to drop what was attached before it, and a
     # filter applied twice only rewrites "api_key=***" with itself.
-    logging.getLogger("uvicorn.access").addFilter(_redact_api_key)
+    logging.getLogger("uvicorn.access").addFilter(_redact_secrets)
     server = uvicorn.Server(uv_config)
     app.state.server = server
     server.run()

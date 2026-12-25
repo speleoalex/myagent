@@ -17,6 +17,12 @@ Arguments:  -y
 
 ## Adding one
 
+**Catalogue** lists the servers shipped with the app
+(`server/mcp-presets/`, one folder each: address, permissions, the steps to
+activate it at the provider, an icon). *Add* opens the new-server form already
+filled in; nothing is created until you save. A preset is data: no download, no
+code, and the catalogue only changes with a MyAgent update.
+
 **Test connection** probes the server with the values in the form, saved or
 not, and lists the tools it found, with the exact name each one will have for
 the model (`mcp_<server>_<tool>`).
@@ -33,6 +39,26 @@ and a password written inside a URL is shown as `***`. A server that holds a
 secret keeps it when the agent changes something else, and cannot be moved by
 the agent to another address, since that would send the secret there. Like the
 other tools that change MyAgent it is marked `restore_point`.
+
+## Authorization (OAuth)
+
+Some servers require OAuth instead of a token you paste. Set *How it
+authenticates* to **OAuth**, save, and use the authorization panel:
+
+1. the panel shows the **redirect URI**: register it in the provider's OAuth
+   client, character for character;
+2. *Authorize* opens the provider in a new tab; you sign in and consent;
+3. MyAgent holds the tokens in `~/myagent/config/mcp/tokens/` (`0600`), refreshes
+   them before they expire, and shows them covered until their eye is pressed,
+   like every other secret. *Disconnect* revokes the grant at the provider.
+
+Providers that register clients by themselves need nothing else. Google does
+not: create an OAuth client in your own Cloud project, paste its id and secret,
+and keep the endpoints the preset already carries. The redirect URI is accepted
+only over HTTPS under a name this server answers to, or over HTTP on loopback.
+
+A token belongs to this installation, not to a user: an installation per user,
+as everywhere else in MyAgent.
 
 ## Granting them to an agent
 
@@ -65,8 +91,7 @@ silently lose those grants.
 - The first connection to an `npx -y` server can take tens of seconds while it
   downloads. Use *Test connection* first; the turn that triggers it does not
   wait forever, it just runs without that server.
-- Authentication is a static bearer token or custom headers; OAuth flows are
-  not supported.
+- Authentication is OAuth (above), a static bearer token, or custom headers.
 - Tokens in `env`/`headers` are stored under `~/myagent/config/mcp/` with
   `0600` permissions; the form shows them, the bearer covered until its eye is
   pressed.
