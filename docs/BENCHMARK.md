@@ -34,13 +34,12 @@ harness, the cases and the way to repeat the run are in
 | OpenClaw | 109/120 (90.8%) | 476 | **2,372,212** | ~19,768 | 11,359 |
 | OpenJarvis | 106/120 (88.3%) | 407 | 549,405 | ~4,578 | 5,379 |
 
-OpenClaw makes 476 requests where MyAgent makes 366 — 30% more — and each
+OpenClaw makes 476 requests where MyAgent makes 366, 30% more, and each
 request's prompt averages 4,984 tokens against 2,021: 2.5 times. Per task,
 requests and size together, that is 3.2 times the prompt total (~19,768 tokens
-per turn against ~6,163), the same work with a third of the prompt. The cost is
-in its prompt and its turn loop, not in the model. The distance in outcome is
-larger than in the three-run measurement: each competitor now loses several
-tasks, and MyAgent none.
+per turn against ~6,163). The cost is in its prompt and its turn loop, not in
+the model. The distance in outcome is larger than in the three-run
+measurement: each competitor now loses several tasks, and MyAgent none.
 
 Prompt is the request's text counted with the model's own tokenizer through
 `/tokenize`; the tokens the server *evaluated* are another thing and stay in
@@ -59,8 +58,8 @@ phrasing; the run predates the fix.
 - **OpenJarvis, `missing_file` 0 of 5.** Twelve tool calls, ~145 seconds,
   "Maximum turns reached": it looks for a file that is not there until the turn
   budget runs out, instead of saying so.
-- **OpenJarvis, `long_input_message` 0 of 5.** The same non-answer every time —
-  "what would you like me to do with this background material?" — and the
+- **OpenJarvis, `long_input_message` 0 of 5.** The same non-answer every time
+  ("what would you like me to do with this background material?"), and the
   question at the end of a 40 KB message never arrives. On that case its prompt
   never exceeds 2,672 tokens, the size its own agent's truncation leaves
   (`_truncate_if_needed` in `native_openhands` keeps the head and drops the
@@ -96,18 +95,18 @@ request carried, so the difference is visible per request rather than assumed.
 thinking on for everyone, one set of twenty-four synthetic tasks. OpenClaw was
 measured from its main branch, because the `openclaw/small` profile is not in
 the npm releases of the same date; OpenJarvis from the agent it ships. The model
-is an abliterated Q4_K_M quantisation — the refusal direction removed, so not
-the plain Qwen3.5-4B.
+is an abliterated Q4_K_M quantisation (the refusal direction removed, so not
+the plain Qwen3.5-4B).
 
 **MyAgent is not measured as installed.** It runs a `bench` agent made for the
-test — four tools, a minimal English prompt, 12 iterations, 8 tool calls — not
+test (four tools, a minimal English prompt, 12 iterations, 8 tool calls), not
 the `Master` or `Coder` an installation ships, whose prompts are much longer.
 The numbers here are a floor for MyAgent's prompt, not a measurement of an
 installed one; a run with those two agents is missing.
 
 **The tasks are easy for MyAgent.** 120 of 120 leaves no room to see an
 improvement, and the twenty-four cases cover single tools, multi-step work,
-restraint, honesty and long context — not a whole working day. Web, the
+restraint, honesty and long context, not a whole working day. Web, the
 library, memory, and instructions in a file that try to redirect the agent are
 where the next cases should go, because that is where a small model and a large
 one part company.
@@ -120,7 +119,7 @@ to keep more than one: three runs would have shown the same case passing.
 model carries by default, and pinning it for everyone may have worked against
 the other two. OpenJarvis already sampled at temperature 0, so the only value
 that changed for it between the two runs of the day was the penalty, from 1.00
-to 1.15 — and in the same move `many_results`, a case that asks to copy numbers
+to 1.15; in the same move `many_results`, a case that asks to copy numbers
 exactly, went from passing every time to failing four times in five. A penalty
 that size can push against verbatim copying. That is a hint, not a proof: a run
 pinned at 1.00 for all three would settle whether part of the gap is the

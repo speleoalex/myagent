@@ -7,8 +7,8 @@ web server.
 
 ## How it works
 
-MyAgent behaves like a Unix user, so it publishes the way a Unix user does: into
-`public_html` in the home directory of the account the server runs as.
+MyAgent publishes the way a Unix user does: into `public_html` in the home
+directory of the account the server runs as.
 
 | Install | Folder |
 |---|---|

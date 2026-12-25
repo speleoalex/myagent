@@ -9,7 +9,7 @@ This is the part a feature list can't show. Everything below exists because it
 broke with a real 8B model, not because it seemed prudent:
 
 - **Tool calls are parsed from plain model text** when the model has no native
-  function calling — so a model without tool support is still an agent, not a
+  function calling, so a model without tool support is still an agent, not a
   chatbot.
 - **A reply that *tried* to be a tool call and didn't parse** is handed back for
   a retry instead of becoming the answer. One stray quote used to end the turn
@@ -17,7 +17,7 @@ broke with a real 8B model, not because it seemed prudent:
 - **Identical consecutive calls are dropped**, so a small model can't loop.
 - **Textual tool documentation is injected only when the model has no native
   tool support.** Serving both protocols at once makes models write JSON as
-  prose — we watched an agent answer `{"error": ...}` instead of calling the
+  prose: we watched an agent answer `{"error": ...}` instead of calling the
   tool.
 - **Deciding and answering use separate temperatures**, and the switch happens
   only when no further tool call is possible: after a tool result the model is
@@ -48,9 +48,9 @@ broke with a real 8B model, not because it seemed prudent:
 
 A tool is a folder with a `tool.json` and an executable `run` in any language,
 reading JSON on stdin and writing to stdout. You version it with git, edit it
-with your editor, and it hot-reloads — no admin UI, no database row, no build
-step. The AI writes new ones in exactly that format, so there is nothing to
-register and nothing to migrate.
+with your editor, and it hot-reloads, with no admin UI, no database row, no
+build step. The AI writes new ones in exactly that format, so there is nothing
+to register and nothing to migrate.
 
 See [TOOLS.md](TOOLS.md) for the contract.
 
@@ -62,7 +62,7 @@ delete. Nothing in the core path needs a socket to the internet; the online
 extras are optional and marked as such.
 
 The same principle decides smaller things: the library downloader is a separate
-top-level folder you can delete, and `install.sh` draws the line at *content* —
+top-level folder you can delete, and `install.sh` draws the line at *content*:
 it offers to install a missing package, but the gigabytes of archives are only
 ever a command it prints, onto a disk only you can choose.
 
@@ -74,16 +74,16 @@ ever a command it prints, onto a disk only you can choose.
 - **Semantic search is optional, and off by default.** The library is searched
   with the ZIM full-text index and a keyword scorer; choosing an embedding
   model in Settings adds vector search on top of that, over your own documents
-  only (an encyclopedia already has a full-text index — there is no reason to
+  only (an encyclopedia already has a full-text index, so there is no reason to
   embed millions of articles). The original reason for leaving it out has not
   gone away, which is why it stays opt-in: on a disconnected box a second
   resident model costs exactly the VRAM your chat model needs, and while the
   index builds it competes with that model for the same backend. The embedding
-  model must be a **local** one — indexing sends the contents of your documents
+  model must be a **local** one: indexing sends the contents of your documents
   to the endpoint, not just your question.
 - **No accounts or RBAC inside the app.** One trusted user per instance;
   several people means one instance per system user, separated by the
-  operating system — see
+  operating system: see
   [INSTALL.md](INSTALL.md#several-users-on-one-machine) and
   [SECURITY.md](SECURITY.md).
 - **No sandbox by default.** Tools run as the server user. That's what makes
@@ -110,14 +110,13 @@ built for:
 | [Khoj](https://github.com/khoj-ai/khoj) (maintenance mode since 2.0.0, December 2026) | a second brain over your notes, with clients for Obsidian, Emacs and WhatsApp | about acting on a machine and its network more than about retrieving notes |
 
 OpenJarvis is the closest to this document's thesis, and the only one above
-that measures the cost of the swap: a frontier cloud model replaced by a local
-Qwen3.5-9B costs 25 to 39 points of accuracy in existing agent frameworks, and
-5.6 to 16.5 in theirs, because prompts, tool descriptions and runtime settings
-were co-designed for the cloud model being replaced. That is the same claim as
-"small local models are the target, not a compatibility mode", measured from
-the other side: what a local model can do is mostly a property of the software
-around it. MyAgent makes that bet by hand, for one size; OpenJarvis searches
-for it.
+that measures the cost of the swap: the drop it reports is small in its own
+stack and large in frameworks built around a cloud model, because prompts, tool
+descriptions and runtime settings there were co-designed for the model being
+replaced. That is the same claim as "small local models are the target, not a
+compatibility mode", measured from the other side: what a local model can do is
+mostly a property of the software around it. MyAgent makes that bet by hand,
+for one size; OpenJarvis searches for it.
 
 What MyAgent does not have: a community (it has one maintainer), a skill
 registry, more than two messaging channels, mobile apps (the UI installs as a
@@ -133,14 +132,10 @@ database needed by the core, and changes to its own code that can be undone.
 Naming a size is no longer unusual, as the table above shows. The test of
 December 2026 that OpenClaw and other harnesses were not usable with a 4B model
 predates `openclaw/small`, the profile a 4B is meant to run under. Redone
-against that profile, on 24 tasks with the same model, engine, window and tools
-and the sampling pinned at the server, the sentence no longer holds: OpenClaw
-completes the work, passing 109 of 120 turns against MyAgent's 120. What the
-same test does show is where the size is won or lost: for the minimal agent it
-runs, OpenClaw sends 3.2 times MyAgent's prompt in total for the same work, and
-its failures on writing the right file come and go between runs on an identical
-task; OpenJarvis, with the smallest prompt of the three, fails two cases for
-good — a file that is not there, which it keeps looking for until the turn
-budget runs out, and a question at the end of a long message, which its own
-agent cuts off before the model ever sees it.
+against that profile, the sentence no longer holds: OpenClaw completes the
+work. What the same test does show is where the size is won or lost: for the
+minimal agent it runs, OpenClaw sends 3.2 times MyAgent's prompt in total for
+the same work, and its failures on writing the right file come and go between
+runs on an identical task; OpenJarvis, with the smallest prompt of the three,
+fails two cases for good.
 Details and caveats: [the benchmark](BENCHMARK.md).

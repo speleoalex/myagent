@@ -239,7 +239,8 @@ Il confronto, progetto per progetto, con ciò che a MyAgent manca:
 [satellite vocale](satellite/README.md)
 
 **Capirlo ed estenderlo:** [scelte di progetto](docs/DESIGN.md) ·
-[tool](docs/TOOLS.md) · [skill](docs/SKILLS.md) · [add-on](docs/ADDONS.md) ·
+[benchmark](docs/BENCHMARK.md) · [tool](docs/TOOLS.md) ·
+[lettori](docs/READERS.md) · [skill](docs/SKILLS.md) · [add-on](docs/ADDONS.md) ·
 [plugin](docs/PLUGINS.md) · [architettura](docs/ARCHITECTURE.md)
 
 ## Contribuire
