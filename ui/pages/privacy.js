@@ -1,9 +1,10 @@
 /* #/privacy — what is masked on its way to a model (server/app/engine/
- * privacy.py): four views of one draft, each on an address of its own under the
+ * privacy.py): five views of one draft, each on an address of its own under the
  * page's — what to recognise (the rules with the address book, the models that
  * find what no list names, engine/pii_detect.py), what would leave (the Try
- * box), the dictionary, and the detectors' proposals. The pill row is the title
- * of the view, and its counts say the state of the page.
+ * box), the dictionary, the rules of the user's own, and the detectors'
+ * proposals. The pill row is the title of the view, and its counts say the
+ * state of the page.
  *
  * On its own menu entry, not a tab of Settings: masking is a switch you reach
  * for, not a setting you configure once. Which models mask is still each
@@ -12,6 +13,7 @@
 'use strict';   // keeps the functions below local to this block
 {
 /** @typedef {{ text: string, kind: string }} PrivacyEntry */
+/** @typedef {{ pattern: string, kind: string, check: string, ignore_case: boolean }} PrivacyRule */
 /** @typedef {{ text: string, kind: string, count: number, last?: string }} PrivacySuggestion */
 /** @typedef {{ id: string, card: string, secret: boolean, size: number, ready: boolean, loaded: boolean, running: boolean, done: number, error: string | null }} NerModel */
 
@@ -21,7 +23,8 @@ const LLM = 'llm';
 /** What the user edits: the rest (proposals, the detectors' state) is the server's. */
 const editable = d => d && ({ dictionary: d.dictionary, contacts: d.contacts, detectors: d.detectors,
                               detector_model: d.detector_model, unload_idle: d.unload_idle,
-                              places: d.places, pictures: d.pictures, faces: d.faces });
+                              places: d.places, pictures: d.pictures, faces: d.faces,
+                              rules: d.rules });
 
 /** The Try box: a text or a file as a masking model would receive them.
  *  Asks the server, so it shows the dictionary and the method as saved, with
@@ -158,6 +161,66 @@ function Dictionary({ entries, kinds, onChange }) {
         <div class="form-text">${i18n('privacy.dictionaryHint')}</div>`;
 }
 
+/** The rules of the user's: a regular expression, the kind of placeholder it
+ *  earns, and the check that tells a value from a look-alike. The server
+ *  compiles it when the page is saved, and refuses what does not compile or
+ *  would match everything; what a rule finds is best seen in the Try box, which
+ *  uses the rules as saved.
+ *  @param {{ rules: PrivacyRule[], kinds: string[], checks: string[],
+ *            onChange: (rules: PrivacyRule[]) => void }} props */
+function Rules({ rules, kinds, checks, onChange }) {
+    const [filter, setFilter] = useState('');
+    const [added, setAdded] = useState(0);
+    const box = useRef(/** @type {HTMLElement | null} */ (null));
+    // The pattern of the row just added, not the checkbox beside it.
+    useEffect(() => {
+        if (added) [...(box.current?.querySelectorAll('input[type="text"]') || [])].pop()?.focus();
+    }, [added]);
+    /** @param {number} index @param {Partial<PrivacyRule> | null} patch null removes the row */
+    const change = (index, patch) => onChange(patch
+        ? rules.map((rule, at) => at === index ? { ...rule, ...patch } : rule)
+        : rules.filter((_, at) => at !== index));
+    const add = () => {
+        onChange([...rules, { pattern: '', kind: 'ID', check: 'none', ignore_case: false }]);
+        setFilter('');
+        setAdded(added + 1);
+    };
+    const rows = rules.map((rule, index) => ({ rule, index }))
+        .filter(({ rule }) => !rule.pattern || matchesFilter(rule.pattern, filter));
+    return html`
+        <div class="d-flex gap-2 mb-2">
+            <${SearchBox} value=${filter} onInput=${setFilter} />
+            <button type="button" class="btn btn-outline-secondary text-nowrap" onClick=${add}>
+                <i class="bi bi-plus-lg"></i> ${i18n('privacy.addRule')}</button>
+        </div>
+        <div class="scroll-box" ref=${box}>
+            ${rows.map(({ rule, index }) => html`<div class="input-group mb-2" key=${index}>
+                <input type="text" class="form-control font-monospace" value=${rule.pattern}
+                       placeholder=${i18n('privacy.rulePlaceholder')} aria-label=${i18n('privacy.rulePattern')}
+                       onInput=${e => change(index, { pattern: e.target.value })} />
+                <select class="form-select flex-grow-0 w-auto" value=${rule.kind} aria-label=${i18n('privacy.kind')}
+                        onChange=${e => change(index, { kind: e.target.value })}>
+                    ${kinds.map(kind => html`<option value=${kind}>${i18n('privacy.kind' + kind)}</option>`)}
+                </select>
+                <select class="form-select flex-grow-0 w-auto" value=${rule.check} aria-label=${i18n('privacy.ruleCheck')}
+                        onChange=${e => change(index, { check: e.target.value })}>
+                    ${checks.map(check => html`<option value=${check}>${check}</option>`)}
+                </select>
+                <label class="input-group-text" title=${i18n('privacy.ruleIgnoreCase')}>
+                    <input type="checkbox" class="form-check-input mt-0 me-1" checked=${rule.ignore_case}
+                           aria-label=${i18n('privacy.ruleIgnoreCase')}
+                           onChange=${e => change(index, { ignore_case: e.target.checked })} />
+                    <i class="bi bi-fonts" aria-hidden="true"></i>
+                </label>
+                <button type="button" class="btn btn-outline-secondary" title=${i18n('common.delete')}
+                        aria-label=${i18n('common.delete')} onClick=${() => change(index, null)}><i class="bi bi-x-lg"></i></button>
+            </div>`)}
+            ${rules.length > 0 && !rows.length && html`<p class="text-secondary mb-2">${i18n('common.noMatch')}</p>`}
+            ${!rules.length && html`<p class="text-secondary mb-2">${i18n('privacy.noRules')}</p>`}
+        </div>
+        <div class="form-text">${i18n('privacy.ruleHint')}</div>`;
+}
+
 /** The detectors' proposals: a value goes to the dictionary only when added here.
  *  @param {{ suggested: PrivacySuggestion[], onResolve: (entry: PrivacySuggestion, action: string) => void }} props */
 function Suggestions({ suggested, onResolve }) {
@@ -194,8 +257,9 @@ function Privacy({ args }) {
     // Rows left empty are not entries: dropped on save rather than refused.
     const save = async () => {
         const dictionary = draft.dictionary.filter(entry => entry.text.trim());
+        const rules = draft.rules.filter(rule => rule.pattern.trim());
         try {
-            const saved = await App.api('PUT', '/system/privacy', { ...editable(draft), dictionary });
+            const saved = await App.api('PUT', '/system/privacy', { ...editable(draft), dictionary, rules });
             setStored(saved);
             setDraft(saved);
             App.toast(i18n('common.saved'));
@@ -261,12 +325,13 @@ function Privacy({ args }) {
     // holds, so the row says the state of the page before it is read: no
     // detector ticked is a 0 beside "what to recognise".
     const asked = args[0] || '';
-    const view = ['try', 'dictionary', 'suggestions'].includes(asked) ? asked : '';
+    const view = ['try', 'dictionary', 'rules', 'suggestions'].includes(asked) ? asked : '';
     const hidden = name => view === name ? '' : ' d-none';
     /** @type {TabItem[]} */
     const views = draft ? [['#/privacy', 'privacy.method', 'bi-search', draft.detectors.length],
                            ['#/privacy/try', 'privacy.try', 'bi-eye'],
                            ['#/privacy/dictionary', 'privacy.dictionary', 'bi-book', draft.dictionary.length],
+                           ['#/privacy/rules', 'privacy.myRules', 'bi-funnel', draft.rules.length],
                            ['#/privacy/suggestions', 'privacy.suggestions', 'bi-lightbulb', stored.suggested.length]] : [];
 
     // The frame is FormPage's own (no pills of Settings above this one): the
@@ -328,6 +393,10 @@ function Privacy({ args }) {
             <section class=${'page-section' + hidden('dictionary')} aria-label=${i18n('privacy.dictionary')}>
                 <${Dictionary} entries=${draft.dictionary} kinds=${draft.kinds}
                               onChange=${dictionary => set('dictionary', dictionary)} />
+            </section>
+            <section class=${'page-section' + hidden('rules')} aria-label=${i18n('privacy.myRules')}>
+                <${Rules} rules=${draft.rules} kinds=${draft.kinds} checks=${draft.checks}
+                          onChange=${rules => set('rules', rules)} />
             </section>
             <section class=${'page-section' + hidden('suggestions')} aria-label=${i18n('privacy.suggestions')}>
                 <${Suggestions} suggested=${stored.suggested} onResolve=${resolve} />
