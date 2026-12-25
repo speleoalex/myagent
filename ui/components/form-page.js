@@ -20,7 +20,7 @@ function useStay() {
  *  `dirty` says there are unsaved changes: leaving the page then asks first
  *  (App's hashchange handler reads Pages.unsaved, the browser asks on reload
  *  or close). A page whose views have addresses under its own (the lists of
- *  #/settings/privacy) gives it as `home`: moving among them keeps the draft,
+ *  #/privacy) gives it as `home`: moving among them keeps the draft,
  *  so nothing is asked. `back` is the list the thing belongs to, where the button
  *  beside Save goes; a page with no list (the settings) gives `onDiscard`,
  *  which puts back what is stored. `tabs` are the pills of the area the page

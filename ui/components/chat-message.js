@@ -529,7 +529,7 @@ function UserMessage({ msg, skills, canEdit, followed, onEdit, masked }) {
             ${msg.attachments.map((attachment, index) => attachment.kind === 'image'
                 ? html`<span key=${index} class="msg-attachment-wrap">
                     <img class="msg-attachment" src=${attachment.data} alt=${attachment.name} />
-                    ${attachment.data && html`<button type="button" class="btn btn-sm msg-attachment-see"
+                    ${attachment.data && masked.length > 0 && html`<button type="button" class="btn btn-sm msg-attachment-see"
                         title=${i18n('chat.showMasked')} aria-label=${i18n('chat.showMasked')}
                         onClick=${() => showMaskedFile(attachment.data, attachment.name)}>
                         <i class="bi bi-incognito"></i></button>`}

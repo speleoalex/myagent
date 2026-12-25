@@ -333,7 +333,7 @@ function ModelEdit({ args }) {
                 <input type="text" class="form-control" value=${model.name} required onInput=${e => changeName(e.target.value)} />
             <//>
             ${isChat && html`<${Field} label=${html`${i18n('models.masking')}${id && html`<${Locality} cloud=${stored.cloud} />`}`}
-                    hint=${html`${i18n('models.maskingHint')} <a href="#/settings/privacy">${i18n('models.maskingSettings')}</a>`}>
+                    hint=${html`${i18n('models.maskingHint')} <a href="#/privacy">${i18n('models.maskingSettings')}</a>`}>
                 <select class="form-select" value=${model.masking} onChange=${e => set({ masking: e.target.value })}>
                     ${['off', 'on', 'always'].map(state => html`<option value=${state}>${i18n('models.masking_' + state)}</option>`)}
                 </select>

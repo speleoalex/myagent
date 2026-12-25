@@ -49,7 +49,7 @@ jobs it starts.
 Four sources, in this order of precedence. When two of them claim the same
 text the first one wins, and between equals the longer match: an address like
 `mario.rossi@example.com` is one `EMAIL`, even with `Rossi` in the dictionary.
-The first three are the box *Rules and dictionary* in *Settings → Privacy*,
+The first three are the box *Rules and dictionary* in *Privacy* (the menu entry),
 ticked by default; unticked, only what a detector finds is masked.
 
 1. **Secrets the server holds**, matched exactly (8 characters or more): this
@@ -77,15 +77,19 @@ ticked by default; unticked, only what a detector finds is masked.
    *numero documento: …*, *documento n. …*, *carta d'identità n. …*, *tessera
    sanitaria …*, passport, licence, in Italian and English — is masked too: the
    numbers on a card are nine or ten characters, and the identifier rule
-   (twelve, in a picture) does not reach them. So is the number under the
-   card's own field, *Numero CA12345AB*, when the card's name (*carta
+   (twelve, in a picture) does not reach them. The card that is printed on
+   paper carries a space in its number — *N° AT 2479028* — and a line read off
+   one (an OCR line, a form) puts quotes and punctuation between the card's
+   name and its field: *"CARTA D'IDENTITÀ", N° AT 2479028* is one value,
+   space included. So is the number under the card's own field, *Numero
+   CA12345AB*, when the card's name (*carta
    d'identità*, *patente*, *passport*, …) is in the heading just above it and
    the value looks like one: seven characters or more, a digit, and either two
    letters or digits alone. The value has to carry a digit, so *il documento
    allegato* stays as it is, and *Numero ordine 1234567* is an order number and
    not a document. Dates, versions, order numbers, ids and rows of decimal
    numbers are left alone.
-3. **Your dictionary**, in *Settings → Privacy*: names, addresses,
+3. **Your dictionary**, in *Privacy* (the menu entry): names, addresses,
    organizations, places, identifiers, phone numbers, each with its kind.
    Matched as whole words, ignoring case and accents. A name of several words
    also masks each of its words of three letters or more when written with a
@@ -110,7 +114,7 @@ ticked by default; unticked, only what a detector finds is masked.
 
 ### What to recognize
 
-*Settings → Privacy → What to recognize* is a list of boxes. Each one ticked
+*Privacy → What to recognize* is a list of boxes. Each one ticked
 adds what it finds, and the findings of all of them are joined: they miss
 different things.
 
@@ -184,7 +188,7 @@ Tool names and descriptions are your configuration and stay as they are.
 
 ### Checking it
 
-- *Settings → Privacy → Try*: paste a text and see it as a model that masks
+- *Privacy → Try*: paste a text and see it as a model that masks
   would receive it. It uses the saved dictionary and boxes, says where each
   placeholder comes from (secret, format, dictionary, detector) and how long
   the detector took. *Try a file* in the same box takes any file and does with
@@ -195,9 +199,11 @@ Tool names and descriptions are your configuration and stay as they are.
   it, masked with the same placeholders — the first 20,000 characters, with a
   line saying so when there are more. Nothing is uploaded anywhere: the file is
   looked at once, and the window lives in your browser.
-- **Every picture you send carries the same button**, in its corner: it opens
-  that copy for the picture as it was sent, so what the model received is one
-  click away instead of a promise.
+- **A picture sent in a masked turn carries the same button**, in its corner:
+  it opens that copy for the picture as it was sent, so what the model received
+  is one click away instead of a promise. With the shield off there is nothing
+  masked to show, so the button is not there — and the line under the box says
+  the picture goes to the model as it is, names and numbers included.
 - In the chat, the values the model did not see are greyed out, in your
   message and in the answer, and the answer says how many: *N private values
   masked for the model*. They are the values of that turn: masked in what
@@ -233,13 +239,17 @@ cannot read.
 
 It is the same decision as the text: the model's *Privacy masking*, or the
 chat's shield. It reaches every picture of the payload, the screenshots a tool
-takes included, and it can be switched off on its own: *Settings → Privacy →
+takes included, and it can be switched off on its own: *Privacy →
 Cover pictures*. Off, a masked call sends its pictures as they are — the text
 is still masked — and the Try box says so instead of painting boxes the call
 would not paint. It is the one switch that lets a picture out uncovered, so the
 hint under it says it in as many words.
 
-**Faces can be covered too**, and are off by default: *Settings → Privacy →
+With masking itself off — the model's *Privacy masking*, or the chat's shield —
+nothing is read and nothing is painted: the picture goes as it is, and the chat
+says so under the box while the picture is attached, before it is sent.
+
+**Faces can be covered too**, and are off by default: *Privacy →
 Cover pictures → Cover faces*. On, every face the detector finds is a grey box
 with `[PERSON]` on it (no placeholder: there is nothing to put back in the
 answer), drawn a little larger than the face, because hair, ears and the jaw

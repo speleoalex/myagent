@@ -91,17 +91,30 @@ _STAND_IN = re.compile(
 # sees it, and no model is trained to look for one. The label is the sign, as it
 # is for a password; the value must carry a digit, so "il documento allegato"
 # is a sentence and not a number.
-_DOCUMENT_LABEL = (r"(?:documento|document\s+number|identity\s+card|id\s+card"
+_DOCUMENT_LABEL = (r"(?:documento(?:\s+d['’]?\s*identit[àa])?|document\s+number|identity\s+card|id\s+card"
                    r"|carta\s+d['’]?\s*identit[àa]|carta\s+identit[àa]"
                    r"|patente(?:\s+di\s+guida)?|driv\w+\s+licen[cs]e|licen[cs]e"
                    r"|tessera(?:\s+sanitaria)?|passaporto|passport"
                    r"|permesso\s+di\s+soggiorno)")
 _DOCUMENT_NAME = re.compile(rf"(?i)(?<![\w])(?:{_DOCUMENT_LABEL})\b")
+# The number itself. A card printed on paper carries a space in it
+# ("N° AT 2479028", the form the paper card shows); the electronic one and the
+# others do not ("CA00000AA", "YA1234567"). Two alternatives, not one token with
+# an optional space: loosening the token would let the rule swallow a date or a
+# count that happens to follow the label.
+_DOCUMENT_VALUE = (r"(?:[A-Z]{2}\s\d{7}(?![\w])"
+                   r"|[A-Z0-9][A-Z0-9./-]{3,19}(?![\w]))")
+# Between the label and its number a document puts punctuation and a word or
+# two — `"CARTA D'IDENTITÀ", N° AT 2479028` is one OCR line off a real card.
+# Only non-word characters are crossed, so the rule cannot reach past a phrase.
+_DOCUMENT_AFTER = (r"(?:[^\w\n]{0,6}"
+                   r"(?:numer[oi]?|number|num\.?|n\.?|n°|nr\.?|di|del|della)?)"
+                   r"{0,2}[^\w\n]{0,6}")
 _DOCUMENT = re.compile(
     rf"(?i)(?<![\w])(?:numer[oi]?|number|n(?:um)?\.?|n°|nr\.?)?\s*(?:del\s+|della\s+|di\s+)?"
     rf"(?:{_DOCUMENT_LABEL})\b"
-    rf"(?:[ \t]*(?:numer[oi]?|number|di|del|della|n\.|n°|nr\.?))?[ \t]*[:=#]?[ \t]*"
-    r"(?P<value>[A-Z0-9][A-Z0-9./-]{3,19})(?![\w])")
+    rf"{_DOCUMENT_AFTER}"
+    rf"(?P<value>{_DOCUMENT_VALUE})")
 # The FIELD label on its own: an identity card prints the card's name as a
 # heading and then "NUMERO CA12345AB", with the card's name nowhere on that
 # line — the one layout that matters, and the one the rule above misses. The
@@ -112,7 +125,7 @@ _DOCUMENT = re.compile(
 # with its value on the next line.
 _FIELD = re.compile(
     r"(?i)(?<![\w])(?:numer[oi]?|number|n°|nr\.?|num\.|n\.)\s*"
-    r"(?::|=|#)?\s*(?P<value>[A-Z0-9][A-Z0-9./-]{3,19})(?![\w])")
+    r"(?::|=|#)?\s*(?P<value>" + _DOCUMENT_VALUE + r")")
 #: How far from the field label the document's own name may sit: the heading is
 #: right above it, and further away is another document's.
 _DOCUMENT_WINDOW = 240

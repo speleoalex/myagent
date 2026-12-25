@@ -518,14 +518,21 @@ const App = {
 
     toast(message, type = 'success') {
         const id = 'toast-' + Date.now();
-        const html = `
+        // No inline handler: the CSP ships `script-src 'self'`, which blocks
+        // `onclick=` and left the close button dead. The listener is attached
+        // after the markup is in the document, like every other button.
+        const markup = `
             <div id="${id}" class="toast align-items-center text-bg-${type} border-0 show position-fixed bottom-0 end-0 m-3" style="z-index:9999">
                 <div class="d-flex">
                     <div class="toast-body">${this.esc(message)}</div>
-                    <button type="button" class="btn-close btn-close-white me-2 m-auto" onclick="document.getElementById('${id}').remove()"></button>
+                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-toast-close
+                            aria-label="${this.esc(i18n('common.close'))}"></button>
                 </div>
             </div>`;
-        document.body.insertAdjacentHTML('beforeend', html);
+        document.body.insertAdjacentHTML('beforeend', markup);
+        const toast = document.getElementById(id);
+        toast?.querySelector('[data-toast-close]')
+            ?.addEventListener('click', () => document.getElementById(id)?.remove());
         setTimeout(() => document.getElementById(id)?.remove(), 3000);
     },
 

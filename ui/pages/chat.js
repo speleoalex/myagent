@@ -932,10 +932,14 @@ function Chat({ args, query }) {
     const maskAlways = modelKnown && caps?.masking === 'always';
     const maskOn = maskAlways || (chat.mask ?? (modelKnown ? caps?.masking === 'on' : null));
     const maskState = maskAlways ? 'Always' : maskOn ? 'On' : maskOn === null ? 'Follows' : 'Off';
-    // Recordings cannot be masked: they go as they are. A picture is covered
-    // where its text can be read, and is not sent when it cannot: either way
-    // it never leaves as it is, so it raises no warning here.
+    // Recordings cannot be masked: they go as they are, shield or not. A
+    // picture, with the shield on, is covered where its text can be read and
+    // is not sent when it cannot; with the shield OFF it goes exactly as it
+    // is, which is the case the line under the box has to name — an identity
+    // card in a chat that believes it is protected is the one picture nobody
+    // should send without knowing.
     const mediaUnmasked = maskOn !== false && chat.attachments.some(attachment => attachment.kind === 'audio');
+    const picturesUnmasked = maskOn === false && chat.attachments.some(attachment => attachment.kind === 'image');
     const lastContext = [...chat.messages].reverse().find(message => message.role === 'assistant' && message.context)?.context;
     const visible = chat.messages.filter(message => !message.hidden);
     const masked = maskedByMessage(visible);
@@ -1088,6 +1092,8 @@ function Chat({ args, query }) {
             </div>`}
             ${!readOnly && mediaUnmasked && html`<div class="form-text text-warning-emphasis mt-0 mb-2">
                 <i class="bi bi-exclamation-triangle"></i> ${i18n('chat.maskMedia')}</div>`}
+            ${!readOnly && picturesUnmasked && html`<div class="form-text text-warning-emphasis mt-0 mb-2">
+                <i class="bi bi-exclamation-triangle"></i> ${i18n('chat.maskMediaPicture')}</div>`}
             ${offlineBar}
             ${handsState && html`<${NoticeBar} icon=${handsState === 'Hearing' ? 'bi-mic-fill voice-recording' : 'bi-headset'}
                     text=${i18n('chat.handsFree' + handsState)}>

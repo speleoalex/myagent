@@ -1,10 +1,13 @@
-/* #/settings/privacy — what is masked on its way to a model (server/app/engine/
+/* #/privacy — what is masked on its way to a model (server/app/engine/
  * privacy.py): four views of one draft, each on an address of its own under the
  * page's — what to recognise (the rules with the address book, the models that
  * find what no list names, engine/pii_detect.py), what would leave (the Try
  * box), the dictionary, and the detectors' proposals. The pill row is the title
- * of the view, and its counts say the state of the page. Which models mask is
- * each model's own choice, on its page.
+ * of the view, and its counts say the state of the page.
+ *
+ * On its own menu entry, not a tab of Settings: masking is a switch you reach
+ * for, not a setting you configure once. Which models mask is still each
+ * model's own choice, on its page.
  */
 'use strict';   // keeps the functions below local to this block
 {
@@ -261,13 +264,17 @@ function Privacy({ args }) {
     const view = ['try', 'dictionary', 'suggestions'].includes(asked) ? asked : '';
     const hidden = name => view === name ? '' : ' d-none';
     /** @type {TabItem[]} */
-    const views = draft ? [['#/settings/privacy', 'privacy.method', 'bi-search', draft.detectors.length],
-                           ['#/settings/privacy/try', 'privacy.try', 'bi-eye'],
-                           ['#/settings/privacy/dictionary', 'privacy.dictionary', 'bi-book', draft.dictionary.length],
-                           ['#/settings/privacy/suggestions', 'privacy.suggestions', 'bi-lightbulb', stored.suggested.length]] : [];
+    const views = draft ? [['#/privacy', 'privacy.method', 'bi-search', draft.detectors.length],
+                           ['#/privacy/try', 'privacy.try', 'bi-eye'],
+                           ['#/privacy/dictionary', 'privacy.dictionary', 'bi-book', draft.dictionary.length],
+                           ['#/privacy/suggestions', 'privacy.suggestions', 'bi-lightbulb', stored.suggested.length]] : [];
 
-    return html`<${SettingsPage} ready=${!!stored} failed=${stored === null} dirty=${dirty} onSave=${save}
-                                 onDiscard=${() => setDraft(stored)} home="#/settings/privacy">
+    // The frame is FormPage's own (no pills of Settings above this one): the
+    // page is its menu entry, and its views are the row below.
+    if (stored === null) return html`<p class="text-danger">${i18n('settings.loadFailed')}</p>`;
+    if (!stored) return html`<${Spinner} text=${i18n('common.loading')} />`;
+    return html`<${FormPage} dirty=${dirty} home="#/privacy"
+                              onSave=${save} onDiscard=${() => setDraft(stored)}>
         ${draft && html`
             <p class="form-text mb-2">${i18n('privacy.intro')} <a href="#/models">${i18n('privacy.introModels')}</a></p>
             <${Tabs} items=${views} />
