@@ -13,7 +13,7 @@ touches your data:
 ```text
 ~/myagent/
 ├── bin/         # the CODE of a per-user or service-account install — replaced by every install.sh run, nothing of yours in here
-├── config/      # agents, models (API keys, 0600), MCP servers, settings, privacy.json (masking dictionary, 0600), tools/ (tool settings, 0600) — small & precious: back this up
+├── config/      # agents, models (API keys, 0600), MCP servers, settings, privacy.json (masking dictionary and rules, 0600), tools/ (tool settings, 0600) — small & precious: back this up
 ├── connectors/  # channel bindings (bot tokens and device keys, 0600), grants, address book
 ├── plugins/     # installed plugins — code, replaceable (see PLUGINS.md)
 ├── tools/       # your tools: the ones you (or the AI) create, your edits to the built-in ones, the ones of an add-on (see ADDONS.md)

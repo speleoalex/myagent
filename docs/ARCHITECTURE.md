@@ -341,6 +341,15 @@ What the user sees, and what each feature does not cover, is in
   password found under its label (`pii_formats.passwords`) joins the secrets
   for the rest of that payload: `Masker.scan`, the first of the two passes,
   collects them.
+- **The rules of the user's** (`rules` in `config/privacy.json`) are rows of the
+  same table: `pii_formats.user_rule` compiles the pattern, once per change of
+  the settings, and resolves the name of its check against `CHECKS` (`none`,
+  `digits`, `luhn`, `mod97`, `taxcode`, `vat`). What the file carries is data,
+  never code. A pattern that matches the empty string would cover every
+  character of the payload, so it is refused when it is saved, together with one
+  that does not compile or is longer than 500 characters; a row stops at 200
+  matches in one text. They run with `Recognizer.formats`, that is with the
+  *Rules and dictionary* box, and reach the pictures line by line.
 - **A picture is covered too**, in the same place and by the same table of
   placeholders: `privacy.mask_call` reads the pictures of the payload first
   (`engine/picture_privacy.py`: `data:` URI decoded, tesseract through

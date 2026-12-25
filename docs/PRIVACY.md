@@ -120,7 +120,7 @@ different things.
 
 | Box | What it finds | What it costs |
 |---|---|---|
-| Rules and dictionary | the secrets, formats and dictionary above (ticked by default) | nothing |
+| Rules and dictionary | the secrets, formats, the dictionary above and the rules of your own (ticked by default) | nothing |
 | rizzo-pii-0.3B-secret | names, addresses, places, organizations, document numbers in Italian text, and passwords, keys and tokens: [rizzo-pii-0.3B](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B) with a tag for secrets added by us ([model card](https://huggingface.co/speleoalex/rizzo-pii-0.3B-secret)), run inside MyAgent on the CPU | About 400 MB downloaded once, about 0.8 GB of memory while loaded, given back 10 minutes after its last use when the Settings switch asks for it; on a laptop CPU 25-40 ms per sentence and about 0.6 s for a piece of 2,000 characters, read once |
 | rizzo-pii-0.3B | the same without secrets: the [original model](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B) | About 340 MB, 58 MB less memory, about 1.2 times faster on long pieces |
 | pii-secrets-guard-small | names, addresses, places, organizations, document numbers, passwords, keys, tokens and database URIs in English, German, French, Spanish, Italian, Dutch, Portuguese, Japanese and Turkish ([model card](https://huggingface.co/Tamarillo/pii-secrets-guard-small)) | About 270 MB downloaded once, about 0.8 GB of memory while loaded |
@@ -169,6 +169,24 @@ trained by us to find secrets as well (`SECRET`: passwords, PINs, API keys,
 tokens) and to give on everything else what the original gives; the model
 card has the recipe and the measures. When the official model has an
 equivalent tag, the fine-tune is no longer needed.
+
+**Rules of your own.** *Privacy → Your rules* is for what no format and no
+model names: the code of a practice, an internal host name, a client's
+identifier. A rule is a regular expression, the kind of placeholder it earns
+and, if you want one, a check that tells a value from a look-alike: a digit in
+it, Luhn, mod 97, a tax code, a VAT number. `pratica-\d{6}` masks
+`pratica-123456` as `[ID_1]`, and the answer comes back with the real value. A
+rule carries no code: the check it names is one the server already has.
+
+It is compiled when you save, and refused then if it does not compile or
+matches the empty string, which would cover every character of the payload. A
+text yields at most 200 matches of one rule; past that the rule stops, because
+what it would cover is a wall of placeholders no model can read. The edges are
+the pattern's own: `pratica-\d{6}` takes six digits out of seven as well, so
+write `(?!\d)` when you mean a whole one. The rules reach the pictures too, one
+line of the OCR at a time, and there they are exact: the errors of a reading are
+what the dictionary's tolerant match forgives, and a pattern forgives none.
+*Try* shows what a rule does once saved.
 
 **Proposals.** What a detector finds and the dictionary does not hold yet is
 listed under *Proposals*, with how many times it was seen. *Add* puts it in
@@ -410,6 +428,7 @@ possible while an answer is being written.
 | Covering the pictures, on or off | `pictures: true \| false` in the same `GET` / `PUT /api/system/privacy` body (in `privacy.json`), on by default; off, a masked call sends its pictures as they are |
 | Dictionary, address-book switch, detectors | `GET` / `PUT /api/system/privacy` (`{dictionary: [{text, kind}], contacts, detectors: ["rules", <NER model id>..., "llm"], detector_model, places}`; `GET` also lists `ner_models` with their downloads), stored in `~/myagent/config/privacy.json` (0600). An entry with quotes or a backslash is refused: a value is put back inside JSON. A `detector_model` that is not local is refused. A file with the older `detector: rules\|ner\|llm\|both` is read as the matching boxes |
 | Proposals | listed in `suggested` by `GET`; `POST /api/system/privacy/suggestions` `{text, action: add\|ignore}` |
+| Rules of your own | `rules: [{pattern, kind, check, ignore_case}]` in the same `GET` / `PUT` body, stored in `privacy.json`; `GET` also lists `checks`, the names a rule may use (`pii_formats.CHECKS`). The settings carry data, never code: `pii_formats.user_rule` compiles the pattern when it is saved, and refuses one that does not compile, matches the empty string, or is longer than 500 characters; one text yields at most 200 matches of a rule; a rule that stops compiling is dropped at load |
 | The Try box | `POST /api/system/privacy/preview` `{text}` → `{text, count, sources, ms, degraded}`; `POST /api/system/privacy/file` `{data, name}` (a `data:` URI) → `{kind: "picture", image, count, degraded, covered}` for a picture (`covered: false`, with the picture as it is, when *Cover pictures* is off), read once and not cached, or `{kind: "text", text, count, sources, ms, degraded, cut, chars}` for any other file, read by its reader (`readerkit.py --text`, a process of its own) |
 | NER models | catalog `MODELS` in `server/app/engine/pii_ner.py`, one folder each in `~/myagent/cache/models/pii/`; `POST` / `DELETE /api/system/privacy/models/{id}/download` fetch or remove one (409 while ticked or downloading); from `server/`, `python -m app.engine.pii_ner --refresh` fetches the ticked ones whose pin changed, `--download` the default too when none is ticked |
 | New temporary chat | `POST /api/sessions/new` `{agent_id, temporary: true}` |
