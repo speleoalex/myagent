@@ -73,7 +73,21 @@ ticked by default; unticked, only what a detector finds is masked.
    card network, in one run or grouped as on a card, not inside a URL), a pair
    of GPS coordinates with at least five decimals, or four with a sign just
    before (a bracket, `@` or `=` in a map link, a word such as `GPS`, `lat`,
-   `coordinate`). A document number written under its label — *patente …*,
+   `coordinate`). A coordinate in degrees, minutes and seconds needs no word
+   before it: `44°24'27"N` carries its own sign in the marks, and without the
+   seconds it needs a compass letter (`44°24'N`), because `45° 30'` is also an
+   angle. The degrees, minutes and seconds have to be in range. An Italian
+   plate is two letters, three digits and two letters, `AB123CD` or
+   `AB 123 CD`, written in capitals: the same shape in lower case is a code,
+   not a plate. A passport's machine-readable zone is its two lines of 44
+   characters, masked whole, and their check digits are not verified: one
+   character misread by an OCR would leave the name in clear. So is a long
+   identifier no other rule reaches: twelve characters or more, capitals, at
+   least three letters and three digits (`PRATICA-2026-001234`, `AB12CD34EF56`);
+   a token in lower case stays, because it is too often a model's name
+   (`qwen3.5-4b`) or a path, and a run of digits alone stays a card's number or
+   a timestamp. An IBAN whose check digit a misreading broke is covered as one
+   of these, not left out. A document number written under its label — *patente …*,
    *numero documento: …*, *documento n. …*, *carta d'identità n. …*, *tessera
    sanitaria …*, passport, licence, in Italian and English — is masked too: the
    numbers on a card are nine or ten characters, and the identifier rule
@@ -87,7 +101,7 @@ ticked by default; unticked, only what a detector finds is masked.
    the value looks like one: seven characters or more, a digit, and either two
    letters or digits alone. The value has to carry a digit, so *il documento
    allegato* stays as it is, and *Numero ordine 1234567* is an order number and
-   not a document. Dates, versions, order numbers, ids and rows of decimal
+   not a document. Dates, versions, order numbers and rows of decimal
    numbers are left alone.
 3. **Your dictionary**, in *Privacy* (the menu entry): names, addresses,
    organizations, places, identifiers, phone numbers, each with its kind.

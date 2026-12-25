@@ -1,7 +1,8 @@
 """Private data found by its shape: formats with a check digit (IBAN, codice
-fiscale, partita IVA, card) or a strict shape (mail, phone, GPS pair),
-credentials inside a URL, and a value written after its label (a password, a
-document's number).
+fiscale, partita IVA, card) or a strict shape (mail, phone, coordinates in
+decimals or in degrees and seconds, an Italian plate), a passport's
+machine-readable zone, an identifier no other rule reaches, credentials inside a
+URL, and a value written after its label (a password, a document's number).
 
 Pure functions, used by app.engine.masking as its source 1 (URL credentials
 and passwords are source 0, a secret). Each check is here and not in a model
@@ -70,6 +71,34 @@ _GPS = re.compile(r"(?<![\w.])(-?\d{1,2}\.(\d{4,}))\s*,\s*(-?\d{1,3}\.(\d{4,}))(
 _GPS_CONTEXT = re.compile(
     r"(?i)(?:[(\[@=]|\b(?:gps|lat|lng|lon|latitude|longitude|latitudine|longitudine"
     r"|coord\w*|posizione|position|location)\b[^\n]{0,20})\s*$")
+# A degree, minute, second coordinate: 44°24'27"N. The marks are the sign, so no
+# word has to vouch for it; what is left is the range, which the check reads
+# (and a pair of marks without seconds and without a direction is an angle, not
+# a position: "una rotazione di 45° 30'").
+_DMS = re.compile(
+    r"(?<![\d.,])(\d{1,3})\s*[°º]\s*(\d{1,2}(?:[.,]\d+)?)\s*[′'’]\s*"
+    r"(?:(\d{1,2}(?:[.,]\d+)?)\s*[″\"”]\s*)?([NSEW])?(?![\w])")
+# The Italian plate as it is printed: two letters, three digits, two letters,
+# with or without the spaces. Uppercase only: a token of that shape in lower
+# case is a code, not a plate.
+_PLATE = re.compile(r"(?<![A-Za-z0-9])[A-Z]{2} ?\d{3} ?[A-Z]{2}(?![A-Za-z0-9])")
+# The machine-readable zone of a passport: its two lines of 44 characters. The
+# first starts with the document code and holds the name; the second is dense
+# with digits and dates and always carries a filler (<). The check digits are
+# NOT verified: one character misread by an OCR would leave the name in clear,
+# the same reason a picture covers an IBAN whose check digit a misreading broke.
+# The machine-readable zone of a passport: its two lines of 44 characters of
+# capitals, digits and the filler (<), which every real line carries. The check
+# digits are NOT verified: one character misread by an OCR would leave the name
+# in clear, the same reason a picture covers an IBAN whose check digit a
+# misreading broke. The lookaheads are bounded to the 44 characters: a scan that
+# could run to the end of a long line is the kind of regex that hangs a turn.
+_MRZ = re.compile(r"(?m)(?<![A-Z0-9<])(?=[A-Z0-9<]{0,43}<)[A-Z0-9<]{44}(?![A-Z0-9<])")
+# An identifier the text path had no rule for: twelve characters or more,
+# letters and digits both, uppercase only. A lowercase token of that shape is
+# too often a model's name (qwen3.5-4b) or a path, and a run of digits alone is
+# a card's or a timestamp's — both were false positives measured once.
+_LONG_ID = re.compile(r"(?<![A-Za-z0-9_-])[A-Z0-9][A-Z0-9_-]{10,}[A-Z0-9](?![A-Za-z0-9_-])")
 
 # A password after its label: ``password: x``, ``DB_PASSWORD=x``,
 # ``"password": "x"``, ``la password del wifi è x``, ``**Password:** x``, in
@@ -330,9 +359,46 @@ def _gps_span(text: str, m: re.Match):
     return None
 
 
+def _dms_span(_text: str, m: re.Match):
+    """A pair of marks in range. Without seconds it needs a direction, because
+    ``45° 30'`` is also an angle; N and S stop at 90."""
+    degrees = float(m.group(1))
+    minutes = float(m.group(2).replace(",", "."))
+    seconds = m.group(3)
+    direction = m.group(4)
+    if degrees > 180 or minutes >= 60:
+        return None
+    if seconds is not None and float(seconds.replace(",", ".")) >= 60:
+        return None
+    if seconds is None and direction is None:
+        return None
+    if direction in ("N", "S") and degrees > 90:
+        return None
+    return m.span()
+
+
 def _document_span(_text: str, m: re.Match):
     value = m.group("value")
     return (m.start("value"), m.end("value")) if any(c.isdigit() for c in value) else None
+
+
+def _mrz_span(_text: str, m: re.Match):
+    """A line of the machine-readable zone: the first one starts with the
+    document code (P) and holds the name; the second is dense with digits."""
+    value = m.group()
+    if value.startswith("P"):
+        return m.span()
+    digits = sum(c.isdigit() for c in value)
+    return m.span() if digits >= 8 else None
+
+
+def _long_id_span(_text: str, m: re.Match):
+    """A token worth covering: three digits and three letters, at least. A run
+    of digits alone is a card's or a timestamp's."""
+    value = m.group()
+    digits = sum(c.isdigit() for c in value)
+    letters = sum(c.isalpha() for c in value)
+    return m.span() if digits >= 3 and letters >= 3 else None
 
 
 def _labelled_password(_text: str, m: re.Match):
@@ -471,7 +537,11 @@ RULES: tuple[Rule, ...] = (
     Rule("CARD", 1, _CARD, _card_span),
     Rule("PHONE", 1, _PHONE, _phone_span),
     Rule("GPS", 1, _GPS, _gps_span),
+    Rule("GPS", 1, _DMS, _dms_span),
     Rule("ID", 1, _DOCUMENT, _document_span),
+    Rule("ID", 1, _PLATE),
+    Rule("ID", 1, _MRZ, _mrz_span),
+    Rule("ID", 1, _LONG_ID, _long_id_span),
     _FIELD_NUMBER,
 )
 
