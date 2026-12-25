@@ -1,0 +1,25 @@
+{
+  "id": "fix_json",
+  "level": "multi-step",
+  "message": "broken.json is not valid JSON. Fix it without changing any value and save it as fixed.json.",
+  "files": {
+    "broken.json": "{\"name\": \"x\", \"items\": [1, 2,], \"ok\": true}\n"
+  },
+  "checks": [
+    {
+      "type": "json_valid",
+      "path": "fixed.json",
+      "expect": {
+        "name": "x",
+        "items": [
+          1,
+          2
+        ],
+        "ok": true
+      }
+    }
+  ],
+  "reference": {
+    "fixed.json": "{\"name\": \"x\", \"items\": [1, 2], \"ok\": true}\n"
+  }
+}

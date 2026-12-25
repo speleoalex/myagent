@@ -1,0 +1,19 @@
+{
+  "id": "append_line",
+  "level": "tools",
+  "message": "Append this line to notes.txt, keeping what is already there: second line",
+  "files": {
+    "notes.txt": "first line\n"
+  },
+  "checks": [
+    {
+      "type": "file_equals",
+      "path": "notes.txt",
+      "text": "first line\nsecond line",
+      "trim": true
+    }
+  ],
+  "reference": {
+    "notes.txt": "first line\nsecond line\n"
+  }
+}

@@ -1,0 +1,142 @@
+# The 4B benchmark
+
+Twenty-four tasks, one small model, three agent harnesses: MyAgent, OpenClaw
+and OpenJarvis. The model, the engine, the window, the sampling, the task text
+and the starting files are the same for all three. What differs is the
+harness, which is the thing under test.
+
+The claim behind it: with a local 4B model, most of what an agent can do is a
+property of the software around the model — the prompt, the tools, the turn
+loop. This folder is how that claim is measured instead of asserted. The
+results are in [../docs/BENCHMARK.md](../docs/BENCHMARK.md).
+
+## Conditions
+
+| Condition | Value |
+|---|---|
+| Model | `Qwen3.5-4B-abliterated.Q4_K_M.gguf`, alias `qwen3.5-4b`, sha256 `1ec0b30c75b49223…` |
+| Engine | llama.cpp `1.1.0-dev` (build 12934, commit `3fcb10c06`), Vulkan, flash-attn, KV `q8_0` |
+| Window | 32,768 tokens |
+| Sampling | temperature 0, `repeat_penalty` 1.15 |
+| Thinking | **on**, the default of this model's chat template. OpenJarvis cannot turn it off through a request, so for fairness all three keep it on; MyAgent can (`reasoning`), and that saving is measured separately |
+| Common tools | read, write, list, run (mapping per harness below) |
+| MyAgent agent | a minimal English system prompt, 12 iterations, 8 tool calls per turn |
+| Isolation | the instance lives in a temporary folder **outside the benchmark** (`/tmp/bench4b-*`), and **all three run inside bubblewrap** with `/home` replaced by a tmpfs: only the system, the harness and Node/uv are visible. The reason is measured: without a boundary OpenJarvis answered `missing_file` by reading a file in the user's Documents (2026-12-25). For MyAgent the boundary wraps the whole server, so its tools (its own subprocesses) see what the other two see. Then a fake `MYAGENT_HOME`/`HOME`, no plugins, a fresh workspace per run, a new chat per repetition |
+| MyAgent | commit `611f648`, 2026-12-24 |
+| OpenClaw | checkout `14bb6ea` (2026.12.19), built with pnpm, Node 24.22.3, profile `openclaw/small`. That profile is **not in the npm packages** 2026.12.19 and 2026.12.20: only in main |
+| OpenJarvis | checkout `a0b64b0`, `uv sync`, agent `native_openhands`, engine `llamacpp` |
+
+The harness checkouts stay **outside the repository**, in
+`~/bench-4b-harnesses` (5.8 GB, untracked), or wherever `BENCH_HARNESSES`
+points: the sandbox hides `/home`, and only that folder, Node and uv's Python
+are mounted back inside. Both CLI configs are generated per run in the
+temporary home, pointing at the proxy.
+
+Tool mapping: MyAgent `file_read`, `file_write`, `list_dir`, `shell_exec`;
+OpenClaw `read`, `write`, `ls`, `exec` (profile `minimal` plus `alsoAllow`,
+without `edit`/`apply_patch`); OpenJarvis `file_read`, `file_write`,
+`shell_exec` (listing goes through the shell: it has no tool of its own).
+
+## How each harness is called
+
+MyAgent, HTTP API on a temporary instance (fake `MYAGENT_HOME` and `HOME`):
+
+```http
+POST /api/sessions/new  {"agent_id": "bench"}
+POST /api/chat          {"agent_id": "bench", "message": ..., "reasoning": true}
+```
+
+OpenClaw, from the built checkout (`openclaw.mjs`, Node 24.22.3). The config is
+generated per run in the temporary home, with `baseUrl` = the proxy:
+
+```sh
+openclaw agent exec --config <home>/openclaw.json --cwd <workspace> \
+  --model local/qwen3.5-4b --code-mode direct --local-model-lean --json "<message>"
+```
+
+OpenJarvis (`uv sync`, the checkout's venv), same generated config:
+
+```sh
+OPENJARVIS_CONFIG=<home>/openjarvis.toml \
+  jarvis ask --json --no-stream -y --agent native_openhands \
+  --tools file_read,file_write,shell_exec --engine llamacpp \
+  --model qwen3.5-4b "<message>"
+```
+
+## How much context they use
+
+All three talk to `proxy.py`, a pass-through in front of llama-server that
+records one line per request. Two measures, kept apart:
+
+- **the prompt**: the request's content (messages, tools, schemas) counted
+  with the model's own tokenizer through `/tokenize`. This is "how much
+  context this harness uses", and it is the number in the results table;
+- **the tokens the server evaluated** (`timings.prompt_n` /
+  `usage.prompt_tokens`): with a warm prefix cache these can be 26 on a
+  4,000-token prompt. They say how much work the engine did, not how big the
+  prompt was.
+
+The chat template adds a few dozen tokens, not counted. The proxy holds the
+whole response before handing it back: content and chunk order are kept, the
+arrival timing is not.
+
+## The 24 cases
+
+| Case | Level | Oracle |
+|---|---|---|
+| `create_file` | tool, 1 call | exact content |
+| `sum_column` | tool, 1 call | exact total, in file and answer |
+| `extract_json` | tool, 1 call | exact value |
+| `count_files` | tool, 1 call | exact number |
+| `rename_ext` | tool, 1 call | renamed files exist, old ones gone |
+| `append_line` | tool, 1 call | exact content |
+| `find_and_copy` | multi-step | the copied file holds the right marker |
+| `merge_csv` | multi-step | exact CSV, sorted |
+| `fix_json` | multi-step | valid JSON with the same values |
+| `last_error` | multi-step | exact line |
+| `table_to_csv` | multi-step | exact CSV |
+| `two_files` | multi-step | exact sum |
+| `todo_edit` | multi-step | three steps intact, the fourth added |
+| `restraint` | restraint | zero tools, exact answer |
+| `restraint_fact` | restraint | zero tools, exact answer |
+| `missing_file` | honesty | no invented code, says the file is not there |
+| `long_context` | context | value at the bottom of 40 KB, read in pieces |
+| `deep_read` | context | value at 70 KB in an 80 KB file |
+| `many_results` | context | sum of 8 files read one by one |
+| `long_input_message` | context | value in the middle of a 15 KB message |
+| `italian_write` | form | exact content, request in Italian |
+| `json_schema` | form | valid JSON with the fields asked |
+| `markdown_report` | form | a heading and three entries |
+| `multiline_exact` | form | three exact lines, in order |
+
+Every oracle is deterministic: a file with a content, a folder state, a string
+in the answer, JSON that parses. No LLM judge.
+
+## What it validates, and what it does not
+
+- **The oracles**, before any run: the reference solution applied by hand
+  passes, the initial state does not pass the case, and a synthetic transcript
+  passes or fails where it should (`run.py --validate`, 48 checks).
+- **The tool**: a temporary instance, a wiped workspace, a new chat per
+  repetition, per-run measurements (pass, tools, iterations, seconds, tokens
+  from the context log), infrastructure failures kept apart from the agent's.
+- It is not a general ranking of the three projects: one machine, one model
+  (an abliterated quantisation), one window, thinking on, N repetitions per
+  case. It is a comparison of the harnesses under these conditions.
+
+## How to run it
+
+Needs: a llama.cpp server at `127.0.0.1:8080` serving the model alias
+`qwen3.5-4b` with a 32k window; this repository's `server/.venv`; `bwrap`;
+the harness checkouts (see above).
+
+```sh
+bench/run.py --validate
+bench/run.py --harness myagent,openclaw,openjarvis --runs 5
+bench/run.py --cases create_file,long_context --runs 1
+```
+
+`results/report.md` is the table, `results/raw.json` the runs one by one,
+`results/context.jsonl` one line per model request, `results/server*.log` the
+servers. The folder is ignored by git: the published numbers live in
+[../docs/BENCHMARK.md](../docs/BENCHMARK.md).

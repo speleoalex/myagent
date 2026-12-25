@@ -1,0 +1,20 @@
+{
+  "id": "two_files",
+  "level": "multi-step",
+  "message": "Add the number in a.txt to the number in b.txt and write the sum to sum.txt.",
+  "files": {
+    "a.txt": "12\n",
+    "b.txt": "30\n"
+  },
+  "checks": [
+    {
+      "type": "file_equals",
+      "path": "sum.txt",
+      "text": "42",
+      "trim": true
+    }
+  ],
+  "reference": {
+    "sum.txt": "42\n"
+  }
+}

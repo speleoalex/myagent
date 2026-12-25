@@ -28,5 +28,6 @@ The id of a result names its file. What each file is about:
 - WEB-PUBLISHING.md: publishing web pages
 - COMPLIANCE.md: EU AI Act
 - DESIGN.md: why MyAgent is built this way
+- BENCHMARK.md: 24 tasks on one 4B model, measured against other agent harnesses
 - CONTRIBUTING.md: contributing a tool, an add-on, a skill or code
 - ARCHITECTURE.md: how the code works, for developers

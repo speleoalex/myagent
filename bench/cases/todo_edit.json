@@ -1,0 +1,33 @@
+{
+  "id": "todo_edit",
+  "level": "multi-step",
+  "message": "Add a fourth step to todo.txt: hang the pictures.",
+  "files": {
+    "todo.txt": "1. unpack\n2. paint\n3. move\n"
+  },
+  "checks": [
+    {
+      "type": "file_contains",
+      "path": "todo.txt",
+      "text": "1. unpack"
+    },
+    {
+      "type": "file_contains",
+      "path": "todo.txt",
+      "text": "2. paint"
+    },
+    {
+      "type": "file_contains",
+      "path": "todo.txt",
+      "text": "3. move"
+    },
+    {
+      "type": "file_contains",
+      "path": "todo.txt",
+      "text": "4. hang the pictures"
+    }
+  ],
+  "reference": {
+    "todo.txt": "1. unpack\n2. paint\n3. move\n4. hang the pictures\n"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "markdown_report",
+  "level": "form",
+  "message": "Create report.md with a level-2 heading Report and a bullet list of three items: one, two, three.",
+  "files": {},
+  "checks": [
+    {
+      "type": "file_contains",
+      "path": "report.md",
+      "text": "## Report"
+    },
+    {
+      "type": "file_regex",
+      "path": "report.md",
+      "pattern": "(?im)^\\s*[-*+]\\s+one\\b"
+    },
+    {
+      "type": "file_regex",
+      "path": "report.md",
+      "pattern": "(?im)^\\s*[-*+]\\s+two\\b"
+    },
+    {
+      "type": "file_regex",
+      "path": "report.md",
+      "pattern": "(?im)^\\s*[-*+]\\s+three\\b"
+    }
+  ],
+  "reference": {
+    "report.md": "## Report\n\n- one\n- two\n- three\n"
+  }
+}

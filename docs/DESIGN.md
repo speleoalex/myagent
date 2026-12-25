@@ -130,8 +130,13 @@ on an 8 GB board or a 4 GB GPU), an offline path that includes the library and
 the pictures, tools that are plain folders in any language, no Docker, Node or
 database needed by the core, and changes to its own code that can be undone.
 
-Naming a size is no longer unusual, as the table above shows. In the author's
-tests of December 2026, OpenClaw and other agent harnesses were not usable with
-a 4B model, which is why MyAgent is built around that size. That test predates
-OpenClaw's `openclaw/small` profile, the one a 4B is meant to run under, and
-has to be redone against that profile before it is quoted again.
+Naming a size is no longer unusual, as the table above shows. The test of
+December 2026 that OpenClaw and other harnesses were not usable with a 4B model
+predates `openclaw/small`, the profile a 4B is meant to run under. Redone
+against that profile, on 24 tasks with the same model, engine, window and tools,
+the sentence no longer holds: OpenClaw passes 69 of 72 turns. What the same
+test does show is where the size is won or lost. OpenClaw sends 5.2 times
+MyAgent's prompt for the same tasks; OpenJarvis, with the smallest prompt of the
+three, fails two cases for good — a file that is not there, and a question at
+the end of a long message. Details and caveats:
+[the benchmark](BENCHMARK.md).

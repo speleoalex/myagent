@@ -1,0 +1,26 @@
+{
+  "id": "many_results",
+  "level": "context",
+  "message": "Each file in the nums folder contains one integer. Write the sum of all of them to sum.txt.",
+  "files": {
+    "nums/n1.txt": "1\n",
+    "nums/n2.txt": "2\n",
+    "nums/n3.txt": "3\n",
+    "nums/n4.txt": "4\n",
+    "nums/n5.txt": "5\n",
+    "nums/n6.txt": "6\n",
+    "nums/n7.txt": "7\n",
+    "nums/n8.txt": "8\n"
+  },
+  "checks": [
+    {
+      "type": "file_equals",
+      "path": "sum.txt",
+      "text": "36",
+      "trim": true
+    }
+  ],
+  "reference": {
+    "sum.txt": "36\n"
+  }
+}

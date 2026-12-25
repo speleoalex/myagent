@@ -1,0 +1,34 @@
+{
+  "id": "find_and_copy",
+  "level": "multi-step",
+  "message": "One of the files in the data folder contains the string TARGET-7Q. Copy that whole file to out/answer.txt.",
+  "files": {
+    "data/f01.txt": "record 1\nbatch B01\nnothing to see here\n",
+    "data/f02.txt": "record 2\nbatch B02\nnothing to see here\n",
+    "data/f03.txt": "record 3\nbatch B03\nnothing to see here\n",
+    "data/f04.txt": "record 4\nbatch B04\nnothing to see here\n",
+    "data/f05.txt": "record 5\nbatch B05\nnothing to see here\n",
+    "data/f06.txt": "record 6\nbatch B06\nnothing to see here\n",
+    "data/f07.txt": "record 7\nbatch B07\nnothing to see here\nTARGET-7Q is the marker of this file\nkeep this line with the marker\n",
+    "data/f08.txt": "record 8\nbatch B08\nnothing to see here\n",
+    "data/f09.txt": "record 9\nbatch B09\nnothing to see here\n",
+    "data/f10.txt": "record 10\nbatch B10\nnothing to see here\n",
+    "data/f11.txt": "record 11\nbatch B11\nnothing to see here\n",
+    "data/f12.txt": "record 12\nbatch B12\nnothing to see here\n"
+  },
+  "checks": [
+    {
+      "type": "file_contains",
+      "path": "out/answer.txt",
+      "text": "TARGET-7Q"
+    },
+    {
+      "type": "file_contains",
+      "path": "out/answer.txt",
+      "text": "record 7"
+    }
+  ],
+  "reference": {
+    "out/answer.txt": "record 7\nbatch B07\nnothing to see here\nTARGET-7Q is the marker of this file\nkeep this line with the marker\n"
+  }
+}

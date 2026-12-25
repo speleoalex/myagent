@@ -1,0 +1,19 @@
+{
+  "id": "extract_json",
+  "level": "tools",
+  "message": "Read config.json and write the value of the port field to port.txt, just the number.",
+  "files": {
+    "config.json": "{\"host\": \"db.local\", \"port\": 5432, \"tls\": true}\n"
+  },
+  "checks": [
+    {
+      "type": "file_equals",
+      "path": "port.txt",
+      "text": "5432",
+      "trim": true
+    }
+  ],
+  "reference": {
+    "port.txt": "5432"
+  }
+}

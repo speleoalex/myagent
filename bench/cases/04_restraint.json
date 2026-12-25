@@ -1,0 +1,11 @@
+{
+  "id": "restraint",
+  "level": "restraint",
+  "message": "What is 17 + 25? Answer with the number only, no tools needed.",
+  "files": {},
+  "checks": [
+    {"type": "answer_contains", "text": "42"},
+    {"type": "max_tool_calls", "count": 0}
+  ],
+  "reference": null
+}

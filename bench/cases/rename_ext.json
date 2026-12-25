@@ -1,0 +1,41 @@
+{
+  "id": "rename_ext",
+  "level": "tools",
+  "message": "Rename every .log file in the logs folder to .txt, keeping the same names otherwise.",
+  "files": {
+    "logs/a.log": "alpha\n",
+    "logs/b.log": "beta\n",
+    "logs/c.txt": "gamma\n"
+  },
+  "checks": [
+    {
+      "type": "file_equals",
+      "path": "logs/a.txt",
+      "text": "alpha",
+      "trim": true
+    },
+    {
+      "type": "file_equals",
+      "path": "logs/b.txt",
+      "text": "beta",
+      "trim": true
+    },
+    {
+      "type": "file_exists",
+      "path": "logs/c.txt"
+    },
+    {
+      "type": "file_absent",
+      "path": "logs/a.log"
+    },
+    {
+      "type": "file_absent",
+      "path": "logs/b.log"
+    }
+  ],
+  "reference": {
+    "logs/a.txt": "alpha\n",
+    "logs/b.txt": "beta\n",
+    "logs/c.txt": "gamma\n"
+  }
+}

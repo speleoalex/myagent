@@ -495,9 +495,11 @@ if [ -z "$IN_PLACE" ]; then
         # itself — the guard above —, update.sh needs a .git that is not there,
         # tests/ is for developing this repo, the Docker files build an image
         # from the clone, jsconfig.json and types/ are what the editor checks
-        # the UI's JSDoc types with). Anchored: top level only.
+        # the UI's JSDoc types with, bench/ measures the harness against other
+        # projects and needs their checkouts). Anchored: top level only.
         printf '%s\n' '/install.sh' '/uninstall.sh' '/update.sh' '/.gitignore' '/tests' \
-            '/Dockerfile' '/docker-compose.yml' '/.dockerignore' '/jsconfig.json' '/types'
+            '/Dockerfile' '/docker-compose.yml' '/.dockerignore' '/jsconfig.json' '/types' \
+            '/bench'
         # What DOES stay: library/ (fetch.py is what the report below tells the
         # user to run), docs/, README*.md and LICENSE.
         printf '%s\n' '.venv' '__pycache__' '*.pyc' 'node_modules' '.env' \
@@ -517,6 +519,7 @@ if [ -z "$IN_PLACE" ]; then
     # Safe: the guard above guarantees INSTALL_DIR is not the checkout.
     rm -rf "$INSTALL_DIR/.venv" "$INSTALL_DIR/.playwright-mcp" "$INSTALL_DIR/.ruff_cache" \
            "$INSTALL_DIR/docs_local" "$INSTALL_DIR/.claude" "$INSTALL_DIR/tests" \
+           "$INSTALL_DIR/bench" \
            "$INSTALL_DIR/install.sh" "$INSTALL_DIR/uninstall.sh" "$INSTALL_DIR/update.sh" "$INSTALL_DIR/.gitignore" \
            "$INSTALL_DIR/setup.sh" "$INSTALL_DIR/deploy.sh" "$INSTALL_DIR/deploy-macos.sh"
 

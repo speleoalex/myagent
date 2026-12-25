@@ -1,0 +1,19 @@
+{
+  "id": "last_error",
+  "level": "multi-step",
+  "message": "In app.log, copy the last line that starts with ERROR to last_error.txt.",
+  "files": {
+    "app.log": "INFO start\nERROR disk full\nINFO retry\nERROR network down\nINFO stop\n"
+  },
+  "checks": [
+    {
+      "type": "file_equals",
+      "path": "last_error.txt",
+      "text": "ERROR network down",
+      "trim": true
+    }
+  ],
+  "reference": {
+    "last_error.txt": "ERROR network down\n"
+  }
+}

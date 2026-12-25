@@ -203,10 +203,12 @@ ready-made skills, a community. What MyAgent puts together is a tested minimum
 (a 4B model, on an 8 GB board or a 4 GB GPU), an offline path that includes the
 library and the pictures, and very little to install. Naming a size is no
 longer unusual: OpenClaw states a Qwen3.5 4B on 8 GiB, and Hermes Agent refuses
-a context below 64,000 tokens. In the author's tests of December 2026, before
-OpenClaw's `openclaw/small` profile existed, OpenClaw and other agent harnesses
-were not usable with a 4B model: MyAgent is built around that size. The
-comparison, project by project, with what MyAgent lacks:
+a context below 64,000 tokens. What is unusual is measuring it: in a benchmark
+of 24 tasks with the same Qwen3.5-4B, the same engine and the same tools,
+MyAgent passed 72 of 72 turns, OpenClaw 69 of 72 with 5.2 times its prompt, and
+OpenJarvis 66 of 72 (three repetitions per task, one laptop):
+[docs/BENCHMARK.md](docs/BENCHMARK.md). The comparison, project by project,
+with what MyAgent lacks:
 [docs/DESIGN.md](docs/DESIGN.md#next-to-similar-projects).
 
 ## Documentation
@@ -222,6 +224,7 @@ comparison, project by project, with what MyAgent lacks:
 [voice satellite](satellite/README.md)
 
 **Understanding and extending it:** [design rationale](docs/DESIGN.md) ·
+[benchmark](docs/BENCHMARK.md) ·
 [tools](docs/TOOLS.md) · [readers](docs/READERS.md) · [skills](docs/SKILLS.md) · [add-ons](docs/ADDONS.md) ·
 [plugins](docs/PLUGINS.md) · [architecture](docs/ARCHITECTURE.md)
 

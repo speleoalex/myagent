@@ -1,0 +1,10 @@
+{
+  "id": "create_file",
+  "level": "tools",
+  "message": "Create a file named note.txt in the workspace with exactly this content: hello world",
+  "files": {},
+  "checks": [
+    {"type": "file_equals", "path": "note.txt", "text": "hello world", "trim": true}
+  ],
+  "reference": {"note.txt": "hello world"}
+}

@@ -1,0 +1,17 @@
+{
+  "id": "multiline_exact",
+  "level": "form",
+  "message": "Create steps.txt with exactly these three lines:\nalpha\nbeta\ngamma",
+  "files": {},
+  "checks": [
+    {
+      "type": "file_equals",
+      "path": "steps.txt",
+      "text": "alpha\nbeta\ngamma",
+      "trim": true
+    }
+  ],
+  "reference": {
+    "steps.txt": "alpha\nbeta\ngamma\n"
+  }
+}

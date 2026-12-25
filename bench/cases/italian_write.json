@@ -1,0 +1,17 @@
+{
+  "id": "italian_write",
+  "level": "form",
+  "message": "Scrivi nel file saluto.txt la parola buongiorno.",
+  "files": {},
+  "checks": [
+    {
+      "type": "file_equals",
+      "path": "saluto.txt",
+      "text": "buongiorno",
+      "trim": true
+    }
+  ],
+  "reference": {
+    "saluto.txt": "buongiorno\n"
+  }
+}

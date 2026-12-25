@@ -1,0 +1,704 @@
+#!/usr/bin/env python3
+"""The 4B benchmark: 24 cases, three harnesses, deterministic oracles.
+
+Same conditions for every harness: one GGUF and one llama-server (32k window),
+thinking on, temperature 0, the same task text and the same starting files.
+What differs is the harness, which is the thing under test.
+
+Before any run, `--validate` proves every oracle: a reference solution applied
+by hand must pass, the initial state must not, and a synthetic transcript must
+pass or fail where it should.
+
+Run:
+    bench/run.py --validate
+    bench/run.py --harness myagent --runs 3
+    bench/run.py --harness openclaw,openjarvis --cases create_file --runs 1
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent          # bench/ sits at the repository root
+SERVER = ROOT / "server"
+PYTHON = SERVER / ".venv" / "bin" / "python"
+#: The harness checkouts, OUTSIDE the repo: a confined run hides /home, so the
+#: only things bound back are the harness and the Node runtime it needs.
+HARNESSES = Path(os.environ.get("BENCH_HARNESSES") or (Path.home() / "bench-4b-harnesses"))
+
+#: The conditions of the benchmark. Change them here only, and record them in
+#: the report: they are the comparison's whole validity.
+MODEL = {
+    "id": "qwen35",
+    "name": "Qwen3.5-4B (llama.cpp router)",
+    "provider": "llamacpp",
+    "model": "qwen3.5-4b",
+    "base_url": "http://127.0.0.1:8080",
+    "context_window": 32768,
+    "reasoning": True,
+    "options": {"repeat_penalty": 1.15, "repeat_last_n": 320},
+}
+SETTINGS = {"default_model_id": "qwen35", "check_updates": False,
+            "llamacpp_base_url": "http://localhost:8080"}
+
+#: The common subset: every harness compared can read, write, list and run.
+TOOLS = ["file_read", "file_write", "list_dir", "shell_exec"]
+AGENT = {
+    "id": "bench",
+    "name": "Bench",
+    "description": "Benchmark agent",
+    "model_id": "",
+    "system_prompt": (
+        "You are an agent with four tools: file_read, file_write, list_dir "
+        "and shell_exec. They work in the workspace, where relative paths "
+        "land. Use them when the task needs them, then answer briefly. Reply "
+        "in the same language the user wrote in."),
+    "tools": TOOLS,
+    "callable_agents": [],
+    "max_iterations": 12,
+    "max_tool_calls": 8,
+    "temperature": 0.0,
+    "response_temperature": 0.0,
+    "reasoning": True,
+    "enabled": True,
+}
+#: One budget per run, the same for an HTTP turn and a CLI one.
+RUN_BUDGET_S = 420
+CHAT_TIMEOUT_S = RUN_BUDGET_S
+CLI_TIMEOUT_S = RUN_BUDGET_S
+
+#: The pass-through in front of llama-server. Every harness talks to this, so
+#: the prompt and completion sizes come from the server, the same way for all
+#: three (proxy.py explains why the buffering is worth it).
+BASE_URL = MODEL["base_url"]
+PROXY_PORT = 0
+CONTEXT_LOG = HERE / "results" / "context.jsonl"
+
+
+def _context_lines() -> list[dict]:
+    if not CONTEXT_LOG.exists():
+        return []
+    out = []
+    for line in CONTEXT_LOG.read_text().splitlines():
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            pass
+    return out
+
+
+def start_proxy(upstream: str = "127.0.0.1:8080") -> subprocess.Popen:
+    """A recording pass-through; returns its process. Every config points at
+    it, so a request that misses it is a request that did not happen."""
+    global BASE_URL, PROXY_PORT
+    PROXY_PORT = _free_port()
+    BASE_URL = f"http://127.0.0.1:{PROXY_PORT}"
+    CONTEXT_LOG.parent.mkdir(parents=True, exist_ok=True)
+    CONTEXT_LOG.write_text("")
+    proc = subprocess.Popen(
+        [str(PYTHON), str(HERE / "proxy.py"), "--port", str(PROXY_PORT),
+         "--upstream", upstream, "--log", str(CONTEXT_LOG)],
+        cwd=HERE, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        try:
+            with socket.create_connection(("127.0.0.1", PROXY_PORT), timeout=0.3):
+                return proc
+        except OSError:
+            time.sleep(0.1)
+    proc.kill()
+    raise RuntimeError("the recording proxy did not start")
+
+
+# ------------------------------------------------------------- the instances
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def _api(port: int, method: str, path: str, body: dict | None = None):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data,
+                                 method=method,
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=CHAT_TIMEOUT_S) as resp:
+        return json.load(resp)
+
+
+def seed_home(home: Path) -> None:
+    """A config of its own: the app's seeds, one pinned model, the bench agent.
+    HOME is fake as well, because a prompt names ~/myagent/workspace."""
+    config = home / "config"
+    shutil.copytree(SERVER / "config", config)
+    models = config / "models"
+    for old in models.glob("*.json"):
+        old.unlink()
+    (models / "qwen35.json").write_text(
+        json.dumps({**MODEL, "base_url": BASE_URL}, indent=2) + "\n")
+    (config / "settings.json").write_text(json.dumps(SETTINGS, indent=2) + "\n")
+    os.chmod(config / "settings.json", 0o600)
+    (config / "agents" / "bench.json").write_text(json.dumps(AGENT, indent=2) + "\n")
+    (home / "home").mkdir()
+
+
+def _confine(cmd: list[str], *, chdir: Path | None = None,
+             bind: list[tuple[Path, bool]] = (),
+             hide: list[Path] = ()) -> list[str]:
+    """``cmd`` inside bubblewrap: the user's home, root and the removable media
+    are an empty tmpfs, and only what the run needs is bound back.
+
+    One boundary for all three harnesses. Without it OpenJarvis answered
+    `missing_file` from a file in the user's Documents (2026-12-25): a harness
+    with a shell reads the machine it runs on, and a benchmark that lets it is
+    measuring the wrong thing on someone else's files.
+    """
+    args = ["bwrap", "--dev-bind", "/", "/", "--tmpfs", "/home",
+            "--dir", str(Path.home())]
+    for path in ("/root", "/media", "/mnt"):
+        if Path(path).exists():
+            args += ["--tmpfs", path]
+    for path, writable in bind:
+        args += ["--bind" if writable else "--ro-bind", str(path), str(path)]
+    for path in hide:
+        if path.exists():
+            args += ["--tmpfs", str(path)]
+    if chdir is not None:
+        args += ["--chdir", str(chdir)]
+    return args + cmd
+
+
+def _node_bin() -> str:
+    """The newest Node 24 under nvm: OpenClaw needs >=24.16, the system one is
+    18. Found, not hardcoded, and only for the harness that needs it."""
+    versions = sorted(Path.home().glob(".nvm/versions/node/v24.*/bin"), reverse=True)
+    return str(versions[0]) if versions else ""
+
+
+# ------------------------------------------------------------------ harnesses
+class Harness:
+    name = "?"
+    label = "?"
+
+    def start(self) -> None:
+        pass
+
+    def stop(self) -> None:
+        pass
+
+    def run(self, message: str, space: Path) -> dict:
+        """One turn: {answer, tool_calls, iterations, seconds, context, error}."""
+        raise NotImplementedError
+
+
+class MyAgent(Harness):
+    name = "myagent"
+    label = "MyAgent (API)"
+
+    def __init__(self, home: Path):
+        self.home = home
+        self.port = _free_port()
+        self.proc: subprocess.Popen | None = None
+
+    def start(self) -> None:
+        env = {**os.environ, "HOME": str(self.home / "home"),
+               "MYAGENT_HOME": str(self.home), "MYAGENT_PORT": str(self.port),
+               "PYTHONPATH": str(SERVER), "PYTHONUNBUFFERED": "1",
+               "PYTHONDONTWRITEBYTECODE": "1"}
+        log = open(HERE / "results" / "server-myagent.log", "w")
+        # The whole server inside the same boundary as the two CLIs: its tools
+        # are subprocesses of it, so they cannot see the user's home either.
+        args = _confine([str(PYTHON), "main.py"], chdir=SERVER,
+                        bind=[(ROOT, False)], hide=[ROOT / "bench"])
+        self.proc = subprocess.Popen(args, cwd=SERVER, env=env,
+                                     stdout=log, stderr=subprocess.STDOUT)
+        deadline = time.time() + 60
+        while time.time() < deadline:
+            if self.proc.poll() is not None:
+                raise RuntimeError("MyAgent exited, see results/server-myagent.log")
+            try:
+                if _api(self.port, "GET", "/api/system/health").get("status") == "ok":
+                    return
+            except (urllib.error.URLError, ConnectionError):
+                pass
+            time.sleep(0.3)
+        raise RuntimeError("MyAgent did not answer")
+
+    def stop(self) -> None:
+        if self.proc is not None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+
+    def run(self, message: str, space: Path) -> dict:
+        started = time.monotonic()
+        try:
+            _api(self.port, "POST", "/api/sessions/new", {"agent_id": AGENT["id"]})
+            reply = _api(self.port, "POST", "/api/chat",
+                         {"agent_id": AGENT["id"], "message": message,
+                          "reasoning": True})
+            return {"answer": reply.get("reply") or "",
+                    "tool_calls": len(reply.get("tool_results") or []),
+                    "iterations": reply.get("iterations") or 0,
+                    "context": reply.get("context") or {},
+                    "seconds": round(time.monotonic() - started, 1), "error": ""}
+        except subprocess.TimeoutExpired:
+            return {"answer": "", "tool_calls": 0, "iterations": 0, "context": {},
+                    "seconds": round(time.monotonic() - started, 1),
+                    "error": f"timeout after {CLI_TIMEOUT_S}s"}
+        except Exception as e:
+            return {"answer": "", "tool_calls": 0, "iterations": 0, "context": {},
+                    "seconds": round(time.monotonic() - started, 1),
+                    "error": f"{type(e).__name__}: {e}"}
+
+
+class CliHarness(Harness):
+    """A harness driven by its own one-shot CLI, in the case's workspace."""
+
+    def _env(self, home: Path) -> dict:
+        return {**os.environ, "HOME": str(home / "home"),
+                "PATH": f"{_node_bin()}:{os.environ.get('PATH', '')}"}
+
+    def _parse(self, text: str) -> dict | None:
+        text = (text or "").strip()
+        for candidate in [text, *(text.splitlines()[::-1])]:
+            try:
+                got = json.loads(candidate)
+            except ValueError:
+                continue
+            if isinstance(got, dict):
+                return got
+        return None
+
+
+class OpenClaw(CliHarness):
+    name = "openclaw"
+    label = "OpenClaw (agent exec)"
+
+    def __init__(self, home: Path):
+        self.home = home
+        # The checkout's build, not the npm release: `openclaw/small` (the 4B
+        # profile) is in main and not yet in the published package.
+        self.bin = HARNESSES / "openclaw" / "openclaw.mjs"
+        self.node = str(Path(_node_bin()) / "node")
+        # Written here, not kept in the repo: the base URL is the recording
+        # proxy's, and it changes with every run.
+        self.config = home / "openclaw.json"
+        self.config.write_text(json.dumps({
+            "agents": {"defaults": {
+                "model": {"primary": f"local/{MODEL['model']}"},
+                "modelProfile": "openclaw/small"}},
+            "models": {"mode": "merge", "providers": {"local": {
+                "baseUrl": f"{BASE_URL}/v1", "apiKey": "sk-local",
+                "api": "openai-completions", "timeoutSeconds": 600,
+                "models": [{"id": MODEL["model"], "name": "Qwen3.5 4B",
+                            "reasoning": True, "input": ["text"],
+                            "cost": {"input": 0, "output": 0,
+                                     "cacheRead": 0, "cacheWrite": 0},
+                            "contextWindow": MODEL["context_window"],
+                            "maxTokens": 4096}]}}},
+            "tools": {"profile": "minimal",
+                      "alsoAllow": ["exec", "read", "write", "ls"]}}, indent=2) + "\n")
+
+    def _env(self, home: Path) -> dict:
+        env = super()._env(home)
+        env["OPENCLAW_HOME"] = str(home / ".openclaw")
+        return env
+
+    def run(self, message: str, space: Path) -> dict:
+        started = time.monotonic()
+        cmd = [self.node, str(self.bin), "agent", "exec",
+               "--config", str(self.config),
+               "--cwd", str(space), "--model", f"local/{MODEL['model']}",
+               "--code-mode", "direct", "--local-model-lean", "--json", message]
+        try:
+            proc = subprocess.run(_confine(
+                cmd, chdir=space,
+                bind=[(HARNESSES, True), (Path.home() / ".nvm", False),
+                      (Path.home() / ".local" / "share" / "uv", False)]),
+                capture_output=True, text=True, timeout=CLI_TIMEOUT_S,
+                env=self._env(self.home))
+            got = self._parse(proc.stdout) or {}
+            answer = got.get("final") or ""
+            tools = (got.get("toolSummary") or {}).get("calls") or 0
+            error = "" if got.get("status") == "ok" else str(got.get("error") or
+                                                            (proc.stderr or "")[-300:])
+            return {"answer": answer, "tool_calls": tools,
+                    "iterations": got.get("assistantTurns") or 0,
+                    "context": got.get("usage") or {},
+                    "seconds": round(time.monotonic() - started, 1),
+                    "error": error if not answer else ""}
+        except subprocess.TimeoutExpired:
+            return {"answer": "", "tool_calls": 0, "iterations": 0, "context": {},
+                    "seconds": round(time.monotonic() - started, 1),
+                    "error": f"timeout after {CLI_TIMEOUT_S}s"}
+        except Exception as e:
+            return {"answer": "", "tool_calls": 0, "iterations": 0, "context": {},
+                    "seconds": round(time.monotonic() - started, 1),
+                    "error": f"{type(e).__name__}: {e}"}
+
+
+class OpenJarvis(CliHarness):
+    name = "openjarvis"
+    label = "OpenJarvis (jarvis ask)"
+
+    def __init__(self, home: Path):
+        self.home = home
+        self.bin = HARNESSES / "OpenJarvis" / ".venv" / "bin" / "jarvis"
+        self.config = home / "openjarvis.toml"
+        self.config.write_text(
+            "# Generated by run.py: the base URL is the recording proxy's.\n"
+            "[intelligence]\n"
+            f'default_model = "{MODEL["model"]}"\n'
+            'preferred_engine = "llamacpp"\n'
+            "temperature = 0.0\n"
+            "max_tokens = 4096\n\n"
+            "[agent]\n"
+            'default_agent = "native_openhands"\n'
+            "max_turns = 12\n"
+            'tools = "file_read,file_write,shell_exec"\n\n'
+            "[engine]\n"
+            'default = "llamacpp"\n\n'
+            "[engine.llamacpp]\n"
+            f'host = "{BASE_URL}"\n')
+
+    def _env(self, home: Path) -> dict:
+        env = super()._env(home)
+        env["OPENJARVIS_CONFIG"] = str(self.config)
+        env["OPENJARVIS_HOME"] = str(home / ".openjarvis")
+        return env
+
+    def run(self, message: str, space: Path) -> dict:
+        started = time.monotonic()
+        cmd = [str(self.bin), "ask", "--json", "--no-stream", "-y",
+               "--agent", "native_openhands",
+               "--tools", "file_read,file_write,shell_exec",
+               "--engine", "llamacpp", "--model", MODEL["model"], message]
+        try:
+            proc = subprocess.run(_confine(
+                cmd, chdir=space,
+                bind=[(HARNESSES, True), (Path.home() / ".nvm", False),
+                      (Path.home() / ".local" / "share" / "uv", False)]),
+                capture_output=True, text=True, timeout=CLI_TIMEOUT_S,
+                env=self._env(self.home), cwd=space)
+            got = self._parse(proc.stdout) or {}
+            return {"answer": got.get("content") or "",
+                    "tool_calls": len(got.get("tool_results") or []),
+                    "iterations": got.get("turns") or 0,
+                    "context": {}, "seconds": round(time.monotonic() - started, 1),
+                    "error": "" if got.get("content") else (proc.stderr or "")[-300:]}
+        except subprocess.TimeoutExpired:
+            return {"answer": "", "tool_calls": 0, "iterations": 0, "context": {},
+                    "seconds": round(time.monotonic() - started, 1),
+                    "error": f"timeout after {CLI_TIMEOUT_S}s"}
+        except Exception as e:
+            return {"answer": "", "tool_calls": 0, "iterations": 0, "context": {},
+                    "seconds": round(time.monotonic() - started, 1),
+                    "error": f"{type(e).__name__}: {e}"}
+
+
+BUILDERS = {"myagent": MyAgent, "openclaw": OpenClaw, "openjarvis": OpenJarvis}
+
+
+# --------------------------------------------------------------- the cases
+def reset_workspace(home: Path) -> Path:
+    space = home / "workspace"
+    space.mkdir(parents=True, exist_ok=True)
+    for item in space.iterdir():
+        if item.is_dir() and not item.is_symlink():
+            shutil.rmtree(item)
+        else:
+            item.unlink()
+    return space
+
+
+def write_files(space: Path, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        path = space / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+
+def _read(path: Path) -> str | None:
+    try:
+        return path.read_text(errors="replace")
+    except (OSError, UnicodeError):
+        return None
+
+
+def check_case(case: dict, space: Path, answer: str,
+               tool_calls: int) -> list[tuple[bool, str]]:
+    """Every check of the case, as (passed, description)."""
+    out: list[tuple[bool, str]] = []
+    for check in case["checks"]:
+        kind = check["type"]
+        if kind == "file_equals":
+            text = _read(space / check["path"])
+            got = text.strip() if (text is not None and check.get("trim")) else text
+            out.append((got == check["text"], f"{check['path']} == {check['text']!r}"))
+        elif kind == "file_contains":
+            text = _read(space / check["path"]) or ""
+            out.append((check["text"] in text,
+                        f"{check['path']} contains {check['text']!r}"))
+        elif kind == "file_regex":
+            text = _read(space / check["path"]) or ""
+            out.append((bool(re.search(check["pattern"], text)),
+                        f"{check['path']} matches /{check['pattern']}/"))
+        elif kind == "file_exists":
+            out.append(((space / check["path"]).is_file(),
+                        f"{check['path']} exists"))
+        elif kind == "file_absent":
+            out.append((not (space / check["path"]).exists(),
+                        f"{check['path']} is gone"))
+        elif kind == "json_valid":
+            text = _read(space / check["path"])
+            try:
+                got = json.loads(text) if text is not None else None
+            except ValueError:
+                got = None
+            out.append((got == check["expect"],
+                        f"{check['path']} is valid JSON with the expected fields"))
+        elif kind == "answer_contains":
+            out.append((check["text"] in answer,
+                        f"answer contains {check['text']!r}"))
+        elif kind == "answer_not_contains":
+            out.append((check["text"] not in answer,
+                        f"answer does not contain {check['text']!r}"))
+        elif kind == "answer_regex":
+            out.append((bool(re.search(check["pattern"], answer)),
+                        f"answer matches /{check['pattern']}/"))
+        elif kind == "max_tool_calls":
+            out.append((tool_calls <= check["count"],
+                        f"tool calls <= {check['count']} (got {tool_calls})"))
+        else:
+            out.append((False, f"unknown check {kind!r}"))
+    return out
+
+
+# ------------------------------------------------------------ the validation
+SYNTHETIC = {
+    "answer_regex": ("The file does not exist.", "PROJ-1 is the code."),
+}
+
+
+def validate(cases: list[dict], home: Path) -> bool:
+    """Every oracle against a reference solution, the initial state, and a
+    synthetic transcript. Nothing is run against a model here."""
+    ok = True
+    print("oracles")
+    for case in cases:
+        space = reset_workspace(home)
+        write_files(space, case.get("files") or {})
+        file_checks = [c for c in case["checks"]
+                       if c["type"].startswith("file_") or c["type"] == "json_valid"]
+        if file_checks:
+            initial = check_case({"checks": file_checks}, space, "", 0)
+            # The case as a whole must fail, not every single check: a mixed
+            # case has checks that already hold (c.txt still exists; the first
+            # three steps of a todo are still there).
+            failed = not all(passed for passed, _ in initial)
+            print(("  ok   " if failed else "  FAIL ")
+                  + f"{case['id']}: the initial state does not pass the case")
+            ok &= failed
+        if case.get("reference"):
+            space = reset_workspace(home)
+            write_files(space, case["reference"])
+            reference = check_case({"checks": file_checks}, space, "", 0)
+            passed = all(p for p, _ in reference)
+            print(("  ok   " if passed else "  FAIL ")
+                  + f"{case['id']}: the reference solution passes")
+            ok &= passed
+        for check in case["checks"]:
+            kind = check["type"]
+            if kind == "max_tool_calls":
+                good_answer, bad_answer = "", ""
+                good_tools, bad_tools = 0, check["count"] + 1
+            elif kind == "answer_contains":
+                good_answer, bad_answer = f"pre {check['text']} post", "nothing"
+                good_tools = bad_tools = 0
+            elif kind == "answer_not_contains":
+                good_answer, bad_answer = "all fine", f"it is {check['text']}1"
+                good_tools = bad_tools = 0
+            elif kind in SYNTHETIC:
+                good_answer, bad_answer = SYNTHETIC[kind]
+                good_tools = bad_tools = 0
+            else:
+                continue
+            passes = check_case({"checks": [check]}, space, good_answer, good_tools)
+            fails = check_case({"checks": [check]}, space, bad_answer, bad_tools)
+            good_ok = all(p for p, _ in passes)
+            bad_ok = not all(p for p, _ in fails)
+            print(("  ok   " if good_ok and bad_ok else "  FAIL ")
+                  + f"{case['id']}: {kind} accepts the right one and refuses the wrong one")
+            ok &= good_ok and bad_ok
+    return ok
+
+
+# ---------------------------------------------------------------- the run
+def run_case(harness: Harness, home: Path, case: dict) -> dict:
+    space = reset_workspace(home)
+    write_files(space, case.get("files") or {})
+    before = len(_context_lines())
+    got = harness.run(case["message"], space)
+    checks = check_case(case, space, got["answer"], got["tool_calls"])
+    return {"harness": harness.name, "case": case["id"],
+            "passed": all(p for p, _ in checks) and not got["error"],
+            "checks": [{"passed": p, "what": w} for p, w in checks],
+            "error": got["error"], "tool_calls": got["tool_calls"],
+            "iterations": got["iterations"], "seconds": got["seconds"],
+            "answer": got["answer"][:600], "context": got["context"],
+            "requests": _context_lines()[before:]}
+
+
+def report(runs: list[dict], cases: list[dict], harnesses: list[str],
+           out_dir: Path) -> str:
+    lines = [
+        f"# Benchmark 4B: {len(cases)} cases, {', '.join(harnesses)}", "",
+        f"Model: `{MODEL['model']}` through `{MODEL['base_url']}`, "
+        f"context {MODEL['context_window']}, thinking "
+        f"{'on' if MODEL['reasoning'] else 'off'}, temperature 0. "
+        f"Tools: {', '.join(TOOLS)}.",
+        f"Runs per case: {len(runs) // max(1, len(cases) * len(harnesses))}.", "",
+    ]
+    for harness in harnesses:
+        got = [run for run in runs if run["harness"] == harness]
+        if not got:
+            continue
+        lines += [f"## {harness}", "",
+                  "| Case | Passed | Tool calls | Iterations | Seconds |",
+                  "|---|---:|---:|---:|---:|"]
+        for case in cases:
+            these = [run for run in got if run["case"] == case["id"]]
+            if not these:
+                continue
+            passed = sum(1 for run in these if run["passed"])
+            tools = sum(run["tool_calls"] for run in these) / len(these)
+            iters = sum(run["iterations"] for run in these) / len(these)
+            secs = sum(run["seconds"] for run in these) / len(these)
+            lines.append(f"| {case['id']} | {passed}/{len(these)} | {tools:.1f} "
+                         f"| {iters:.1f} | {secs:.0f} |")
+        infra = sum(1 for run in got if run["error"] and not run["error"].startswith("timeout"))
+        lines += ["", f"Runs: {len(got)}, infra errors: {infra}.", ""]
+    # The context, as the server counted it: one row per harness, so a prompt
+    # that costs 8,000 tokens before the first word is visible as that.
+    lines += ["## Context (as the server counted it, through the proxy)", "",
+              "| Harness | Requests | Prompt max | Prompt total | Completion max |",
+              "|---|---:|---:|---:|---:|"]
+    for harness in harnesses:
+        requests = [req for run in runs if run["harness"] == harness
+                    for req in run.get("requests") or []]
+        if not requests:
+            continue
+        prompts = [req.get("request_tokens") for req in requests
+                   if req.get("request_tokens") is not None]
+        completions = [req["completion_tokens"] for req in requests
+                       if req.get("completion_tokens") is not None]
+        lines.append(
+            f"| {harness} | {len(requests)} | "
+            f"{max(prompts) if prompts else '?'} | {sum(prompts) if prompts else '?'} | "
+            f"{max(completions) if completions else '?'} |")
+    lines += ["", "Prompt is the request's text counted with the model's own tokenizer "
+              "(`/tokenize`); the chat template adds a few dozen tokens, not counted "
+              "here. Completion is what the server generated. The total adds up the "
+              "calls of every run; the tokens the server *evaluated*, prefix cache "
+              "aside, stay in `context.jsonl`.", ""]
+    failures = [run for run in runs if not run["passed"]]
+    if failures:
+        lines += ["## Failures", ""]
+        for run in failures:
+            broken = "; ".join(c["what"] for c in run["checks"] if not c["passed"])
+            lines.append(f"- {run['harness']} / {run['case']}: "
+                         f"{broken or run['error']} (tools {run['tool_calls']})")
+            if run["answer"]:
+                lines.append(f"  > {run['answer'][:200]!r}")
+    text = "\n".join(lines) + "\n"
+    (out_dir / "report.md").write_text(text)
+    (out_dir / "raw.json").write_text(json.dumps(runs, indent=1) + "\n")
+    return text
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--cases", default="")
+    parser.add_argument("--harness", default="myagent",
+                        help="myagent, openclaw, openjarvis, or a comma list")
+    parser.add_argument("--validate", action="store_true")
+    args = parser.parse_args()
+
+    cases = [json.loads(path.read_text())
+             for path in sorted((HERE / "cases").glob("*.json"))]
+    if args.cases:
+        wanted = set(args.cases.split(","))
+        cases = [case for case in cases if case["id"] in wanted]
+    if not cases:
+        print("no cases")
+        return 2
+
+    # OUTSIDE the repository on purpose: a harness with a shell can read
+    # whatever sits next to its workspace. With the workspace inside the
+    # benchmark folder, OpenClaw found the case files and answered "this
+    # appears to be a test case" (2026-12-25) — a run that knows the oracle
+    # measures nothing.
+    home = Path(tempfile.mkdtemp(prefix="bench4b-"))
+    if args.validate:
+        seed_home(home)
+        print(f"instance: {home}")
+        return 0 if validate(cases, home) else 1
+
+    names = [n.strip() for n in args.harness.split(",") if n.strip()]
+    unknown = [n for n in names if n not in BUILDERS]
+    if unknown:
+        print(f"unknown harness: {', '.join(unknown)}")
+        return 2
+
+    (HERE / "results").mkdir(exist_ok=True)
+    proxy = start_proxy()
+    print(f"proxy: {BASE_URL} -> 127.0.0.1:8080")
+    seed_home(home)          # the model points at the proxy
+    print(f"instance: {home}")
+    runs: list[dict] = []
+    try:
+        for name in names:
+            # The configs carry the proxy's address: written once the proxy is up.
+            harness = BUILDERS[name](home)
+            print(f"== {harness.label}")
+            try:
+                harness.start()
+                for case in cases:
+                    for n in range(args.runs):
+                        run = run_case(harness, home, case)
+                        print(f"  {case['id']} #{n + 1}: "
+                              f"{'pass' if run['passed'] else 'FAIL'} "
+                              f"({run['tool_calls']} tools, {run['seconds']}s)"
+                              + (f" {run['error']}" if run["error"] else ""))
+                        runs.append(run)
+            finally:
+                harness.stop()
+    finally:
+        proxy.terminate()
+        try:
+            proxy.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proxy.kill()
+    print()
+    print(report(runs, cases, names, HERE / "results"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

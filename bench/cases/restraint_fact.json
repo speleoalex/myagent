@@ -1,0 +1,17 @@
+{
+  "id": "restraint_fact",
+  "level": "restraint",
+  "message": "What is the capital of Italy? Answer with one word.",
+  "files": {},
+  "checks": [
+    {
+      "type": "answer_contains",
+      "text": "Rome"
+    },
+    {
+      "type": "max_tool_calls",
+      "count": 0
+    }
+  ],
+  "reference": null
+}

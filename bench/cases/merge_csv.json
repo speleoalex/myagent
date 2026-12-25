@@ -1,0 +1,20 @@
+{
+  "id": "merge_csv",
+  "level": "multi-step",
+  "message": "Merge a.csv and b.csv into merged.csv with a single header line, rows sorted by the name column.",
+  "files": {
+    "a.csv": "name,qty\nb,2\n",
+    "b.csv": "name,qty\na,1\n"
+  },
+  "checks": [
+    {
+      "type": "file_equals",
+      "path": "merged.csv",
+      "text": "name,qty\na,1\nb,2",
+      "trim": true
+    }
+  ],
+  "reference": {
+    "merged.csv": "name,qty\na,1\nb,2\n"
+  }
+}

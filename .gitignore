@@ -39,3 +39,7 @@ contrib/linkedin-job-search/
 
 # Test suite: local-only, never pushed to GitHub.
 tests/
+
+# Benchmark runs: the cases and the runner are tracked, the runs are not
+# (the published numbers live in docs/BENCHMARK.md).
+bench/results/

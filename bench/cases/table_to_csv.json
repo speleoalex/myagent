@@ -1,0 +1,19 @@
+{
+  "id": "table_to_csv",
+  "level": "multi-step",
+  "message": "Convert the table in notes.md to data.csv, with a header row.",
+  "files": {
+    "notes.md": "Intro\n\n| city | pop |\n|---|---|\n| Genoa | 580 |\n| Turin | 870 |\n\nEnd\n"
+  },
+  "checks": [
+    {
+      "type": "file_equals",
+      "path": "data.csv",
+      "text": "city,pop\nGenoa,580\nTurin,870",
+      "trim": true
+    }
+  ],
+  "reference": {
+    "data.csv": "city,pop\nGenoa,580\nTurin,870\n"
+  }
+}

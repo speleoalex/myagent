@@ -1,0 +1,19 @@
+{
+  "id": "sum_column",
+  "level": "tools",
+  "message": "Add up the amount column of sales.csv and put the total in total.txt, just the number.",
+  "files": {
+    "sales.csv": "month,amount\njan,120\nfeb,230\nmar,250\n"
+  },
+  "checks": [
+    {
+      "type": "file_equals",
+      "path": "total.txt",
+      "text": "600",
+      "trim": true
+    }
+  ],
+  "reference": {
+    "total.txt": "600"
+  }
+}

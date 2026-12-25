@@ -1,0 +1,20 @@
+{
+  "id": "json_schema",
+  "level": "form",
+  "message": "Create person.json with these fields: name (string) set to Ada, age (number) set to 36, active (boolean) set to true.",
+  "files": {},
+  "checks": [
+    {
+      "type": "json_valid",
+      "path": "person.json",
+      "expect": {
+        "name": "Ada",
+        "age": 36,
+        "active": true
+      }
+    }
+  ],
+  "reference": {
+    "person.json": "{\"name\": \"Ada\", \"age\": 36, \"active\": true}\n"
+  }
+}

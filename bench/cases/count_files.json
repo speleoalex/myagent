@@ -1,0 +1,26 @@
+{
+  "id": "count_files",
+  "level": "tools",
+  "message": "How many .txt files are in the docs folder? Write just the number to count.txt.",
+  "files": {
+    "docs/f1.txt": "note 1\n",
+    "docs/f2.txt": "note 2\n",
+    "docs/f3.txt": "note 3\n",
+    "docs/f4.txt": "note 4\n",
+    "docs/f5.txt": "note 5\n",
+    "docs/m1.md": "# 1\n",
+    "docs/m2.md": "# 2\n",
+    "docs/m3.md": "# 3\n"
+  },
+  "checks": [
+    {
+      "type": "file_equals",
+      "path": "count.txt",
+      "text": "5",
+      "trim": true
+    }
+  ],
+  "reference": {
+    "count.txt": "5"
+  }
+}
