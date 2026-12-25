@@ -290,8 +290,11 @@ again turned by a quarter, because a page scanned sideways reads as noise. The w
 `~/myagent/cache/pictures`, one file per picture, mode 0600, holding the text
 of the picture as the OCR read it; with them the boxes are redrawn in a few
 hundredths of a second a call. A picture looked at in the Try box is not
-cached: it is read once and nothing of it is written. Placeholder numbers are
-not cached: they belong to one payload and change with it.
+cached: it is read once and nothing of it is written. Neither is one sent in a
+[temporary chat](#temporary-chat), which leaves nothing on disk: its
+pictures are read at every call, and the text read in them is never written.
+Placeholder numbers are not cached: they belong to one payload and change with
+it.
 
 How much it covers was measured on three browser screenshots: of 31 values the
 OCR could read before masking, none is readable after. The gap is in what it
@@ -364,6 +367,9 @@ While it is open:
 - the files you attach and the files shown in it go into their own folders,
   `workspace/_attachments/tmp-<id>/` and `workspace/_resources/tmp-<id>/`,
   and the browser is told not to cache them;
+- the text the OCR reads in its [pictures](#pictures) is not kept in
+  `cache/pictures`: they are read at every call, and nothing of the reading is
+  written;
 - background jobs started from it belong to it.
 
 It ends with *New chat*, *Close and delete*, or by opening another chat from

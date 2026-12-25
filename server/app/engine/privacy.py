@@ -400,9 +400,14 @@ async def mask_call(model_config, messages: list[dict], tools: list[dict] | None
     # Two pictures at a time: each already runs its two thresholds together,
     # and tesseract is a process per pass. Reading ten at once would take the
     # machine for nothing: the next chunk starts as soon as one is done.
+    # A temporary chat leaves nothing on disk, and what the OCR read in its
+    # pictures is the most private thing it carries: not stored, so not left
+    # in cache/pictures after the chat is gone. A reading already there is
+    # still used — it wrote nothing.
+    keep = not temporary()
     readings: list = []
     for start in range(0, len(urls), 2):
-        readings += await asyncio.gather(*(picture_privacy.read(url)
+        readings += await asyncio.gather(*(picture_privacy.read(url, store=keep)
                                            for url in urls[start:start + 2]))
     said = [reading.text for reading in readings if reading is not None and reading.text]
     detected, fresh, degraded = await _detect(settings, messages, said)
