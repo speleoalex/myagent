@@ -584,6 +584,27 @@ def run_case(harness: Harness, home: Path, case: dict) -> dict:
             "requests": _context_lines()[before:]}
 
 
+def sampling_text() -> str:
+    """The sampling the server applies to a request that carries none, read
+    from the server rather than restated from a constant: a run pinned at 1.00
+    and one pinned at 1.15 must not print the same sentence."""
+    try:
+        with urllib.request.urlopen(f"{MODEL['base_url']}/props", timeout=5) as answer:
+            params = ((json.load(answer).get("default_generation_settings") or {})
+                      .get("params") or {})
+        if params.get("temperature") is not None:
+            return (f"Sampling: pinned at the server (`temperature` "
+                    f"{params['temperature']}, `repeat_penalty` "
+                    f"{params['repeat_penalty']}, `repeat_last_n` "
+                    f"{params['repeat_last_n']}). A harness that omits a value "
+                    "takes the server's; the server's own defaults are 0.80, "
+                    "1.00, 64, so a run without a pin is not the same conditions.")
+    except (OSError, ValueError, KeyError):
+        pass
+    return ("Sampling: the server did not answer `/props`; this run was started "
+            f"with `{' '.join(SERVER_SAMPLING)}`.")
+
+
 def report(runs: list[dict], cases: list[dict], harnesses: list[str],
            out_dir: Path) -> str:
     lines = [
@@ -592,10 +613,7 @@ def report(runs: list[dict], cases: list[dict], harnesses: list[str],
         f"context {MODEL['context_window']}, thinking "
         f"{'on' if MODEL['reasoning'] else 'off'}. "
         f"Tools: {', '.join(TOOLS)}.",
-        f"Sampling: pinned at the server (`{' '.join(SERVER_SAMPLING)}`). A "
-        "harness that omits a value takes the server's, and the server's "
-        "defaults are 0.80, 1.00, 64: a run whose report has no such pin is not "
-        "the same conditions.",
+        sampling_text(),
         f"Runs per case: {len(runs) // max(1, len(cases) * len(harnesses))}.", "",
     ]
     for harness in harnesses:
