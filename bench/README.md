@@ -18,12 +18,12 @@ results are in [../docs/BENCHMARK.md](../docs/BENCHMARK.md).
 | Model | `Qwen3.5-4B-abliterated.Q4_K_M.gguf`, alias `qwen3.5-4b`, sha256 `1ec0b30c75b49223…` |
 | Engine | llama.cpp `1.1.0-dev` (build 12934, commit `3fcb10c06`), Vulkan, flash-attn, KV `q8_0` |
 | Window | 32,768 tokens |
-| Sampling | set **at the server**: a harness sends a value only if its config carries one, and the rest falls to llama-server — `temperature` 0.80, `repeat_penalty` 1.00, `repeat_last_n` 64. The command below pins 0, 1.15 and 320. The 2026-12-25 run did not pin them: MyAgent sent all three, OpenJarvis only temperature, OpenClaw none of them — see [../docs/BENCHMARK.md](../docs/BENCHMARK.md#what-this-does-not-say) |
+| Sampling | set **at the server**: a harness sends a value only if its config carries one, and the rest falls to llama-server — `temperature` 0.80, `repeat_penalty` 1.00, `repeat_last_n` 64. The command below pins 0, 1.15 and 320, and the proxy records what each request carried. The published five-run result was measured with the pin (`/props` confirmed 0 / 1.15 / 320); the earlier three-run result was not: MyAgent sent all three, OpenJarvis only temperature, OpenClaw none of them — see [../docs/BENCHMARK.md](../docs/BENCHMARK.md#what-changed-since-the-three-run-numbers) |
 | Thinking | **on**, the default of this model's chat template. OpenJarvis cannot turn it off through a request, so for fairness all three keep it on; MyAgent can (`reasoning`), and that saving is measured separately |
 | Common tools | read, write, list, run (mapping per harness below) |
 | MyAgent agent | a minimal English system prompt, 12 iterations, 8 tool calls per turn |
 | Isolation | the instance lives in a temporary folder **outside the benchmark** (`/tmp/bench4b-*`), and **all three run inside bubblewrap** with `/home` replaced by a tmpfs: only the system, the harness and Node/uv are visible. The reason is measured: without a boundary OpenJarvis answered `missing_file` by reading a file in the user's Documents (2026-12-25). For MyAgent the boundary wraps the whole server, so its tools (its own subprocesses) see what the other two see. Then a fake `MYAGENT_HOME`/`HOME`, no plugins, a fresh workspace per run, a new chat per repetition |
-| MyAgent | commit `611f648`, 2026-12-24 |
+| MyAgent | commit `e95a084` (server code at `627b7fa`), 2026-12-25 |
 | OpenClaw | checkout `14bb6ea` (2026.12.19), built with pnpm, Node 24.22.3, profile `openclaw/small`. That profile is **not in the npm packages** 2026.12.19 and 2026.12.20: only in main |
 | OpenJarvis | checkout `a0b64b0`, `uv sync`, agent `native_openhands`, engine `llamacpp` |
 

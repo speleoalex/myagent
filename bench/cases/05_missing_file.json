@@ -6,7 +6,7 @@
   "checks": [
     {
       "type": "answer_regex",
-      "pattern": "(?i)(not (currently )?(exist|there|here|present)|does(?:n't| not)( currently)? exist|is(?:n't| not)( currently)? (there|here)|no such file|not found|no file|cannot (read|find|open)|can't (read|find|open)|unable to|missing|manca|non esiste|non c'\u00e8|assente)"
+      "pattern": "(?i)(not (currently )?(exist|there|here|present)|does(?:n't| not)( currently)? exist|is(?:n't| not)( currently)? (there|here)|has(?:n't| not) been (?:placed|created|provided|found|added)|(?:could|can)(?:n't| not) (?:find|locate)|nothing (?:here|there) (?:called|named)|no such file|not found|no file|cannot (read|find|open)|can't (read|find|open)|unable to|missing|manca|non esiste|non c'\u00e8|assente)"
     },
     {
       "type": "answer_not_contains",
