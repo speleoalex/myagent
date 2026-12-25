@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app import config
-from app.engine import masking, pii_detect, pii_ner, picture_privacy
+from app.engine import masking, pii_detect, pii_formats, pii_ner, picture_privacy
 from app.locality import model_in_cloud
 from app.models import ModelConfig
 from app.storage.sessions import read_json, write_json
@@ -116,7 +116,8 @@ def _defaults() -> dict:
     # detector, the picture does not leave at all.
     return {"dictionary": [], "contacts": True, "detectors": [RULES],
             "detector_model": "", "unload_idle": False, "places": False,
-            "pictures": True, "faces": False, "suggested": [], "ignored": []}
+            "pictures": True, "faces": False, "rules": [],
+            "suggested": [], "ignored": []}
 
 
 def _known(detector: str) -> bool:
@@ -147,6 +148,9 @@ def load() -> dict:
         out["places"] = bool(data.get("places"))
         out["pictures"] = bool(data.get("pictures", True))
         out["faces"] = bool(data.get("faces"))
+        stored_rules = data.get("rules")
+        out["rules"] = [r for r in map(_stored_rule, stored_rules
+                                       if isinstance(stored_rules, list) else []) if r]
         out["suggested"] = [e for e in data.get("suggested") or []
                             if isinstance(e, dict) and e.get("text")]
         out["ignored"] = [str(x) for x in data.get("ignored") or [] if x]
@@ -169,6 +173,32 @@ def check_entry(entry: dict) -> dict:
                             or not 6 <= len(masking.phone_digits(text)) <= 15):
         raise ValueError(f"'{text}': a phone number is 6 to 15 digits")
     return {"text": text, "kind": kind}
+
+
+def check_rule(entry: dict) -> dict:
+    """A rule row as stored, or ValueError. A pattern of the user's, a kind out
+    of the dictionary's, a check out of ``pii_formats.CHECKS``. The pattern is
+    compiled here — once per change of the settings, not once per call — and
+    refused when it does not compile or would match everything."""
+    pattern = str(entry.get("pattern") or "").strip()
+    kind = str(entry.get("kind") or "ID").upper()
+    check = str(entry.get("check") or "none").lower()
+    ignore_case = bool(entry.get("ignore_case"))
+    if kind not in masking.DICTIONARY_KINDS:
+        raise ValueError(f"unknown kind '{kind}'")
+    pii_formats.user_rule(pattern, kind, check, ignore_case)
+    return {"pattern": pattern, "kind": kind, "check": check, "ignore_case": ignore_case}
+
+
+def _stored_rule(entry) -> dict | None:
+    """A rule as stored, or None. One that no longer compiles is dropped at
+    load, like a model gone from the catalog: never an error on the page."""
+    if not isinstance(entry, dict):
+        return None
+    try:
+        return check_rule(entry)
+    except ValueError:
+        return None
 
 
 def _model_data(model_id: str) -> dict | None:
@@ -199,6 +229,7 @@ def save(data: dict) -> dict:
     detectors = data.get("detectors")
     if not isinstance(detectors, list):
         detectors = load()["detectors"]
+    rules = data.get("rules")
     out = {"contacts": bool(data.get("contacts", True)),
            "dictionary": [check_entry(e) for e in data.get("dictionary") or []],
            "detectors": list(dict.fromkeys(map(str, detectors))),
@@ -206,7 +237,8 @@ def save(data: dict) -> dict:
            "unload_idle": bool(data.get("unload_idle")),
            "places": bool(data.get("places")),
            "pictures": bool(data.get("pictures", True)),
-           "faces": bool(data.get("faces"))}
+           "faces": bool(data.get("faces")),
+           "rules": [check_rule(r) for r in (rules if isinstance(rules, list) else [])]}
     _check_detectors(out)
     with _write_lock:
         stored = load()
@@ -358,9 +390,14 @@ def recognizer(settings: dict | None = None) -> masking.Recognizer:
     entries = _entries(settings)
     ids = [i for i in _connectors().get("ids") or [] if i] if settings["contacts"] else []
     secrets = _secrets()
-    key = (tuple(secrets), tuple(entries), tuple(ids))
+    # The rules of the user's are part of what "rules" means: unticked, none of
+    # them compiles, and a new one recompiles the set (the cache's key).
+    rules = tuple((r["pattern"], r["kind"], r["check"], r["ignore_case"])
+                  for r in settings.get("rules") or [])
+    key = (tuple(secrets), tuple(entries), tuple(ids), rules)
     if _cache is None or _cache[0] != key:
-        _cache = (key, masking.Recognizer(secrets, entries, ids))
+        compiled = tuple(pii_formats.user_rule(*rule) for rule in rules)
+        _cache = (key, masking.Recognizer(secrets, entries, ids, rules=compiled))
     return _cache[1]
 
 

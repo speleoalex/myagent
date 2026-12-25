@@ -12,13 +12,16 @@ import asyncio
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from app.engine import masking, pii_detect, pii_ner, privacy
+from app.engine import masking, pii_detect, pii_formats, pii_ner, privacy
 
 router = APIRouter()
 
 
 class PrivacySettings(BaseModel):
     dictionary: list[dict] = []
+    #: The rules of the user's: a pattern, the kind of placeholder it earns and
+    #: the check that tells a value from a look-alike (pii_formats.user_rule).
+    rules: list[dict] = []
     contacts: bool = True
     detectors: list[str] = ["rules"]
     detector_model: str = ""
@@ -43,10 +46,11 @@ class SuggestionRequest(BaseModel):
 
 
 def _out(settings: dict) -> dict:
-    """The settings, with what the page needs to offer them: the kinds, the
-    in-process models with their downloads, whether their packages are
-    there, and the detectors' last problem."""
+    """The settings, with what the page needs to offer them: the kinds and the
+    checks a rule may name, the in-process models with their downloads, whether
+    their packages are there, and the detectors' last problem."""
     return {**settings, "kinds": list(masking.DICTIONARY_KINDS),
+            "checks": list(pii_formats.CHECKS),
             "ner_models": pii_ner.catalog(), "ner_packages": pii_ner.packages_ok(),
             "problem": pii_detect.problem()}
 

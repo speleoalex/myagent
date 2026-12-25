@@ -12,11 +12,11 @@ A rule is a row of :data:`RULES` or :data:`SECRETS`: a pattern that finds
 candidates, and a check that keeps a candidate and says which part of it is
 the value. Adding a shape is a row plus its regex, and a check only when the
 shape alone would take a look-alike (``[A-Z]{2}\\d{11}`` is also half a
-sentence); the row costs what the shape costs, not a loop of its own. Two
-rules are not rows because they need more than a match: the number under a
-bare field label (it needs the card's name in the heading above, and what the
-rows already found) and the dictionary, which is not here but in
-app.engine.masking.
+sentence); the row costs what the shape costs, not a loop of its own. A rule of
+the user's is a row too (:func:`user_rule`), with its pattern and a check named
+out of :data:`CHECKS`: the settings file carries data, never code. The
+dictionary is not here but in app.engine.masking, because its values are
+literal and compared, not matched.
 """
 from __future__ import annotations
 
@@ -155,31 +155,6 @@ def _document_shaped(value: str) -> bool:
     digits = sum(c.isdigit() for c in value)
     letters = sum(c.isalpha() for c in value)
     return len(value) >= 7 and digits > 0 and (letters >= 2 or digits == len(value))
-
-
-def _field_spans(text: str, covered=()) -> list[tuple[int, int, str, int]]:
-    """The number under a bare FIELD label, with the document's own name close
-    by (see _FIELD). ``covered`` are the spans found already: one of them may
-    cover the value (the label form, a phone, an IBAN)."""
-    out = []
-    for m in _FIELD.finditer(text):
-        start, end = m.start("value"), m.end("value")
-        if not _document_shaped(m.group("value")):
-            continue
-        window = text[max(0, start - _DOCUMENT_WINDOW):min(len(text), end + 60)]
-        if not _DOCUMENT_NAME.search(window):
-            continue
-        if any(not (end <= s or start >= e) for s, e, _k, _ in covered):
-            continue
-        out.append((start, end, "ID", 1))
-    return out
-
-
-def field_document_numbers(text: str) -> list[str]:
-    """The values :func:`spans` finds under a bare field label. For a reader
-    that scans one line at a time — a picture, where the document's name is the
-    heading above the field — the context has to be the whole page."""
-    return [text[start:end] for start, end, _kind, _rank in _field_spans(text)]
 
 
 def _iban_ok(text: str) -> bool:
@@ -374,6 +349,61 @@ def _password_argument(_text: str, m: re.Match):
     return _password_span(m, 1, True, True)
 
 
+def _field_span(text: str, m: re.Match):
+    """The number under a bare field label: shaped like one, with the
+    document's own name close by, which is the heading above the field and not
+    on the line the other rows read."""
+    start, end = m.start("value"), m.end("value")
+    if not _document_shaped(m.group("value")):
+        return None
+    window = text[max(0, start - _DOCUMENT_WINDOW):min(len(text), end + 60)]
+    return (start, end) if _DOCUMENT_NAME.search(window) else None
+
+
+# The checks a rule of the user's may name. A name and not a function, because
+# what the settings file holds is data: a file cannot carry code. Each one
+# decides on the match as it is, except the numeric ones (luhn, vat), which read
+# its digits: a pattern of the user's may carry a prefix of its own.
+def _has_digit(_text: str, m: re.Match):
+    return m.span() if any(c.isdigit() for c in m.group()) else None
+
+
+def _luhn_value(_text: str, m: re.Match):
+    digits = re.sub(r"\D", "", m.group())
+    return m.span() if digits.isascii() and digits.isdigit() and _luhn_ok(digits) else None
+
+
+def _mod97_value(_text: str, m: re.Match):
+    try:
+        return m.span() if _iban_ok(m.group()) else None
+    except ValueError:                     # a symbol where an IBAN has none
+        return None
+
+
+def _taxcode_value(_text: str, m: re.Match):
+    value = m.group()
+    if len(value) != 16 or not value.isascii() or not value.isalnum():
+        return None
+    return m.span() if _taxcode_ok(value) else None
+
+
+def _vat_value(_text: str, m: re.Match):
+    value = re.sub(r"\D", "", m.group())
+    return m.span() if len(value) == 11 and _vat_ok(value) else None
+
+
+CHECKS: dict[str, Callable] = {"none": _whole, "digits": _has_digit, "luhn": _luhn_value,
+                               "mod97": _mod97_value, "taxcode": _taxcode_value,
+                               "vat": _vat_value}
+
+#: A pattern longer than this is a program, not a rule. One that matches more
+#: than MAX_MATCHES times in a text is broader than a rule of this kind should
+#: be: what it would cover is a wall of placeholders the model cannot read, and
+#: ``select`` would pay for every pair of them.
+MAX_PATTERN = 500
+MAX_MATCHES = 200
+
+
 @dataclass(frozen=True)
 class Rule:
     """One row: what to look for, and how to tell a value from a look-alike.
@@ -384,13 +414,49 @@ class Rule:
     is the proof (a mail has no check digit to verify).
 
     ``guard`` is a cheaper pattern answered first: a rule whose word is absent
-    costs one search instead of a scan of the whole text."""
+    costs one search instead of a scan of the whole text.
+
+    ``only_uncovered``: a row that must not cover what a row before it already
+    found — "NUMERO 4111111111111111" is one value, whichever row earned it.
+    ``limit``: how many matches of this row one text may yield (0: as many as it
+    has). It is what stops a rule of the user's at MAX_MATCHES."""
     kind: str
     rank: int
     pattern: re.Pattern
     check: Callable[[str, re.Match], tuple[int, int] | None] | None = None
     guard: re.Pattern | None = None
+    only_uncovered: bool = False
+    limit: int = 0
 
+
+def user_rule(pattern: str, kind: str, check: str = "none",
+              ignore_case: bool = False) -> Rule:
+    """A rule the user wrote in the settings, as a row, or ValueError.
+
+    Its pattern is compiled here, so once per change of the settings and not
+    once per call, and refused when it would do harm: one that does not compile,
+    one that matches the empty string (it would cover every character of the
+    payload), one longer than MAX_PATTERN. The check is a name out of CHECKS:
+    what the settings carry is data, never code."""
+    if not pattern:
+        raise ValueError("a rule needs a pattern")
+    if len(pattern) > MAX_PATTERN:
+        raise ValueError(f"a pattern longer than {MAX_PATTERN} characters is not a rule")
+    if check not in CHECKS:
+        raise ValueError(f"unknown check '{check}'")
+    try:
+        compiled = re.compile(pattern, re.IGNORECASE if ignore_case else 0)
+    except re.error as e:
+        raise ValueError(f"the pattern does not compile: {e}") from e
+    if compiled.search(""):
+        raise ValueError("the pattern matches an empty string: it would cover everything")
+    return Rule(kind, 1, compiled, CHECKS[check], limit=MAX_MATCHES)
+
+
+#: The number under a field label, with a row of its own because it must not
+#: re-cover what another row already found, and because the name that vouches
+#: for it may sit on the line above.
+_FIELD_NUMBER = Rule("ID", 1, _FIELD, _field_span, only_uncovered=True)
 
 #: The shapes, in the order they are scanned. A new one is a row here plus its
 #: regex, and a check only when the shape alone would take a look-alike:
@@ -406,6 +472,7 @@ RULES: tuple[Rule, ...] = (
     Rule("PHONE", 1, _PHONE, _phone_span),
     Rule("GPS", 1, _GPS, _gps_span),
     Rule("ID", 1, _DOCUMENT, _document_span),
+    _FIELD_NUMBER,
 )
 
 #: The passwords written under their label: two patterns with one answer, and
@@ -419,17 +486,27 @@ SECRETS: tuple[Rule, ...] = (
 
 
 def _matched(text: str, rules: tuple[Rule, ...]) -> list[tuple[int, int, str, int]]:
-    """The rows applied to ``text``. Every candidate comes back, overlaps
+    """The rows applied to ``text``, in order, each seeing what the rows before
+    it found (``only_uncovered``). Every candidate comes back, overlaps
     included: resolving them is ``masking.select``'s job."""
     out: list[tuple[int, int, str, int]] = []
     for rule in rules:
         if rule.guard is not None and not rule.guard.search(text):
             continue
         check = rule.check or _whole
+        kept = 0
         for m in rule.pattern.finditer(text):
             span = check(text, m)
-            if span is not None and span[1] > span[0]:
-                out.append((span[0], span[1], rule.kind, rule.rank))
+            if span is None or span[1] <= span[0]:
+                continue
+            start, end = span
+            if rule.only_uncovered and any(start < other[1] and other[0] < end
+                                           for other in out):
+                continue
+            out.append((start, end, rule.kind, rule.rank))
+            kept += 1
+            if rule.limit and kept >= rule.limit:
+                break
     return out
 
 
@@ -438,10 +515,16 @@ def passwords(text: str) -> list[str]:
     return [text[span[0]:span[1]] for span in _matched(text, SECRETS)]
 
 
-def spans(text: str) -> list[tuple[int, int, str, int]]:
+def field_document_numbers(text: str) -> list[str]:
+    """The values :func:`spans` finds under a bare field label. For a reader
+    that scans one line at a time — a picture, where the document's name is the
+    heading above the field — the context has to be the whole page."""
+    return [text[span[0]:span[1]] for span in _matched(text, (_FIELD_NUMBER,))]
+
+
+def spans(text: str, user: tuple[Rule, ...] = ()) -> list[tuple[int, int, str, int]]:
     """Every match in ``text``, as ``(start, end, kind, rank)`` for
-    ``masking.select``. The field rule is not a row: it needs the whole page
-    (the card's name is the heading above the field) and what the rows already
-    found, so it runs last."""
-    out = _matched(text, SECRETS) + _matched(text, RULES)
-    return out + _field_spans(text, out)
+    ``masking.select``. ``user``: the rules written in the settings
+    (app.engine.privacy builds them with :func:`user_rule`), which run last and
+    so see what the rows above found."""
+    return _matched(text, SECRETS + RULES + tuple(user))
