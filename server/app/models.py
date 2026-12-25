@@ -228,7 +228,11 @@ class McpServer(BaseModel):
         """The effective connect/handshake/list wait, floored at 5s. Used by
         both the manager and the client — one clamp, not six copies."""
         return max(5.0, float(self.connect_timeout or 20))
-    max_output: int = 10000    # same semantics as tool.json max_output
+    # Characters of a result that may reach the model. 0 (the default) means
+    # "as much as this turn's context allows": the same share of the free room
+    # the file tools get (RESULT_SHARE, engine/turn/tool_round.py). A positive
+    # value is an explicit cap, for a server whose output the user wants short.
+    max_output: int = 0
     max_tools: int = 32        # guard against flooding a small model's context
     tools_ttl: int = 300       # discovery cache TTL (seconds)
     # gating: which of the server's tools are exposed (empty allow = all)

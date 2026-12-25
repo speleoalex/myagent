@@ -631,6 +631,7 @@ I18n.translations.fr = {
     'mcp.maxOutput': 'Sortie max',
     'mcp.maxTools': 'Outils max',
     'mcp.toolsTtl': 'Cache (s)',
+    'mcp.limitsHint': '« Sortie maximale » à 0 signifie automatique : une part de la place restante dans le contexte du modèle, la même que reçoit la lecture d\'un fichier. Une valeur positive plafonne ce serveur.',
     'mcp.allowTools': 'Outils autorisés',
     'mcp.allowHint': 'Séparés par des virgules, avec les noms que le serveur expose. Vide = tous. Mieux vaut restreindre : chaque description d\'outil finit dans le prompt.',
     'mcp.denyTools': 'Outils exclus',

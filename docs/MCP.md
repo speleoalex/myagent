@@ -95,6 +95,11 @@ silently lose those grants.
 - Tokens in `env`/`headers` are stored under `~/myagent/config/mcp/` with
   `0600` permissions; the form shows them, the bearer covered until its eye is
   pressed.
+- *Maximum output* is in characters. 0, the default, means automatic: a share
+  of the room left in the model's context, the same share a file read gets, so
+  a search result fits a large window and does not eat a third of a small one.
+  A positive value is a cap for that server, for when you want its answers
+  short whatever the model.
 - A tool result that is JSON of a listing (a list of records, or a list inside
   an object with a cursor or a count) reaches the model as `key: value`
   records, with nested objects indented under their field: about a third fewer

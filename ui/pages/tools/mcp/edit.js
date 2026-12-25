@@ -16,11 +16,11 @@ const NEW_SERVER = {
     auth: 'none',
     client_id: '', client_secret: '', authorization_endpoint: '', token_endpoint: '',
     revocation_endpoint: '', scopes: '', authorize_params: '', token_auth_method: '',
-    connect_timeout: 20, timeout: 60, max_output: 10000, max_tools: 32, tools_ttl: 300, allow_tools: [], deny_tools: [],
+    connect_timeout: 20, timeout: 60, max_output: 0, max_tools: 32, tools_ttl: 300, allow_tools: [], deny_tools: [],
 };
 const LIMITS = [
     ['connect_timeout', 'mcp.connectTimeout', 5, 300], ['timeout', 'mcp.timeout', 1, 600],
-    ['max_output', 'mcp.maxOutput', 500, 200000], ['max_tools', 'mcp.maxTools', 1, 200], ['tools_ttl', 'mcp.toolsTtl', 5, 86400],
+    ['max_output', 'mcp.maxOutput', 0, 200000], ['max_tools', 'mcp.maxTools', 1, 200], ['tools_ttl', 'mcp.toolsTtl', 5, 86400],
 ];
 // The OAuth fields the form edits as flat text; the server stores them under
 // `oauth`. One list, used by toForm, fromForm and the "changed" count.
@@ -310,6 +310,7 @@ function McpEdit({ args, query }) {
                        onChange=${e => set({ [key]: parseInt(e.target.value, 10) || NEW_SERVER[key] })} />
             <//>`)}
         </div>
+        <div class="form-text mt-n2 mb-3">${i18n('mcp.limitsHint')}</div>
         <${Field} label=${i18n('mcp.allowTools')} hint=${i18n('mcp.allowHint')}>${text('allow_tools', { class: 'form-control font-monospace' })}<//>
         <${Field} label=${i18n('mcp.denyTools')} hint=${i18n('mcp.denyHint')}>${text('deny_tools', { class: 'form-control font-monospace' })}<//>`;
 

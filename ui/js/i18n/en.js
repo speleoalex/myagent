@@ -630,6 +630,7 @@ I18n.translations.en = {
     'mcp.maxOutput': 'Max output',
     'mcp.maxTools': 'Max tools',
     'mcp.toolsTtl': 'Cache (s)',
+    'mcp.limitsHint': 'Maximum output at 0 means automatic: a share of the room left in the model\'s context, the same share a file read gets. A positive value caps this server.',
     'mcp.allowTools': 'Allowed tools',
     'mcp.allowHint': 'Comma separated, using the names the server exposes. Empty = all. Worth restricting: every tool description ends up in the prompt.',
     'mcp.denyTools': 'Excluded tools',

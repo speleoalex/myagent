@@ -711,7 +711,10 @@ tools alongside the folders. One JSON file per server under
   carry headers, body and parts. It is used only when it is shorter; a
   standalone nested document is merely compacted (still valid JSON, so a
   payload the model has to pass on survives); text that is not JSON is
-  untouched.
+  untouched. How much of a result may reach the model is not a constant: the
+  turn hands each call the same share of its free room the file tools read from
+  `MYAGENT_RESULT_CHARS` (`result_budget` in `app/mcp/manager.py`), and a
+  server's own *Maximum output* caps it when it is set.
 - **Teardown**: stdio servers are child processes, so `server/main.py` has a
   FastAPI `lifespan` whose shutdown closes every connection (bounded by
   `MYAGENT_MCP_SHUTDOWN_TIMEOUT`, default 10s).

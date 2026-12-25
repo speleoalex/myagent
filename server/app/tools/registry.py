@@ -901,7 +901,10 @@ class ToolRegistry:
         if meta.get("mcp"):
             if self.mcp_manager is None:
                 return "ERROR: MCP support is not initialized"
-            return await self.mcp_manager.call(meta, arguments)
+            # Only the turn's room crosses over: how much of this result may
+            # take space is a fact about the model in use, not about the server.
+            return await self.mcp_manager.call(meta, arguments,
+                                               budget=int(extra.get("max_output") or 0))
 
         # Internal tool (e.g. call_agent). Pass only the kwargs the handler
         # accepts — never retry on TypeError: a handler with side effects

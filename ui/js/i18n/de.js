@@ -631,6 +631,7 @@ I18n.translations.de = {
     'mcp.maxOutput': 'Max. Ausgabe',
     'mcp.maxTools': 'Max. Werkzeuge',
     'mcp.toolsTtl': 'Cache (s)',
+    'mcp.limitsHint': '„Maximale Ausgabe“ 0 bedeutet automatisch: ein Anteil des freien Platzes im Kontext des Modells, derselbe, den das Lesen einer Datei bekommt. Ein positiver Wert begrenzt diesen Server.',
     'mcp.allowTools': 'Erlaubte Werkzeuge',
     'mcp.allowHint': 'Durch Komma getrennt, mit den Namen, die der Server anbietet. Leer = alle. Einschränken lohnt sich: Jede Werkzeugbeschreibung landet im Prompt.',
     'mcp.denyTools': 'Ausgeschlossene Werkzeuge',

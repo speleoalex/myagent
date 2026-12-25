@@ -234,7 +234,10 @@ class ToolRound:
                 return failed
             if func_name in self._device_of:
                 return await self._device_of[func_name].call(func_name, func_args)
-            return await self.tool_registry.execute(func_name, func_args, executor=self)
+            # The same share the file tools read from MYAGENT_RESULT_CHARS: an
+            # MCP result is sized by the model's context, not by a constant.
+            return await self.tool_registry.execute(func_name, func_args, executor=self,
+                                                    max_output=self.room_chars(RESULT_SHARE))
         self._calls[call] = asyncio.create_task(run())
 
     async def _follow(self, call: int):

@@ -41,6 +41,23 @@ FAILURE_COOLDOWN = 60.0
 # user has to sign in at the provider in between.
 AUTH_STATE_TTL = 900.0
 
+# What a result may take when nothing is known about the model: a probe before
+# the config is saved, a script, a path with no turn. A turn always measures its
+# own room, so this is only the value of "no model in sight".
+DEFAULT_MAX_OUTPUT = 10000
+
+
+def result_budget(meta: dict, cfg: McpServer, turn_room: int = 0) -> int:
+    """Characters of one result: the server's cap, else the turn's room.
+
+    A server's `max_output` wins when it is positive (an explicit choice). 0
+    means the same share of the free room the file tools get, so a sheet comes
+    whole to a large window and a small model is not handed a third of its
+    context by one search result. `turn_room` is 0 when no turn measured one.
+    """
+    configured = int((meta or {}).get("max_output") or (cfg.max_output if cfg else 0) or 0)
+    return configured or int(turn_room or 0) or DEFAULT_MAX_OUTPUT
+
 
 def _now_iso() -> str:
     # UTC on purpose (cache/status stamps may be compared across machines) —
@@ -725,8 +742,11 @@ class McpManager:
     # execution
     # ------------------------------------------------------------------
 
-    async def call(self, meta: dict, arguments: dict) -> str:
-        """Run one MCP tool. Returns the model-facing string, never raises."""
+    async def call(self, meta: dict, arguments: dict, budget: int = 0) -> str:
+        """Run one MCP tool. Returns the model-facing string, never raises.
+
+        ``budget`` is the turn's room for a result (executor.room_chars); 0 when
+        the call comes from outside a turn."""
         info = (meta or {}).get("mcp") or {}
         sid = info.get("server") or ""
         remote = info.get("tool") or ""
@@ -772,7 +792,7 @@ class McpManager:
         try:
             return result.flatten(
                 raw,
-                max_output=int(info.get("max_output") or cfg.max_output or 10000),
+                max_output=result_budget(info, cfg, budget),
                 label=remote or "mcp",
             )
         except Exception as e:
@@ -893,7 +913,9 @@ class McpManager:
                     "server": cfg.id,
                     "tool": remote,
                     "timeout": int(cfg.timeout or 60),
-                    "max_output": int(cfg.max_output or 10000),
+                    # 0 = decided per turn (result_budget); a positive value is
+                    # the server's own cap.
+                    "max_output": int(cfg.max_output or 0),
                 },
             })
         if overflow:

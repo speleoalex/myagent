@@ -631,6 +631,7 @@ I18n.translations.es = {
     'mcp.maxOutput': 'Salida máx.',
     'mcp.maxTools': 'Herramientas máx.',
     'mcp.toolsTtl': 'Caché (s)',
+    'mcp.limitsHint': '«Salida máxima» a 0 significa automático: una parte del espacio que queda en el contexto del modelo, la misma que recibe la lectura de un archivo. Un valor positivo pone un tope a este servidor.',
     'mcp.allowTools': 'Herramientas permitidas',
     'mcp.allowHint': 'Separadas por comas, con los nombres que expone el servidor. Vacío = todas. Conviene restringirlas: cada descripción de herramienta acaba en el prompt.',
     'mcp.denyTools': 'Herramientas excluidas',
