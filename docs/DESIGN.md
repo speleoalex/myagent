@@ -134,9 +134,11 @@ Naming a size is no longer unusual, as the table above shows. The test of
 December 2026 that OpenClaw and other harnesses were not usable with a 4B model
 predates `openclaw/small`, the profile a 4B is meant to run under. Redone
 against that profile, on 24 tasks with the same model, engine, window and tools,
-the sentence no longer holds: OpenClaw passes 69 of 72 turns. What the same
-test does show is where the size is won or lost. OpenClaw sends 5.2 times
-MyAgent's prompt for the same tasks; OpenJarvis, with the smallest prompt of the
-three, fails two cases for good — a file that is not there, and a question at
-the end of a long message. Details and caveats:
-[the benchmark](BENCHMARK.md).
+the sentence no longer holds: OpenClaw passes 69 of 72 turns, three fewer than
+MyAgent, and each competitor loses two of the 24 cases. The distance is small.
+What the same test does show is where the size is won or lost: OpenClaw sends
+3.2 times MyAgent's prompt for the same work, while OpenJarvis, with the
+smallest prompt of the three, loses two cases for good — a file that is not
+there, which it keeps looking for until the turn budget runs out, and a question
+at the end of a long message, which its own agent cuts off before the model ever
+sees it. Details and caveats: [the benchmark](BENCHMARK.md).

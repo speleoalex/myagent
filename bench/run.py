@@ -2,8 +2,10 @@
 """The 4B benchmark: 24 cases, three harnesses, deterministic oracles.
 
 Same conditions for every harness: one GGUF and one llama-server (32k window),
-thinking on, temperature 0, the same task text and the same starting files.
-What differs is the harness, which is the thing under test.
+thinking on, the same task text and the same starting files. What differs is
+the harness, which is the thing under test. The sampling is pinned at the
+server (see SERVER_SAMPLING), because a harness that sends no value would
+otherwise get llama-server's defaults, different for each.
 
 Before any run, `--validate` proves every oracle: a reference solution applied
 by hand must pass, the initial state must not, and a synthetic transcript must
@@ -52,6 +54,13 @@ MODEL = {
 }
 SETTINGS = {"default_model_id": "qwen35", "check_updates": False,
             "llamacpp_base_url": "http://localhost:8080"}
+
+#: The sampling is pinned at the SERVER, not in each harness: a harness sends
+#: only what its config sets, and a request that omits a value gets llama-server's
+#: defaults — temperature 0.80, repeat_penalty 1.00, repeat_last_n 64 — which
+#: differ from one harness to the next. The command that starts the server with
+#: these is in README.md; the tuple is here so the report can name it.
+SERVER_SAMPLING = ("--temp 0", "--repeat-penalty 1.15", "--repeat-last-n 320")
 
 #: The common subset: every harness compared can read, write, list and run.
 TOOLS = ["file_read", "file_write", "list_dir", "shell_exec"]
@@ -570,8 +579,12 @@ def report(runs: list[dict], cases: list[dict], harnesses: list[str],
         f"# Benchmark 4B: {len(cases)} cases, {', '.join(harnesses)}", "",
         f"Model: `{MODEL['model']}` through `{MODEL['base_url']}`, "
         f"context {MODEL['context_window']}, thinking "
-        f"{'on' if MODEL['reasoning'] else 'off'}, temperature 0. "
+        f"{'on' if MODEL['reasoning'] else 'off'}. "
         f"Tools: {', '.join(TOOLS)}.",
+        f"Sampling: pinned at the server (`{' '.join(SERVER_SAMPLING)}`). A "
+        "harness that omits a value takes the server's, and the server's "
+        "defaults are 0.80, 1.00, 64: a run whose report has no such pin is not "
+        "the same conditions.",
         f"Runs per case: {len(runs) // max(1, len(cases) * len(harnesses))}.", "",
     ]
     for harness in harnesses:

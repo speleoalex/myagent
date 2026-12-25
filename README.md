@@ -205,8 +205,10 @@ library and the pictures, and very little to install. Naming a size is no
 longer unusual: OpenClaw states a Qwen3.5 4B on 8 GiB, and Hermes Agent refuses
 a context below 64,000 tokens. What is unusual is measuring it: in a benchmark
 of 24 tasks with the same Qwen3.5-4B, the same engine and the same tools,
-MyAgent passed 72 of 72 turns, OpenClaw 69 of 72 with 5.2 times its prompt, and
-OpenJarvis 66 of 72 (three repetitions per task, one laptop):
+MyAgent passed 72 of 72 turns, OpenClaw 69 of 72 and OpenJarvis 66 of 72 —
+two cases apart, while OpenClaw's prompt is 3.2 times MyAgent's, the same work
+with a third of the prompt rather than a different level of reliability (three
+repetitions per task, one laptop, and one sampling caveat the page records):
 [docs/BENCHMARK.md](docs/BENCHMARK.md). The comparison, project by project,
 with what MyAgent lacks:
 [docs/DESIGN.md](docs/DESIGN.md#next-to-similar-projects).

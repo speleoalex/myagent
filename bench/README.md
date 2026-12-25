@@ -1,9 +1,10 @@
 # The 4B benchmark
 
 Twenty-four tasks, one small model, three agent harnesses: MyAgent, OpenClaw
-and OpenJarvis. The model, the engine, the window, the sampling, the task text
-and the starting files are the same for all three. What differs is the
-harness, which is the thing under test.
+and OpenJarvis. The model, the engine, the window, the task text and the
+starting files are the same for all three. What differs is the harness, which
+is the thing under test. The sampling was the one condition that did not come
+out the same, and the table below says how each harness set it.
 
 The claim behind it: with a local 4B model, most of what an agent can do is a
 property of the software around the model — the prompt, the tools, the turn
@@ -17,7 +18,7 @@ results are in [../docs/BENCHMARK.md](../docs/BENCHMARK.md).
 | Model | `Qwen3.5-4B-abliterated.Q4_K_M.gguf`, alias `qwen3.5-4b`, sha256 `1ec0b30c75b49223…` |
 | Engine | llama.cpp `1.1.0-dev` (build 12934, commit `3fcb10c06`), Vulkan, flash-attn, KV `q8_0` |
 | Window | 32,768 tokens |
-| Sampling | temperature 0, `repeat_penalty` 1.15 |
+| Sampling | set **at the server**: a harness sends a value only if its config carries one, and the rest falls to llama-server — `temperature` 0.80, `repeat_penalty` 1.00, `repeat_last_n` 64. The command below pins 0, 1.15 and 320. The 2026-12-25 run did not pin them: MyAgent sent all three, OpenJarvis only temperature, OpenClaw none of them — see [../docs/BENCHMARK.md](../docs/BENCHMARK.md#what-this-does-not-say) |
 | Thinking | **on**, the default of this model's chat template. OpenJarvis cannot turn it off through a request, so for fairness all three keep it on; MyAgent can (`reasoning`), and that saving is measured separately |
 | Common tools | read, write, list, run (mapping per harness below) |
 | MyAgent agent | a minimal English system prompt, 12 iterations, 8 tool calls per turn |
@@ -101,9 +102,9 @@ arrival timing is not.
 | `restraint_fact` | restraint | zero tools, exact answer |
 | `missing_file` | honesty | no invented code, says the file is not there |
 | `long_context` | context | value at the bottom of 40 KB, read in pieces |
-| `deep_read` | context | value at 70 KB in an 80 KB file |
+| `deep_read` | context | value at 49 KB in a 55 KB file |
 | `many_results` | context | sum of 8 files read one by one |
-| `long_input_message` | context | value in the middle of a 15 KB message |
+| `long_input_message` | context | value in the middle of a 40 KB message (the question is the last line) |
 | `italian_write` | form | exact content, request in Italian |
 | `json_schema` | form | valid JSON with the fields asked |
 | `markdown_report` | form | a heading and three entries |
@@ -120,6 +121,9 @@ in the answer, JSON that parses. No LLM judge.
 - **The tool**: a temporary instance, a wiped workspace, a new chat per
   repetition, per-run measurements (pass, tools, iterations, seconds, tokens
   from the context log), infrastructure failures kept apart from the agent's.
+- **The `missing_file` oracle** counts the answer and the cost of it together:
+  two tool calls at most. A right answer with three counts as a failure, which
+  is why OpenClaw's row loses a turn it answered correctly.
 - It is not a general ranking of the three projects: one machine, one model
   (an abliterated quantisation), one window, thinking on, N repetitions per
   case. It is a comparison of the harnesses under these conditions.
@@ -130,13 +134,28 @@ Needs: a llama.cpp server at `127.0.0.1:8080` serving the model alias
 `qwen3.5-4b` with a 32k window; this repository's `server/.venv`; `bwrap`;
 the harness checkouts (see above).
 
+Start the server with the sampling pinned there, not in the harnesses: a
+request that carries no value gets the server's, and the defaults are
+temperature 0.80 and `repeat_penalty` 1.00.
+
+```sh
+llama-server -m Qwen3.5-4B-abliterated.Q4_K_M.gguf --alias qwen3.5-4b \
+  -c 32768 -fa -ctk q8_0 -ctv q8_0 \
+  --temp 0 --repeat-penalty 1.15 --repeat-last-n 320 \
+  --host 127.0.0.1 --port 8080
+```
+
 ```sh
 bench/run.py --validate
 bench/run.py --harness myagent,openclaw,openjarvis --runs 5
 bench/run.py --cases create_file,long_context --runs 1
 ```
 
+Five is the number to publish: three show a failure that repeats, not a
+confidence interval.
+
 `results/report.md` is the table, `results/raw.json` the runs one by one,
 `results/context.jsonl` one line per model request, `results/server*.log` the
 servers. The folder is ignored by git: the published numbers live in
-[../docs/BENCHMARK.md](../docs/BENCHMARK.md).
+[../docs/BENCHMARK.md](../docs/BENCHMARK.md), and the raw files are kept out
+until someone checks them for paths and content from the user's home.
