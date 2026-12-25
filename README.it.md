@@ -118,7 +118,7 @@ https://github.com/user-attachments/assets/288e2f4a-8e3f-4644-92b8-88ed4091ae87
 *Qwen3.5 4B: clicca «Economia» nell'indice della pagina già aperta.*
 
 Sono prese scelte. Sul desktop entrambi i modelli a volte sbagliano, il 4B più
-spesso.
+spesso: la sua ripresa qui è l'unica buona su cinque.
 
 ## Partenza rapida
 
@@ -211,15 +211,17 @@ insieme è un minimo dichiarato e provato (un modello 4B, su una scheda da 8 GB 
 una GPU da 4 GB), un percorso offline che comprende la biblioteca e le immagini,
 e pochissimo da installare. Dichiarare una taglia non è più insolito: OpenClaw
 dichiara un Qwen3.5 4B su 8 GiB, e Hermes Agent rifiuta un contesto sotto i
-64.000 token. Ciò che è insolito è misurarla: in un benchmark di 24 compiti con
-lo stesso Qwen3.5-4B — una variante abliterated, con i rifiuti rimossi,
-quantizzata Q4_K_M — lo stesso motore e gli stessi tool, MyAgent ha superato 72
-turni su 72, OpenClaw 69 su 72 e OpenJarvis 66 su 72 — due casi di distanza,
-mentre il prompt di OpenClaw è 3,2 volte quello di MyAgent: lo stesso lavoro con
-un terzo del prompt, non un diverso livello di affidabilità (tre ripetizioni per
-compito, un portatile, e un'avvertenza sul campionamento che la pagina
-registra): [docs/BENCHMARK.md](docs/BENCHMARK.md). Il confronto, progetto per
-progetto, con ciò che a MyAgent manca:
+64.000 token. Ciò che è insolito è misurarla.
+
+**Misurato con un 4B.** In 24 semplici compiti su file, ripetuti cinque volte
+con lo stesso modello e lo stesso campionamento, un agente MyAgent minimale ha
+superato 120 prove su 120, OpenClaw 109 e OpenJarvis 106. Gli agenti installati
+con MyAgent hanno prompt più lunghi e non sono ancora stati misurati. Il modello
+era un Qwen3.5-4B abliterated e la penalità di ripetizione era quella predefinita
+di MyAgent. Il test mostra che un 4B può fare questo lavoro; non è una classifica.
+[Metodo e limiti](docs/BENCHMARK.md).
+
+Il confronto, progetto per progetto, con ciò che a MyAgent manca:
 [docs/DESIGN.md](docs/DESIGN.md#next-to-similar-projects).
 
 ## Documentazione

@@ -203,14 +203,16 @@ ready-made skills, a community. What MyAgent puts together is a tested minimum
 (a 4B model, on an 8 GB board or a 4 GB GPU), an offline path that includes the
 library and the pictures, and very little to install. Naming a size is no
 longer unusual: OpenClaw states a Qwen3.5 4B on 8 GiB, and Hermes Agent refuses
-a context below 64,000 tokens. What is unusual is measuring it: in a benchmark
-of 24 tasks with the same Qwen3.5-4B — an abliterated variant, refusals removed,
-quantised to Q4_K_M — the same engine, the same tools and the sampling pinned at
-the server, MyAgent passed 120 of 120 turns, OpenClaw 109 of 120 and OpenJarvis
-106 of 120, while OpenClaw's prompt is 3.2 times MyAgent's: the same work with a
-third of the prompt (five repetitions per task, one laptop):
-[docs/BENCHMARK.md](docs/BENCHMARK.md). The comparison, project by project,
-with what MyAgent lacks:
+a context below 64,000 tokens. What is unusual is measuring it.
+
+**Measured on a 4B.** In 24 simple file tasks, repeated five times with the same
+model and sampling settings, a minimal MyAgent agent passed 120 of 120 turns,
+OpenClaw 109 and OpenJarvis 106. The agents MyAgent installs have longer prompts
+and have not been measured yet. The model was an abliterated Qwen3.5-4B, and the
+repeat penalty was MyAgent's own default. This shows that a 4B can do this work;
+it is not a ranking. [Method and limits](docs/BENCHMARK.md).
+
+The comparison, project by project, with what MyAgent lacks:
 [docs/DESIGN.md](docs/DESIGN.md#next-to-similar-projects).
 
 ## Documentation

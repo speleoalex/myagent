@@ -34,11 +34,13 @@ harness, the cases and the way to repeat the run are in
 | OpenClaw | 109/120 (90.8%) | 476 | **2,372,212** | ~19,768 | 11,359 |
 | OpenJarvis | 106/120 (88.3%) | 407 | 549,405 | ~4,578 | 5,379 |
 
-OpenClaw makes 476 requests where MyAgent makes 366 — 30% more — and each costs
-3.2 times as much: ~19,768 tokens per turn against ~6,163, the same work with a
-third of the prompt. The cost is in its prompt and its turn loop, not in the
-model. The distance in outcome is larger than in the three-run measurement:
-each competitor now loses several tasks, and MyAgent none.
+OpenClaw makes 476 requests where MyAgent makes 366 — 30% more — and each
+request's prompt averages 4,984 tokens against 2,021: 2.5 times. Per task,
+requests and size together, that is 3.2 times the prompt total (~19,768 tokens
+per turn against ~6,163), the same work with a third of the prompt. The cost is
+in its prompt and its turn loop, not in the model. The distance in outcome is
+larger than in the three-run measurement: each competitor now loses several
+tasks, and MyAgent none.
 
 Prompt is the request's text counted with the model's own tokenizer through
 `/tokenize`; the tokens the server *evaluated* are another thing and stay in
@@ -113,6 +115,16 @@ one part company.
 **Five repetitions are not a confidence interval.** They show which failures
 repeat and which do not, and OpenClaw's unstable file failures are the reason
 to keep more than one: three runs would have shown the same case passing.
+
+**The repeat penalty is MyAgent's own default.** 1.15 is the value a MyAgent
+model carries by default, and pinning it for everyone may have worked against
+the other two. OpenJarvis already sampled at temperature 0, so the only value
+that changed for it between the two runs of the day was the penalty, from 1.00
+to 1.15 — and in the same move `many_results`, a case that asks to copy numbers
+exactly, went from passing every time to failing four times in five. A penalty
+that size can push against verbatim copying. That is a hint, not a proof: a run
+pinned at 1.00 for all three would settle whether part of the gap is the
+sampler. Until that exists, the gap is what these conditions produce.
 
 **The runs are not published.** `bench/results/` is ignored by git, so
 `raw.json` (every turn) and `context.jsonl` (every request) exist only on the

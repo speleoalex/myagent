@@ -136,10 +136,11 @@ predates `openclaw/small`, the profile a 4B is meant to run under. Redone
 against that profile, on 24 tasks with the same model, engine, window and tools
 and the sampling pinned at the server, the sentence no longer holds: OpenClaw
 completes the work, passing 109 of 120 turns against MyAgent's 120. What the
-same test does show is where the size is won or lost: OpenClaw sends 3.2 times
-MyAgent's prompt for the same work, and its failures on writing the right file
-come and go between runs on an identical task; OpenJarvis, with the smallest
-prompt of the three, fails two cases for good — a file that is not there, which
-it keeps looking for until the turn budget runs out, and a question at the end
-of a long message, which its own agent cuts off before the model ever sees it.
+same test does show is where the size is won or lost: for the minimal agent it
+runs, OpenClaw sends 3.2 times MyAgent's prompt in total for the same work, and
+its failures on writing the right file come and go between runs on an identical
+task; OpenJarvis, with the smallest prompt of the three, fails two cases for
+good — a file that is not there, which it keeps looking for until the turn
+budget runs out, and a question at the end of a long message, which its own
+agent cuts off before the model ever sees it.
 Details and caveats: [the benchmark](BENCHMARK.md).
