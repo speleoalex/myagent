@@ -204,14 +204,21 @@ integrato per aiutarti: **[docs/COMPLIANCE.md](docs/COMPLIANCE.md)**.
 ## Accanto a progetti simili
 
 MyAgent è un progetto piccolo, con un solo manutentore. OpenClaw, Hermes
-Agent, Agent Zero, Project NOMAD e Khoj sono più grandi, e ognuno è più forte
-in ciò per cui è costruito: più canali di messaggistica, app per telefono,
-registri di skill già pronte, una comunità. Quello che MyAgent mette insieme è
-un minimo dichiarato e provato (un modello 4B, su una scheda da 8 GB o una GPU
-da 4 GB), un percorso offline che comprende la biblioteca e le immagini, e
-pochissimo da installare. Nelle prove dell'autore OpenClaw e altri harness di
-agenti non erano utilizzabili con un modello 4B: MyAgent è costruito attorno a
-quella taglia. Il confronto, progetto per progetto, con ciò che a MyAgent manca:
+Agent, OpenJarvis, Agent Zero, Project NOMAD e Khoj sono più grandi, e ognuno è
+più forte in ciò per cui è costruito: più canali di messaggistica, app per
+telefono, registri di skill già pronte, una comunità. Quello che MyAgent mette
+insieme è un minimo dichiarato e provato (un modello 4B, su una scheda da 8 GB o
+una GPU da 4 GB), un percorso offline che comprende la biblioteca e le immagini,
+e pochissimo da installare. Dichiarare una taglia non è più insolito: OpenClaw
+dichiara un Qwen3.5 4B su 8 GiB, e Hermes Agent rifiuta un contesto sotto i
+64.000 token. Ciò che è insolito è misurarla: in un benchmark di 24 compiti con
+lo stesso Qwen3.5-4B, lo stesso motore e gli stessi tool, MyAgent ha superato 72
+turni su 72, OpenClaw 69 su 72 e OpenJarvis 66 su 72 — due casi di distanza,
+mentre il prompt di OpenClaw è 3,2 volte quello di MyAgent: lo stesso lavoro con
+un terzo del prompt, non un diverso livello di affidabilità (tre ripetizioni per
+compito, un portatile, e un'avvertenza sul campionamento che la pagina
+registra): [docs/BENCHMARK.md](docs/BENCHMARK.md). Il confronto, progetto per
+progetto, con ciò che a MyAgent manca:
 [docs/DESIGN.md](docs/DESIGN.md#next-to-similar-projects).
 
 ## Documentazione
