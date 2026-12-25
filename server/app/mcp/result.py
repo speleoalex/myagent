@@ -167,6 +167,13 @@ def _as_lines(value: object) -> str | None:
         head = "\n".join(f"{key}: {_field(item)}" for key, item in others.items())
         records = _records(value[lists[0]])
         return (head + "\n" if head else "") + f"{lists[0]}:\n\n{records}"
+    # One flat record is data too (a message, a status). One with nested
+    # objects is a document: it may be a payload to pass on, so it stays JSON.
+    if _is_record(value) and all(
+            item is None or isinstance(item, (str, int, float, bool))
+            or (isinstance(item, list) and all(not isinstance(x, (dict, list)) for x in item))
+            for item in value.values()):
+        return _record(value)
     return None
 
 

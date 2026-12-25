@@ -99,8 +99,9 @@ silently lose those grants.
   an object with a cursor or a count) reaches the model as `key: value`
   records, with nested objects indented under their field: about a third fewer
   tokens, and a small model reads it better than nested JSON. It is applied
-  only when the result is shorter. A standalone JSON document is only
-  compacted, so one an agent has to pass on is unchanged in meaning.
+  only when the result is shorter. A single flat record becomes records too; a
+  nested JSON document is only compacted, so one an agent has to pass on is
+  unchanged in meaning.
 
 ## Security
 
