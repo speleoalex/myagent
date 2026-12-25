@@ -368,10 +368,19 @@ const App = {
      * cannot. */
     fileUrl(relPath, download) {
         const p = String(relPath || '').split('/').map(encodeURIComponent).join('/');
-        const q = [];
-        if (download) q.push('download=1');
+        return this.mediaUrl('/files/' + p, download ? { download: 1 } : {});
+    },
+
+    /** An API URL that a plain <img src> or download link may fetch: those
+     *  cannot send an Authorization header, so the key rides in the query (the
+     *  middleware accepts both). Built at render time and never persisted.
+     *  `params` are extra query values; empty ones are dropped. */
+    mediaUrl(path, params) {
+        const q = Object.entries(params || {})
+            .filter(([, value]) => value !== '' && value != null)
+            .map(([key, value]) => key + '=' + encodeURIComponent(value));
         if (this.apiKey) q.push('api_key=' + encodeURIComponent(this.apiKey));
-        return this.apiUrl('/files/' + p) + (q.length ? '?' + q.join('&') : '');
+        return this.apiUrl(path) + (q.length ? '?' + q.join('&') : '');
     },
 
     /** The name an agent is shown with: a native one's in the UI language
@@ -388,9 +397,8 @@ const App = {
      *  talks to a remote server. */
     avatarUrl(agent) {
         if (!agent || !agent.avatar) return 'img/avatar.svg';
-        const q = ['v=' + encodeURIComponent(agent.avatar)];
-        if (this.apiKey) q.push('api_key=' + encodeURIComponent(this.apiKey));
-        return this.apiUrl('/agents/' + encodeURIComponent(agent.id) + '/avatar') + '?' + q.join('&');
+        return this.mediaUrl('/agents/' + encodeURIComponent(agent.id) + '/avatar',
+                             { v: agent.avatar });
     },
 
     // API key handling (only enforced when the server sets MYAGENT_API_KEY):

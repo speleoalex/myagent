@@ -66,7 +66,7 @@ function Catalog() {
     };
     const rows = (presets || []).map(preset => html`
         <${PackageRow} key=${preset.id} title=${localText(preset.name)} detail=${localText(preset.description)}
-                icon=${'/api/mcp/presets/' + encodeURIComponent(preset.id) + '/icon'}
+                icon=${App.mediaUrl('/mcp/presets/' + encodeURIComponent(preset.id) + '/icon')}
                 badge=${preset.installed && ['secondary', 'mcp.catalogInstalled']}>
             <button type="button" class="btn btn-sm btn-primary" onClick=${() => open(preset)}>
                 <i class=${'bi ' + (preset.installed ? 'bi-pencil' : 'bi-plus-lg')}></i>
