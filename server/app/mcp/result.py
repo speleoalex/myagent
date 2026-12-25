@@ -14,15 +14,17 @@ in the chat. ``_resources`` and not ``_attachments`` because sessions keep the
 reference indefinitely while ``_attachments`` is pruned at 24h.
 
 Text is passed through as the server wrote it, with one exception: a block that
-is JSON of *data* (a list of records, or one record) becomes ``key: value``
-lines, which costs about a quarter less than the same JSON (measured on a
-20-record Gmail-shaped payload: 3541 tokens as JSON, 2617 in this shape). The
-rules that keep it safe:
+is JSON of *data* becomes ``key: value`` lines, which costs a quarter less than
+the same JSON and reads better on a small model. Measured: a 20-record
+Gmail-shaped listing 2882 -> 2178 tokens, a listing of messages with headers,
+body and parts 3117 -> 2107 (-33%). The rules that keep it safe:
 
 * only if the result is SHORTER than the text it replaces;
-* only for flat data, so a nested document is compacted and nothing else — it
-  may be a payload the model has to pass on verbatim, and compact JSON still
-  means the same thing;
+* only for a listing: a list of records, or an object holding one next to plain
+  fields. Inside a listing, nested records are followed with indentation (a
+  message's headers, its parts), because that is data the model reads. A
+  standalone nested document is only compacted, never reworded: it may be a
+  payload the model has to pass on verbatim, and compact JSON means the same;
 * text that is not JSON is left exactly as it was.
 """
 
@@ -140,13 +142,17 @@ def _data_text(value: object) -> str | None:
 
 
 def _as_lines(value: object) -> str | None:
-    """`key: value` records for flat data, or None when the value is a document.
+    """`key: value` records for a listing, or None when the value is a document.
 
     Two shapes qualify: a list of records, and an object holding one such list
     next to plain fields (the `{"messages": [...], "nextPageToken": ...}` that
     search APIs return). Its plain fields go FIRST, so the text ends with the
     records: with no indentation, a field after them would read as a field of
     the last record.
+
+    A single nested object does NOT qualify: a listing is read, a standalone
+    document may be a payload the model has to pass on, and that one is only
+    compacted.
     """
     if isinstance(value, list):
         return _records(value)
@@ -161,8 +167,6 @@ def _as_lines(value: object) -> str | None:
         head = "\n".join(f"{key}: {_field(item)}" for key, item in others.items())
         records = _records(value[lists[0]])
         return (head + "\n" if head else "") + f"{lists[0]}:\n\n{records}"
-    if all(_is_field(item) for item in value.values()):
-        return _record(value)
     return None
 
 
@@ -174,35 +178,70 @@ def _records(items: list) -> str | None:
     return "\n\n".join(_record(item) for item in items)
 
 
-def _is_record(value: object) -> bool:
-    """A record: a non-empty object whose fields are scalars or lists of them.
-    One level only, so nested values are treated as documents, not rows."""
+#: How deep a listing's payload is followed with indentation. A message with
+#: headers and parts reaches 4; anything deeper is a document inside a record.
+_MAX_DEPTH = 3
+
+
+def _is_record(value: object, depth: int = 0) -> bool:
+    """A record: an object with at least one field, whose fields are scalars,
+    lists of them, or (within the depth cap) records themselves."""
     return (isinstance(value, dict) and bool(value)
-            and all(_is_field(item) for item in value.values()))
+            and all(_is_field(item, depth) for item in value.values()))
 
 
-def _is_field(value: object) -> bool:
+def _is_field(value: object, depth: int = 0) -> bool:
     if value is None or isinstance(value, (str, int, float, bool)):
         return True
     if isinstance(value, list):
-        return all(v is None or isinstance(v, (str, int, float, bool)) for v in value)
+        if all(v is None or isinstance(v, (str, int, float, bool)) for v in value):
+            return True
+        # A list of records (a message's headers, its parts) is a table of rows.
+        return depth < _MAX_DEPTH and all(_is_record(v, depth + 1) for v in value)
+    if isinstance(value, dict):
+        return depth < _MAX_DEPTH and _is_record(value, depth + 1)
     return False
 
 
-def _record(item: dict) -> str:
-    return "\n".join(f"{key}: {_field(value)}" for key, value in item.items())
+def _record(item: dict, depth: int = 0) -> str:
+    """One record; a nested record is indented two spaces per level, a list of
+    them becomes one `- k: v | k: v` row each."""
+    pad = "  " * depth
+    lines: list[str] = []
+    for key, value in item.items():
+        if isinstance(value, dict) and depth < _MAX_DEPTH and _is_record(value, depth + 1):
+            lines.append(f"{pad}{key}:")
+            lines.append(_record(value, depth + 1))
+        elif (isinstance(value, list) and value and depth < _MAX_DEPTH
+              and all(_is_record(x, depth + 1) for x in value)):
+            lines.append(f"{pad}{key}:")
+            for entry in value:
+                lines.append(f"{pad}  - {_cells(entry)}")
+        else:
+            lines.append(f"{pad}{key}: {_field(value)}")
+    return "\n".join(lines)
+
+
+def _cells(item: dict) -> str:
+    """A simple record on one line, `k: v | k: v`: the row form of `_record`."""
+    return " | ".join(f"{key}: {_field(value)}" for key, value in item.items())
 
 
 def _field(value: object) -> str:
+    """A field's value on one line. Anything that is not a scalar, a list of
+    scalars or a record stays JSON: it is compact, but it is still JSON."""
     if value is None:
         return "null"
     if value is True:
         return "true"
     if value is False:
         return "false"
-    if isinstance(value, list):
+    if isinstance(value, (str, int, float)):
+        return str(value)
+    if isinstance(value, list) and all(
+            v is None or isinstance(v, (str, int, float, bool)) for v in value):
         return ", ".join(_field(item) for item in value)
-    return str(value)
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
 def _render_block(block: dict, body: list[str], notes: list[str], *,
