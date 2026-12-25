@@ -95,6 +95,12 @@ silently lose those grants.
 - Tokens in `env`/`headers` are stored under `~/myagent/config/mcp/` with
   `0600` permissions; the form shows them, the bearer covered until its eye is
   pressed.
+- A tool result that is JSON of data (a list of records, or a list inside an
+  object with a cursor or a count) reaches the model as `key: value` records:
+  about a quarter fewer tokens, and a small model reads it better than nested
+  JSON. It is applied only when the result is shorter, and only to flat data;
+  anything else stays JSON (compacted), so a document an agent has to pass on
+  is unchanged in meaning.
 
 ## Security
 

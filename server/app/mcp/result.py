@@ -12,6 +12,18 @@ uses for user attachments, and referenced by a resource marker
 for the model and structured metadata for the UI, so MCP images actually SHOW
 in the chat. ``_resources`` and not ``_attachments`` because sessions keep the
 reference indefinitely while ``_attachments`` is pruned at 24h.
+
+Text is passed through as the server wrote it, with one exception: a block that
+is JSON of *data* (a list of records, or one record) becomes ``key: value``
+lines, which costs about a quarter less than the same JSON (measured on a
+20-record Gmail-shaped payload: 3541 tokens as JSON, 2617 in this shape). The
+rules that keep it safe:
+
+* only if the result is SHORTER than the text it replaces;
+* only for flat data, so a nested document is compacted and nothing else — it
+  may be a payload the model has to pass on verbatim, and compact JSON still
+  means the same thing;
+* text that is not JSON is left exactly as it was.
 """
 
 from __future__ import annotations
@@ -70,7 +82,7 @@ def flatten(result: object, *, max_output: int, label: str) -> str:
         structured = result.get("structuredContent")
         if structured not in (None, {}, []):
             try:
-                text = json.dumps(structured, ensure_ascii=False)
+                text = _data_text(structured) or json.dumps(structured, ensure_ascii=False)
             except (TypeError, ValueError):
                 text = str(structured)
             # Bounded like everything else: structuredContent can carry the same
@@ -97,6 +109,102 @@ def flatten(result: object, *, max_output: int, label: str) -> str:
 # internals
 # ----------------------------------------------------------------------
 
+def _model_text(text: str) -> str:
+    """A text block as the model should read it: the server's text, or the
+    cheaper shape when the block is JSON of data (module docstring)."""
+    stripped = text.strip()
+    if len(stripped) < 2 or stripped[0] not in "[{":
+        return text
+    try:
+        value = json.loads(stripped)
+    except ValueError:
+        return text
+    rendered = _data_text(value)
+    # Strictly shorter, or the text the server wrote: the formatter never pads.
+    return rendered if rendered is not None and len(rendered) < len(text) else text
+
+
+def _data_text(value: object) -> str | None:
+    """The readable shape for data, compact JSON for anything else.
+
+    Returns None when the value cannot be rendered, so callers fall back.
+    """
+    try:
+        compact = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    except (TypeError, ValueError):
+        return None
+    lines = _as_lines(value)
+    if lines is not None and len(lines) < len(compact):
+        return lines
+    return compact
+
+
+def _as_lines(value: object) -> str | None:
+    """`key: value` records for flat data, or None when the value is a document.
+
+    Two shapes qualify: a list of records, and an object holding one such list
+    next to plain fields (the `{"messages": [...], "nextPageToken": ...}` that
+    search APIs return). Its plain fields go FIRST, so the text ends with the
+    records: with no indentation, a field after them would read as a field of
+    the last record.
+    """
+    if isinstance(value, list):
+        return _records(value)
+    if not isinstance(value, dict) or not value:
+        return None
+    lists = [key for key, item in value.items()
+             if isinstance(item, list) and item and all(_is_record(x) for x in item)]
+    if len(lists) == 1:
+        others = {key: item for key, item in value.items() if key != lists[0]}
+        if not all(_is_field(item) for item in others.values()):
+            return None
+        head = "\n".join(f"{key}: {_field(item)}" for key, item in others.items())
+        records = _records(value[lists[0]])
+        return (head + "\n" if head else "") + f"{lists[0]}:\n\n{records}"
+    if all(_is_field(item) for item in value.values()):
+        return _record(value)
+    return None
+
+
+def _records(items: list) -> str | None:
+    """One block per record, a blank line between. None if an item is not a
+    record: a list of documents is not a table."""
+    if not items or not all(_is_record(item) for item in items):
+        return None
+    return "\n\n".join(_record(item) for item in items)
+
+
+def _is_record(value: object) -> bool:
+    """A record: a non-empty object whose fields are scalars or lists of them.
+    One level only, so nested values are treated as documents, not rows."""
+    return (isinstance(value, dict) and bool(value)
+            and all(_is_field(item) for item in value.values()))
+
+
+def _is_field(value: object) -> bool:
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return True
+    if isinstance(value, list):
+        return all(v is None or isinstance(v, (str, int, float, bool)) for v in value)
+    return False
+
+
+def _record(item: dict) -> str:
+    return "\n".join(f"{key}: {_field(value)}" for key, value in item.items())
+
+
+def _field(value: object) -> str:
+    if value is None:
+        return "null"
+    if value is True:
+        return "true"
+    if value is False:
+        return "false"
+    if isinstance(value, list):
+        return ", ".join(_field(item) for item in value)
+    return str(value)
+
+
 def _render_block(block: dict, body: list[str], notes: list[str], *,
                   label: str) -> None:
     btype = block.get("type")
@@ -104,7 +212,7 @@ def _render_block(block: dict, body: list[str], notes: list[str], *,
     if btype == "text":
         text = block.get("text")
         if isinstance(text, str) and text:
-            body.append(text)
+            body.append(_model_text(text))
         return
 
     if btype in ("image", "audio"):

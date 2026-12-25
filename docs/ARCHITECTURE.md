@@ -704,7 +704,13 @@ tools alongside the folders. One JSON file per server under
   third-party text that lands in the prompt.
 - **Results**: content blocks are flattened to text; images, audio and blob
   resources go into `~/myagent/workspace/_attachments/` and are referenced by a
-  note, never inlined as base64.
+  note, never inlined as base64. A text block that is JSON of data (a list of
+  records, or a `{"items": [...], "nextPageToken": ...}` wrapper) is shown as
+  `key: value` records instead: about a quarter fewer tokens on a 20-record
+  payload, and easier for a small model than nested JSON. It is used only when
+  it is shorter, nested documents are merely compacted (still valid JSON, so a
+  payload the model has to pass on survives), and text that is not JSON is
+  untouched.
 - **Teardown**: stdio servers are child processes, so `server/main.py` has a
   FastAPI `lifespan` whose shutdown closes every connection (bounded by
   `MYAGENT_MCP_SHUTDOWN_TIMEOUT`, default 10s).
