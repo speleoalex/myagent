@@ -142,8 +142,9 @@ an installation ships costs more before the first word: measured the same way
 on 2026-12-26 — a temporary instance whose model points at the recording proxy,
 the same one-line message ("ciao") for every agent, the first request of the
 turn counted with the model's tokenizer — the prompt is **683 tokens for
-`bench`, 2,405 for `Coder` and 8,505 for `Master`**, whose eleven tools and the
-agent directory fill it. Those numbers are the whole prompt of the first
+`bench`, 2,405 for `Coder` and 8,505 for `Master`**, whose thirty-three tool
+schemas — the thirty-two it is granted plus the `activate_tools` gate the turn
+adds — and the agent directory fill it. Those numbers are the whole prompt of the first
 request, not a conversation's growth. So the results here are a floor for
 MyAgent's prompt, by three and a half times with `Coder` and twelve with
 `Master`; a run of the 24 cases with those two agents is missing.
