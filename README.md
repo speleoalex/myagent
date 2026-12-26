@@ -44,7 +44,7 @@ work.
   Telegram, by email, or by voice through a small box with a microphone and a
   speaker ([connectors](connectors/README.md),
   [voice satellite](satellite/README.md)).
-- **Shows its files.** A **Files** page in the top bar browses the server's
+- **Shows its files.** The **Files** page (Configuration → Files) browses the server's
   disk read-only, with a preview and a download for every file, and the same
   folders mount on your PC as a read-only WebDAV volume, over sshfs or as a
   Samba share

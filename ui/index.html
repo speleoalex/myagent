@@ -28,7 +28,7 @@
          leading slash would only resolve at the root of a vhost. -->
     <link href="vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
     <link href="vendor/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet">
-    <link href="css/style.css?v=91" rel="stylesheet">
+    <link href="css/style.css?v=95" rel="stylesheet">
     <!-- Theme manager: load early to prevent a flash of the wrong theme -->
     <script src="js/theme.js?v=3"></script>
     <!-- PWA: in <head> because beforeinstallprompt fires once and early -->
@@ -46,15 +46,12 @@
             <a class="navbar-brand fw-bold text-truncate" href="#/">
                 <i class="bi bi-robot"></i> <span id="brand-name">MyAgent</span><small id="brand-user" class="brand-user d-none"></small>
             </a>
-            <!-- Three items on every width, no hamburger: the home is where
-                 things are used, the Configuration menu where every list is
-                 managed, and each list has that one place. -->
+            <!-- Two items on every width, no hamburger: the home is where
+                 things are used, the Configuration menu where every list and
+                 every view of the server lives. -->
             <ul class="navbar-nav ms-auto">
                 <li class="nav-item">
                     <a class="nav-link" href="#/chat" aria-label="Chat" data-i18n-aria="nav.chat"><i class="bi bi-chat-dots" aria-hidden="true"></i> <span class="d-none d-sm-inline" data-i18n="nav.chat">Chat</span></a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="#/files" aria-label="Files" data-i18n-aria="nav.files"><i class="bi bi-folder2-open" aria-hidden="true"></i> <span class="d-none d-sm-inline" data-i18n="nav.files">Files</span></a>
                 </li>
                 <li class="nav-item dropdown">
                     <!-- [data-update]: a newer version, as the server's last check
@@ -73,6 +70,10 @@
                              /api/plugins. Hidden by default so a server without the
                              plugin never flashes an entry that leads nowhere. -->
                         <li class="d-none" data-plugin="connectors"><a class="dropdown-item" href="#/connectors"><i class="bi bi-send"></i> <span data-i18n="nav.connectors">Channels</span></a></li>
+                        <!-- The server's own filesystem, read-only: a view of
+                             this machine, so it sits with the lists rather than
+                             beside Chat. -->
+                        <li><a class="dropdown-item" href="#/files"><i class="bi bi-folder2-open"></i> <span data-i18n="nav.files">Files</span></a></li>
                         <li><hr class="dropdown-divider"></li>
                         <li class="d-none" data-update><a class="dropdown-item" href="#/settings/updates"><i class="bi bi-arrow-up-circle text-danger"></i> <span data-i18n="nav.updateAvailable">Update available</span></a></li>
                         <li><a class="dropdown-item" href="#/settings"><i class="bi bi-sliders"></i> <span data-i18n="nav.settings">Settings</span></a></li>
@@ -164,7 +165,7 @@
     <script src="pages/connectors/contacts.js?v=2"></script>
     <script src="pages/connectors/contacts/edit.js?v=3"></script>
     <script src="pages/chat.js?v=46"></script>
-    <script src="pages/files.js?v=3"></script>
+    <script src="pages/files.js?v=9"></script>
     <script src="pages/home.js?v=8"></script>
 </body>
 </html>

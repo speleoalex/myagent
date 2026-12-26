@@ -42,6 +42,13 @@ function fileIcon(entry) {
     return 'bi-file-earmark';
 }
 
+/** A path segment as a crumb shows it: a mount's `dev-disk-by-uuid-<uuid>` or
+ *  a hash keeps its two ends and loses the middle, because the end is what
+ *  tells two of them apart. The whole name stays in the crumb's title. */
+function crumbLabel(name) {
+    return name.length > 26 ? name.slice(0, 11) + '…' + name.slice(-11) : name;
+}
+
 /** "2026-01-02" in the UI's locale, from a Unix time in seconds. */
 function fileDate(mtime) {
     const date = new Date((mtime || 0) * 1000);
@@ -189,6 +196,8 @@ function Files({ query }) {
     const hidden = query.hidden === '1';
     const [term, setTerm] = useState('');
     const preview = useRef(/** @type {HTMLElement | null} */ (null));
+    const crumbsEl = useRef(/** @type {HTMLElement | null} */ (null));
+    const rootsEl = useRef(/** @type {HTMLElement | null} */ (null));
 
     const params = new URLSearchParams();
     if (path) params.set('path', path);
@@ -203,17 +212,17 @@ function Files({ query }) {
     // covers (root.dav), so the two cannot drift apart.
     const roots = [];
     if (info) {
-        roots.push({ path: info.workspace_dir, label: i18n('files.workspace'), dav: 'workspace' });
+        roots.push({ path: info.workspace_dir, label: i18n('files.workspace'), icon: 'bi-folder2-open', dav: 'workspace' });
         // MyAgent's own home: config, sessions, logs. Browsable here, but
         // deliberately NOT a WebDAV root — config/ holds the API key.
-        roots.push({ path: info.home_dir, label: i18n('files.myagent'), dav: null });
+        roots.push({ path: info.home_dir, label: i18n('files.myagent'), icon: 'bi-robot', dav: null });
     }
     for (const agent of agents || []) {
         const folder = agent.folder?.path;
-        if (folder) roots.push({ path: folder, label: App.agentName(agent), dav: `agent/${agent.id}` });
+        if (folder) roots.push({ path: folder, label: App.agentName(agent), icon: 'bi-person', dav: `agent/${agent.id}` });
     }
-    if (info) roots.push({ path: info.os_home, label: i18n('files.home'), dav: 'home' });
-    roots.push({ path: '/', label: i18n('files.root'), dav: null });
+    if (info) roots.push({ path: info.os_home, label: i18n('files.home'), icon: 'bi-house-door', dav: 'home' });
+    roots.push({ path: '/', label: i18n('files.root'), icon: 'bi-hdd', dav: null });
 
     const current = listing?.path || '';
     const inside = (root, folder) => folder === root
@@ -238,6 +247,48 @@ function Files({ query }) {
         if (shown) preview.current?.scrollIntoView({ block: 'nearest' });
     }, [shown, listing]);
 
+    // The crumbs are one line that scrolls: what has to be on screen is where
+    // you are, at the end. With the beginning out of view the first crumb is
+    // cut mid-word, so the strip fades there instead of looking broken.
+    const [crumbsCut, setCrumbsCut] = useState(false);
+    useEffect(() => {
+        const strip = crumbsEl.current;
+        if (!strip) return;
+        let live = true;
+        const follow = () => setCrumbsCut(strip.scrollLeft > 1);
+        const toEnd = () => {
+            if (!live) return;
+            strip.scrollLeft = strip.scrollWidth;
+            follow();
+        };
+        // The face lands after the first layout and the crumbs are wider then:
+        // a strip scrolled before that stops short of the folder you are in.
+        // `ready` alone is not enough — it resolves at once when no font has
+        // been asked for yet, and the first crumb asks only at that layout.
+        toEnd();
+        const fonts = document.fonts;
+        fonts?.addEventListener('loadingdone', toEnd);
+        fonts?.ready.then(toEnd).catch(() => {});
+        strip.addEventListener('scroll', follow, { passive: true });
+        return () => {
+            live = false;
+            fonts?.removeEventListener('loadingdone', toEnd);
+            strip.removeEventListener('scroll', follow);
+        };
+    }, [current]);
+
+    // The lit shortcut is the folder you are in: where the strip is narrower
+    // than its pills, that is the one it has to show.
+    useEffect(() => {
+        const strip = rootsEl.current;
+        const lit = strip?.querySelector('.btn-secondary');
+        if (!strip || !lit) return;
+        const edge = strip.getBoundingClientRect();
+        const pill = lit.getBoundingClientRect();
+        if (pill.left < edge.left) strip.scrollLeft -= edge.left - pill.left + 8;
+        else if (pill.right > edge.right) strip.scrollLeft += pill.right - edge.right + 8;
+    }, [activeRoot]);
+
     // A filter belongs to the folder it was typed in, not to the next one.
     useEffect(() => setTerm(''), [path]);
 
@@ -246,35 +297,41 @@ function Files({ query }) {
     return html`<div>
         <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
             <h3 class="mb-0"><i class="bi bi-folder2-open"></i> ${i18n('files.title')}</h3>
-            <button type="button" class="btn btn-outline-secondary" onClick=${reload}
-                    title=${i18n('files.reload')} aria-label=${i18n('files.reload')}>
-                <i class="bi bi-arrow-clockwise"></i></button>
+            <div class="d-flex gap-2">
+                <a class=${'btn ' + (hidden ? 'btn-secondary' : 'btn-outline-secondary')}
+                   href=${filesLink(path || current, shown, !hidden)} aria-pressed=${hidden}
+                   title=${i18n('files.hidden')} aria-label=${i18n('files.hidden')}>
+                    <i class=${'bi ' + (hidden ? 'bi-eye-slash' : 'bi-eye')}></i>
+                    <span class="d-none d-sm-inline ms-1">${i18n('files.hidden')}</span></a>
+                <button type="button" class="btn btn-outline-secondary" onClick=${reload}
+                        title=${i18n('files.reload')} aria-label=${i18n('files.reload')}>
+                    <i class="bi bi-arrow-clockwise"></i></button>
+            </div>
         </div>
 
-        <div class="d-flex flex-wrap gap-2 mb-3">
+        <div class="files-roots d-flex gap-2 mb-3" ref=${rootsEl}>
             ${roots.map(root => html`<a key=${root.label + root.path}
                 class=${'btn btn-sm ' + (listing && root.path === activeRoot ? 'btn-secondary' : 'btn-outline-secondary')}
                 href=${filesLink(root.path, '', hidden)}>
-                <i class=${'bi ' + (root.dav ? 'bi-folder2-open' : 'bi-hdd')}></i> ${root.label}</a>`)}
+                <i class=${'bi ' + root.icon}></i> ${root.label}</a>`)}
         </div>
 
-        <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
-            ${listing?.parent && html`<a class="btn btn-outline-secondary" href=${filesLink(listing.parent, '', hidden)}
+        <div class="d-flex align-items-center gap-2 mb-3">
+            ${listing?.parent && html`<a class="btn btn-outline-secondary flex-shrink-0" href=${filesLink(listing.parent, '', hidden)}
                 title=${i18n('files.up')} aria-label=${i18n('files.up')}><i class="bi bi-arrow-up"></i></a>`}
-            <nav class="flex-grow-1 overflow-hidden" aria-label=${i18n('files.path')}>
-                <ol class="breadcrumb mb-0 flex-nowrap overflow-auto">
+            <nav class=${'files-path flex-grow-1' + (crumbsCut ? ' is-cut' : '')} aria-label=${i18n('files.path')}>
+                <ol class="breadcrumb mb-0" ref=${crumbsEl}>
                     <li class="breadcrumb-item"><a href=${filesLink('/', '', hidden)}
                         aria-label=${i18n('files.root')} title=${i18n('files.root')}>
                         <i class="bi bi-hdd"></i></a></li>
                     ${crumbs.map((crumb, index) => html`<li key=${crumb.path}
                         class=${'breadcrumb-item' + (index === crumbs.length - 1 ? ' active' : '')}>
-                        ${index === crumbs.length - 1 ? crumb.name
-                            : html`<a href=${filesLink(crumb.path, '', hidden)}>${crumb.name}</a>`}</li>`)}
+                        ${index === crumbs.length - 1
+                            ? html`<span title=${crumb.name}>${crumbLabel(crumb.name)}</span>`
+                            : html`<a href=${filesLink(crumb.path, '', hidden)}
+                                title=${crumb.name}>${crumbLabel(crumb.name)}</a>`}</li>`)}
                 </ol>
             </nav>
-            <a class=${'btn btn-sm ' + (hidden ? 'btn-secondary' : 'btn-outline-secondary')}
-               href=${filesLink(path || current, shown, !hidden)} aria-pressed=${hidden}>
-                <i class=${'bi ' + (hidden ? 'bi-eye-slash' : 'bi-eye')}></i> ${i18n('files.hidden')}</a>
         </div>
 
         ${listing === undefined && html`<${Spinner} />`}

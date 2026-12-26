@@ -47,7 +47,7 @@ is missing: a model with that name, MCP servers, passwords for the tool pages.
 
 ## Files page and mounting a folder
 
-**Files** in the top bar (`#/files`) browses the server's filesystem read-only:
+**Configuration → Files** (`#/files`) browses the server's filesystem read-only:
 folders and files, a search box on long lists, an eye for hidden files, and an
 anteprima for text, images, audio, video and PDF, with **Download** for the
 rest. The path is in the URL (`#/files?path=/…`), so a folder or a file can be

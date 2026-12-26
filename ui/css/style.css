@@ -2518,3 +2518,63 @@ details.page-section[open] > summary::before {
     overflow-x: auto;
     white-space: pre-wrap;
 }
+/* The shortcuts (workspace, MyAgent, the agents' folders, the home, /) on ONE
+   row that scrolls sideways where it does not fit: wrapped onto three rows on
+   a phone, they pushed the folder you were in below the fold. The pill cut at
+   the edge is what says the strip goes on. */
+.files-roots {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-block: 2px;
+}
+.files-roots::-webkit-scrollbar {
+    display: none;
+}
+.files-roots > .btn {
+    flex: 0 0 auto;
+}
+/* Where you are: one line that never wraps, scrolled to its end (the folder
+   you are in) by the page, a segment too long for the strip cut with an
+   ellipsis. Quiet links: the path is a position, not a list of destinations
+   competing with the files under it. */
+.files-path {
+    min-width: 0;
+}
+.files-path .breadcrumb {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+/* Scrolled to its end the strip has cut its first crumb mid-word: a fade
+   there reads as "the path goes on", a sliced name reads as a broken label. */
+.files-path.is-cut .breadcrumb {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 1.75rem);
+    mask-image: linear-gradient(to right, transparent, #000 1.75rem);
+}
+.files-path .breadcrumb::-webkit-scrollbar {
+    display: none;
+}
+.files-path .breadcrumb-item {
+    flex: 0 0 auto;
+    max-width: 16rem;
+}
+.files-path .breadcrumb-item > a,
+.files-path .breadcrumb-item > span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.files-path .breadcrumb-item > a {
+    color: var(--bs-secondary-color);
+    text-decoration: none;
+}
+.files-path .breadcrumb-item > a:hover {
+    color: var(--bs-emphasis-color);
+    text-decoration: underline;
+}
+.files-path .breadcrumb-item.active > span {
+    color: var(--bs-body-color);
+    font-weight: 600;
+}
