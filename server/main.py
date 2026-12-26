@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import functools
 import hmac
 import logging
@@ -72,9 +73,9 @@ from app.tools.memory_tools import (
 from app.icon_tint import icon_bytes
 from app.plugins import load_plugins, start_plugins, stop_plugins
 from app.routers import (addons, agents, tools, llm_models, chat, mcp, system, sessions,
-                         autonomy, files, index, memory, plugins, privacy as privacy_router,
-                         readers as readers_router, restore, skills, tasks,
-                         voices as voices_router)
+                         autonomy, browser, files, index, memory, plugins,
+                         privacy as privacy_router, readers as readers_router,
+                         restore, skills, tasks, voices as voices_router, webdav)
 from app.engine import privacy
 from app.storage.attachments import prune_views, remove_orphan_chat_files
 
@@ -150,13 +151,33 @@ app.state.self_authenticated_prefixes = {
 
 # Optional API-key gate. When a key is set, it protects the API and the OpenAPI
 # docs; the static UI stays public (it holds no data — it prompts for the key on
-# the first 401). The key is accepted as a Bearer header or as an ?api_key=
-# query parameter (for plain GET links and header-less clients).
+# the first 401). The key is accepted as a Bearer header, as an ?api_key=
+# query parameter (for plain GET links and header-less clients), or as HTTP
+# Basic's password (WebDAV clients speak nothing else).
 #
 # Registered UNCONDITIONALLY, and the key is resolved per request
 # (config.get_api_key(), mtime-cached): the key can be created, rotated or
 # removed at runtime from Settings, and middleware cannot be added once the app
 # is serving. No key = every request passes, i.e. today's open localhost install.
+def _presented_key(request: Request) -> str:
+    """The key this request carries, in whichever of the three forms."""
+    auth = request.headers.get("authorization", "")
+    lowered = auth.lower()
+    if lowered.startswith("bearer "):
+        return auth[7:]
+    if lowered.startswith("basic "):
+        # WebDAV clients (Finder, Windows' redirector, davfs2) have no other
+        # scheme: the username is ignored, the password is the key. Base64 is
+        # not encryption — the Files page says to use TLS off loopback.
+        try:
+            _user, _, password = base64.b64decode(auth[6:]).decode(
+                "utf-8", "replace").partition(":")
+            return password
+        except ValueError:
+            return ""
+    return request.query_params.get("api_key", "")
+
+
 @app.middleware("http")
 async def require_api_key(request: Request, call_next):
     path = request.url.path
@@ -165,11 +186,14 @@ async def require_api_key(request: Request, call_next):
         if not any(path.startswith(p) for p in self_auth):
             key = config.get_api_key()
             if key:
-                auth = request.headers.get("authorization", "")
-                candidate = auth[7:] if auth.lower().startswith("bearer ") else \
-                    request.query_params.get("api_key", "")
+                candidate = _presented_key(request)
                 if not hmac.compare_digest(candidate.encode(), key.encode()):
-                    return JSONResponse({"detail": "Invalid or missing API key"}, status_code=401)
+                    # A WebDAV client only retries with credentials after a
+                    # challenge; the API's own callers get just the reason.
+                    challenge = ({"WWW-Authenticate": 'Basic realm="MyAgent"'}
+                                 if path.startswith("/api/webdav") else None)
+                    return JSONResponse({"detail": "Invalid or missing API key"},
+                                        status_code=401, headers=challenge)
     return await call_next(request)
 
 # The ?api_key= form exists for what cannot send a header — an <img> or a
@@ -506,6 +530,8 @@ app.include_router(autonomy.router, prefix="/api/autonomy", tags=["autonomy"])
 app.include_router(index.router, prefix="/api/index", tags=["index"])
 app.include_router(tasks.router, prefix="/api/tasks", tags=["tasks"])
 app.include_router(files.router, prefix="/api/files", tags=["files"])
+app.include_router(browser.router, prefix="/api/browse", tags=["browse"])
+app.include_router(webdav.router, prefix="/api/webdav", tags=["webdav"])
 app.include_router(plugins.router, prefix="/api/plugins", tags=["plugins"])
 app.include_router(addons.router, prefix="/api/addons", tags=["addons"])
 app.include_router(skills.router, prefix="/api/skills", tags=["skills"])

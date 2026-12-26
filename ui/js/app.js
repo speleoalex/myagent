@@ -599,7 +599,7 @@ const App = {
         return zones.map(z => `<option value="${this.escAttr(z)}"></option>`).join('');
     },
 
-    /** Folder picker on the SERVER's filesystem (GET /system/browse): the
+    /** Folder picker on the SERVER's filesystem (GET /browse): the
      * browser's own picker cannot be used, it shows the client's disk and
      * never returns a path. Resolves to the chosen absolute path, or null
      * when cancelled. `start` empty = the working directory. */
@@ -641,7 +641,7 @@ const App = {
                 list.innerHTML = `<div class="list-group-item"><span class="spinner-border spinner-border-sm"></span> ${i18n('folderPicker.loading')}</div>`;
                 let data;
                 try {
-                    data = await this.api('GET', '/system/browse?path=' + encodeURIComponent(path || ''));
+                    data = await this.api('GET', '/browse?path=' + encodeURIComponent(path || ''));
                 } catch (e) {
                     // A typed path that does not exist (yet): start from the workspace.
                     if (path) return open('');
@@ -654,14 +654,17 @@ const App = {
                 el.querySelector('#folder-picker-home').onclick = () => open(data.home);
                 const sep = data.path.includes('\\') && !data.path.includes('/') ? '\\' : '/';
                 const join = (name) => data.path.endsWith(sep) ? data.path + name : data.path + sep + name;
+                // The listing carries files too (the Files page shows them);
+                // a picker only chooses folders.
+                const dirs = data.entries.filter(e => e.dir);
                 if (!data.readable) {
                     list.innerHTML = `<div class="list-group-item text-warning-emphasis"><i class="bi bi-lock"></i> ${i18n('folderPicker.unreadable')}</div>`;
-                } else if (!data.dirs.length) {
+                } else if (!dirs.length) {
                     list.innerHTML = `<div class="list-group-item text-secondary">${i18n('folderPicker.empty')}</div>`;
                 } else {
-                    list.innerHTML = data.dirs.map(d => `
-                        <button type="button" class="list-group-item list-group-item-action py-2" style="min-height:44px" data-path="${this.escAttr(join(d))}">
-                            <i class="bi bi-folder"></i> ${this.esc(d)}
+                    list.innerHTML = dirs.map(d => `
+                        <button type="button" class="list-group-item list-group-item-action py-2" style="min-height:44px" data-path="${this.escAttr(join(d.name))}">
+                            <i class="bi bi-folder"></i> ${this.esc(d.name)}
                         </button>`).join('');
                     list.querySelectorAll('[data-path]').forEach(b => { b.onclick = () => open(b.dataset.path); });
                 }

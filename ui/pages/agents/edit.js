@@ -322,6 +322,9 @@ function AgentEdit({ args, query }) {
                             if (path !== null) set({ folderPath: path });
                         }}><i class="bi bi-folder2-open"></i> ${i18n('settings.workspaceBrowse')}</button>
                 </div>
+                ${form.folderPath.trim() && html`<div class="form-text">
+                    <a href=${'#/files?path=' + encodeURIComponent(form.folderPath.trim())}>
+                        <i class="bi bi-folder2-open"></i> ${i18n('agents.openInFiles')}</a></div>`}
                 ${stored.folder_missing && form.folderPath === (stored.folder?.path || '') && html`<div class="form-text text-danger-emphasis">
                     <i class="bi bi-exclamation-triangle"></i> ${i18n('agents.folderMissing')}</div>`}
             <//>`,

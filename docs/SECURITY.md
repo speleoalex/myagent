@@ -231,7 +231,9 @@ applications and scheduling system updates), the agent may too.
 
 By default the API has no authentication. Before exposing it beyond localhost,
 set a key: every `/api` request then needs it, in an
-`Authorization: Bearer <key>` header or an `?api_key=<key>` query parameter.
+`Authorization: Bearer <key>` header, an `?api_key=<key>` query parameter, or
+HTTP Basic's password (the username is ignored — the scheme WebDAV clients
+speak; see [Files served to the browser](#files-served-to-the-browser)).
 
 The web UI asks for the key on first use, or open
 `http://host:8888/?api_key=<key>` once; the browser stores it and strips it
@@ -284,15 +286,37 @@ Only add servers you trust. See [MCP.md](MCP.md).
 ## Files served to the browser
 
 `GET /api/files/{path}` serves workspace files read-only (how a tool's images
-and pages reach the browser). Behind the API key like the rest of `/api/`, it grants
-nothing a key holder could not read with `file_read`. Every response carries
-`Content-Security-Policy: sandbox allow-scripts`, so a generated HTML page
-opened from there runs in an **opaque origin**: scripts work, but it cannot read
-the UI's localStorage (where the API key lives) or make authenticated calls.
-The chat opens HTML resources through `viewer.html`, which fetches with the key
-in a header and renders in a sandboxed iframe: the key never enters a URL.
-Image tags do append `?api_key=` (an image cannot read its own URL); those URLs
-are built at render time and never persisted.
+and pages reach the browser). `GET /api/browse` lists a folder of the server's
+disk and `GET /api/browse/raw` serves one file: that is the **Files page**
+(`#/files`), which walks the whole disk because whoever holds the key already
+reaches it through the agents' file and shell tools. Both are read-only and
+behind the API key like the rest of `/api/`.
+
+`/api/webdav` mounts a **subset** of that disk as a read-only WebDAV volume:
+the working folder, the account's home and the agents' folders, and nothing
+else. It is **off by default** (`webdav_enabled` in `settings.json`, switched
+from the Files page): a mount is a persistent credential and an enumerable
+tree for every program on the PC, opened when it is needed; while it is off,
+the whole route answers `404`. It does not get the page's whole-disk reach;
+the page prints an sshfs command for a folder outside those roots. No write
+method exists (`PUT`, `MKCOL`, `DELETE`, `LOCK` answer `405`), paths are
+confined to their root after `realpath`, and a symlink that leaves the root is
+neither served nor listed. The credential is the same API key, as HTTP Basic's
+password, and a `401` carries the `WWW-Authenticate` challenge the clients
+need. Basic is not encryption: over plain HTTP the key is readable on the
+wire, so use `MYAGENT_SSL_CERTFILE` or a trusted network. With no key set the
+mount is open like the rest of the API — the Files page warns before offering
+it.
+
+Every served file carries `Content-Security-Policy: sandbox allow-scripts`,
+so a generated HTML page opened from there runs in an **opaque origin**:
+scripts work, but it cannot read the UI's localStorage (where the API key
+lives) or make authenticated calls. That header lives in one place,
+`app/file_serving.py`, for all three routes. The chat opens HTML resources
+through `viewer.html`, which fetches with the key in a header and renders in a
+sandboxed iframe: the key never enters a URL. Image tags do append
+`?api_key=` (an image cannot read its own URL); those URLs are built at render
+time and never persisted.
 
 The UI carries its own `Content-Security-Policy` (`main.py`, `_SHELL_CSP`):
 scripts and styles only from this server, images also `data:` and `blob:`, the

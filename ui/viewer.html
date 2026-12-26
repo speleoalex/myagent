@@ -41,6 +41,10 @@
 (async () => {
     const qs = new URLSearchParams(location.search);
     const path = qs.get('path') || '';
+    // 'files' (a workspace resource, the chat's channel) or 'browse' (the
+    // Files page, an absolute path on the server). Both take the key from
+    // localStorage and send it as a header, never in the URL.
+    const source = qs.get('source') === 'browse' ? 'browse' : 'files';
     const title = qs.get('title') || path.split('/').pop() || 'MyAgent';
     document.title = title;
     const status = document.getElementById('status');
@@ -58,8 +62,10 @@
     };
     status.textContent = t.loading;
 
-    // Same lexical guard as the server route: nothing above the workspace.
-    if (!path || path.startsWith('/') || path.split('/').includes('..')) {
+    // Same lexical guard as the server routes: nothing above the workspace
+    // for a resource, an absolute path without ".." for the Files page.
+    const escapes = path.split('/').includes('..') || path.startsWith('/') === (source === 'files');
+    if (!path || escapes) {
         status.textContent = t.badPath;
         return;
     }
@@ -68,8 +74,9 @@
     const server = (localStorage.getItem('myagent_server')
         || new URL('.', location.href).pathname).replace(/\/+$/, '');
     const key = localStorage.getItem('myagent_api_key') || '';
-    const url = server + '/api/files/'
-        + path.split('/').map(encodeURIComponent).join('/');
+    const url = server + (source === 'browse'
+        ? '/api/browse/raw?path=' + encodeURIComponent(path)
+        : '/api/files/' + path.split('/').map(encodeURIComponent).join('/'));
     try {
         const res = await fetch(url, {
             headers: key ? { 'Authorization': 'Bearer ' + key } : {},

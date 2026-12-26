@@ -985,6 +985,11 @@ class Settings(BaseModel):
     # The agents' working directory (absolute path). Empty = the default under
     # MYAGENT_HOME; MYAGENT_WORKSPACE, when set, wins. See config.workspace_dir.
     workspace_dir: str = ""
+    # The read-only WebDAV mount (routers/webdav.py). OFF by default: a mount
+    # is a credential that outlives the page, held by every program on the PC,
+    # so it is switched on when it is needed and off again. The Files page
+    # carries the switch, next to the instructions.
+    webdav_enabled: bool = False
     # The Piper voice that reads each language, e.g. {"it": "it_IT-paola-medium"}.
     # A language with no entry, or whose voice was deleted, is read by its
     # first installed voice (app/voices.py).

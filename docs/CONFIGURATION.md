@@ -45,6 +45,45 @@ wrote or edited for it and their settings; passwords never included.
 *Agents → Import* installs it on another instance, switched off, and lists what
 is missing: a model with that name, MCP servers, passwords for the tool pages.
 
+## Files page and mounting a folder
+
+**Files** in the top bar (`#/files`) browses the server's filesystem read-only:
+folders and files, a search box on long lists, an eye for hidden files, and an
+anteprima for text, images, audio, video and PDF, with **Download** for the
+rest. The path is in the URL (`#/files?path=/…`), so a folder or a file can be
+linked. Shortcuts: the working folder, the MyAgent home (`config/`, `sessions/`,
+`logs/`, browsable but not mountable), every agent's folder, the account's home
+and `/`. The folder picker in Settings and in an agent's form reads the same
+listing (`GET /api/browse`); the agent form links here beside its folder.
+
+Opening the same folder from your PC needs no software on the server, because
+MyAgent is itself a **read-only WebDAV** server (`/api/webdav`). It is **off by
+default**: switch *Enable the WebDAV mount* on under Files → *From your
+computer* when you need it, and off again when you are done — a mount is a
+credential that outlives the page. While it is off the whole address answers
+`404`.
+
+```bash
+# Linux, with davfs2
+sudo mount -t davfs -o ro http://HOST:8888/api/webdav/ /mnt/myagent
+```
+
+On macOS: Finder → *Go* → *Connect to Server* (⌘K), paste the same address.
+On Windows, *Map network drive* or `net use Z: http://HOST:8888/api/webdav/`;
+Windows accepts the password over plain HTTP only with HTTPS or after setting
+`BasicAuthLevel=2` under `HKLM\SYSTEM\CurrentControlSet\Services\WebClient\Parameters`.
+
+The username is anything; the password is the **API key** (Settings → *Access*).
+The volume lists the working folder, the account's home and the agents'
+folders, and nothing else: for any other folder use `sshfs`, or a Samba share
+of that folder. Mount as read-only — the server exposes no write method, and a
+WebDAV client (Finder writes `.DS_Store`) simply gets a refusal.
+
+Two warnings the page repeats: with **no API key** the mount is open to
+whoever reaches the port, and over plain HTTP Basic sends the key in clear.
+Use `MYAGENT_SSL_CERTFILE` (see [SECURITY.md](SECURITY.md#transport)) or a
+trusted network for anything beyond a cable.
+
 ## Image generation (optional)
 
 A model of kind **Image**, registered under *Models* and picked in

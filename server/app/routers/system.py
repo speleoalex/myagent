@@ -53,6 +53,10 @@ class ApiKeyUpdate(BaseModel):
     generate: bool = False
 
 
+class WebdavState(BaseModel):
+    enabled: bool
+
+
 @router.get("/health")
 async def health():
     return {"status": "ok", "workspace": str(config.workspace_dir())}
@@ -105,6 +109,9 @@ async def info(request: Request):
         "pid": os.getpid(),
         "boot_id": BOOT_ID,
         "home_dir": str(config.HOME_DIR),
+        # The account's own home, next to MyAgent's: the Files page offers
+        # both, and this one is also a WebDAV root.
+        "os_home": str(Path.home()),
         "config_dir": str(config.CONFIG_DIR),
         "sessions_dir": str(config.SESSIONS_DIR),
         "workspace_dir": str(config.workspace_dir()),
@@ -113,6 +120,11 @@ async def info(request: Request):
         "workspace_default": str(config.WORKSPACE_DIR),
         "workspace_pinned": config.workspace_pinned(),
         "app_dir": str(config.APP_DIR),
+        # Never the key itself: the Files page warns before offering a WebDAV
+        # mount, which with no key would be open to whoever reaches the port.
+        "api_key_set": bool(config.get_api_key()),
+        # The Files page's switch turns this on for the mount it explains.
+        "webdav_enabled": config.settings.webdav_enabled,
         # The menu reads this endpoint on every page load (Settings ->
         # check_updates).
         "update_available": update_available(request.app),
@@ -213,47 +225,6 @@ def _validated_workspace(raw: str) -> str:
         raise HTTPException(status_code=400,
                             detail="The working folder is not a writable directory.")
     return str(path)
-
-
-@router.get("/browse")
-async def browse(path: str = ""):
-    """Subdirectories of `path` (default: the working directory), for the UI's
-    folder picker. Folder names only, never file contents. Not confined to a
-    root on purpose: whoever holds the API key already reaches the whole
-    filesystem through the agents' shell tool, and the point is choosing a
-    folder ANYWHERE."""
-    if path.strip():
-        base = Path(path.strip()).expanduser()
-        if not base.is_absolute() or not base.is_dir():
-            raise HTTPException(status_code=400,
-                                detail="Not an absolute path to a directory.")
-    else:
-        # A workspace not created yet: start from its nearest existing parent.
-        base = config.workspace_dir()
-        while not base.is_dir() and base.parent != base:
-            base = base.parent
-    base = base.resolve()
-    dirs, readable = [], True
-    try:
-        with os.scandir(base) as entries:
-            for e in entries:
-                if e.name.startswith("."):
-                    continue
-                # Per entry: one that cannot be stat'ed (EACCES on a
-                # container's mount point, say) must not hide its siblings.
-                try:
-                    if e.is_dir(follow_symlinks=True):
-                        dirs.append(e.name)
-                except OSError:
-                    continue
-    except OSError:
-        readable = False
-    dirs.sort(key=str.lower)
-    return {"path": str(base),
-            "parent": str(base.parent) if base.parent != base else None,
-            "home": str(Path.home()),
-            "dirs": dirs,
-            "readable": readable}
 
 
 @router.put("/settings")
@@ -447,6 +418,21 @@ async def get_sandbox():
     reason = await sandbox.unavailable()
     return {"available": reason is None, "reason": reason,
             "api_key": bool(config.get_api_key())}
+
+
+@router.put("/webdav")
+async def set_webdav(state: WebdavState):
+    """Turn the read-only WebDAV mount on or off, no restart.
+
+    Off by default: a mount is a credential that outlives the page and is
+    reachable by every program on the PC, so it is opened when it is needed.
+    While it is off the whole route answers 404, not 403: nothing to learn
+    about a service that is not there.
+    """
+    config.settings.webdav_enabled = state.enabled
+    save_settings(config.settings)
+    log.info("webdav mount %s", "enabled" if state.enabled else "disabled")
+    return {"enabled": config.settings.webdav_enabled}
 
 
 @router.put("/api-key")
