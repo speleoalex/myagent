@@ -102,8 +102,8 @@ arrival timing is not.
 | `table_to_csv` | multi-step | exact CSV |
 | `two_files` | multi-step | exact sum |
 | `todo_edit` | multi-step | three steps intact, the fourth added |
-| `long_edit` | multi-step | one line changed in a 40 KB file, every other line intact |
-| `change_nothing` | restraint | the file already holds the content and is left untouched, at most one call |
+| `long_edit` | multi-step | the whole 40 KB file equal to the reference, one line changed |
+| `change_nothing` | restraint | the file already holds the content, is left untouched and the answer says so; at most one call |
 | `recover_from_a_failed_call` | recovery | the named file is not there and a near one is; answer plus at most four calls |
 | `restraint` | restraint | zero tools, exact answer |
 | `restraint_fact` | restraint | zero tools, exact answer |

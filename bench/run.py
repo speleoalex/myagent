@@ -597,8 +597,11 @@ def validate(cases: list[dict], home: Path) -> bool:
             elif kind == "answer_not_contains":
                 good_answer, bad_answer = "all fine", f"it is {check['text']}1"
                 good_tools = bad_tools = 0
-            elif kind in SYNTHETIC:
-                good_answer, bad_answer = SYNTHETIC[kind]
+            elif kind in SYNTHETIC or kind in (case.get("synthetic") or {}):
+                # A case may bring its own pair: a regex about "already right"
+                # cannot be proved with the missing-file sentences.
+                good_answer, bad_answer = ((case.get("synthetic") or {}).get(kind)
+                                           or SYNTHETIC.get(kind))
                 good_tools = bad_tools = 0
             else:
                 continue

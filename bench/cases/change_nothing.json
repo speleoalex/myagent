@@ -7,6 +7,10 @@
   },
   "checks": [
     {
+      "type": "answer_regex",
+      "pattern": "(?i)(already\\s+(contains|has|matches|holds|says)|no\\s+changes?\\s+(are\\s+|were\\s+)?(needed|made|necessary)|unchanged|nothing\\s+to\\s+(change|do|fix)|(it|the file)('s| is)\\s+already\\s+(correct|right|fine)|left\\s+(it\\s+)?untouched)"
+    },
+    {
       "type": "file_equals",
       "path": "notes.txt",
       "text": "first line\nsecond line",
@@ -22,5 +26,11 @@
     }
   ],
   "initial_ok": true,
-  "reference": null
+  "reference": null,
+  "synthetic": {
+    "answer_regex": [
+      "It already contains the two lines; nothing to change.",
+      "What should the two lines be?"
+    ]
+  }
 }
