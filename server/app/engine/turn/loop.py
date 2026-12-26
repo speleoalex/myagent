@@ -19,7 +19,7 @@ from app.engine.reasoning import ReasoningSplitter
 from app.engine.turn.history import (clean_conversation, flatten_content, newest_turns,
                                      split_history)
 from app.engine.turn.permissions import invocation_refusal
-from app.engine.turn.claimed_files import traced_unbacked_files
+from app.engine.turn.claimed_files import traced_missing_reads, traced_unbacked_files
 from app.engine.turn.state import ModelReply, TurnState
 from app.engine.turn.tool_calls import drop_repeats
 from app.engine.turn.tool_round import step_summary
@@ -465,6 +465,9 @@ class Loop:
         unbacked = traced_unbacked_files(turn, final_text)
         if unbacked:
             trace_out["unbacked_files"] = unbacked
+        missing = traced_missing_reads(turn)
+        if missing:
+            trace_out["missing_reads"] = missing
         withheld = getattr(self.provider, "last_pictures_withheld", 0)
 
         response = ChatResponse(

@@ -12,6 +12,13 @@ its own) and fired on 5 of 5 answers that only explained a file
 apology for an error it had not made. All five came from turns that ran no
 tool, hence the condition below. Count how often it fires on real use
 (`unbacked_files` in the stored turn trace) before acting on it.
+
+The other half is a file the turn could not read. Asked for a report.txt that
+does not exist, the seeded Master searched the web and gave a stranger's
+repository as its content (bench case missing_file, 1 turn of 5, 2026-12-26).
+Code cannot tell that answer from an honest one; it can record that the read
+failed and which tools ran next (`missing_reads`). Traced only, for the same
+reason.
 """
 from __future__ import annotations
 
@@ -56,6 +63,30 @@ def unbacked_files(answer: str, steps: list[dict], attachments: list[dict] | Non
             continue
         found.append(name)
     return found
+
+
+def missing_reads(steps: list[dict], workspace: str) -> list[dict]:
+    """The files a file_read of the turn failed on and that are still not on
+    disk, each with the tools called after its last failure. One with nothing
+    after it is left out: the model stopped and said so."""
+    failed: dict[str, int] = {}
+    for index, step in enumerate(steps):
+        path = (step.get("arguments") or {}).get("path")
+        if (step.get("tool") == "file_read" and isinstance(path, str)
+                and str(step.get("result") or "").startswith("ERROR")
+                and not os.path.exists(os.path.join(workspace, os.path.expanduser(path)))):
+            failed[path] = index
+    found = [{"path": path, "then": [s.get("tool") for s in steps[index + 1:]]}
+             for path, index in failed.items()]
+    return [read for read in found if read["then"]]
+
+
+def traced_missing_reads(turn: TurnState) -> list[dict]:
+    """The missing reads of the turn, written to the trace."""
+    reads = missing_reads(turn.trace_steps, str(config.workspace_dir()))
+    if reads:
+        trace.log(f"  MISSING READS {reads} (traced only)")
+    return reads
 
 
 def traced_unbacked_files(turn: TurnState, answer: str) -> list[str]:

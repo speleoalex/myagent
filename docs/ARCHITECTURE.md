@@ -80,7 +80,9 @@ files delivered to the chat (see *Resources* under
   failed call, a device tool, a tool declared `volatile` ([TOOLS.md](TOOLS.md)).
 - **Files the answer names**: after a turn with a tool, a file the final answer
   names, absent from disk and named by no tool call of the turn, is recorded as
-  `unbacked_files` in the turn's trace and debug log. Only recorded
+  `unbacked_files` in the turn's trace and debug log. A file `file_read` failed
+  on and that does not exist is recorded as `missing_reads`, with the tools
+  called after it. Only recorded
   (`server/app/engine/turn/claimed_files.py`).
 - **Two temperatures**: `temperature` for tool-calling decisions,
   `response_temperature` for the final answer. The switch happens only when no
