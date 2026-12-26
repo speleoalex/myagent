@@ -206,11 +206,11 @@ longer unusual: OpenClaw states a Qwen3.5 4B on 8 GiB, and Hermes Agent refuses
 a context below 64,000 tokens. What is unusual is measuring it.
 
 **Measured on a 4B.** In 24 simple file tasks, repeated five times with the same
-model and sampling settings, a minimal MyAgent agent passed 120 of 120 turns,
-OpenClaw 109 and OpenJarvis 106. The agents MyAgent installs have longer prompts
-and have not been measured yet. The model was an abliterated Qwen3.5-4B, and the
-repeat penalty was MyAgent's own default. This shows that a 4B can do this work;
-it is not a ranking. [Method and limits](docs/BENCHMARK.md).
+model and the same sampling for all three, a minimal MyAgent agent passed 120 of
+120 turns, OpenClaw 111 and OpenJarvis 110. The agents MyAgent installs have
+longer prompts and have not been measured yet. The model was an abliterated
+Qwen3.5-4B. This shows that a 4B can do this work; it is not a ranking.
+[Method and limits](docs/BENCHMARK.md).
 
 The comparison, project by project, with what MyAgent lacks:
 [docs/DESIGN.md](docs/DESIGN.md#next-to-similar-projects).

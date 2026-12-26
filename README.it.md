@@ -214,11 +214,11 @@ dichiara un Qwen3.5 4B su 8 GiB, e Hermes Agent rifiuta un contesto sotto i
 64.000 token. Ciò che è insolito è misurarla.
 
 **Misurato con un 4B.** In 24 semplici compiti su file, ripetuti cinque volte
-con lo stesso modello e lo stesso campionamento, un agente MyAgent minimale ha
-superato 120 prove su 120, OpenClaw 109 e OpenJarvis 106. Gli agenti installati
-con MyAgent hanno prompt più lunghi e non sono ancora stati misurati. Il modello
-era un Qwen3.5-4B abliterated e la penalità di ripetizione era quella predefinita
-di MyAgent. Il test mostra che un 4B può fare questo lavoro; non è una classifica.
+con lo stesso modello e lo stesso campionamento per tutti e tre, un agente
+MyAgent minimale ha superato 120 prove su 120, OpenClaw 111 e OpenJarvis 110.
+Gli agenti installati con MyAgent hanno prompt più lunghi e non sono ancora
+stati misurati. Il modello era un Qwen3.5-4B abliterated. Il test mostra che un
+4B può fare questo lavoro; non è una classifica.
 [Metodo e limiti](docs/BENCHMARK.md).
 
 Il confronto, progetto per progetto, con ciò che a MyAgent manca:

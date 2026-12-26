@@ -18,7 +18,7 @@ results are in [../docs/BENCHMARK.md](../docs/BENCHMARK.md).
 | Model | `Qwen3.5-4B-abliterated.Q4_K_M.gguf`, alias `qwen3.5-4b`, sha256 `1ec0b30c75b49223…` |
 | Engine | llama.cpp `1.1.0-dev` (build 12934, commit `3fcb10c06`), Vulkan, flash-attn, KV `q8_0` |
 | Window | 32,768 tokens |
-| Sampling | set **at the server**: a harness sends a value only if its config carries one, and the rest falls to llama-server — `temperature` 0.80, `repeat_penalty` 1.00, `repeat_last_n` 64. The command below pins 0, 1.15 and 320, and the proxy records what each request carried. The published five-run result was measured with the pin (`/props` confirmed 0 / 1.15 / 320); the earlier three-run result was not: MyAgent sent all three, OpenJarvis only temperature, OpenClaw none of them — see [../docs/BENCHMARK.md](../docs/BENCHMARK.md#what-changed-since-the-three-run-numbers) |
+| Sampling | set **at the server** and, for MyAgent, in its own model config: a harness that sends a value overrides the pin, and MyAgent's config sends `repeat_penalty` 1.15 by default. The published run pins 0 / 1.00 / 320 at the server **and** passes `--repeat-penalty 1.0`, so all three sample the same; the proxy records what each request carried. The two runs before it (server 1.15; server 1.00 with MyAgent still at 1.15) are compared in [../docs/BENCHMARK.md](../docs/BENCHMARK.md#three-runs-and-what-moved) |
 | Thinking | **on**, the default of this model's chat template. OpenJarvis cannot turn it off through a request, so for fairness all three keep it on; MyAgent can (`reasoning`), and that saving is measured separately |
 | Common tools | read, write, list, run (mapping per harness below) |
 | MyAgent agent | a minimal English system prompt, 12 iterations, 8 tool calls per turn |
@@ -151,9 +151,12 @@ llama-server -m Qwen3.5-4B-abliterated.Q4_K_M.gguf --alias qwen3.5-4b \
 
 ```sh
 bench/run.py --validate
-bench/run.py --harness myagent,openclaw,openjarvis --runs 5
+bench/run.py --harness myagent,openclaw,openjarvis --runs 5 --repeat-penalty 1.0
 bench/run.py --cases create_file,long_context --runs 1
 ```
+
+Without `--repeat-penalty 1.0` MyAgent sends 1.15 from its model config and the
+server pin stops applying to it.
 
 `--out DIR` writes this run's report, raw turns, context log and server logs
 there instead of `bench/results/`: one directory per run, because the proxy
