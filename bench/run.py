@@ -157,8 +157,14 @@ def _api(port: int, method: str, path: str, body: dict | None = None):
         return json.load(resp)
 
 
+#: Which MyAgent agent answers. ``bench`` is the minimal one written below;
+#: ``coder`` and ``master`` are the agents an installation ships, taken from the
+#: seeded config, so the same cases can be run on what people actually use.
+AGENT_ID = "bench"
+
+
 def seed_home(home: Path) -> None:
-    """A config of its own: the app's seeds, one pinned model, the bench agent.
+    """A config of its own: the app's seeds, one pinned model, the agent.
     HOME is fake as well, because a prompt names ~/myagent/workspace."""
     config = home / "config"
     shutil.copytree(SERVER / "config", config)
@@ -169,7 +175,11 @@ def seed_home(home: Path) -> None:
         json.dumps({**MODEL, "base_url": BASE_URL}, indent=2) + "\n")
     (config / "settings.json").write_text(json.dumps(SETTINGS, indent=2) + "\n")
     os.chmod(config / "settings.json", 0o600)
-    (config / "agents" / "bench.json").write_text(json.dumps(AGENT, indent=2) + "\n")
+    if AGENT_ID == "bench":
+        (config / "agents" / "bench.json").write_text(
+            json.dumps(AGENT, indent=2) + "\n")
+    elif not (config / "agents" / f"{AGENT_ID}.json").is_file():
+        raise SystemExit(f"no agent {AGENT_ID!r} in the seeded config")
     (home / "home").mkdir()
 
 
@@ -267,9 +277,9 @@ class MyAgent(Harness):
     def run(self, message: str, space: Path) -> dict:
         started = time.monotonic()
         try:
-            _api(self.port, "POST", "/api/sessions/new", {"agent_id": AGENT["id"]})
+            _api(self.port, "POST", "/api/sessions/new", {"agent_id": AGENT_ID})
             reply = _api(self.port, "POST", "/api/chat",
-                         {"agent_id": AGENT["id"], "message": message,
+                         {"agent_id": AGENT_ID, "message": message,
                           "reasoning": True})
             return {"answer": reply.get("reply") or "",
                     "tool_calls": len(reply.get("tool_results") or []),
@@ -601,8 +611,8 @@ def sampling_text() -> str:
                     "1.00, 64, so a run without a pin is not the same conditions.")
     except (OSError, ValueError, KeyError):
         pass
-    return ("Sampling: the server did not answer `/props`; this run was started "
-            f"with `{' '.join(SERVER_SAMPLING)}`.")
+    return ("Sampling: the server did not answer `/props`; the values below are "
+            "what each request carried.")
 
 
 def sampling_table(runs: list[dict], harnesses: list[str]) -> list[str]:
@@ -641,6 +651,10 @@ def report(runs: list[dict], cases: list[dict], harnesses: list[str],
         f"context {MODEL['context_window']}, thinking "
         f"{'on' if MODEL['reasoning'] else 'off'}. "
         f"Tools: {', '.join(TOOLS)}.",
+        *([f"MyAgent agent: `{AGENT_ID}`"
+           + (" — the minimal one made for this test." if AGENT_ID == "bench"
+              else " — an agent an installation ships.")]
+          if "myagent" in harnesses else []),
         sampling_text(),
         "Sampling each harness sent (a dash = omitted, so the server's value "
         "applied):",
@@ -719,8 +733,12 @@ def main() -> int:
                              "config's). A harness that sends a value overrides "
                              "the server's pin, so this is the only way to give "
                              "all three the same one")
+    parser.add_argument("--agent", default="bench",
+                        help="which MyAgent agent answers: the bench one, or an "
+                             "installed one from the seeded config (coder, master)")
     args = parser.parse_args()
-    global OUT_DIR
+    global OUT_DIR, AGENT_ID
+    AGENT_ID = args.agent
     if args.out:
         OUT_DIR = Path(args.out).resolve()
     if args.repeat_penalty is not None:
