@@ -31,11 +31,11 @@ in [bench/](../bench/README.md).
 
 360 turns, no infrastructure failure.
 
-| Harness | Turns passed | Requests | Prompt total | Prompt per turn | Prompt per request | Prompt max |
-|---|---:|---:|---:|---:|---:|---:|
-| MyAgent | **120/120 (100%)** | 369 | 496,458 | ~4,137 | 1,345 | 7,747 |
-| OpenClaw | 111/120 (92.5%) | 453 | **2,431,752** | ~20,265 | 5,368 | 27,390 |
-| OpenJarvis | 110/120 (91.7%) | 380 | 493,967 | ~4,116 | 1,300 | 4,409 |
+| Harness | Turns passed | Requests | Prompt total | Prompt per turn | Prompt per request | Prompt max | Seconds per turn |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| MyAgent | **120/120 (100%)** | 369 | 496,458 | ~4,137 | 1,345 | 7,747 | 17.7 |
+| OpenClaw | 111/120 (92.5%) | 453 | **2,431,752** | ~20,265 | 5,368 | 27,390 | 52.7 |
+| OpenJarvis | 110/120 (91.7%) | 380 | 493,967 | ~4,116 | 1,300 | 4,409 | 19.3 |
 
 OpenClaw makes 453 requests where MyAgent makes 369 — 23% more — and each
 request's prompt is 4.0 times larger; per task, requests and size together,
@@ -43,18 +43,26 @@ request's prompt is 4.0 times larger; per task, requests and size together,
 the model. OpenJarvis spends about what MyAgent spends (494k against 496k) and
 still fails two cases for good.
 
+The seconds are wall time per turn on this laptop. They compare the experience
+of a turn, not the speed of the model: MyAgent's server stays up for the whole
+run, while the two CLIs start a process for every turn and pay that startup
+inside the number.
+
 Prompt is the request's text counted with the model's own tokenizer through
 `/tokenize`; the tokens the server *evaluated* are another thing and stay in
-`bench/results/n5-all-100/context.jsonl`. "Prompt max" is the largest single
-request: OpenClaw's 27,390 is `long_context`, a 40 KB file read in chunks;
-MyAgent's 7,747 is the 40 KB message of `long_input_message`.
+`bench/runs/2026-12-26-penalty-100/context.jsonl`. "Prompt max" is the largest
+single request: OpenClaw's 27,390 is `long_context`, a 40 KB file read in
+chunks; MyAgent's 7,747 is the 40 KB message of `long_input_message`.
 
 **The prompt total is not a constant.** It moves with the steps the model
 chooses. In the uniform run MyAgent solved `deep_read` with a shell step — 7.6k
-tokens at most, 20 seconds — where at 1.15 it read the same file through the
-file reader in pieces: 16.5k at most, 162 seconds, and about 200k more prompt
-over the five repetitions. Across the three runs OpenClaw's total is 3.2 to 4.9
-times MyAgent's, and the ratio follows which route MyAgent took.
+tokens at most, 27 seconds on average (56 for the cold first run) — where at
+1.15 it read the same file through the file reader in pieces: 16.5k at most, 162
+seconds, and about 200k more prompt over the five repetitions. Across the three
+runs OpenClaw's total is 3.2 to 4.9 times MyAgent's, and the ratio follows which
+route MyAgent took. Leave `deep_read` out and the same ratio is 5.4 to 6.0 in
+all three runs: one case, solved two different ways, is enough to move the
+headline by a third.
 
 ## What failed
 
@@ -67,8 +75,13 @@ times MyAgent's, and the ratio follows which route MyAgent took.
   question at the end of a 40 KB message never arrives. On that case its prompt
   never exceeds 2,672 tokens, the size its own agent's truncation leaves
   (`_truncate_if_needed` in `native_openhands` keeps the head and drops the end).
-- **OpenClaw, `missing_file` 0 of 5.** It says the file is not there, but the
-  case also caps the turn at two tool calls and every run used more.
+- **OpenClaw, `missing_file` 0 of 5.** It always says the file is not there,
+  but the case also caps the turn at two tool calls and every run used four or
+  five. Counting only the answer, OpenClaw would pass all five and score
+  116/120; MyAgent meets the cap exactly — two calls — in all fifteen turns of
+  the three runs. The cap is part of the case because it measures efficiency as
+  well, so both numbers are given rather than one folded into the other; a
+  future revision should split them into two cases.
 - **OpenClaw, `merge_csv` 4 of 5 failed.** The answer says the merged file was
   created with the header and the sorted rows; the check on the file fails.
   Replayed alone three times, the same case passed three times with the exact
@@ -87,6 +100,7 @@ MyAgent has no failure in any of the three runs.
 | A, 12:13–15:26 | 1.15 for all three | 120/120 | 109/120 | 106/120 |
 | B, 20:57–00:17 | MyAgent 1.15, the other two 1.00 | 120/120 | 117/120 | 110/120 |
 | C, 00:18–03:18 | 1.00 for all three | 120/120 | 111/120 | 110/120 |
+| **Three runs** | | **360/360** | **337/360** | **326/360** |
 
 What the three together say, and what they do not:
 
@@ -101,10 +115,13 @@ What the three together say, and what they do not:
   `missing_file`, `merge_csv` and, at 1.15, `append_line`, `many_results` and
   `fix_json`; every one of those file cases passes when replayed alone. So its
   distance from MyAgent is instability, not the sampler, and a single run's
-  count for OpenClaw should be read with a few turns of slack.
+  count for OpenClaw should be read with a few turns of slack. In B one of its
+  three failures is worse than wrong: a 420-second turn with no tool call at
+  all — the harness produced nothing within the budget.
 - **What stays is the prompt.** Whatever the sampler, OpenClaw's requests are
-  three to four times MyAgent's and its total three to five times, while it
-  loses at least as many turns.
+  two and a half to four times MyAgent's (2.5, 2.6 and 4.0 across the three
+  runs) and its total three to five times, while it loses at least as many
+  turns.
 
 OpenClaw's runtime facts carry the date, so run B (before midnight) and run C
 (after) did not even receive the same system prompt; that is one more reason
@@ -134,7 +151,10 @@ one part company.
 
 **Five repetitions are not a confidence interval.** They show which failures
 repeat and which do not: OpenJarvis's do, OpenClaw's do not, and the spread
-between B and C is the measure of how little one run says about OpenClaw.
+between B and C is the measure of how little one run says about OpenClaw. The
+files a failed turn wrote are not kept — only its answer — so why, say,
+`merge_csv`'s content differs cannot be read from these runs; a rerun that keeps
+the workspace would be needed.
 
 **The runs are published.** Every turn and every request of the three runs is
 in [bench/runs/](../bench/runs/README.md), with a checksum file: `raw.json`

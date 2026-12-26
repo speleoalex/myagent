@@ -145,7 +145,7 @@ temperature 0.80 and `repeat_penalty` 1.00.
 ```sh
 llama-server -m Qwen3.5-4B-abliterated.Q4_K_M.gguf --alias qwen3.5-4b \
   -c 32768 -fa -ctk q8_0 -ctv q8_0 \
-  --temp 0 --repeat-penalty 1.15 --repeat-last-n 320 \
+  --temp 0 --repeat-penalty 1.00 --repeat-last-n 320 \
   --host 127.0.0.1 --port 8080
 ```
 

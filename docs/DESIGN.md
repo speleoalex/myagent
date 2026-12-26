@@ -134,7 +134,7 @@ December 2026 that OpenClaw and other harnesses were not usable with a 4B model
 predates `openclaw/small`, the profile a 4B is meant to run under. Redone
 against that profile, the sentence no longer holds: OpenClaw completes the
 work. What the same test does show is where the size is won or lost: for the
-minimal agent it runs, OpenClaw sends four to five times MyAgent's prompt in
+minimal agent it runs, OpenClaw sends three to five times MyAgent's prompt in
 total for the same work, and its failures on writing the right file come and go
 between runs on an identical task; OpenJarvis, with about MyAgent's own prompt,
 fails two cases for good.

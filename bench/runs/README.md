@@ -26,10 +26,16 @@ the case accepts it now, and the page says so. Everything else here can be
 re-counted from these files.
 
 Produced with `bench/run.py --harness myagent,openclaw,openjarvis --runs 5
---repeat-penalty 1.0 --out <dir>`, against the pinned server described in
-[../README.md](../README.md). The second run used the same command without
-`--repeat-penalty`, which is how MyAgent kept 1.15 while the other two fell to
-the server's 1.00; the page explains what that isolated.
+--out <dir>`; the server pin and the flag changed between runs, which is the
+whole point of keeping all three:
+
+- `2026-12-25-penalty-115`: server pinned at 1.15, no `--repeat-penalty`.
+- `2026-12-25-server-100`: server pinned at 1.00, no `--repeat-penalty`, so
+  MyAgent kept the 1.15 of its own model config while the other two fell to the
+  server's 1.00.
+- `2026-12-26-penalty-100`: server pinned at 1.00 **and** `--repeat-penalty 1.0`,
+  the only run where all three sampled the same; this is the one the page
+  quotes.
 
 Checked before publishing (2026-12-26): no path or content from the user's home,
 no email address, no key-like string. Every run happened inside bubblewrap with

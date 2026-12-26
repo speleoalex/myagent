@@ -211,11 +211,13 @@ insieme è un minimo dichiarato e provato (un modello 4B, su una scheda da 8 GB 
 una GPU da 4 GB), un percorso offline che comprende la biblioteca e le immagini,
 e pochissimo da installare. Dichiarare una taglia non è più insolito: OpenClaw
 dichiara un Qwen3.5 4B su 8 GiB, e Hermes Agent rifiuta un contesto sotto i
-64.000 token. Ciò che è insolito è misurarla.
+64.000 token. Ciò che resta raro è mettere gli harness affiancati sullo stesso
+modello piccolo, con i dati pubblicati.
 
 **Misurato con un 4B.** In 24 semplici compiti su file, ripetuti cinque volte
 con lo stesso modello e lo stesso campionamento per tutti e tre, un agente
 MyAgent minimale ha superato 120 prove su 120, OpenClaw 111 e OpenJarvis 110.
+Sugli stessi compiti consuma circa un quinto del prompt di OpenClaw in totale.
 Gli agenti installati con MyAgent hanno prompt più lunghi e non sono ancora
 stati misurati. Il modello era un Qwen3.5-4B abliterated. Il test mostra che un
 4B può fare questo lavoro; non è una classifica.
