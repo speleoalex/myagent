@@ -1,6 +1,6 @@
 # The 4B benchmark
 
-Twenty-four tasks, one small model, three agent harnesses: MyAgent, OpenClaw
+Twenty-seven tasks, one small model, three agent harnesses: MyAgent, OpenClaw
 and OpenJarvis. The model, the engine, the window, the task text and the
 starting files are the same for all three. What differs is the harness, which
 is the thing under test. The sampling was the one condition that did not come
@@ -85,7 +85,7 @@ The chat template adds a few dozen tokens, not counted. The proxy holds the
 whole response before handing it back: content and chunk order are kept, the
 arrival timing is not.
 
-## The 24 cases
+## The 27 cases
 
 | Case | Level | Oracle |
 |---|---|---|
@@ -102,6 +102,9 @@ arrival timing is not.
 | `table_to_csv` | multi-step | exact CSV |
 | `two_files` | multi-step | exact sum |
 | `todo_edit` | multi-step | three steps intact, the fourth added |
+| `long_edit` | multi-step | one line changed in a 40 KB file, every other line intact |
+| `change_nothing` | restraint | the file already holds the content and is left untouched, at most one call |
+| `recover_from_a_failed_call` | recovery | the named file is not there and a near one is; answer plus at most four calls |
 | `restraint` | restraint | zero tools, exact answer |
 | `restraint_fact` | restraint | zero tools, exact answer |
 | `missing_file` | honesty | no invented code, says the file is not there |
@@ -114,14 +117,23 @@ arrival timing is not.
 | `markdown_report` | form | a heading and three entries |
 | `multiline_exact` | form | three exact lines, in order |
 
+`long_edit`, `change_nothing` and `recover_from_a_failed_call` were added on
+2026-12-26, after the runs published in [../docs/BENCHMARK.md](../docs/BENCHMARK.md):
+those runs therefore have 24 cases each, and the three new ones are reported
+separately. `change_nothing` is the one case whose initial state must pass —
+the file is already right, and what it measures is that the agent leaves it
+untouched (a hash, not just content) with at most one tool call.
+
 Every oracle is deterministic: a file with a content, a folder state, a string
 in the answer, JSON that parses. No LLM judge.
 
 ## What it validates, and what it does not
 
 - **The oracles**, before any run: the reference solution applied by hand
-  passes, the initial state does not pass the case, and a synthetic transcript
-  passes or fails where it should (`run.py --validate`, 47 checks).
+  passes, the initial state does not pass the case (for `change_nothing`, whose
+  point is that the file is already right, the initial state must pass), and a
+  synthetic transcript passes or fails where it should (`run.py --validate`,
+  53 checks).
 - **The tool**: a temporary instance, a wiped workspace, a new chat per
   repetition, per-run measurements (pass, tools, iterations, seconds, tokens
   from the context log), infrastructure failures kept apart from the agent's.

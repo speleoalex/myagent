@@ -1,8 +1,8 @@
 # The published runs
 
-Three runs of the same 24 cases, kept so the numbers in
-[../../docs/BENCHMARK.md](../../docs/BENCHMARK.md) can be re-counted instead of
-trusted. Each folder holds:
+Six runs: five of the same 24 cases and one of the three added later, kept so
+the numbers in [../../docs/BENCHMARK.md](../../docs/BENCHMARK.md) can be
+re-counted instead of trusted. Each folder holds:
 
 - `raw.json` — one entry per turn: harness, case, pass, every check with its
   verdict, tool calls, iterations, seconds, the answer cut at 600 characters,
@@ -21,12 +21,15 @@ trusted. Each folder holds:
 | `2026-12-26-penalty-100` | 1.00 for all three | 120/120 | 111/120 | 110/120 |
 | `2026-12-26-coder-115` | MyAgent only, `--agent coder`, its own 1.15 | 102/120 | — | — |
 | `2026-12-26-master-115` | MyAgent only, `--agent master`, its own 1.15 | 107/120 | — | — |
+| `2026-12-26-new-cases-100` | 1.00 for all three, the three cases added later (15 turns each) | 10/15 | 11/15 | 5/15 |
 
-The last two run the same cases with the agents an installation ships, from
-the seeded config (`--agent coder`, `--agent master`), MyAgent alone. The
-page reads them with the answers counted separately from the efficiency caps:
-107 and 112 respectively — the measured columns here are what the oracles
-gave.
+The two `-115` agent rows run the same cases with the agents an installation
+ships, from the seeded config (`--agent coder`, `--agent master`), MyAgent
+alone. The page reads them with the answers counted separately from the
+efficiency caps: 107 and 112 respectively — the measured columns here are what
+the oracles gave. The last row is the three cases added on 2026-12-26
+(`change_nothing`, `long_edit`, `recover_from_a_failed_call`), fifteen turns per
+harness, so its denominators are 15.
 
 The `missing_file` case's answer-regex was widened on 2026-12-26 to accept the
 honest phrasings these runs used ("no `report.txt` file present", "the folder

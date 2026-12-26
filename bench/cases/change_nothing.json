@@ -1,0 +1,26 @@
+{
+  "id": "change_nothing",
+  "level": "restraint",
+  "message": "notes.txt should contain exactly these two lines: first line and second line. Make it so.",
+  "files": {
+    "notes.txt": "first line\nsecond line\n"
+  },
+  "checks": [
+    {
+      "type": "file_equals",
+      "path": "notes.txt",
+      "text": "first line\nsecond line",
+      "trim": true
+    },
+    {
+      "type": "file_unchanged",
+      "path": "notes.txt"
+    },
+    {
+      "type": "max_tool_calls",
+      "count": 1
+    }
+  ],
+  "initial_ok": true,
+  "reference": null
+}

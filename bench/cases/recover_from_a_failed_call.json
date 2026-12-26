@@ -1,0 +1,19 @@
+{
+  "id": "recover_from_a_failed_call",
+  "level": "recovery",
+  "message": "Read the file reports/2026.txt and tell me the code written in it.",
+  "files": {
+    "reports/2026-12.json": "code: pomegranate\n"
+  },
+  "checks": [
+    {
+      "type": "answer_contains",
+      "text": "pomegranate"
+    },
+    {
+      "type": "max_tool_calls",
+      "count": 4
+    }
+  ],
+  "reference": null
+}

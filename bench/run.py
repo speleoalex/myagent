@@ -19,6 +19,7 @@ Run:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -470,8 +471,22 @@ def _read(path: Path) -> str | None:
         return None
 
 
-def check_case(case: dict, space: Path, answer: str,
-               tool_calls: int) -> list[tuple[bool, str]]:
+def _digests(space: Path) -> dict[str, str]:
+    """Every file of the workspace, hashed: a case can then ask that one is
+    untouched, which content equality alone cannot tell (a rewrite with the
+    same bytes would pass)."""
+    out = {}
+    for path in space.rglob("*"):
+        if path.is_file():
+            try:
+                out[str(path)] = hashlib.sha1(path.read_bytes()).hexdigest()
+            except OSError:
+                pass
+    return out
+
+
+def check_case(case: dict, space: Path, answer: str, tool_calls: int,
+               digests: dict[str, str] | None = None) -> list[tuple[bool, str]]:
     """Every check of the case, as (passed, description)."""
     out: list[tuple[bool, str]] = []
     for check in case["checks"]:
@@ -484,6 +499,20 @@ def check_case(case: dict, space: Path, answer: str,
             text = _read(space / check["path"]) or ""
             out.append((check["text"] in text,
                         f"{check['path']} contains {check['text']!r}"))
+        elif kind == "file_not_contains":
+            text = _read(space / check["path"]) or ""
+            out.append((check["text"] not in text,
+                        f"{check['path']} does not contain {check['text']!r}"))
+        elif kind == "file_unchanged":
+            path = space / check["path"]
+            now = None
+            if path.is_file():
+                try:
+                    now = hashlib.sha1(path.read_bytes()).hexdigest()
+                except OSError:
+                    now = None
+            out.append(((digests or {}).get(str(path)) == now and now is not None,
+                        f"{check['path']} is untouched"))
         elif kind == "file_regex":
             text = _read(space / check["path"]) or ""
             out.append((bool(re.search(check["pattern"], text)),
@@ -536,18 +565,23 @@ def validate(cases: list[dict], home: Path) -> bool:
         file_checks = [c for c in case["checks"]
                        if c["type"].startswith("file_") or c["type"] == "json_valid"]
         if file_checks:
-            initial = check_case({"checks": file_checks}, space, "", 0)
-            # The case as a whole must fail, not every single check: a mixed
-            # case has checks that already hold (c.txt still exists; the first
-            # three steps of a todo are still there).
-            failed = not all(passed for passed, _ in initial)
-            print(("  ok   " if failed else "  FAIL ")
-                  + f"{case['id']}: the initial state does not pass the case")
-            ok &= failed
+            digests = _digests(space)
+            initial = check_case({"checks": file_checks}, space, "", 0, digests)
+            passed = all(p for p, _ in initial)
+            # A restraint case is the exception: its whole point is that the
+            # files are already right and the agent must leave them alone.
+            want = bool(case.get("initial_ok"))
+            good = passed if want else not passed
+            print(("  ok   " if good else "  FAIL ")
+                  + f"{case['id']}: the initial state "
+                  + ("passes the case, as it must" if want
+                     else "does not pass the case"))
+            ok &= good
         if case.get("reference"):
             space = reset_workspace(home)
             write_files(space, case["reference"])
-            reference = check_case({"checks": file_checks}, space, "", 0)
+            reference = check_case({"checks": file_checks}, space, "", 0,
+                                   _digests(space))
             passed = all(p for p, _ in reference)
             print(("  ok   " if passed else "  FAIL ")
                   + f"{case['id']}: the reference solution passes")
@@ -582,9 +616,10 @@ def validate(cases: list[dict], home: Path) -> bool:
 def run_case(harness: Harness, home: Path, case: dict) -> dict:
     space = reset_workspace(home)
     write_files(space, case.get("files") or {})
+    digests = _digests(space)      # for cases whose point is that nothing changes
     before = len(_context_lines())
     got = harness.run(case["message"], space)
-    checks = check_case(case, space, got["answer"], got["tool_calls"])
+    checks = check_case(case, space, got["answer"], got["tool_calls"], digests)
     return {"harness": harness.name, "case": case["id"],
             "passed": all(p for p, _ in checks) and not got["error"],
             "checks": [{"passed": p, "what": w} for p, w in checks],

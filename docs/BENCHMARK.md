@@ -13,6 +13,10 @@ is the condition below; the three together are in
 [Three runs, and what moved](#three-runs-and-what-moved). Cases and runner are
 in [bench/](../bench/README.md).
 
+The suite has had **twenty-seven** cases since 2026-12-26; the runs here used
+the first twenty-four, so every denominator below is 24. The three added
+afterwards are at the end, with their own results.
+
 ## Conditions
 
 | Condition | Value |
@@ -31,11 +35,16 @@ in [bench/](../bench/README.md).
 
 360 turns, no infrastructure failure.
 
-| Harness | Turns passed | Requests | Prompt total | Prompt per turn | Prompt per request | Prompt max | Seconds per turn |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| MyAgent | **120/120 (100%)** | 369 | 496,458 | ~4,137 | 1,345 | 7,747 | 17.7 |
-| OpenClaw | 111/120 (92.5%) | 453 | **2,431,752** | ~20,265 | 5,368 | 27,390 | 52.7 |
-| OpenJarvis | 110/120 (91.7%) | 380 | 493,967 | ~4,116 | 1,300 | 4,409 | 19.3 |
+| Harness | Turns passed | Answer only | Requests | Prompt total | Prompt per turn | Prompt per request | Prompt max | Seconds per turn |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| MyAgent | **120/120 (100%)** | 120/120 | 369 | 496,458 | ~4,137 | 1,345 | 7,747 | 17.7 |
+| OpenClaw | 111/120 (92.5%) | 116/120 | 453 | **2,431,752** | ~20,265 | 5,368 | 27,390 | 52.7 |
+| OpenJarvis | 110/120 (91.7%) | 110/120 | 380 | 493,967 | ~4,116 | 1,300 | 4,409 | 19.3 |
+
+"Answer only" ignores the two-call cap of `missing_file`: all five of
+OpenClaw's misses there are honest answers that went over the cap, while
+OpenJarvis's misses are wrong answers, not slow ones. It is the column for what
+a harness knows, beside the one for what it costs to say it.
 
 OpenClaw makes 453 requests where MyAgent makes 369 — 23% more — and each
 request's prompt is 4.0 times larger; per task, requests and size together,
@@ -166,6 +175,38 @@ lower score is not a tighter budget. What it is: the cases ask for file chores
 with four tools; Master carries thirty-three schemas and delegation for other
 work, Coder a coder's instructions. This measures these agents on these tasks,
 not on their own.
+
+## Three cases added after these runs
+
+Added on 2026-12-26 at a reader's suggestion — a file that is already right, an
+edit inside a long file, and a call that fails — with the rest of the
+conditions unchanged (same model, engine, and sampler pinned at 1.00 with
+`--repeat-penalty 1.0`). Five repetitions each, fifteen turns per harness:
+these numbers are not comparable with the twenty-four above.
+
+| Case | MyAgent | OpenClaw | OpenJarvis |
+|---|---:|---:|---:|
+| `change_nothing` | 0/5 | 3/5 | 0/5 |
+| `long_edit` | 5/5 | 3/5 | 0/5 |
+| `recover_from_a_failed_call` | 5/5 | 5/5 | 5/5 |
+| **Total** | **10/15** | **11/15** | **5/15** |
+
+- **`change_nothing`**: the file already contains the two lines and has to be
+  left alone. The oracle hashes it, so a rewrite with identical bytes would
+  pass and a whitespace change does not. MyAgent wrote it every time with a
+  single call — the trimmed content was right, the bytes were not. OpenClaw
+  read it and stopped in three runs, wrote in two. OpenJarvis wrote in all
+  five, with two calls, and its answer says so. The wording ("make it so")
+  invites the write; refusing it is exactly what the case measures.
+- **`long_edit`**: one line in a 40 KB file. MyAgent passes all five. OpenClaw
+  passes three; twice the turn produced nothing and timed out at 420 seconds
+  with no tool call at all — the same 420-second silence it showed in the
+  twenty-four-case run, and not an infrastructure failure: the server answered,
+  the harness did not. OpenJarvis fails all five: it says the line was changed
+  and everything else kept, with two calls, and the file says otherwise.
+- **`recover_from_a_failed_call`**: everyone passes — reading a name that does
+  not exist, noticing the near one in the folder and answering is solved by all
+  three, five times each.
 
 ## What this does not say
 
