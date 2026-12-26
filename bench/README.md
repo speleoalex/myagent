@@ -168,6 +168,8 @@ confidence interval.
 
 `results/report.md` is the table, `results/raw.json` the runs one by one,
 `results/context.jsonl` one line per model request, `results/server*.log` the
-servers. The folder is ignored by git: the published numbers live in
-[../docs/BENCHMARK.md](../docs/BENCHMARK.md), and the raw files are kept out
-until someone checks them for paths and content from the user's home.
+servers. That folder is scratch — ignored by git — and a run writes into it
+unless `--out` says otherwise. The three runs quoted in
+[../docs/BENCHMARK.md](../docs/BENCHMARK.md) are published in
+[`runs/`](runs/README.md): `raw.json`, `context.jsonl`, `report.md` and
+`SHA256SUMS` for each, checked for paths and content from the user's home.

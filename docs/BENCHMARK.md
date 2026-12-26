@@ -136,11 +136,14 @@ one part company.
 repeat and which do not: OpenJarvis's do, OpenClaw's do not, and the spread
 between B and C is the measure of how little one run says about OpenClaw.
 
-**The runs are not published.** `bench/results/` is ignored by git, so
-`raw.json` (every turn) and `context.jsonl` (every request) exist only on the
-machine that ran them. They should be attached to this page after a check that
-they carry no path or content from the user's home: the sandbox hides `/home`,
-but an answer can still quote what the agent read.
+**The runs are published.** Every turn and every request of the three runs is
+in [bench/runs/](../bench/runs/README.md), with a checksum file: `raw.json`
+keeps each turn with its checks and a 600-character answer, `context.jsonl`
+each request's token counts and the sampling it carried, and `report.md` the
+table the runner printed. The prompts themselves are not stored. The files were
+checked on 2026-12-26 for paths and content from the user's home, addresses and
+key-like strings — none — and every run happened inside bubblewrap with `/home`
+an empty tmpfs, so an answer can only quote the case's own workspace.
 
 ## Repeating it
 

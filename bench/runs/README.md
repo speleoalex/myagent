@@ -1,0 +1,37 @@
+# The published runs
+
+Three runs of the same 24 cases, kept so the numbers in
+[../../docs/BENCHMARK.md](../../docs/BENCHMARK.md) can be re-counted instead of
+trusted. Each folder holds:
+
+- `raw.json` — one entry per turn: harness, case, pass, every check with its
+  verdict, tool calls, iterations, seconds, the answer cut at 600 characters,
+  and the token counts of the requests that turn made. The prompts themselves
+  are not stored.
+- `context.jsonl` — one line per model request through the proxy: prompt tokens
+  counted with the model's own tokenizer (`/tokenize`), completion tokens, the
+  tokens the server evaluated, and the sampling values the request carried
+  (`null` where it sent none, so the server's applied).
+- `report.md` — the table the runner printed at the end.
+
+| Folder | Sampling | MyAgent | OpenClaw | OpenJarvis |
+|---|---|---:|---:|---:|
+| `2026-12-25-penalty-115` | 1.15 for all three | 120/120 | 109/120 | 106/120 |
+| `2026-12-25-server-100` | server 1.00, MyAgent at its own 1.15 | 120/120 | 117/120 | 110/120 |
+| `2026-12-26-penalty-100` | 1.00 for all three | 120/120 | 111/120 | 110/120 |
+
+The first run's `missing_file` count includes one honest answer that the
+case's answer-regex did not accept at the time ("hasn't been placed here yet");
+the case accepts it now, and the page says so. Everything else here can be
+re-counted from these files.
+
+Produced with `bench/run.py --harness myagent,openclaw,openjarvis --runs 5
+--repeat-penalty 1.0 --out <dir>`, against the pinned server described in
+[../README.md](../README.md). The second run used the same command without
+`--repeat-penalty`, which is how MyAgent kept 1.15 while the other two fell to
+the server's 1.00; the page explains what that isolated.
+
+Checked before publishing (2026-12-26): no path or content from the user's home,
+no email address, no key-like string. Every run happened inside bubblewrap with
+`/home` an empty tmpfs, so an answer can only quote the case's own workspace
+under `/tmp`. Hashes are in `SHA256SUMS`.
