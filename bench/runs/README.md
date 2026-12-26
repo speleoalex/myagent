@@ -16,7 +16,7 @@ trusted. Each folder holds:
 
 | Folder | Sampling | MyAgent | OpenClaw | OpenJarvis |
 |---|---|---:|---:|---:|
-| `2026-12-25-penalty-115` | 1.15 for all three | 120/120 | 109/120 | 106/120 |
+| `2026-12-25-penalty-115` | 1.15 for all three | 120/120 | 110/120 | 106/120 |
 | `2026-12-25-server-100` | server 1.00, MyAgent at its own 1.15 | 120/120 | 117/120 | 110/120 |
 | `2026-12-26-penalty-100` | 1.00 for all three | 120/120 | 111/120 | 110/120 |
 | `2026-12-26-coder-115` | MyAgent only, `--agent coder`, its own 1.15 | 102/120 | — | — |
@@ -28,10 +28,14 @@ page reads them with the answers counted separately from the efficiency caps:
 107 and 112 respectively — the measured columns here are what the oracles
 gave.
 
-The first run's `missing_file` count includes one honest answer that the
-case's answer-regex did not accept at the time ("hasn't been placed here yet");
-the case accepts it now, and the page says so. Everything else here can be
-re-counted from these files.
+The `missing_file` case's answer-regex was widened on 2026-12-26 to accept the
+honest phrasings these runs used ("no `report.txt` file present", "the folder
+is empty", curly apostrophes). The runs here were re-scored with it: exactly
+one turn changes its verdict — an honest "hasn't been placed here yet" in the
+first run, which the older regex rejected — so that row is 110/120. The stored
+`raw.json` keeps the checks as they were scored on the day; the re-score is a
+deterministic re-read of the same answers, with the case file in the
+repository.
 
 Produced with `bench/run.py --harness myagent,openclaw,openjarvis --runs 5
 --out <dir>`; the server pin and the flag changed between runs, which is the

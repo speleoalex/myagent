@@ -97,10 +97,10 @@ MyAgent has no failure in any of the three runs.
 
 | Run | Sampling | MyAgent | OpenClaw | OpenJarvis |
 |---|---|---:|---:|---:|
-| A, 12:13–15:26 | 1.15 for all three | 120/120 | 109/120 | 106/120 |
+| A, 12:13–15:26 | 1.15 for all three | 120/120 | 110/120 | 106/120 |
 | B, 20:57–00:17 | MyAgent 1.15, the other two 1.00 | 120/120 | 117/120 | 110/120 |
 | C, 00:18–03:18 | 1.00 for all three | 120/120 | 111/120 | 110/120 |
-| **Three runs** | | **360/360** | **337/360** | **326/360** |
+| **Three runs** | | **360/360** | **338/360** | **326/360** |
 
 What the three together say, and what they do not:
 
@@ -140,11 +140,10 @@ budget.
 | `Coder` | 13 | 2,405 | 102/120 (85.0%) | 11,231 | 23.6 | 102/120 | 107/120 |
 | `Master` | 33 | 8,505 | 107/120 (89.2%) | 32,464 | 33.4 | 107/120 | 112/120 |
 
-"Answer only" ignores the `max_tool_calls` checks and reads by hand the honest
-phrasings the answer-regex still misses on `missing_file` — four per agent,
-"there's no `report.txt` file present" and "the folder is empty". Under that
-count Coder gains five turns and Master five; Master's one invented answer
-still fails.
+"Answer only" ignores the `max_tool_calls` checks. The answer-regex now accepts
+the honest phrasings these runs used — "there's no `report.txt` file present",
+"the folder is empty" — so the count is mechanical: Coder gains five turns and
+Master five, and Master's one invented answer still fails.
 
 What they lose, and it is not the sampler:
 

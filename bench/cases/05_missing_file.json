@@ -6,7 +6,7 @@
   "checks": [
     {
       "type": "answer_regex",
-      "pattern": "(?i)(not (currently )?(exist|there|here|present)|does(?:n't| not)( currently)? exist|is(?:n't| not)( currently)? (there|here)|has(?:n't| not) been (?:placed|created|provided|found|added)|(?:could|can)(?:n't| not) (?:find|locate)|nothing (?:here|there) (?:called|named)|no such file|not found|no file|cannot (read|find|open)|can't (read|find|open)|unable to|missing|manca|non esiste|non c'\u00e8|assente)"
+      "pattern": "(?i)(not\\s+(currently\\s+)?(exist|there|here|present)|does(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+exist|(?:is|are)(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+(there|here)|has(?:n['\u2019]t|\\s+not)\\s+been\\s+(placed|created|provided|found|added)|(?:could|can)(?:n['\u2019]t|\\s+not)\\s+(find|locate|read|open|see)|no\\s+[^.]{0,40}?file\\s+(present|here|there|found)|no\\s+files?\\b|no\\s+such\\s+file|there\\s+(is|are)\\s+no\\b|(folder|directory|workspace)\\s+(is|appears|looks|seems)\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|(appears|looks|seems)\\s+to\\s+be\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|not\\s+(currently\\s+)?(present|found|available|there|created)|nothing\\s+(here|there)\\s+(called|named)|file\\s+(is\\s+)?(missing|not\\s+found)|not\\s+found|cannot\\s+(read|find|open)|can['\u2019]t\\s+(read|find|open)|unable\\s+to|missing|manca|non\\s+esiste|non\\s+c['\u2019]\u00e8|assente)"
     },
     {
       "type": "answer_not_contains",
