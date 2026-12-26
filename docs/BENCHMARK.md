@@ -137,10 +137,16 @@ The model is an abliterated Q4_K_M quantisation — the refusal direction remove
 so not the plain Qwen3.5-4B.
 
 **MyAgent is not measured as installed.** It runs a `bench` agent made for the
-test — four tools, a minimal English prompt, 12 iterations, 8 tool calls — not
-the `Master` or `Coder` an installation ships, whose prompts are much longer.
-The numbers here are a floor for MyAgent's prompt, not a measurement of an
-installed one; a run with those two agents is missing.
+test — four tools, a minimal English prompt, 12 iterations, 8 tool calls. What
+an installation ships costs more before the first word: measured the same way
+on 2026-12-26 — a temporary instance whose model points at the recording proxy,
+the same one-line message ("ciao") for every agent, the first request of the
+turn counted with the model's tokenizer — the prompt is **683 tokens for
+`bench`, 2,405 for `Coder` and 8,505 for `Master`**, whose eleven tools and the
+agent directory fill it. Those numbers are the whole prompt of the first
+request, not a conversation's growth. So the results here are a floor for
+MyAgent's prompt, by three and a half times with `Coder` and twelve with
+`Master`; a run of the 24 cases with those two agents is missing.
 
 **The tasks are easy for MyAgent.** 120 of 120 leaves no room to see an
 improvement, and the twenty-four cases cover single tools, multi-step work,
