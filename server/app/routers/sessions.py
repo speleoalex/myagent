@@ -1,9 +1,10 @@
 import asyncio
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from app.engine.turn.history import is_scaffolding_message
+from app.routers.chat_scope import chat_slot
 from app.storage.attachments import remove_chat_files
 
 router = APIRouter()
@@ -22,13 +23,13 @@ class NewChatReq(BaseModel):
     temporary: bool = False
 
 
-async def _replace_current(request: Request, replace):
+async def _replace_current(request: Request, replace, slot: str = ""):
     """Run ``replace`` (which ends the current chat and makes another one
     current) and return what it returns. When the chat ending is temporary,
     its generation and its jobs are stopped first, and its files deleted
-    after."""
+    after. ``slot`` says whose "current": the web UI's, or a client's own."""
     state = request.app.state
-    current = await asyncio.to_thread(state.sessions.get_current)
+    current = await asyncio.to_thread(state.sessions.get_current, slot)
     if not current.get("temporary"):
         return await asyncio.to_thread(replace)
     sid = current["id"]
@@ -85,19 +86,20 @@ async def list_sessions(request: Request):
 
 
 @router.get("/current")
-async def get_current(request: Request):
-    """The active chat."""
-    return request.app.state.sessions.get_current()
+async def get_current(request: Request, slot: str = Depends(chat_slot)):
+    """The active chat of that client: the web UI's when no slot is named."""
+    return request.app.state.sessions.get_current(slot)
 
 
 @router.post("/current/rewind")
-async def rewind_current(req: RewindReq, request: Request):
+async def rewind_current(req: RewindReq, request: Request,
+                         slot: str = Depends(chat_slot)):
     """Drop a user turn and everything after it from the active chat, returning
     the removed message so the caller can send it again (regenerate) or send an
     edited version (edit prompt). The re-send goes through the normal chat
     endpoints, so this only rewinds state — it never runs the agent."""
     store = request.app.state.sessions
-    session = store.get_current()
+    session = store.get_current(slot)
     if request.app.state.live.is_active(session["id"]):
         raise HTTPException(409, "A generation is already running for this chat")
 
@@ -130,7 +132,7 @@ async def rewind_current(req: RewindReq, request: Request):
     if turn == 0:
         session["title"] = ""  # nothing left to title the chat: the re-send will
     # Sessions carry full recursive traces and grow large: write off the loop.
-    await asyncio.to_thread(store.save_current, session)
+    await asyncio.to_thread(store.save_current, session, slot)
     return {
         "ok": True,
         "message": {
@@ -145,33 +147,40 @@ async def rewind_current(req: RewindReq, request: Request):
 
 
 @router.post("/new")
-async def new_chat(req: NewChatReq, request: Request):
+async def new_chat(req: NewChatReq, request: Request,
+                   slot: str = Depends(chat_slot)):
     """Archive the current chat and start a fresh one. A temporary chat is
     deleted instead of archived: this is also its "Close and delete"."""
     store = request.app.state.sessions
     return await _replace_current(
-        request, lambda: store.new_chat(req.agent_id, temporary=req.temporary))
+        request,
+        lambda: store.new_chat(req.agent_id, temporary=req.temporary, slot=slot),
+        slot)
 
 
 @router.post("/current/keep")
-async def keep_current(request: Request):
+async def keep_current(request: Request, slot: str = Depends(chat_slot)):
     """A temporary chat becomes an ordinary one ("Keep this chat"). Refused
     while it generates: the running turn holds the session with the flag
     still on, and its next write would put it back."""
     store = request.app.state.sessions
-    if request.app.state.live.is_active(store.get_current()["id"]):
+    if request.app.state.live.is_active(store.get_current(slot)["id"]):
         raise HTTPException(409, "A generation is already running for this chat")
-    return await asyncio.to_thread(store.keep_current)
+    return await asyncio.to_thread(store.keep_current, slot)
 
 
 @router.post("/{session_id}/resume")
-async def resume_session(session_id: str, request: Request):
-    """Reopen an archived chat as the current one (keeps its original agent)."""
+async def resume_session(session_id: str, request: Request,
+                         slot: str = Depends(chat_slot)):
+    """Reopen an archived chat as the current one (keeps its original agent).
+    For a client with a slot, as ITS current one: the web UI's chat stays as it
+    was, which is the whole point of the slot."""
     store = request.app.state.sessions
     if store.exists(session_id) and not store.is_current(session_id):
-        s = await _replace_current(request, lambda: store.resume(session_id))
+        s = await _replace_current(request, lambda: store.resume(session_id, slot),
+                                   slot)
     else:
-        s = store.resume(session_id)    # already current, or 404
+        s = store.resume(session_id, slot)  # already current, or 404
     if s is None:
         raise HTTPException(404, "Session not found")
     return s

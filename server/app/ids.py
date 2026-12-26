@@ -15,10 +15,20 @@ import re
 
 VALID_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
+#: A chat slot (app/routers/chat_scope.py) becomes the middle of a file name
+#: (``current-<slot>.json``): lowercase and no dots, so it can never climb out
+#: of the sessions directory nor be mistaken for the web chat's ``current.json``.
+VALID_SLOT = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+
 
 def is_valid_id(value: str) -> bool:
     """True when ``value`` is safe to use as an on-disk entity id."""
     return bool(VALID_ID.match(value or "")) and ".." not in value
+
+
+def is_valid_slot(value: str) -> bool:
+    """True when ``value`` may name a chat slot ("" is the web chat's own)."""
+    return bool(VALID_SLOT.match(value or ""))
 
 
 def check_id(value: str) -> str:

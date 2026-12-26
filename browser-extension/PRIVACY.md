@@ -1,8 +1,8 @@
 # MyAgent browser extension: privacy policy
 
-Last updated: 21 December 2026
+Last updated: 26 December 2026
 
-The MyAgent extension shows the chat of your own MyAgent server in the
+The MyAgent extension shows a chat of your own MyAgent server in the
 browser's side panel, and lets the agent you chat with use the page in your
 tab. This page says what it reads, where that goes and what it keeps.
 
@@ -37,7 +37,9 @@ where you can delete them.
 ## What it keeps
 
 In the browser's extension storage: the addresses of the MyAgent servers you
-added, and which one is in use. Nothing else.
+added, which one is in use, and the random name of the panel's own chat.
+Nothing else. (The chat itself lives on your MyAgent server, with your other
+chats.)
 
 ## What it does on a page
 

@@ -90,7 +90,8 @@ accelerato ogni tratto.
 
 L'[estensione del browser](browser-extension/README.md) mette la chat nel
 pannello laterale del browser e le presta la scheda aperta: lì l'agente cerca,
-legge, scrive e clicca.
+legge, scrive e clicca. Il pannello ha una chat sua, così aprirlo lascia stare
+una conversazione aperta in una scheda di MyAgent.
 
 https://github.com/user-attachments/assets/650eeb7b-5734-4ced-88ee-e16e92bfedff
 

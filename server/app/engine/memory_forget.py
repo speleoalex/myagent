@@ -80,7 +80,7 @@ def _sessions(state, agent_id: str):
     Blocking: run in a thread."""
     web, named = state.sessions, state.named_sessions
     # get_current() would create the file: a preview writes nothing.
-    found = [("web", web.get_current())] if web.current_file.exists() else []
+    found = [("web", s) for s in web.currents()]
     found += [("web", web.get(row["id"])) for row in web.list_history()]
     found += [("channel", named.get(sid)) for sid in named.ids()]
     for kind, session in found:
@@ -196,9 +196,7 @@ def _rewrite(state, kind: str, session_id: str, action: str, chunk_ids: set[str]
     if action == "delete":
         if kind == "channel":
             named.delete(session_id)
-        elif web.is_current(session_id):
-            web.discard_current()
-        else:
+        elif not web.discard_if_current(session_id):
             web.delete(session_id)
         return 0
     memory = session.setdefault("memory", {})

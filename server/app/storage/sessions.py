@@ -6,6 +6,12 @@ the conversation: user messages (with attachments), tools called (name, args,
 result preview), agents involved, and assistant replies — plus the compact
 ``conversation`` used to continue the chat with the LLM.
 
+"Active" is per client, not per installation: a client that names a slot (the
+browser extension's side panel does, see :mod:`app.routers.chat_scope`) keeps
+its chat in ``current-<slot>.json``. Same format, same history: only the file
+the chat waits in differs, so two clients can hold two conversations at once
+without ever seeing each other's turns.
+
 The module-level helpers (``now_iso``, ``read_json``, ``write_json``,
 ``new_session``) define the on-disk session format and are shared with the
 channel-scoped store (:mod:`app.storage.channel_sessions`), so web and
@@ -352,7 +358,6 @@ class SessionStore:
     def __init__(self, base_dir: Path):
         self.base = Path(base_dir)
         self.history_dir = self.base / "history"
-        self.current_file = self.base / "current.json"
         self.history_dir.mkdir(parents=True, exist_ok=True)
         # Summary cache for list_history(): sessions hold full recursive traces
         # and grow large, so re-parsing every file on each listing gets slow.
@@ -371,79 +376,118 @@ class SessionStore:
         (``history/<id>.json``). Second-granularity, so two chats created within
         the same second get a ``-2``, ``-3`` … suffix to avoid clobbering.
         ``taken``: the id of a chat just dropped, which is in no file but may
-        still be held by a turn about to persist it."""
+        still be held by a turn about to persist it. Every active chat counts
+        too: two slots read empty in the same second, and one id in two
+        ``current-*.json`` files would send a turn's write to the wrong one."""
         base = config.now_local().strftime("%Y-%m-%d_%H-%M-%S")
+        active = {s.get("id") for s in self.currents()}
         candidate, n = base, 2
-        while candidate == taken or (self.history_dir / f"{candidate}.json").exists():
+        while (candidate in active or candidate == taken
+               or (self.history_dir / f"{candidate}.json").exists()):
             candidate = f"{base}-{n}"
             n += 1
         return candidate
 
     # ---------------------------------------------------------------- current
-    def get_current(self) -> dict:
+    def current_path(self, slot: str = "") -> Path:
+        """Where that client's active chat waits. "" is the web UI's own,
+        ``current.json``, the file every version before slots read."""
+        return self.base / (f"current-{slot}.json" if slot else "current.json")
+
+    def current_paths(self) -> list[Path]:
+        """Every active chat on disk, the web UI's first."""
+        return sorted(self.base.glob("current*.json"),
+                      key=lambda path: path.name != "current.json")
+
+    def currents(self) -> list[dict]:
+        """Every active chat, one per client: the web UI's and each slot's."""
+        out = []
+        for path in self.current_paths():
+            s = read_json(path)
+            if s is not None:
+                out.append(s)
+        return out
+
+    def get_current(self, slot: str = "") -> dict:
+        """That client's active chat, started blank when it has none."""
+        path = self.current_path(slot)
         with self._lock:
-            if self.current_file.exists():
-                s = read_json(self.current_file)
+            if path.exists():
+                s = read_json(path)
                 if s is not None:
                     return s
             s = new_session(self._gen_id())
-            write_json(self.current_file, s)
+            write_json(path, s)
             return s
 
-    def save_current(self, session: dict) -> dict:
+    def save_current(self, session: dict, slot: str = "") -> dict:
         session["updated_at"] = now_iso()
-        write_json(self.current_file, session)
+        write_json(self.current_path(slot), session)
         return session
 
+    def _current_of(self, session_id: str) -> Path | None:
+        """The file that holds that chat as an active one, if any. A chat is
+        active for at most one client: it is active for the client that last
+        made it so (see resume())."""
+        for path in self.current_paths():
+            cur = read_json(path)
+            if cur is not None and cur.get("id") == session_id:
+                return path
+        return None
+
     def is_current(self, session_id: str) -> bool:
-        cur = read_json(self.current_file) if self.current_file.exists() else None
-        return cur is not None and cur.get("id") == session_id
+        """Whether any client has that chat active. Callers routing a write
+        want :meth:`persist`; this is for "is it still in someone's window"."""
+        return self._current_of(session_id) is not None
 
     def persist(self, session: dict, touch: bool = True) -> dict:
-        """Write a session back to wherever it currently lives: current.json if
-        it is still the active chat, otherwise history/<id>.json. Used by
+        """Write a session back to wherever it currently lives: the active file
+        of whichever client holds it, otherwise history/<id>.json. Used by
         background generation, which may finish after the user has already
-        started/opened a different chat (so current.json must not be clobbered).
-        A temporary chat that is no longer current is gone: nothing is
-        written. ``touch=False`` keeps ``updated_at``: housekeeping is not a
+        started/opened a different chat (so an active file must not be
+        clobbered). A temporary chat that is no longer active is gone: nothing
+        is written. ``touch=False`` keeps ``updated_at``: housekeeping is not a
         turn, and the history sorts on it."""
         if touch:
             session["updated_at"] = now_iso()
         sid = session.get("id")
         with self._lock:
-            if self.is_current(sid):
-                write_json(self.current_file, session)
+            path = self._current_of(sid)
+            if path is not None:
+                write_json(path, session)
             elif not session.get("temporary"):
                 write_json(self.history_dir / f"{sid}.json", session)
         return session
 
-    def archive_current(self) -> str | None:
-        """Move the current chat into history (only if it has content). A
-        temporary chat is deleted instead."""
+    def archive_current(self, slot: str = "") -> str | None:
+        """Move that client's active chat into history (only if it has
+        content). A temporary chat is deleted instead."""
+        path = self.current_path(slot)
         with self._lock:
-            if not self.current_file.exists():
+            if not path.exists():
                 return None
-            s = read_json(self.current_file)
+            s = read_json(path)
             if s is None or not s.get("messages") or s.get("temporary"):
-                self.current_file.unlink(missing_ok=True)  # drop empty/corrupt/temporary
+                path.unlink(missing_ok=True)  # drop empty/corrupt/temporary
                 return None
             sid = s.get("id") or self._gen_id()
             s["id"] = sid
             write_json(self.history_dir / f"{sid}.json", s)
-            self.current_file.unlink(missing_ok=True)
+            path.unlink(missing_ok=True)
             return sid
 
-    def keep_current(self) -> dict:
+    def keep_current(self, slot: str = "") -> dict:
         """A temporary chat becomes an ordinary one ("Keep this chat"). Its
         files stay where they are (tmp-<id>/): the session points at them."""
         with self._lock:
-            s = self.get_current()
+            s = self.get_current(slot)
             if s.pop("temporary", None):
-                write_json(self.current_file, s)
+                write_json(self.current_path(slot), s)
             return s
 
     def exists(self, session_id: str) -> bool:
-        """Whether a web chat with this id is current or in the history."""
+        """Whether a web chat with this id is active for some client, or in the
+        history."""
         return is_valid_id(session_id) and (
             self.is_current(session_id)
             or (self.history_dir / f"{session_id}.json").exists())
@@ -468,36 +512,49 @@ class SessionStore:
         write_json(self.history_dir / f"{sid}.json", s)
         return sid
 
-    def new_chat(self, agent_id: str = "", temporary: bool = False) -> dict:
-        """Archive the current chat and start a fresh empty one. Only an
-        empty chat can be temporary: one already started may have left turns
+    def new_chat(self, agent_id: str = "", temporary: bool = False,
+                 slot: str = "") -> dict:
+        """Archive that client's active chat and start a fresh empty one. Only
+        an empty chat can be temporary: one already started may have left turns
         in memory, and the promise would be false."""
+        path = self.current_path(slot)
         with self._lock:
-            old = read_json(self.current_file) if self.current_file.exists() else None
-            self.archive_current()
+            old = read_json(path) if path.exists() else None
+            self.archive_current(slot)
             s = new_session(self._gen_id((old or {}).get("id", "")), agent_id,
                             **({"temporary": True} if temporary else {}))
-            write_json(self.current_file, s)
+            write_json(path, s)
             return s
 
-    def resume(self, session_id: str) -> dict | None:
-        """Reopen an archived chat as the active one (archiving the current
-        chat first). The resumed session keeps its original agent_id, so the
-        caller can restore the agent it was held with."""
+    def resume(self, session_id: str, slot: str = "") -> dict | None:
+        """Reopen a chat as that client's active one (archiving the chat it was
+        holding first). The resumed session keeps its original agent_id, so the
+        caller can restore the agent it was held with.
+
+        The chat comes from the history, or from another client that holds it
+        active: one active chat per session, or a turn's write would have two
+        places to land in. Either way the other side loses it: history is a
+        copy that moves, a client's window finds a blank chat next time it
+        looks, and its conversation goes on where it was reopened."""
         if not is_valid_id(session_id):
             return None
+        path = self.current_path(slot)
         src = self.history_dir / f"{session_id}.json"
-        if not src.exists():
-            cur = self.get_current()
-            return cur if cur.get("id") == session_id else None
-        s = read_json(src)
-        if s is None:
-            return None
         with self._lock:
-            self.archive_current()          # park whatever is active now
+            if not src.exists():
+                elsewhere = self._current_of(session_id)
+                if elsewhere is None:
+                    return None
+                if elsewhere == path:
+                    return read_json(elsewhere)   # already this client's
+                src = elsewhere                   # another client's: it moves here
+            s = read_json(src)
+            if s is None:
+                return None
+            self.archive_current(slot)      # park whatever this client holds now
             s.pop("unread", None)           # opened: whatever was reported is seen
-            write_json(self.current_file, s)
-            src.unlink(missing_ok=True)     # it is now the current chat, not history
+            write_json(path, s)
+            src.unlink(missing_ok=True)     # it is now active, not history
         return s
 
     # ---------------------------------------------------------------- history
@@ -534,8 +591,11 @@ class SessionStore:
         f = self.history_dir / f"{session_id}.json"
         if f.exists():
             return read_json(f)
-        cur = self.get_current()
-        return cur if cur.get("id") == session_id else None
+        # Active for any client, not only the web UI: a slot's chat is opened
+        # by id too (the page reloads into it), and an agent reading a past
+        # conversation reaches one this way.
+        path = self._current_of(session_id)
+        return read_json(path) if path is not None else None
 
     def mark_seen(self, session_id: str) -> bool:
         """Clear ``unread`` on an archived chat that was opened. Its mtime is
@@ -558,8 +618,13 @@ class SessionStore:
             return True
         return False
 
-    def discard_current(self) -> None:
-        """Drop the active chat without archiving it; the next read starts an
-        empty one."""
+    def discard_if_current(self, session_id: str) -> bool:
+        """Drop a chat without archiving it WHERE it is active, whoever holds
+        it; False when it is not active anywhere (the caller archives or
+        deletes it by id instead)."""
         with self._lock:
-            self.current_file.unlink(missing_ok=True)
+            path = self._current_of(session_id)
+            if path is None:
+                return False
+            path.unlink(missing_ok=True)
+            return True

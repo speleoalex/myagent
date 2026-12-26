@@ -65,7 +65,9 @@ def _load(sessions, named, scope: set[str] | None) -> list[dict]:
     """The conversations in scope, newest first. Blocking: run in a thread."""
     out = []
     if scope is None:
-        out.append(sessions.get_current())
+        # Every client's active chat, not only the web UI's: a slot's (the
+        # browser extension's panel) holds no history file while it is open.
+        out.extend(sessions.currents())
     for sid in (named.ids() if scope is None else scope):
         if named.exists(sid):
             out.append(named.get(sid))
@@ -88,10 +90,13 @@ def _earlier(sessions, named, scope: set[str] | None, found: list[dict]) -> list
     it took the slot shown in full while the chat the person meant came third
     (Orin, 2026-12-04, "la lista della spesa per oggi"). It is already in the
     model's context. Read by id it stays reachable: paging back through a long
-    chat is a real use."""
+    chat is a real use.
+
+    Every active chat is left out, not only the one answering: which client
+    asked is not known here, and neither is a chat to be read back to itself."""
     here = set(held_sessions(named))
     if scope is None:
-        here.add(sessions.get_current().get("id"))
+        here.update(s.get("id") for s in sessions.currents())
     return [s for s in found if s.get("id") not in here]
 
 

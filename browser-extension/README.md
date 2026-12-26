@@ -2,7 +2,8 @@
 
 MyAgent's chat in the side panel of a Chromium-based browser, with the tab
 you are looking at as its tools: the agent opens pages, reads them, clicks
-links and fills in forms.
+links and fills in forms. The panel's chat is its own: opening the panel never
+takes the conversation open in a MyAgent tab with it.
 
 ![MyAgent's chat in the side panel: asked for the first Beatles album, the agent opens its Wikipedia page in the tab](extension.png)
 
@@ -20,7 +21,7 @@ in the Chrome Web Store: [STORE.md](STORE.md).
 
 | File | What it does |
 |---|---|
-| `sidepanel.js` | the chat in a frame, the six tools and the handshake that lends them to it |
+| `sidepanel.js` | the chat in a frame (its own slot of the chat, `#/chat?slot=`), the six tools and the handshake that lends them to it |
 | `page.js` | injected into the tab: reads the page with numbered elements, clicks, writes |
 | `settings.js`, `options.js` | the addresses of MyAgent and the one in use |
 | `background.js` | the toolbar button opens the panel |

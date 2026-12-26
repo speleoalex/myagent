@@ -611,6 +611,15 @@ the tab you are looking at: open an address, read the page, click links and
 buttons, fill in forms, take a picture of it. The agent works from your words
 until it is done.
 
+The panel keeps a **chat of its own**: opening it never disturbs a conversation
+open in a MyAgent tab, and the two can be generating at the same time. It is an
+ordinary chat otherwise: it goes on between one opening of the panel and the
+next, it lands in the history when the panel starts a new one, and the agent and
+the model picked there answer it. Each browser that installs the extension has
+its own. Under the hood it is that client's *slot* of the active chat
+(`#/chat?slot=<name>`, `app/routers/chat_scope.py`); a plain `#/chat` stays the
+web UI's.
+
 To install it:
 
 1. Open `chrome://extensions`, switch on *Developer mode*, click *Load unpacked*

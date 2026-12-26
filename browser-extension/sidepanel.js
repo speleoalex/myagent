@@ -5,6 +5,9 @@
  * MessagePort handed over at the handshake and runs on the tab: chrome.tabs
  * opens and captures, page.js reads, clicks and writes.
  *
+ * The chat is the panel's OWN (`?slot=`, see server/app/routers/chat_scope.py):
+ * opening the panel never takes the conversation open in a MyAgent tab with it.
+ *
  * The descriptions are what the MODEL reads: English and minimal.
  */
 
@@ -220,11 +223,30 @@ const picker = document.getElementById('servers');
 picker.setAttribute('aria-label', chrome.i18n.getMessage('switchLabel'));
 picker.addEventListener('change', () => chrome.storage.local.set({ server: picker.value }));
 
+/** The panel's own chat: the slot it names in the chat's address, so opening
+ *  the panel never takes the conversation in a MyAgent tab with it. Generated
+ *  once and kept, so the panel carries on where it left off between openings;
+ *  two browsers are two chats. The charset is what the server accepts for a
+ *  slot (app/ids.py). One promise, so two calls before the first write cannot
+ *  mint two names and leave a chat behind. */
+let slotPending = null;
+function chatSlot() {
+    slotPending ??= (async () => {
+        const { slot } = await chrome.storage.local.get('slot');
+        if (slot) return slot;
+        const made = 'panel-' + [...crypto.getRandomValues(new Uint32Array(2))]
+            .map(part => part.toString(36)).join('');
+        await chrome.storage.local.set({ slot: made });
+        return made;
+    })();
+    return slotPending;
+}
+
 async function openChat() {
     const { server, servers } = await savedServers();
     picker.hidden = servers.length < 2;
     picker.replaceChildren(...servers.map(address => new Option(shortAddress(address), address, false, address === server)));
-    const chat = server.replace(/\/+$/, '') + '/#/chat';
+    const chat = server.replace(/\/+$/, '') + '/#/chat?slot=' + encodeURIComponent(await chatSlot());
     // Only the list changed: the chat in the frame goes on.
     if (frame.src === chat) return;
     serverOrigin = new URL(server).origin;

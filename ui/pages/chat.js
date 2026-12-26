@@ -2,6 +2,9 @@
 
 {
 /* #/chat                 the current chat
+ * #/chat?slot=<name>     the chat OF THAT CLIENT: the side panel of the browser
+ *                        extension keeps one of its own, so opening it never
+ *                        takes the conversation in a MyAgent tab with it
  * #/chat/<agent>         the chat with that agent: the current one when it is
  *                        theirs, a new one otherwise
  * #/chat/session/<id>    a stored chat, or a live one another channel writes
@@ -23,11 +26,25 @@ const MAX_VOICE_SECONDS = 120;
 // The skills before GET /chat/inject answers: one list, so the messages
 // (memoized on their props) are not redrawn for a new empty one.
 const NO_SKILLS = [];
+// Where a tab remembers the slot it was opened with: this page's address is
+// the only place a client is named, and the navbar's own "Chat" link in that
+// tab must land on the same chat (server side: routers/chat_scope.py).
+const SLOT_KEY = 'myagent_chat_slot';
 
 /* Messages written while an answer is still coming: {key, text, attachments, transcribed, language},
  * sent one by one as each answer ends. Outside the component, so leaving the
  * page and coming back keeps them; they belong to the current chat. */
 const queue = [];
+
+/* Which chat this page drives: "" is the web UI's, a name is a client's own.
+ * Every call that talks about the chat's own state goes through `api`/`apiUrl`
+ * so the slot rides along, and a client that named one never reads or writes
+ * another chat. Set once by Chat() below, for the page's life. */
+let slot = '';
+const ownUrl = path => !slot ? path
+    : path + (path.includes('?') ? '&' : '?') + 'slot=' + encodeURIComponent(slot);
+const api = (method, path, body) => App.api(method, ownUrl(path), body);
+const apiUrl = path => App.apiUrl(ownUrl(path));
 
 /** Only the fields the API takes. An uploaded file travels as its path:
  *  `data` is then the picture's preview or nothing. */
@@ -39,7 +56,7 @@ const forSend = attachment => ({ name: attachment.name, kind: attachment.kind, d
  *  its bytes. The server says whether it is text; a picture the browser can
  *  draw also gets a preview, one it cannot (HEIC) is just a file. */
 async function uploadAttachment(file) {
-    const stored = await App.api('POST', '/chat/attachments?name=' + encodeURIComponent(file.name), file);
+    const stored = await api('POST', '/chat/attachments?name=' + encodeURIComponent(file.name), file);
     const picture = file.type.startsWith('image/') || PICTURE_NAME.test(file.name);
     const preview = picture ? await downscale(file, 1280).catch(() => null) : null;
     return preview
@@ -62,6 +79,13 @@ function ContextGauge({ context }) {
 }
 
 function Chat({ args, query }) {
+    // Which chat this page drives: a slot's own when the address names one
+    // (the extension's side panel opens such a URL), the web UI's otherwise.
+    // Remembered for the tab, so the navbar's "Chat" link here keeps it
+    // instead of jumping to the web UI's chat: a second client in the same
+    // window would be exactly the interference the slot exists to avoid.
+    if (query.slot) sessionStorage.setItem(SLOT_KEY, query.slot);
+    slot = query.slot || sessionStorage.getItem(SLOT_KEY) || '';
     const [, setTick] = useState(0);
     const redraw = () => setTick(n => n + 1);
     const store = useRef(null);
@@ -102,7 +126,7 @@ function Chat({ args, query }) {
 
     const loadSessions = async () => {
         // Unreachable keeps the list shown: an empty one would say the chats are gone.
-        chat.sessions = await App.api('GET', '/sessions').catch(() => chat.sessions || []);
+        chat.sessions = await api('GET', '/sessions').catch(() => chat.sessions || []);
         redraw();
     };
     const setCurrentMeta = session => {
@@ -213,7 +237,7 @@ function Chat({ args, query }) {
         const controller = chat.turn = Object.assign(new AbortController(),
             { draft: { key: asked.key, text: message, attachments, transcribed, language } });
         const speak = (Voice.enabled || !!chat.handsFree) && Voice.available(language || I18n.locale);
-        await runAnswer(fetch(App.apiUrl('/chat/stream'), {
+        await runAnswer(fetch(apiUrl('/chat/stream'), {
             method: 'POST', signal: controller.signal,
             headers: { 'Content-Type': 'application/json', ...App.authHeaders() },
             body: JSON.stringify({
@@ -228,7 +252,7 @@ function Chat({ args, query }) {
     const attach = async () => {
         chat.sending = true;
         const controller = chat.turn = Object.assign(new AbortController(), { attach: true });
-        await runAnswer(fetch(App.apiUrl('/chat/stream/attach'), { signal: controller.signal, headers: App.authHeaders() }), controller);
+        await runAnswer(fetch(apiUrl('/chat/stream/attach'), { signal: controller.signal, headers: App.authHeaders() }), controller);
         finishTurn(controller);
     };
     const finishTurn = async controller => {
@@ -239,7 +263,7 @@ function Chat({ args, query }) {
         if (!viewing()) labelAgents(chat.messages, chat.agentId === 'auto');
         redraw();
         sendQueued();
-        const session = await App.api('GET', '/sessions/current').catch(() => null);
+        const session = await api('GET', '/sessions/current').catch(() => null);
         if (session && !viewing()) setCurrentMeta(session);
         loadSessions();
         watchJobs();
@@ -248,7 +272,7 @@ function Chat({ args, query }) {
      *  composer. One that ended for another chat left it an unread result:
      *  the history is reloaded to show it. */
     const loadJobs = async () => {
-        const all = await App.api('GET', '/chat/jobs').catch(() => null);
+        const all = await api('GET', '/chat/jobs').catch(() => null);
         if (!all) return chat.jobIds || [];   // unreachable for now: keep looking
         if ((chat.jobIds || []).some(id => !all.some(job => job.id === id))) loadSessions();
         chat.jobIds = all.map(job => job.id);
@@ -268,12 +292,12 @@ function Chat({ args, query }) {
             const all = await loadJobs();
             if (chat.view !== view) return;
             if (!viewing() && !chat.sending) {
-                const live = await App.api('GET', '/chat/live').catch(() => null);
+                const live = await api('GET', '/chat/live').catch(() => null);
                 if (chat.view !== view) return;
                 if (live?.active) {
                     await attach();
                     // The report's own row is written when its turn ends.
-                    const session = await App.api('GET', '/sessions/current').catch(() => null);
+                    const session = await api('GET', '/sessions/current').catch(() => null);
                     if (session && chat.view === view && !chat.sending) {
                         chat.messages = messagesFromSession(session);
                         redraw();
@@ -285,7 +309,7 @@ function Chat({ args, query }) {
         chat.jobsTimer = setTimeout(poll, 0);
     };
     const stopJob = async job => {
-        await App.api('POST', '/chat/stop?session_id=' + encodeURIComponent(job.session_id)).catch(() => null);
+        await api('POST', '/chat/stop?session_id=' + encodeURIComponent(job.session_id)).catch(() => null);
         await loadJobs();
     };
     /** Follow, read only, a session something else drives (an autonomous
@@ -295,16 +319,16 @@ function Chat({ args, query }) {
         const token = chat.watch = Object.assign(new AbortController(), { attach: true });
         const query = `session_id=${encodeURIComponent(id)}`;
         while (chat.watch === token) {
-            const live = await App.api('GET', `/chat/live?${query}`).catch(() => null);
+            const live = await api('GET', `/chat/live?${query}`).catch(() => null);
             if (chat.watch !== token) return;
             if (!live?.active) {
                 await new Promise(resolve => setTimeout(resolve, 4000));
                 continue;
             }
-            await runAnswer(fetch(App.apiUrl(`/chat/stream/attach?${query}`), { signal: token.signal, headers: App.authHeaders() }), token);
+            await runAnswer(fetch(apiUrl(`/chat/stream/attach?${query}`), { signal: token.signal, headers: App.authHeaders() }), token);
             // Lost: the page starts watching again once it is back.
             if (chat.watch !== token || chat.offline) return;
-            const session = await App.api('GET', '/sessions/' + encodeURIComponent(id)).catch(() => null);
+            const session = await api('GET', '/sessions/' + encodeURIComponent(id)).catch(() => null);
             if (session) chat.messages = messagesFromSession(session);
             redraw();
         }
@@ -331,7 +355,7 @@ function Chat({ args, query }) {
             offline.retry = async () => {
                 clearTimeout(offline.timer);
                 // Below 500 is the server itself; a proxy says 502 while it is away.
-                const reached = await fetch(App.apiUrl('/chat/live'), { headers: App.authHeaders() })
+                const reached = await fetch(apiUrl('/chat/live'), { headers: App.authHeaders() })
                     .then(response => response.status < 500, () => false);
                 if (chat.offline !== offline) return;
                 if (!reached) {
@@ -376,7 +400,7 @@ function Chat({ args, query }) {
      *  was written for the old chat does not follow. A temporary chat is
      *  deleted instead of archived, by the server. */
     const startChat = async (agentId, temporary = false) => {
-        const session = await App.api('POST', '/sessions/new', { agent_id: agentId, temporary }).catch(() => null);
+        const session = await api('POST', '/sessions/new', { agent_id: agentId, temporary }).catch(() => null);
         chat.attachments = [];
         chat.skill = null;
         queue.length = 0;
@@ -387,7 +411,7 @@ function Chat({ args, query }) {
         const view = newView();
         chat.sessionId = null;
         chat.live = false;
-        let session = await App.api('GET', '/sessions/current').catch(failed);
+        let session = await api('GET', '/sessions/current').catch(failed);
         // Unreachable: what is shown stays until the page loads again.
         if (chat.view !== view || chat.offline) return;
         session ||= { messages: [] };
@@ -424,7 +448,7 @@ function Chat({ args, query }) {
         setCurrentMeta(session);
         chat.stick = true;
         redraw();
-        const live = await App.api('GET', '/chat/live').catch(() => null);
+        const live = await api('GET', '/chat/live').catch(() => null);
         if (chat.view !== view) return;
         // The answer may have ended while the page was away: then what was
         // queued goes now, otherwise when the attached answer ends.
@@ -434,7 +458,7 @@ function Chat({ args, query }) {
     };
     const showStored = async id => {
         const view = newView();
-        const session = await App.api('GET', '/sessions/' + encodeURIComponent(id)).catch(failed);
+        const session = await api('GET', '/sessions/' + encodeURIComponent(id)).catch(failed);
         if (chat.view !== view || chat.offline) return;
         // A link to a chat that is gone lands on the current one, and the
         // address says so.
@@ -446,7 +470,7 @@ function Chat({ args, query }) {
         const row = (chat.sessions || []).find(entry => entry.id === id);
         chat.live = !!row?.live;
         chat.jobs = [];
-        if (row?.unread) App.api('POST', '/sessions/' + encodeURIComponent(id) + '/seen').then(loadSessions).catch(() => null);
+        if (row?.unread) api('POST', '/sessions/' + encodeURIComponent(id) + '/seen').then(loadSessions).catch(() => null);
         chat.messages = messagesFromSession(session);
         chat.loaded = true;
         chat.stick = true;
@@ -459,9 +483,9 @@ function Chat({ args, query }) {
      *  effects below follow it): also how the page comes back after the
      *  connection. */
     const loadPage = () => Promise.all([
-        App.api('GET', '/agents?selectable=true').catch(failed),
+        api('GET', '/agents?selectable=true').catch(failed),
         // Image generators and embedders share the store and cannot chat.
-        App.api('GET', '/models').catch(() => []),
+        api('GET', '/models').catch(() => []),
         loadSessions(),
     ]).then(([agents, models]) => {
         if (chat.offline) return;
@@ -536,7 +560,7 @@ function Chat({ args, query }) {
     useEffect(() => {
         if (!chat.agents?.length) return;
         const query = `agent_id=${encodeURIComponent(chat.agentId)}&model_override=${encodeURIComponent(chat.modelOverride || '')}`;
-        App.api('GET', '/chat/capabilities?' + query).catch(() => null).then(caps => {
+        api('GET', '/chat/capabilities?' + query).catch(() => null).then(caps => {
             chat.caps = caps;
             Voice.serverLanguages = caps?.speak || [];
             // A model with no switch: stop sending a stale preference to it.
@@ -550,7 +574,7 @@ function Chat({ args, query }) {
     useEffect(() => {
         if (!chat.agents?.length) return;
         const agentId = chat.agentId;
-        App.api('GET', '/chat/inject?agent_id=' + encodeURIComponent(agentId)).catch(() => null).then(data => {
+        api('GET', '/chat/inject?agent_id=' + encodeURIComponent(agentId)).catch(() => null).then(data => {
             if (chat.agentId !== agentId) return;
             chat.inject = data;
             redraw();
@@ -579,7 +603,7 @@ function Chat({ args, query }) {
     /** "Keep this chat": the temporary chat becomes an ordinary one. Refused
      *  while an answer is being written (the server says so). */
     const keepChat = async () => {
-        const session = await App.api('POST', '/sessions/current/keep').catch(error => { App.toast(error.message, 'danger'); });
+        const session = await api('POST', '/sessions/current/keep').catch(error => { App.toast(error.message, 'danger'); });
         if (!session) return;
         setCurrentMeta(session);
         App.toast(i18n('chat.temporaryKept'), 'success');
@@ -588,12 +612,12 @@ function Chat({ args, query }) {
     const remove = async session => {
         const title = session.title || i18n('chat.untitled');
         if (!await confirmDialog({ text: i18n('chat.deleteConfirm', { title }), action: i18n('common.delete'), danger: true })) return;
-        await App.api('DELETE', '/sessions/' + encodeURIComponent(session.id)).catch(error => App.toast(error.message, 'danger'));
+        await api('DELETE', '/sessions/' + encodeURIComponent(session.id)).catch(error => App.toast(error.message, 'danger'));
         await loadSessions();
         if (session.id === chat.sessionId) location.hash = '#/chat';
     };
     const resume = async () => {
-        await App.api('POST', `/sessions/${encodeURIComponent(chat.sessionId)}/resume`).catch(error => App.toast(error.message, 'danger'));
+        await api('POST', `/sessions/${encodeURIComponent(chat.sessionId)}/resume`).catch(error => App.toast(error.message, 'danger'));
         chat.attachments = [];
         queue.length = 0;
         loadSessions();
@@ -639,13 +663,13 @@ function Chat({ args, query }) {
         queue.unshift(draft);
         if (!chat.sending) return sendQueued();
         redraw();
-        App.api('POST', '/chat/stop').catch(() => null);
+        api('POST', '/chat/stop').catch(() => null);
     };
     /** Regenerate and edit both rewind the stored chat to a user turn, then
      *  send again through the normal path: the server never re-runs alone. */
     const rewind = async (turn, text) => {
         if (chat.sending || viewing()) return;
-        const result = await App.api('POST', '/sessions/current/rewind', { user_turn: turn })
+        const result = await api('POST', '/sessions/current/rewind', { user_turn: turn })
             .catch(error => { App.toast(i18n('chat.errorPrefix', { msg: error.message }), 'danger'); });
         if (!result) return;
         chat.messages = messagesFromSession(result.session);
@@ -697,7 +721,7 @@ function Chat({ args, query }) {
         const data = await fileData(blob);
         // The UI's language as a hint: whisper misreads short clips
         // ("Ciao!" came out as Portuguese) unless told what to expect.
-        const result = await App.api('POST', '/chat/transcribe', { data, language: I18n.locale });
+        const result = await api('POST', '/chat/transcribe', { data, language: I18n.locale });
         const text = (result?.text || '').trim();
         if (!text) return null;
         const draft = { key: messageKey(), text: skillText(text), transcribed: true, language: result.language || '',
@@ -1149,7 +1173,7 @@ function Chat({ args, query }) {
                     ? html`<button type="button" class="btn btn-primary" aria-label=${i18n('chat.send')} disabled=${readOnly || uploading()} onClick=${submit}><i class="bi bi-send"></i></button>`
                     : !hasDraft
                     ? html`<button type="button" class="btn btn-danger" title=${i18n('chat.stop')} aria-label=${i18n('chat.stop')}
-                                   onClick=${() => { Voice.stop(); App.api('POST', '/chat/stop').catch(() => null); }}><i class="bi bi-stop-fill"></i></button>`
+                                   onClick=${() => { Voice.stop(); api('POST', '/chat/stop').catch(() => null); }}><i class="bi bi-stop-fill"></i></button>`
                     // Something written while the answer comes: queue it
                     // (Enter does the same), or stop the answer and send it now.
                     : html`<button type="button" class="btn btn-primary" title=${i18n('chat.queue')} aria-label=${i18n('chat.queue')}

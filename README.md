@@ -86,7 +86,8 @@ The band at the top names the model and how much each stretch is sped up.
 
 The [browser extension](browser-extension/README.md) puts the chat in the
 browser's side panel and lends it the open tab: the agent searches, reads,
-types and clicks there.
+types and clicks there. The panel keeps a chat of its own, so opening it leaves
+a conversation open in a MyAgent tab alone.
 
 https://github.com/user-attachments/assets/f30b1892-9642-491e-b674-3ac41051afc7
 

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 import asyncio
 import base64
@@ -20,6 +20,7 @@ from app.engine import model_probe, privacy
 from app.engine.default_model import resolve_default, resolve_model_for_agent
 from app.engine.memory_compactor import cancel_compaction, schedule_compaction
 from app.ids import is_valid_id
+from app.routers.chat_scope import chat_slot
 from app.storage.attachments import MAX_BYTES, is_text, store_attachment
 from app.storage.channel_sessions import mark_operator_turn
 from app.models import (Agent, ChatRequest, ChatResponse, ChatMessage,
@@ -124,7 +125,8 @@ async def _route_auto(req: ChatRequest, request: Request, session: dict,
 
 
 @router.post("")
-async def chat(req: ChatRequest, request: Request) -> ChatResponse:
+async def chat(req: ChatRequest, request: Request,
+               slot: str = Depends(chat_slot)) -> ChatResponse:
     stores: Stores = request.app.state.stores
     tool_registry = request.app.state.tool_registry
     session_store = request.app.state.sessions
@@ -138,7 +140,7 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
     routed_note = None
     invoked = None
     if not req.session_id:
-        session = session_store.get_current()
+        session = session_store.get_current(slot)
         if live.is_active(session["id"]):
             raise HTTPException(409, "A generation is already running for this chat")
         # Before routing: the auto-router's call is a call of this turn too.
@@ -210,13 +212,14 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
 
 
 @router.post("/stream")
-async def chat_stream(req: ChatRequest, request: Request):
+async def chat_stream(req: ChatRequest, request: Request,
+                      slot: str = Depends(chat_slot)):
     stores: Stores = request.app.state.stores
     tool_registry = request.app.state.tool_registry
     session_store = request.app.state.sessions
     live = request.app.state.live
 
-    session = session_store.get_current()
+    session = session_store.get_current(slot)
     sid = session["id"]
 
     # If a generation is already running for this chat, just attach to it
@@ -442,7 +445,8 @@ _VOICE_EXT = {"webm": ".webm", "ogg": ".ogg", "mp4": ".m4a", "x-m4a": ".m4a",
 
 
 @router.post("/attachments")
-async def chat_attachment(request: Request, name: str = "file") -> dict:
+async def chat_attachment(request: Request, name: str = "file",
+                          slot: str = Depends(chat_slot)) -> dict:
     """A file for the next message, stored as it came: the message then names
     it by ``path``, so a tool finds the original (a picture's, not the preview
     the vision model gets) and the session never holds its bytes. A raw body,
@@ -454,7 +458,7 @@ async def chat_attachment(request: Request, name: str = "file") -> dict:
     if len(raw) > MAX_BYTES:
         raise HTTPException(413, "File too large")
     # For the current chat: a temporary one keeps it in its own folder.
-    privacy.from_session(request.app.state.sessions.get_current())
+    privacy.from_session(request.app.state.sessions.get_current(slot))
     path = store_attachment(raw, name)
     if not path:
         raise HTTPException(500, "The file could not be saved")
@@ -462,7 +466,8 @@ async def chat_attachment(request: Request, name: str = "file") -> dict:
 
 
 @router.post("/transcribe")
-async def chat_transcribe(req: TranscribeRequest, request: Request) -> dict:
+async def chat_transcribe(req: TranscribeRequest, request: Request,
+                          slot: str = Depends(chat_slot)) -> dict:
     """A voice message from the chat's microphone, as text. The client then
     sends the turn with it, the recording attached and ``transcribed`` set.
     ``text`` is "" when no speech was recognized; ``language`` is the one it
@@ -482,7 +487,7 @@ async def chat_transcribe(req: TranscribeRequest, request: Request) -> dict:
         raise HTTPException(413, "Recording too large")
     container = re.match(r"data:audio/([\w.+-]+)", head)
     ext = _VOICE_EXT.get(container.group(1).lower() if container else "", ".webm")
-    privacy.from_session(request.app.state.sessions.get_current())  # see chat_attachment
+    privacy.from_session(request.app.state.sessions.get_current(slot))  # see chat_attachment
     try:
         text, heard = await speech.transcription(registry, content, "voice" + ext,
                                                  req.language.strip()[:8] or None)
@@ -516,21 +521,23 @@ async def chat_speak(req: SpeakRequest) -> Response:
     return Response(audio, media_type="audio/wav")
 
 
-def _live_session_id(request: Request, session_id: str) -> str:
-    """The session a live query is about: the one named, else the current web
-    chat. Naming one is how the UI watches a run it did not start — an
-    autonomous wake runs under its own session id, through the same manager."""
+def _live_session_id(request: Request, session_id: str, slot: str = "") -> str:
+    """The session a live query is about: the one named, else that client's
+    active chat (the web UI's, or a slot's). Naming one is how the UI watches a
+    run it did not start — an autonomous wake runs under its own session id,
+    through the same manager."""
     if session_id:
         return _valid_session_id(session_id)
-    return request.app.state.sessions.get_current()["id"]
+    return request.app.state.sessions.get_current(slot)["id"]
 
 
 @router.get("/stream/attach")
-async def chat_attach(request: Request, session_id: str = ""):
+async def chat_attach(request: Request, session_id: str = "",
+                      slot: str = Depends(chat_slot)):
     """Attach to a live generation (replay + tail): the current chat's when the
     user returns to it mid-answer, or the one of ``session_id``, read-only."""
     live = request.app.state.live
-    run = live.get(_live_session_id(request, session_id))
+    run = live.get(_live_session_id(request, session_id, slot))
     if run is None:
         async def idle():
             yield {"type": "idle"}
@@ -539,11 +546,12 @@ async def chat_attach(request: Request, session_id: str = ""):
 
 
 @router.post("/stop")
-async def chat_stop(request: Request, session_id: str = ""):
+async def chat_stop(request: Request, session_id: str = "",
+                    slot: str = Depends(chat_slot)):
     """Stop the generation in progress for the current chat, or for
     ``session_id`` (a background job's: ``job_<id>``, a delegation's turn or
     a tool call's process)."""
-    sid = _live_session_id(request, session_id)
+    sid = _live_session_id(request, session_id, slot)
     stopped = (await request.app.state.live.stop(sid)
                or request.app.state.jobs.stop(sid))
     return {"stopped": stopped}
@@ -558,11 +566,12 @@ async def chat_jobs(request: Request):
 
 
 @router.get("/live")
-async def chat_live(request: Request, session_id: str = ""):
+async def chat_live(request: Request, session_id: str = "",
+                    slot: str = Depends(chat_slot)):
     """Whether a generation is running for the current chat, or for
     ``session_id``."""
     return {"active": request.app.state.live.is_active(
-        _live_session_id(request, session_id))}
+        _live_session_id(request, session_id, slot))}
 
 
 def _valid_session_id(session_id: str) -> str:
