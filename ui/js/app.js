@@ -423,8 +423,11 @@ const App = {
         document.getElementById('nav-logout')?.classList.toggle('d-none', !this.apiKey);
         const btn = document.getElementById('btn-logout');
         if (!btn) return;
-        btn.onclick = () => {
-            if (!confirm(i18n('nav.logoutConfirm'))) return;
+        btn.onclick = async () => {
+            // The UI's one dialog, never the browser's: that one is not themed
+            // and cuts the message (the part that says the key stays valid).
+            if (!await confirmDialog({ text: i18n('nav.logoutConfirm'),
+                                       action: i18n('nav.logout') })) return;
             localStorage.removeItem('myagent_api_key');
             location.reload();  // the first request 401s and shows the key form
         };

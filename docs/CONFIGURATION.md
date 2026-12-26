@@ -191,7 +191,7 @@ Extra environment variables, all optional:
 
 | File | What it holds |
 |---|---|
-| `debug.log` | the **narrative** of each turn: iteration by iteration, the tool called, the results, the decisions (dedup, forced answer, protocol downgrade). Every line after the first of an entry is indented two spaces and a `\|`, so a row start (`=== … TURN`, `User:`) is always the server's, never a copy inside a tool result: `grep '^User:'` counts each turn once |
+| `debug.log` | the **narrative** of each turn: iteration by iteration, the tool called, the results, the decisions (dedup, forced answer, protocol downgrade). Every line after the first of an entry is indented two spaces and a `\|`, so a row start (`=== … TURN`, `User:`) is always the server's, never a copy inside a tool result: `grep '^User:'` counts each turn once. A tool result is written as its first line plus `… (N chars, the full result is in the turn)`: whole results once made this file 99% content, and a file this size is no longer the trace it should be |
 | `api.log.md` | **every call made to a model**, request payload and reply verbatim: parameters, tool schemas actually sent, complete message list, reasoning, tool calls. Markdown: one heading per call and reply, JSON indented in `json` blocks (tool-call arguments included). Each call gives the context window and estimated prompt size; each reply the tokens the endpoint reported (prompt, output, reused from cache) and, from llama.cpp, prefill and decode speed |
 
 `api.log.md` also records calls made *outside* a turn, notably the Auto-mode
@@ -207,7 +207,8 @@ Each entry names its author.
   turns leave one line, `temporary chat: not traced`.
 - A [masked](PRIVACY.md) call is recorded as it left, placeholders included.
 - Both files **append** across turns and rotate at 20 MB, keeping one previous
-  generation.
+  generation. The check runs on every write, so a file is a line over the limit
+  at most; they are created `0600` (they hold whole conversations).
 
 ## Restore points
 

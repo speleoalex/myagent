@@ -225,6 +225,13 @@ class JobRunner:
         reported as interrupted, never rerun (it may have sent something)."""
         for t in self.tasks.jobs():
             job = t["job"]
+            if job.get("reported"):
+                # Its report was already handed to a turn: queueing it again
+                # would send the same header to the same chat twice.
+                self.tasks.store.delete(t["id"])
+                self.named.delete(job_session_id(t["id"]))
+                log.info("job %s: reported before the restart, dropped", t["id"])
+                continue
             if not job.get("started"):
                 continue
             if job["phase"] == "work":
@@ -469,6 +476,15 @@ class JobRunner:
         self.named.delete(job_session_id(tid))
         log.info("job %s: reported to %s", tid, job["reply_to"])
 
+    def _mark_reported(self, t: dict) -> None:
+        """Write "already reported" BEFORE the turn, not after: a process that
+        dies mid-report would otherwise find the record again at the next start
+        (recover) and send the same header to the same chat a second time."""
+        job = t["job"]
+        if not job.get("reported"):
+            job["reported"] = True
+            self.tasks.save_job(t)
+
     async def _report_web(self, t, executor, header, message, step) -> bool | None:
         job = t["job"]
         sid = job["reply_to"]
@@ -476,6 +492,9 @@ class JobRunner:
         if session is None:
             log.warning("job %s: chat %s is gone, result dropped", t["id"], sid)
             return False
+        if executor is not None and self.live.is_active(sid):
+            return None                 # a turn of this chat runs: next tick
+        self._mark_reported(t)
         if not self.sessions.is_current(sid):
             session["unread"] = True
         if executor is None:
@@ -484,8 +503,6 @@ class JobRunner:
             return True
         # No await from here to live.start: a chat turn starting in between
         # would be overwritten (live.start does not check).
-        if self.live.is_active(sid):
-            return None
         # Same as a chat turn: a compaction of this chat would compete with
         # the report for the model, and its result would be discarded.
         cancel_compaction(sid)
@@ -507,6 +524,7 @@ class JobRunner:
     async def _report_named(self, t, executor, header, message, step) -> bool | None:
         job = t["job"]
         sid = job["reply_to"]
+        self._mark_reported(t)
         reply, resources = "", []
         if executor is not None:
             req = ChatRequest(agent_id=job["caller_id"], message=message, session_id=sid)

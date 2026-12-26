@@ -38,11 +38,40 @@ async def _finish_call(tool_id: str, proc, communication: asyncio.Future,
     return _tool_output(tool_id, proc.returncode, stdout, stderr, max_output)
 
 
+#: Why a call ended on a signal, for the few that actually happen. A negative
+#: return code is never a fault of the command: `-15` is the service being
+#: restarted mid-call, and without this line the model (and the user) read it
+#: as the tool breaking.
+_SIGNAL_MEANINGS = {
+    signal.SIGTERM: "the server was shutting down or restarting",
+    signal.SIGKILL: "killed from outside, out of memory for instance",
+    signal.SIGINT: "interrupted",
+}
+
+
+def _signal_note(tool_id: str, returncode: int) -> str:
+    """How to say a call that a signal ended, in one line."""
+    number = -returncode
+    try:
+        name = signal.Signals(number).name
+    except ValueError:
+        name = f"signal {number}"
+    reason = _SIGNAL_MEANINGS.get(number, "killed")
+    return (f"ERROR: Tool '{tool_id}' was interrupted by {name} ({reason}); "
+            f"its work may be incomplete")
+
+
 def _tool_output(tool_id: str, returncode: int, stdout: bytes, stderr: bytes,
                  max_output: int) -> str:
     """What an external tool returns to the model, from what it printed."""
     result = stdout.decode(errors="replace")
-    if returncode != 0:
+    if returncode < 0:
+        # A signal ended it, so there is usually nothing on either pipe, and
+        # the bare code says nothing (see _SIGNAL_MEANINGS).
+        err = stderr.decode(errors="replace").strip()
+        note = _signal_note(tool_id, returncode)
+        result = f"{note}\n{err}\n{result}".strip()
+    elif returncode != 0:
         err = stderr.decode(errors="replace").strip()
         if err:
             result = f"ERROR (exit {returncode}): {err}\n{result}".strip()

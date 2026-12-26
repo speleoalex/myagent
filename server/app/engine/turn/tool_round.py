@@ -202,7 +202,7 @@ class ToolRound:
                                    sources=step_sources, call=call)
             turn.trace_steps.append(step)
             yield {"type": "tool_result", "data": {**step_summary(step), "call": call}}
-            trace.log(f"  Tool result: {func_name} -> {trace.content(result)}")
+            trace.log(f"  Tool result: {func_name} -> {trace.brief(result)}")
 
             self._hand_result(turn, func_name, call_id, result)
 

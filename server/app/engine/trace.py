@@ -19,6 +19,7 @@ nothing on disk): its block is one line saying so.
 from __future__ import annotations
 
 import json
+import os
 import re
 
 from app import config
@@ -34,16 +35,41 @@ def enabled() -> bool:
     return config.debug_enabled() and not privacy.temporary()
 
 
-def _write(path, msg: str) -> None:
-    """Append one line. Never raises: a trace that can break a chat turn is
-    worse than no trace."""
-    if not enabled():
-        return
+#: Bytes written so far, per file. A stat() per line would be too much; the
+#: count is only re-read after a restart or a failed write. Only _append() ever
+#: rotates, so nothing can move the file behind this count.
+_sizes: dict = {}
+#: Files whose mode was already fixed in this process.
+_modes: set = set()
+
+
+def _append(path, msg: str) -> None:
+    """Append one line, rotating here and nowhere else. Never raises: a trace
+    that can break a chat turn is worse than no trace."""
     try:
-        with open(path, "a") as f:
+        size = _sizes.get(path)
+        if size is None:
+            size = path.stat().st_size if path.exists() else 0
+        if size > config.DEBUG_MAX_BYTES:
+            config.rotate_debug_log(path)
+            size = 0
+        # Created 0600: these files carry whole conversations and tool results,
+        # and the umask of a per-user install is 002 (world-readable).
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(fd, "a") as f:
             f.write(msg + "\n")
+        if path not in _modes:
+            os.chmod(path, 0o600)   # a file that was already 0664
+            _modes.add(path)
+        _sizes[path] = size + len(msg.encode()) + 1
     except Exception:
-        pass
+        _sizes.pop(path, None)
+
+
+def _write(path, msg: str) -> None:
+    """Append one line, unless this turn is not traced."""
+    if enabled():
+        _append(path, msg)
 
 
 #: What opens every continuation line in debug.log. A tool result is often a
@@ -81,26 +107,41 @@ def content(value) -> str:
     )
 
 
+#: How much of a tool result the TURN narrative keeps. Written whole it made
+#: debug.log 99% content (a file_read of a 1500-row sheet, a recall) and no
+#: longer a file anyone can grep. The full result stays in the turn.
+_RESULT_CHARS = 400
+
+
+def brief(value) -> str:
+    """A tool result short enough for the narrative: its first line and a
+    count. The first line is where an ERROR says its cause."""
+    text = content(value)
+    if len(text) <= _RESULT_CHARS:
+        return text
+    first = text.split("\n", 1)[0]
+    if len(first) > _RESULT_CHARS:
+        first = first[:_RESULT_CHARS] + " …"
+    return f"{first}\n  … ({len(text)} chars, the full result is in the turn)"
+
+
 def stamp() -> str:
     return config.now_local().isoformat(timespec="seconds")
 
 
 def begin_turn(header: str, first_line: str = "") -> None:
-    """Open a new TURN block. Appends — the file is a history, and rotation is
-    what bounds it (see config.rotate_debug_log)."""
+    """Open a new TURN block. Appends — the file is a history, and rotation in
+    _append is what bounds it. Written even for a temporary chat, whose block is
+    the one line saying it was not traced."""
     if not config.debug_enabled():
         return
     config.ensure_debug_dir()
-    config.rotate_debug_log()
     if privacy.temporary():
         header, first_line = "temporary chat: not traced", ""
-    try:
-        with open(config.DEBUG_LOG_FILE, "a") as f:
-            f.write(f"\n\n{'=' * 78}\n=== {stamp()}  {header}\n{'=' * 78}\n")
-            if first_line:
-                f.write(_narrative(first_line) + "\n")
-    except Exception:
-        pass
+    block = f"\n\n{'=' * 78}\n=== {stamp()}  {header}\n{'=' * 78}"
+    if first_line:
+        block += "\n" + _narrative(first_line)
+    _append(config.DEBUG_LOG_FILE, block)
 
 
 # --- api.log.md -----------------------------------------------------------
@@ -206,7 +247,6 @@ def call(label: str, endpoint: str, payload: dict, context: dict | None = None) 
     if not enabled():
         return
     config.ensure_debug_dir()
-    config.rotate_debug_log(config.API_LOG_FILE)
     msgs = payload.get("messages") or []
     tools = payload.get("tools") or []
     params = {k: v for k, v in payload.items() if k not in ("messages", "tools", "system")}
