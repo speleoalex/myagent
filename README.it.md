@@ -126,7 +126,7 @@ Servono **Python 3.10+** e **un server di modelli AI**. Se non hai né l'uno né
 l'altro, [Ollama](https://ollama.com) è la strada più breve:
 
 ```bash
-ollama pull qwen3:4b       # 2,5 GB; va bene qualsiasi modello capace di usare i tool
+ollama pull qwen3.5:4b     # 3,3 GB; va bene qualsiasi modello capace di usare i tool
 
 curl -fsSL https://raw.githubusercontent.com/speleoalex/myagent/main/install.sh | bash
 ```

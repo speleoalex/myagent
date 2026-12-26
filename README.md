@@ -122,7 +122,7 @@ You need **Python 3.10+** and **one AI model server**. If you have neither,
 [Ollama](https://ollama.com) is the shortest path:
 
 ```bash
-ollama pull qwen3:4b       # 2.5 GB; any model that can use tools will do
+ollama pull qwen3.5:4b     # 3.3 GB; any model that can use tools will do
 
 curl -fsSL https://raw.githubusercontent.com/speleoalex/myagent/main/install.sh | bash
 ```
