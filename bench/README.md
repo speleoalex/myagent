@@ -163,6 +163,10 @@ there instead of `bench/results/`: one directory per run, because the proxy
 truncates its log at start and two runs sharing a folder would erase each
 other's evidence.
 
+`--agent coder` or `--agent master` runs the cases with an agent from the seeded
+config instead of the minimal one, and the report says which agent answered.
+Those agents keep their own `max_iterations` and `max_tool_calls`.
+
 Five is the number to publish: three show a failure that repeats, not a
 confidence interval.
 

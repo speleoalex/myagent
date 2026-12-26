@@ -218,10 +218,11 @@ modello piccolo, con i dati pubblicati.
 con lo stesso modello e lo stesso campionamento per tutti e tre, un agente
 MyAgent minimale ha superato 120 prove su 120, OpenClaw 111 e OpenJarvis 110.
 Sugli stessi compiti consuma circa un quinto del prompt di OpenClaw in totale.
-Gli agenti installati con MyAgent hanno prompt molto più lunghi — circa 2.400
-token Coder e 8.500 Master, contro 680 per quello misurato — quindi questi
-numeri sono un pavimento. Il modello era un Qwen3.5-4B abliterated. Il test
-mostra che un 4B può fare questo lavoro; non è una classifica.
+Alla penalità predefinita di MyAgent gli agenti installati fanno peggio: `Coder`
+supera 102 prove su 120 e `Master` 107, con prompt di circa 2.400 e 8.500 token
+contro 680, perché questi sono lavori sui file scritti per quattro strumenti e
+quei due sono costruiti per altro. Il modello era un Qwen3.5-4B abliterated. Il
+test mostra che un 4B può fare questo lavoro; non è una classifica.
 [Metodo e limiti](docs/BENCHMARK.md).
 
 Il confronto, progetto per progetto, con ciò che a MyAgent manca:

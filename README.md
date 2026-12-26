@@ -209,11 +209,12 @@ by side on the same small model, with the runs published.
 **Measured on a 4B.** In 24 simple file tasks, repeated five times with the same
 model and the same sampling for all three, a minimal MyAgent agent passed 120 of
 120 turns, OpenClaw 111 and OpenJarvis 110. On the same tasks it spends about a
-fifth of OpenClaw's prompt in total. The agents MyAgent installs carry much
-longer prompts — about 2,400 tokens for `Coder` and 8,500 for `Master`, against
-680 for the one measured — so these numbers are a floor. The model was an
-abliterated Qwen3.5-4B. This shows that a 4B can do this work; it is not a
-ranking. [Method and limits](docs/BENCHMARK.md).
+fifth of OpenClaw's prompt in total. At MyAgent's own default penalty the agents
+an installation ships do worse: `Coder` passes 102 of 120 and `Master` 107, with
+prompts of about 2,400 and 8,500 tokens against 680, because these are file
+chores written for four tools and those two are built for other work. The model
+was an abliterated Qwen3.5-4B. This shows that a 4B can do this work; it is not
+a ranking. [Method and limits](docs/BENCHMARK.md).
 
 The comparison, project by project, with what MyAgent lacks:
 [docs/DESIGN.md](docs/DESIGN.md#next-to-similar-projects).

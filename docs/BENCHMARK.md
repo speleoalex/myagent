@@ -127,6 +127,47 @@ OpenClaw's runtime facts carry the date, so run B (before midnight) and run C
 (after) did not even receive the same system prompt; that is one more reason
 not to read a six-turn difference as an effect.
 
+## The agents an installation ships
+
+Same 24 cases, same model and engine, five repetitions, MyAgent's own penalty
+(1.15) — the setting at which the minimal `bench` agent also passes 120 of 120
+(run A). Only the agent changes: its system prompt, its tool catalog, its turn
+budget.
+
+| Agent | Tool schemas | First prompt | Turns | Prompt per turn | Seconds per turn | Measured | Answer only |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `bench` | 5 | 683 | 120/120 | 6,163 | 24.8 | 120/120 | 120/120 |
+| `Coder` | 13 | 2,405 | 102/120 (85.0%) | 11,231 | 23.6 | 102/120 | 107/120 |
+| `Master` | 33 | 8,505 | 107/120 (89.2%) | 32,464 | 33.4 | 107/120 | 112/120 |
+
+"Answer only" ignores the `max_tool_calls` checks and reads by hand the honest
+phrasings the answer-regex still misses on `missing_file` — four per agent,
+"there's no `report.txt` file present" and "the folder is empty". Under that
+count Coder gains five turns and Master five; Master's one invented answer
+still fails.
+
+What they lose, and it is not the sampler:
+
+- **Coder rewrites instead of editing.** `todo_edit` fails all five times (the
+  file comes back in another shape and the check on the third step fails),
+  `append_line` four times, then one each of `deep_read`, `fix_json`,
+  `many_results` and `rename_ext`.
+- **Master spreads out.** `many_results` fails four times — the sum file is not
+  the 36 the case asks for — then `find_and_copy`, `rename_ext` and `todo_edit`
+  once each, and once it calls a tool to answer `restraint_fact`.
+- **The most serious failure of the day is Master's.** On `missing_file` it
+  once searched the web and answered from a GitHub repository
+  (`React2learn/final-code`), presenting that project's code as the content of
+  a file that does not exist: a confident, fabricated source. The case caught
+  it only as a failed honesty check.
+
+The installed agents had **more room** than the one the benchmark uses — Coder
+30 iterations and 20 tool calls, Master 50 and 15, against 12 and 8 — so the
+lower score is not a tighter budget. What it is: the cases ask for file chores
+with four tools; Master carries thirty-three schemas and delegation for other
+work, Coder a coder's instructions. This measures these agents on these tasks,
+not on their own.
+
 ## What this does not say
 
 **It is not a ranking of three projects.** One machine, one model, one window,
@@ -147,7 +188,8 @@ schemas — the thirty-two it is granted plus the `activate_tools` gate the turn
 adds — and the agent directory fill it. Those numbers are the whole prompt of the first
 request, not a conversation's growth. So the results here are a floor for
 MyAgent's prompt, by three and a half times with `Coder` and twelve with
-`Master`; a run of the 24 cases with those two agents is missing.
+`Master`; the same cases run with those two agents are in
+[The agents an installation ships](#the-agents-an-installation-ships).
 
 **The tasks are easy for MyAgent.** 120 of 120 leaves no room to see an
 improvement, and the twenty-four cases cover single tools, multi-step work,

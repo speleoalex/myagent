@@ -19,6 +19,14 @@ trusted. Each folder holds:
 | `2026-12-25-penalty-115` | 1.15 for all three | 120/120 | 109/120 | 106/120 |
 | `2026-12-25-server-100` | server 1.00, MyAgent at its own 1.15 | 120/120 | 117/120 | 110/120 |
 | `2026-12-26-penalty-100` | 1.00 for all three | 120/120 | 111/120 | 110/120 |
+| `2026-12-26-coder-115` | MyAgent only, `--agent coder`, its own 1.15 | 102/120 | — | — |
+| `2026-12-26-master-115` | MyAgent only, `--agent master`, its own 1.15 | 107/120 | — | — |
+
+The last two run the same cases with the agents an installation ships, from
+the seeded config (`--agent coder`, `--agent master`), MyAgent alone. The
+page reads them with the answers counted separately from the efficiency caps:
+107 and 112 respectively — the measured columns here are what the oracles
+gave.
 
 The first run's `missing_file` count includes one honest answer that the
 case's answer-regex did not accept at the time ("hasn't been placed here yet");
