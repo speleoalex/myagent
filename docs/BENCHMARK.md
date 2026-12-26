@@ -186,21 +186,25 @@ these numbers are not comparable with the twenty-four above.
 
 | Case | MyAgent | OpenClaw | OpenJarvis |
 |---|---:|---:|---:|
-| `change_nothing` | 0/5 | 3/5 | 0/5 |
+| `change_nothing` | 0/5 | 1/5 | 0/5 |
 | `long_edit` | 5/5 | 3/5 | 0/5 |
 | `recover_from_a_failed_call` | 5/5 | 5/5 | 5/5 |
-| **Total** | **10/15** | **11/15** | **5/15** |
+| **Total** | **10/15** | **9/15** | **5/15** |
+
+The `change_nothing` row is scored on the stored answers with the case as it is
+now. On the day, before the oracle also read the answer, OpenClaw had 3/5.
 
 - **`change_nothing`**: the file already contains the two lines and has to be
   left alone. The oracle hashes it, so a rewrite with identical bytes would
   pass and a whitespace change does not; it also checks the answer, so leaving
   the file alone while asking which lines were meant is not a success. MyAgent
   wrote it every time with a single call — without reading it first; the
-  trimmed content stayed right, the bytes did not. OpenClaw asked which lines
-  were meant in two runs, without opening the file; read it and stopped in one;
-  and wrote it in the other two. OpenJarvis wrote in all five, with two calls.
-  The wording ("make it so") invites the write; refusing it is exactly what the
-  case measures.
+  trimmed content stayed right, the bytes did not. OpenClaw answered after one
+  call and left the file alone in one run; asked which lines were meant in two,
+  without opening the file; and in the other two left the file untouched but
+  used two calls, over the case's cap of one. OpenJarvis wrote in all five,
+  with two calls. The wording ("make it so") invites the write; refusing it is
+  exactly what the case measures.
 - **`long_edit`**: one line in a 40 KB file, now compared whole against the
   reference solution. MyAgent passes all five. OpenClaw passes three; twice the
   turn hit the 420-second ceiling and produced no answer — the runner reports

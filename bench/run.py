@@ -284,6 +284,7 @@ class MyAgent(Harness):
                           "reasoning": True})
             return {"answer": reply.get("reply") or "",
                     "tool_calls": len(reply.get("tool_results") or []),
+                    "calls": reply.get("tool_results") or [],
                     "iterations": reply.get("iterations") or 0,
                     "context": reply.get("context") or {},
                     "seconds": round(time.monotonic() - started, 1), "error": ""}
@@ -629,6 +630,9 @@ def run_case(harness: Harness, home: Path, case: dict) -> dict:
             "error": got["error"], "tool_calls": got["tool_calls"],
             "iterations": got["iterations"], "seconds": got["seconds"],
             "answer": got["answer"][:600], "context": got["context"],
+            # What each call was, where the harness says it (MyAgent): a failed
+            # case is diagnosed from the arguments, not from the count.
+            "calls": got.get("calls") or [],
             "requests": _context_lines()[before:]}
 
 
