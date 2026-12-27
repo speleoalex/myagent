@@ -85,6 +85,14 @@ The chat template adds a few dozen tokens, not counted. The proxy holds the
 whole response before handing it back: content and chunk order are kept, the
 arrival timing is not.
 
+The line is written before the response goes back. Until the evening of
+2026-12-26 it was written after, so a turn's last request sometimes reached the
+log once the runner had taken that turn's share, and was counted in the next
+turn. Totals per harness are unaffected, apart from one request at most where
+one harness hands over to the next; per-turn lists in the runs published before
+the fix can be shifted by one request, which shows as a "first prompt" that
+varies between repetitions of the same case.
+
 ## The 28 cases
 
 | Case | Level | Oracle |

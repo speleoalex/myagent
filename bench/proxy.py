@@ -133,13 +133,18 @@ class Handler(BaseHTTPRequestHandler):
             resp = conn.getresponse()
             data = resp.read()
         except (OSError, http.client.HTTPException) as error:
+            self._record(method, self.path, body, None, str(error))
             self.send_response(502)
             self.send_header("Content-Length", "0")
             self.end_headers()
-            self._record(method, self.path, body, None, str(error))
             return
         finally:
             conn.close()
+        # Recorded BEFORE the answer goes back: written after it, the line of a
+        # turn's last request sometimes landed once run.py had already taken
+        # the turn's slice of the log, and was counted in the next turn
+        # (2026-12-26, seen as a "first prompt" that varied between repetitions).
+        self._record(method, self.path, body, data, "")
         self.send_response(resp.status)
         for key, value in resp.getheaders():
             if key.lower() in ("transfer-encoding", "content-length", "connection"):
@@ -148,16 +153,26 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
-        self._record(method, self.path, body, data, "")
 
     def _record(self, method: str, path: str, body: bytes, data: bytes | None,
                 error: str) -> None:
         if "/chat/completions" not in path and "/completions" not in path:
             return
+        # It runs before the answer is sent: a failure here must cost a log
+        # line, never the harness its answer.
+        try:
+            self._write_record(method, path, body, data, error)
+        except Exception as failure:  # noqa: BLE001
+            print(f"proxy: request not recorded: {failure}", file=sys.stderr, flush=True)
+
+    def _write_record(self, method: str, path: str, body: bytes, data: bytes | None,
+                      error: str) -> None:
         prompt, completion = _measure(data) if data else (None, None)
         try:
             request = json.loads(body)
         except ValueError:
+            request = {}
+        if not isinstance(request, dict):
             request = {}
         record = {
             "t": round(time.time(), 3), "method": method, "path": path,

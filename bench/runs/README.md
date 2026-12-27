@@ -1,8 +1,8 @@
 # The published runs
 
-Six runs: five of the same 24 cases and one of the three added later, kept so
-the numbers in [../../docs/BENCHMARK.md](../../docs/BENCHMARK.md) can be
-re-counted instead of trusted. Each folder holds:
+Nine runs, kept so the numbers in
+[../../docs/BENCHMARK.md](../../docs/BENCHMARK.md) can be re-counted instead of
+trusted. Each folder holds:
 
 - `raw.json` — one entry per turn: harness, case, pass, every check with its
   verdict, tool calls, iterations, seconds, the answer cut at 600 characters,
@@ -22,8 +22,18 @@ re-counted instead of trusted. Each folder holds:
 | `2026-12-26-coder-115` | MyAgent only, `--agent coder`, its own 1.15 | 102/120 | — | — |
 | `2026-12-26-master-115` | MyAgent only, `--agent master`, its own 1.15 | 107/120 | — | — |
 | `2026-12-26-new-cases-100` | 1.00 for all three, the three cases added later (15 turns each) | 10/15 | 9/15 | 5/15 |
+| `2026-12-26-after-fixes-100` | MyAgent only, 1.00, all 28 cases after the first fixes | 140/140 | — | — |
+| `2026-12-26-coder-after-115` | MyAgent only, `--agent coder`, its own 1.15, all 28 cases after the first fixes | 124/140 | — | — |
+| `2026-12-26-others-after-fixes-100` | 1.00, `long_edit` with the whole-file oracle and `missing_file_answer` (10 turns each) | — | 6/10 | 0/10 |
 
-The two `-115` agent rows run the same cases with the agents an installation
+The three runs of the evening of 2026-12-26 follow the first fixes
+([After the first fixes](../../docs/BENCHMARK.md#after-the-first-fixes)): from
+these on, `raw.json` also stores MyAgent's tool calls with their arguments. Only
+the last of the three ran with the proxy that writes each request's line before
+it answers; the other two had started before that fix. Coder's 124 is a
+re-score with the answer pattern that also accepts "there's no" (122 as stored).
+
+The `coder-115` and `master-115` rows run the same cases with the agents an installation
 ships, from the seeded config (`--agent coder`, `--agent master`), MyAgent
 alone. The page reads them with the answers counted separately from the
 efficiency caps: 107 and 112 respectively — the measured columns here are what

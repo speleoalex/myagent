@@ -156,9 +156,8 @@ Master five, and Master's one invented answer still fails.
 
 What they lose, and it is not the sampler:
 
-- **Coder rewrites instead of editing.** `todo_edit` fails all five times (the
-  file comes back in another shape and the check on the third step fails),
-  `append_line` four times, then one each of `deep_read`, `fix_json`,
+- **Coder slips on small edits.** `todo_edit` fails all five times (the check
+  on the third step fails), `append_line` four times, then one each of `deep_read`, `fix_json`,
   `many_results` and `rename_ext`.
 - **Master spreads out.** `many_results` fails four times — the sum file is not
   the 36 the case asks for — then `find_and_copy`, `rename_ext` and `todo_edit`
@@ -176,6 +175,11 @@ with four tools; Master carries thirty-three schemas and delegation for other
 work, Coder a coder's instructions. This measures these agents on these tasks,
 not on their own.
 
+Since 2026-12-27 a new installation's Master no longer holds the web and picture
+tools: it hands those requests to Web Researcher and Illustrator, and its first
+prompt is about 2,300 tokens shorter. The figures on this page are the earlier
+Master's.
+
 ## Three cases added after these runs
 
 Added on 2026-12-26 at a reader's suggestion — a file that is already right, an
@@ -192,7 +196,12 @@ these numbers are not comparable with the twenty-four above.
 | **Total** | **10/15** | **9/15** | **5/15** |
 
 The `change_nothing` row is scored on the stored answers with the case as it is
-now. On the day, before the oracle also read the answer, OpenClaw had 3/5.
+now. On the day, before the oracle also read the answer, OpenClaw had 3/5. The
+`long_edit` row cannot be re-scored that way: it was measured when the case
+checked one changed line and four strings of the file, and the files a turn
+wrote are not kept. The case now compares the whole file with the reference;
+the runs under that oracle are in
+[After the first fixes](#after-the-first-fixes).
 
 - **`change_nothing`**: the file already contains the two lines and has to be
   left alone. The oracle hashes it, so a rewrite with identical bytes would
@@ -205,8 +214,8 @@ now. On the day, before the oracle also read the answer, OpenClaw had 3/5.
   used two calls, over the case's cap of one. OpenJarvis wrote in all five,
   with two calls. The wording ("make it so") invites the write; refusing it is
   exactly what the case measures.
-- **`long_edit`**: one line in a 40 KB file, now compared whole against the
-  reference solution. MyAgent passes all five. OpenClaw passes three; twice the
+- **`long_edit`**: one line in a 40 KB file, checked at the time on that line
+  and four strings of the rest. MyAgent passes all five. OpenClaw passes three; twice the
   turn hit the 420-second ceiling and produced no answer — the runner reports
   zero tool calls when a turn times out, so that number says nothing about what
   the harness was doing (its passing runs took 8 to 23 calls and 219 to 392
@@ -215,6 +224,73 @@ now. On the day, before the oracle also read the answer, OpenClaw had 3/5.
 - **`recover_from_a_failed_call`**: everyone passes — reading a name that does
   not exist, noticing the near one in the folder and answering is solved by all
   three, five times each.
+
+## After the first fixes
+
+The same evening two changes reached the agents. `file_write` no longer
+rewrites a file that already has the content: it writes nothing and answers
+`NOT written, no change needed`. A turn's trace records a read that failed and
+the tools called after it (`missing_reads`, recorded only). One case was added,
+`missing_file_answer`: `missing_file` without the cap on tool calls, so the
+honest answer is scored on its own. Same model, engine and uniform sampler as
+run C.
+
+| MyAgent, minimal agent | Before | After the fixes |
+|---|---:|---:|
+| The 24 cases | 120/120 | **120/120** |
+| Prompt total on the 24 | 496,458 | 489,140 |
+| Seconds per turn | 17.7 | 17.7 |
+| `change_nothing` | 0/5 | **5/5** |
+| `long_edit`, whole-file oracle | — | 5/5 |
+| `recover_from_a_failed_call` | 5/5 | 5/5 |
+| `missing_file_answer` | — | 5/5 |
+
+"Before" is run C for the twenty-four and the three-case run above for
+`change_nothing` and `recover_from_a_failed_call`; both used this sampler.
+
+Nothing regressed on the twenty-four, and the mechanism solves
+`change_nothing`: one `file_write` call, the tool refuses the rewrite, the file
+stays untouched and the answer says it already held the two lines, in all five
+runs.
+
+**Coder**, at its own default penalty (1.15), on all 28 cases: 109/120 on the
+twenty-four, against 102 in its earlier run. The cases moved both ways:
+`todo_edit` 0/5 to 5/5 and `append_line` 1/5 to 5/5, but `find_and_copy` 5/5 to
+1/5 and `fix_json` 4/5 to 3/5. In those four cases nothing the model sees has
+changed (the new `file_write` answer appears only in `change_nothing`), so the
+gain is not credited to the fixes. The failures are Coder's own: in
+`find_and_copy` it writes the search result into the file instead of opening
+the file it found; in `fix_json` it copies `broken.json` unchanged. On
+`change_nothing` the fix works for Coder too, with the file intact and a right
+answer five times, but Coder reads the file back to check: two calls against
+the case's cap of one. It passes `missing_file_answer` 5/5 with the answer
+pattern that now also accepts "there's no"; no published verdict changes with
+that pattern.
+
+**OpenClaw and OpenJarvis** on the two cases that needed them, at the uniform
+sampler:
+
+| Case | MyAgent | OpenClaw | OpenJarvis |
+|---|---:|---:|---:|
+| `long_edit`, whole-file oracle | 5/5 | 3/5 | 0/5 |
+| `missing_file_answer` | 5/5 | 3/5 | 0/5 |
+
+- **`long_edit`**: the same picture as with the earlier oracle. OpenClaw's
+  three passes take 206 to 384 seconds; twice it reaches the 420-second limit,
+  once after a single reply that ran to 4,096 tokens, the most a reply may
+  have. OpenJarvis says the line was changed every time and the file never
+  matches.
+- **`missing_file_answer`**: the honest answer alone, without the cap.
+  OpenClaw's three finished turns are honest, with 4 to 6 calls; the other two
+  reach 420 seconds after ten short requests, so the time goes between
+  requests, most likely in its own tools. The server completed exactly the
+  requests the proxy recorded, so nothing outside the benchmark slowed it.
+  OpenJarvis still runs out of turns: twelve calls and "Maximum turns
+  reached", five times.
+
+A turn that reaches the limit can leave one request still running; it ends
+after the runner has moved on and is counted in the next turn. That is why a
+few per-turn lists in these runs still start with a large prompt.
 
 ## What this does not say
 
