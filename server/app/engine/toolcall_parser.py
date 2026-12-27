@@ -1,8 +1,8 @@
 """Text-based tool-call parsing.
 
 Local models often lack native (structured) tool calling: they emit the call as
-JSON or a Python-style function call inside their text output, and a Claude
-model may write its own call markup instead. This module extracts those calls
+JSON or a Python-style function call inside their text output, and a Claude or
+Qwen model may write its own call markup instead. This module extracts those calls
 and normalizes them to the OpenAI tool_calls format.
 Pure functions — no executor/registry state.
 """
@@ -31,6 +31,19 @@ _XML_PARAMETER = re.compile(
 _XML_BLOCK = re.compile(r'<(?:[\w-]+:)?function_calls>[\s\S]*?</(?:[\w-]+:)?function_calls>')
 _XML_BLOCK_OPEN = re.compile(r'<(?:[\w-]+:)?function_calls>')
 
+# Qwen's call markup, the format its chat template teaches:
+#   <tool_call>
+#   <function=name>
+#   <parameter=key>
+#   value
+#   </parameter>
+#   </function>
+#   </tool_call>
+# llama.cpp turns it into a structured call, but now and then leaves it in the
+# text, where it ended the turn as the answer (Master on rename_ext, 2026-12-26).
+QWEN_FUNCTION = re.compile(r'<function=([^>\s]+)\s*>([\s\S]*?)</function>')
+_QWEN_PARAMETER = re.compile(r'<parameter=([^>\s]+)\s*>([\s\S]*?)</parameter>')
+
 
 def xml_calls_end(text: str) -> int | None:
     """Where the first block of calls in Claude's markup ends: its closing
@@ -46,25 +59,45 @@ def xml_calls_end(text: str) -> int | None:
     return first.end() if first else None
 
 
+def _markup_value(value: str, prop: dict | None):
+    """A value in call markup is text; one the tool declares as an array or
+    object is JSON there (numbers and booleans are cast in finalize)."""
+    if (prop or {}).get("type") in ("array", "object"):
+        try:
+            return json.loads(value)
+        except json.JSONDecodeError:
+            pass
+    return value
+
+
 def _parse_xml_calls(text: str, definitions: dict[str, dict]) -> list[tuple[str, dict]]:
     """The calls of the first block in Claude's markup (see xml_calls_end), as
-    raw ``(name, arguments)`` pairs. A value is text; one the tool declares as
-    an array or object is JSON in this markup."""
+    raw ``(name, arguments)`` pairs."""
     end = xml_calls_end(text)
     if end is None:
         return []
     calls = []
     for name, body in _XML_INVOKE.findall(text[:end]):
         props = (definitions.get(name) or {}).get("parameters", {}).get("properties", {})
-        arguments = {}
-        for key, value in _XML_PARAMETER.findall(body):
-            value = value.strip()
-            if (props.get(key) or {}).get("type") in ("array", "object"):
-                try:
-                    value = json.loads(value)
-                except json.JSONDecodeError:
-                    pass
-            arguments[key] = value
+        arguments = {key: _markup_value(value.strip(), props.get(key))
+                     for key, value in _XML_PARAMETER.findall(body)}
+        calls.append((name, arguments))
+    return calls
+
+
+def _parse_qwen_calls(text: str, definitions: dict[str, dict]) -> list[tuple[str, dict]]:
+    """The calls in Qwen's markup, as raw ``(name, arguments)`` pairs. What
+    follows a ``<tool_response>`` the model wrote itself is made up, like the
+    calls after it: only the calls before one are run."""
+    text = text.split("<tool_response>", 1)[0]
+    calls = []
+    for name, body in QWEN_FUNCTION.findall(text):
+        props = (definitions.get(name) or {}).get("parameters", {}).get("properties", {})
+        # The template sets the value between two newlines: only those go, the
+        # value's own whitespace (the last newline of a file) stays.
+        arguments = {key: _markup_value(value.removeprefix("\n").removesuffix("\n"),
+                                        props.get(key))
+                     for key, value in _QWEN_PARAMETER.findall(body)}
         calls.append((name, arguments))
     return calls
 
@@ -198,14 +231,14 @@ def parse_tool_calls_from_text(
         arguments = _cast_arg_types(arguments, definitions.get(name))
         return _make_call(name, arguments)
 
-    # Claude's markup first: its values are free text, which may hold a JSON
-    # object or a name(...) that the shapes below would take for a call. A
-    # name no tool has still goes out as a call, so the dispatch answers
-    # "ERROR: Unknown tool" instead of the markup reaching the user.
-    xml_calls = _parse_xml_calls(text, definitions)
-    if xml_calls:
-        finalized = [c for c in (finalize(n, a) for n, a in xml_calls) if c]
-        return finalized or [_make_call(*xml_calls[0])]
+    # Call markup first, Claude's or Qwen's: its values are free text, which
+    # may hold a JSON object or a name(...) that the shapes below would take
+    # for a call. A name no tool has still goes out as a call, so the dispatch
+    # answers "ERROR: Unknown tool" instead of the markup reaching the user.
+    markup_calls = _parse_xml_calls(text, definitions) or _parse_qwen_calls(text, definitions)
+    if markup_calls:
+        finalized = [c for c in (finalize(n, a) for n, a in markup_calls) if c]
+        return finalized or [_make_call(*markup_calls[0])]
 
     # Python-style call names: the agent ids join the pattern so that
     # `master(message="…")` is recognized here exactly like its JSON twin

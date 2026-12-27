@@ -8,7 +8,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from app.engine import trace
-from app.engine.toolcall_parser import parse_tool_calls_from_text, stray_tool_call
+from app.engine.toolcall_parser import QWEN_FUNCTION, parse_tool_calls_from_text, stray_tool_call
 from app.engine.turn.permissions import agent_can_call
 from app.engine.turn.state import TurnState
 from app.engine.turn.tool_calls import MAX_MALFORMED_RETRIES, looks_like_tool_call
@@ -37,9 +37,12 @@ class TextCalls:
         # prose is only scavenged when it carries an explicit JSON call shape
         # (looks_like_tool_call) — a final answer that merely MENTIONS tool
         # names (e.g. «retrieve it with memory_read(s-000014)») must survive as
-        # the answer, not get eaten and replayed as junk calls. In text mode
-        # the reply is the only call channel, so parse always.
-        if text_mode or looks_like_tool_call(content, callable_defs):
+        # the answer, not get eaten and replayed as junk calls. Qwen's call
+        # markup is a call on its own, whatever tool it names: the endpoint
+        # left it unparsed. In text mode the reply is the only call channel,
+        # so parse always.
+        if (text_mode or looks_like_tool_call(content, callable_defs)
+                or QWEN_FUNCTION.search(content)):
             parsed = self._parse_text_tool_calls(content, callable_defs)
             if parsed:
                 log.info("Stream fallback: parsed %d tool call(s) from text", len(parsed))

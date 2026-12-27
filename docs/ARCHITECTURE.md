@@ -101,15 +101,17 @@ files delivered to the chat (see *Resources* under
   injected into the system prompt; in native mode the `tools` payload is the
   documentation, and injecting both made models emit JSON as prose. Textual calls
   are parsed by `server/app/engine/toolcall_parser.py` (JSON and Python-style
-  calls in plain text). Results come back as a `TOOL RESULTS:` user turn, and the
+  calls in plain text, Claude's `<invoke>` markup and Qwen's
+  `<function=…><parameter=…>`). Results come back as a `TOOL RESULTS:` user turn, and the
   assistant turn replays the call the model just made, marker line plus canonical
   JSON: a bare `(used tool: X)` marker was copied as the next reply and ended the chain. A
   reply that meant to be a call but does not parse (one stray quote is enough) is
   not accepted as the final answer: the model sees the problem and is asked to
   resend it, at most twice per turn. An answer that merely *mentions* a tool is
   never a call: in native mode the parser engages only on an explicit JSON call
-  shape, and a Python-style `tool("...")` with no key=value arguments is prose,
-  not a call with empty arguments. Agent system prompts should not re-document
+  shape or Qwen's call markup, which llama.cpp sometimes leaves in the text
+  instead of returning a structured call, and a Python-style `tool("...")` with
+  no key=value arguments is prose, not a call with empty arguments. Agent system prompts should not re-document
   their tools with JSON examples: the platform documents them in the active
   protocol. A text call is recognised only once the reply is complete, then taken
   back with `clear_tokens`; while it streams the chat folds it under
