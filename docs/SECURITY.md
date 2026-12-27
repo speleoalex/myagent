@@ -69,9 +69,9 @@ each is full control of the instance:
 | `call_agent` | Toward an agent that holds any of the above. The caller writes the message, the called agent's tools do the work. |
 | An MCP server | Whatever its tools can do. |
 
-- **Privilege follows delegation.** Master holds no shell (but does hold the
-  file tools and `browser` above), yet may delegate to Coder and System
-  Administrator, which do. An agent reaches its own tools plus those of every
+- **Privilege follows delegation.** Master holds no shell and no web tools (but does
+  hold the file tools above), yet may delegate to Coder, System Administrator
+  and Web Researcher, which do. An agent reaches its own tools plus those of every
   agent it may call, and so does one allowed to schedule tasks for others.
 - **Reading is not confined either.** `file_read` reads every file the server
   user can read, `~/myagent/config/api_key` and tool settings included.

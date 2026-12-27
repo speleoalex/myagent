@@ -16,7 +16,7 @@ First run seeds nine, each on the model chosen in **Settings**:
 
 | Agent | Does | Needs internet? |
 |---|---|---|
-| **Master** | the general assistant: works with its own tools (files, the offline library, the web, pictures, reminders and recurring jobs, messages) and hands longer work to the other agents | only for the web |
+| **Master** | the general assistant: works with its own tools (files, the offline library, reminders and recurring jobs, messages) and hands the web, pictures and longer work to the other agents | only for the web |
 | **Librarian** | answers from the offline library | no |
 | **Illustrator** | draws pictures from a description, edits existing ones in the workspace, cuts the subject of a photo out onto a new background, and shows them in the chat | only if the image model chosen in Settings is remote |
 | **Home Automation** | drives IoT devices over their local HTTP APIs: ships **disabled**, enable it after listing your devices | no |
@@ -28,10 +28,12 @@ First run seeds nine, each on the model chosen in **Settings**:
 
 **Master does the short jobs itself.** What needs a shell or a context of its
 own (code to write and run, a command, the current time, a change to MyAgent)
-goes to another agent. Master is **not delegatable** (`callable: false`): the
+goes to another agent, and so do the web (Web Researcher) and pictures
+(Illustrator): with web tools in hand, a 4B looked on the web for files missing
+from the workspace. Master is **not delegatable** (`callable: false`): the
 entry point, not a target.
 
-All those tools make a long prompt, about 9,000 tokens. On slow hardware switch
+All those tools make a long prompt, about 6,500 tokens. On slow hardware switch
 on *Activate automatically only when needed* in its Tools tab, under *Advanced*
 ([`lazy_tools`](TOOLS.md#groupjson-describing-a-group)): a turn then carries
 only the categories the model switched on, at the price of one more decision

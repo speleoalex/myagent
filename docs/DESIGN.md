@@ -56,8 +56,8 @@ See [TOOLS.md](TOOLS.md) for the contract.
 
 ## Offline is the default path, not a degraded mode
 
-The bundled Master routes general-knowledge questions to the Librarian *before*
-the Web Researcher, and the web tools are quarantined in one agent you can
+The bundled Master looks up general knowledge in the offline library *before*
+asking the Web Researcher, and the web tools are quarantined in one agent you can
 delete. Nothing in the core path needs a socket to the internet; the online
 extras are optional and marked as such.
 
