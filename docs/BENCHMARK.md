@@ -13,8 +13,8 @@ is the condition below; the three together are in
 [Three runs, and what moved](#three-runs-and-what-moved). Cases and runner are
 in [bench/](../bench/README.md).
 
-The suite has had **twenty-seven** cases since 2026-12-26; the runs here used
-the first twenty-four, so every denominator below is 24. The three added
+The suite has had **twenty-eight** cases since 2026-12-26; the runs here used
+the first twenty-four, so every denominator below is 24. The four added
 afterwards are at the end, with their own results.
 
 ## Conditions
