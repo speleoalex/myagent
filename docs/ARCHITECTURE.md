@@ -163,7 +163,7 @@ files delivered to the chat (see *Resources* under
   `JOB DONE|FAILED|STOPPED` header stays in the conversation, and the job's
   delegation step opens the trace, drawn as a sub-agent block under a notice row.
   Then task and job session are deleted. Constants: `MAX_RUNNING` jobs at once,
-  `MAX_PER_CHAT` waiting per chat, `MAX_CHAIN` jobs chained from one report. On
+  `MAX_PER_CHAT` at work per chat (one that ended and waits to report does not count), `MAX_CHAIN` jobs chained from one report. On
   restart a working job is reported interrupted. The chat polls `GET /chat/jobs`
   (unreported jobs with `reply_to`) to draw its jobs and reload history when
   another chat's ends; `POST /sessions/{id}/seen` clears `unread`.

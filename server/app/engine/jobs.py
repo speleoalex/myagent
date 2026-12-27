@@ -56,7 +56,9 @@ log = logging.getLogger(__name__)
 #: Jobs working at the same time, whoever launched them. A guard, not a design
 #: limit: on a local model with one slot they queue in llama.cpp anyway.
 MAX_RUNNING = 2
-#: Jobs of one session not yet reported.
+#: Jobs of one session at work. One that ended and waits to report is not
+#: counted: it reports only when the chat is free, so the turn that launched it
+#: would find the slots taken by processes long gone.
 MAX_PER_CHAT = 4
 #: Jobs launched one from the report of the previous one.
 MAX_CHAIN = 5
@@ -110,9 +112,10 @@ class JobRunner:
         reply = getattr(executor, "reply_to", None)
         if not reply or getattr(executor, "depth", 0):
             return "no chat to report to"
-        pending = [t for t in self.tasks.jobs()
-                   if t["job"]["reply_to"] == reply["session_id"]]
-        if len(pending) >= MAX_PER_CHAT:
+        working = sum(1 for t in self.tasks.jobs()
+                      if t["job"]["reply_to"] == reply["session_id"]
+                      and t["job"]["phase"] == "work")
+        if working >= MAX_PER_CHAT:
             return f"{MAX_PER_CHAT} jobs of this chat are still running"
         if reply.get("chain", 0) >= MAX_CHAIN:
             return f"{MAX_CHAIN} jobs were already launched one after another"
