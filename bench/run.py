@@ -105,8 +105,12 @@ def context_log() -> Path:
     return OUT_DIR / "context.jsonl"
 
 
-def _context_lines() -> list[dict]:
-    path = context_log()
+def calls_log() -> Path:
+    return OUT_DIR / "calls.jsonl"
+
+
+def _context_lines(path: Path | None = None) -> list[dict]:
+    path = path or context_log()
     if not path.exists():
         return []
     out = []
@@ -127,9 +131,10 @@ def start_proxy(upstream: str = "127.0.0.1:8080") -> subprocess.Popen:
     log = context_log()
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text("")
+    calls_log().write_text("")
     proc = subprocess.Popen(
         [str(PYTHON), str(HERE / "proxy.py"), "--port", str(PROXY_PORT),
-         "--upstream", upstream, "--log", str(log)],
+         "--upstream", upstream, "--log", str(log), "--calls", str(calls_log())],
         cwd=HERE, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     deadline = time.time() + 10
     while time.time() < deadline:
@@ -622,17 +627,22 @@ def run_case(harness: Harness, home: Path, case: dict) -> dict:
     write_files(space, case.get("files") or {})
     digests = _digests(space)      # for cases whose point is that nothing changes
     before = len(_context_lines())
+    before_calls = len(_context_lines(calls_log()))
     got = harness.run(case["message"], space)
     checks = check_case(case, space, got["answer"], got["tool_calls"], digests)
+    # MyAgent reports its calls with their results; for the two CLIs they are
+    # read from the turn's last request, as the proxy saw it.
+    seen = _context_lines(calls_log())[before_calls:]
+    calls = got.get("calls") or (seen[-1]["calls"] if seen else [])
     return {"harness": harness.name, "case": case["id"],
             "passed": all(p for p, _ in checks) and not got["error"],
             "checks": [{"passed": p, "what": w} for p, w in checks],
             "error": got["error"], "tool_calls": got["tool_calls"],
             "iterations": got["iterations"], "seconds": got["seconds"],
             "answer": got["answer"][:600], "context": got["context"],
-            # What each call was, where the harness says it (MyAgent): a failed
-            # case is diagnosed from the arguments, not from the count.
-            "calls": got.get("calls") or [],
+            # What each call was: a failed case is diagnosed from the
+            # arguments, not from the count.
+            "calls": calls,
             "requests": _context_lines()[before:]}
 
 

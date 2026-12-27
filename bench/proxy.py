@@ -30,6 +30,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 UPSTREAM = ("127.0.0.1", 8080)
 LOG_PATH = "context.jsonl"
+CALLS_PATH = ""
+#: How much of a call's arguments and of its result is kept.
+PREVIEW = 300
 
 
 def _numbers(chunk: dict) -> tuple:
@@ -42,6 +45,67 @@ def _numbers(chunk: dict) -> tuple:
     if usage.get("prompt_tokens") is not None:
         return usage.get("prompt_tokens"), usage.get("completion_tokens")
     return None, None
+
+
+def _text(content) -> str:
+    """A tool result as text: a string, or the text parts of a list."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(part.get("text") or "" for part in content
+                       if isinstance(part, dict) and part.get("type") == "text")
+    return ""
+
+
+def _reply_calls(data: bytes) -> list[dict]:
+    """The tool calls in an answer: assembled from the SSE deltas, or read
+    from a plain JSON body."""
+    chunks = []
+    for line in data.splitlines():
+        payload = line[len(b"data: "):].strip() if line.startswith(b"data: ") else b""
+        if payload and payload != b"[DONE]":
+            try:
+                chunks.append(json.loads(payload))
+            except ValueError:
+                pass
+    if not chunks:
+        try:
+            choice = (json.loads(data).get("choices") or [{}])[0]
+        except (ValueError, AttributeError, IndexError):
+            return []
+        return (choice.get("message") or {}).get("tool_calls") or []
+    calls: dict[int, dict] = {}
+    for chunk in chunks:
+        for choice in chunk.get("choices") or []:
+            for delta in (choice.get("delta") or {}).get("tool_calls") or []:
+                call = calls.setdefault(delta.get("index", 0),
+                                        {"id": None, "function": {"name": "", "arguments": ""}})
+                call["id"] = delta.get("id") or call["id"]
+                function = delta.get("function") or {}
+                call["function"]["name"] += function.get("name") or ""
+                call["function"]["arguments"] += function.get("arguments") or ""
+    return [calls[index] for index in sorted(calls)]
+
+
+def _calls(request: dict, data: bytes | None) -> list[dict]:
+    """Every tool call a request shows, with the start of its result: those
+    in its messages, then those in the answer, which have none yet. Read the
+    same way for every harness, since all three speak the OpenAI chat format;
+    a harness that trims its history shows only what it kept."""
+    messages = [m for m in request.get("messages") or [] if isinstance(m, dict)]
+    results = {m.get("tool_call_id"): _text(m.get("content"))
+               for m in messages if m.get("role") == "tool"}
+    asked = [call for m in messages for call in m.get("tool_calls") or []]
+    out = []
+    for call in asked + (_reply_calls(data) if data else []):
+        function = call.get("function") or {}
+        arguments = function.get("arguments")
+        if not isinstance(arguments, str):
+            arguments = json.dumps(arguments)
+        result = results.get(call.get("id"))
+        out.append({"tool": function.get("name"), "arguments": arguments[:PREVIEW],
+                    "result_preview": None if result is None else result[:PREVIEW]})
+    return out
 
 
 def _prompt_text(request: dict) -> str:
@@ -190,20 +254,29 @@ class Handler(BaseHTTPRequestHandler):
         }
         with open(LOG_PATH, "a") as log:
             log.write(json.dumps(record) + "\n")
+        # One line per request in a file of its own, the calls so far: the
+        # runner keeps those of a turn's last request. Apart from the context
+        # log, which is published per request and would grow with the square
+        # of a turn's length.
+        if CALLS_PATH:
+            with open(CALLS_PATH, "a") as log:
+                log.write(json.dumps({"calls": _calls(request, data)}) + "\n")
 
     do_POST = lambda self: self._forward("POST")            # noqa: E731
     do_GET = lambda self: self._forward("GET")              # noqa: E731
 
 
 def main() -> int:
-    global UPSTREAM, LOG_PATH
+    global UPSTREAM, LOG_PATH, CALLS_PATH
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--upstream", default="127.0.0.1:8080")
     parser.add_argument("--log", default="context.jsonl")
+    parser.add_argument("--calls", default="",
+                        help="also write each request's tool calls here")
     args = parser.parse_args()
     host, port = args.upstream.rsplit(":", 1)
-    UPSTREAM, LOG_PATH = (host, int(port)), args.log
+    UPSTREAM, LOG_PATH, CALLS_PATH = (host, int(port)), args.log, args.calls
     open(LOG_PATH, "a").close()
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     print(f"proxy 127.0.0.1:{args.port} -> {args.upstream}, log {args.log}",
