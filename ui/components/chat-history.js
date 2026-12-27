@@ -1,6 +1,7 @@
 'use strict';
 /* The chat history: the chats of this page, the channels' and the automatic
- * ones under a tab each, by day at first and by month further back.
+ * ones under a tab each, by day at first and by month further back, with the
+ * archived ones folded at the end.
  *
  * One component in one place: a column beside the chat from 1200px up, a
  * panel that slides in over it below (style.css, .history-side). The tab and
@@ -20,7 +21,7 @@ const HISTORY_TABS = {
 
 /** A stored chat, as GET /sessions lists it.
  *  @typedef {{ id?: string, title?: string, agent_id?: string, message_count?: number, updated_at?: string,
- *              source?: string, channel?: string, unread?: boolean }} SessionSummary */
+ *              source?: string, channel?: string, unread?: boolean, archived?: boolean }} SessionSummary */
 
 /** The tab a stored chat belongs to. A chat of this page has no provenance;
  *  one started by a script or from the command line (`cli`) is automatic.
@@ -30,10 +31,16 @@ function historyTab(session) {
     return session.source || session.channel ? 'channels' : 'web';
 }
 
+/** A chat untouched for this long is offered for archiving. */
+const OLD_CHAT_MS = 30 * 86400000;
+
+/** A heading of the history. `folds`: it can be closed.
+ *  @typedef {{ id: string, label: string, day?: boolean, folds?: boolean }} HistoryGroup */
+
 /** The group of a date: the last two days by name, the rest of the week
  *  together, then one per month, which can be folded.
  *  @param {string} [iso]
- *  @returns {{ id: string, label: string, day?: boolean, month?: boolean }} */
+ *  @returns {HistoryGroup} */
 function historyPeriod(iso) {
     const date = iso ? new Date(iso) : null;
     if (!date || isNaN(date.getTime())) return { id: 'unknown', label: i18n('chat.unknownDate') };
@@ -44,7 +51,7 @@ function historyPeriod(iso) {
     if (days === 1) return { id: 'yesterday', label: i18n('chat.yesterday'), day: true };
     if (days <= 7) return { id: 'week', label: i18n('chat.lastDays') };
     const year = date.getFullYear() === now.getFullYear() ? undefined : 'numeric';
-    return { id: `${date.getFullYear()}-${date.getMonth()}`, month: true,
+    return { id: `${date.getFullYear()}-${date.getMonth()}`, folds: true,
              label: date.toLocaleDateString(I18n.getDateLocale(), { month: 'long', year }) };
 }
 
@@ -56,10 +63,11 @@ function historyPeriod(iso) {
  *  @property {boolean} open the panel below 1200px
  *  @property {() => void} onClose
  *  @property {(session: SessionSummary) => void} onDelete
+ *  @property {(ids: string[], archived: boolean) => void} onArchive
  */
 
 /** @param {ChatHistoryProps} props */
-function ChatHistory({ sessions, current, active, name, open, onClose, onDelete }) {
+function ChatHistory({ sessions, current, active, name, open, onClose, onDelete, onArchive }) {
     const [query, setQuery] = useState('');
     const [tab, setTab] = useState('web');
     const [pickedAgent, setPickedAgent] = useState('');
@@ -79,9 +87,13 @@ function ChatHistory({ sessions, current, active, name, open, onClose, onDelete 
     const agent = agents.includes(pickedAgent) ? pickedAgent : '';
     const shown = found.filter(session => historyTab(session) === tab && (!agent || session.agent_id === agent));
 
-    /** @type {{ id: string, label: string, day?: boolean, month?: boolean, rows: SessionSummary[] }[]} */
+    const listed = shown.filter(session => !session.archived);
+    const archived = shown.filter(session => session.archived);
+    const old = query.trim() ? [] : listed.filter(session => Date.now() - Date.parse(session.updated_at) > OLD_CHAT_MS);
+
+    /** @type {(HistoryGroup & { rows: SessionSummary[] })[]} */
     const groups = [];
-    for (const session of shown) {
+    for (const session of listed) {
         const period = historyPeriod(session.updated_at);
         const group = groups.find(each => each.id === period.id);
         if (group) group.rows.push(session);
@@ -106,6 +118,8 @@ function ChatHistory({ sessions, current, active, name, open, onClose, onDelete 
                 </div>
             </a>
             ${session.id && html`<${ActionMenu} actions=${[
+                { label: i18n(session.archived ? 'chat.unarchive' : 'chat.archive'), icon: session.archived ? 'bi-box-arrow-up' : 'bi-archive',
+                  onClick: () => onArchive([session.id], !session.archived) },
                 { label: i18n('common.delete'), icon: 'bi-trash', danger: true, onClick: () => onDelete(session) }]} />`}
         </div>`;
     };
@@ -114,10 +128,10 @@ function ChatHistory({ sessions, current, active, name, open, onClose, onDelete 
     const section = (group, index) => {
         // The first group is never folded: a tab with nothing recent would
         // look empty. Nor is a search's, or the one of the chat on screen.
-        const isOpen = !group.month || !!query.trim()
+        const isOpen = !group.folds || !!query.trim()
             || (unfolded[group.id] ?? (index === 0 || group.rows.some(session => session.id === active)));
         return html`<section key=${group.id}>
-            ${group.month
+            ${group.folds
                 ? html`<button type="button" class="history-group" aria-expanded=${isOpen}
                         onClick=${() => setUnfolded({ ...unfolded, [group.id]: !isOpen })}>
                     <span class="hg-label">${group.label}</span> <span class="fw-normal">${group.rows.length}</span>
@@ -156,7 +170,11 @@ function ChatHistory({ sessions, current, active, name, open, onClose, onDelete 
                 ${showCurrent && row({ title: current.title, agent_id: current.agent_id, message_count: current.count }, '#/chat', !active, false)}
                 ${sessions === undefined ? html`<${Spinner} />`
                     : groups.length ? groups.map(section)
-                    : html`<div class="text-secondary text-center py-4">${i18n(inTab.length ? 'chat.noMatch' : HISTORY_TABS[tab][1])}</div>`}
+                    : !archived.length && html`<div class="text-secondary text-center py-4">${i18n(inTab.length ? 'chat.noMatch' : HISTORY_TABS[tab][1])}</div>`}
+                ${old.length > 0 && html`<button type="button" class="btn btn-outline-secondary history-archive-old"
+                        onClick=${() => onArchive(old.map(session => session.id), true)}>
+                    <i class="bi bi-archive"></i> ${i18n('chat.archiveOld', { n: old.length })}</button>`}
+                ${archived.length > 0 && section({ id: 'archived', label: i18n('chat.archivedGroup'), folds: true, rows: archived })}
             </div>
         </aside>`;
 }

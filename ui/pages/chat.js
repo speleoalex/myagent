@@ -600,8 +600,6 @@ function Chat({ args, query }) {
         if (location.hash.startsWith('#/chat/session/')) location.hash = '#/chat';
         else setReloads(n => n + 1);
     };
-    /** "Keep this chat": the temporary chat becomes an ordinary one. Refused
-     *  while an answer is being written (the server says so). */
     const exportShown = () => {
         const shown = viewing() ? (chat.sessions || []).find(row => row.id === chat.sessionId) : chat.current;
         const agentId = viewing() ? chat.storedAgent : chat.agentId;
@@ -610,6 +608,8 @@ function Chat({ args, query }) {
             messages: chat.messages.filter(message => !message.hidden), name,
         }).catch(error => App.toast(error.message, 'danger'));
     };
+    /** "Keep this chat": the temporary chat becomes an ordinary one. Refused
+     *  while an answer is being written (the server says so). */
     const keepChat = async () => {
         const session = await api('POST', '/sessions/current/keep').catch(error => { App.toast(error.message, 'danger'); });
         if (!session) return;
@@ -623,6 +623,17 @@ function Chat({ args, query }) {
         await api('DELETE', '/sessions/' + encodeURIComponent(session.id)).catch(error => App.toast(error.message, 'danger'));
         await loadSessions();
         if (session.id === chat.sessionId) location.hash = '#/chat';
+    };
+    /** Put chats away from the history, or bring them back; Undo does the
+     *  opposite on the ones that changed.
+     *  @param {string[]} ids @param {boolean} archived @param {boolean} [undoing] */
+    const archive = async (ids, archived, undoing) => {
+        const done = await api('POST', '/sessions/archive', { ids, archived }).catch(error => { App.toast(error.message, 'danger'); });
+        await loadSessions();
+        const n = done?.changed.length;
+        if (!n || undoing) return;
+        App.toast(!archived ? i18n('chat.unarchivedDone') : n === 1 ? i18n('chat.archivedOne') : i18n('chat.archivedMany', { n }), 'success',
+                  { label: i18n('common.undo'), onClick: () => archive(done.changed, !archived, true) });
     };
     const resume = async () => {
         await api('POST', `/sessions/${encodeURIComponent(chat.sessionId)}/resume`).catch(error => App.toast(error.message, 'danger'));
@@ -1001,7 +1012,7 @@ function Chat({ args, query }) {
 
     return html`<div class="chat-layout mx-auto">
         <${ChatHistory} sessions=${chat.sessions} current=${chat.current} active=${chat.sessionId || ''} name=${name}
-                        open=${chat.historyOpen} onClose=${() => { chat.historyOpen = false; redraw(); }} onDelete=${remove} />
+                        open=${chat.historyOpen} onClose=${() => { chat.historyOpen = false; redraw(); }} onDelete=${remove} onArchive=${archive} />
         <div class=${'d-flex flex-column w-100 chat-wrap' + (chat.dragging ? ' drop-target' : '')}
              onDragOver=${dragOver} onDragLeave=${event => { if (!event.currentTarget.contains(event.relatedTarget)) { chat.dragging = false; redraw(); } }} onDrop=${drop}>
             <div class="chat-head">

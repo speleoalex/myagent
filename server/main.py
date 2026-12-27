@@ -52,6 +52,7 @@ from app.engine.live import LiveRunManager
 from app.mcp.manager import McpManager
 from app.skills import ensure_skills_dir
 from app.storage.store import JsonStore
+from app.storage.archived_chats import ArchivedChats
 from app.storage.sessions import SessionStore
 from app.storage.channel_sessions import NamedSessionStore
 from app.storage.memory import MemoryStore
@@ -503,6 +504,7 @@ app.state.stores = stores
 app.state.tool_registry = tool_registry
 app.state.mcp = mcp_manager
 app.state.sessions = session_store
+app.state.archived_chats = ArchivedChats(SESSIONS_DIR)
 app.state.named_sessions = named_sessions
 app.state.live = live_runs
 app.state.device_calls = DeviceCalls()

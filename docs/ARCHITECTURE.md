@@ -1197,7 +1197,7 @@ never re-derives them from `$HOME`:
 | `~/myagent/tools/` | `MYAGENT_TOOLS` | tool folders |
 | `~/myagent/library/` | `MYAGENT_LIBRARY` | offline knowledge for the `library/*` tools (ZIM archives, notes); user-placed, never written by the app; `library/fetch.py` in the repo fills it on demand |
 | `~/myagent/workspace/` | `MYAGENT_WORKSPACE` | working dir for agents' file operations; relative paths in file/shell tools resolve here. `_attachments/` = 24h scratch for uploads/MCP text blobs; `_resources/` = files delivered to the chat (never auto-pruned, served by `GET /api/files/`); a temporary chat's files go in a `tmp-<id>/` folder of each, deleted with the chat |
-| `~/myagent/sessions/` | `MYAGENT_SESSIONS` | `current.json` (the web UI's active chat) and `current-<slot>.json` (one per other client: the browser extension's panel keeps its own, `#/chat?slot=`), `history/`, `channels/` (connector chats) |
+| `~/myagent/sessions/` | `MYAGENT_SESSIONS` | `current.json` (the web UI's active chat) and `current-<slot>.json` (one per other client: the browser extension's panel keeps its own, `#/chat?slot=`), `history/`, `channels/` (connector chats), `archived.json` (the chats put away from the list: id and the `updated_at` they had then, so a new message brings one back by itself; `POST /api/sessions/archive`) |
 | `~/myagent/memory/` | `MYAGENT_MEMORY` | per-agent long-term memory: `<agent_id>/memory.md` + `chunks/*.md` |
 | `~/myagent/autonomy/` | `MYAGENT_AUTONOMY` | live agents' runtime state: `<agent_id>/state.json` (the schedule itself lives in `config/tasks/`) |
 | `~/myagent/connectors/` | `MYAGENT_CONNECTORS_DIR` | connectors *plugin* state: bot bindings (0600), grants, contacts, kill switch |

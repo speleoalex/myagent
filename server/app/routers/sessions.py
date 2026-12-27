@@ -43,6 +43,11 @@ async def _replace_current(request: Request, replace, slot: str = ""):
     return out
 
 
+class ArchiveReq(BaseModel):
+    ids: list[str]
+    archived: bool = True
+
+
 class RewindReq(BaseModel):
     # 0-based ordinal of the user message to rewind to; -1 = the last one.
     user_turn: int = -1
@@ -70,6 +75,12 @@ def _truncate_conversation(conversation: list[dict], keep_turns: int) -> list[di
     return conversation
 
 
+def _listing(state) -> list[dict]:
+    """Every chat but the current ones, newest first."""
+    rows = state.sessions.list_history() + state.named_sessions.list_summaries()
+    return sorted(rows, key=lambda row: row["updated_at"], reverse=True)
+
+
 @router.get("")
 async def list_sessions(request: Request):
     """List archived chats (newest first), plus every LIVE channel session:
@@ -79,10 +90,19 @@ async def list_sessions(request: Request):
     an autonomous one was listed, for no reason beyond the prefix filter this
     used to pass (reported 2026-08-10). Their `channel`/`source` fields already
     feed the provenance badge, so no listing shape changes."""
-    out = request.app.state.sessions.list_history()
-    out.extend(request.app.state.named_sessions.list_summaries())
-    out.sort(key=lambda x: x.get("updated_at", ""), reverse=True)
-    return out
+    state = request.app.state
+    return await asyncio.to_thread(lambda: state.archived_chats.mark(_listing(state)))
+
+
+@router.post("/archive")
+async def archive_sessions(req: ArchiveReq, request: Request):
+    """Put chats away from the list, or bring them back. They stay readable,
+    searchable and resumable, and a new message brings one back by itself.
+    Answers with the ids that changed; one that is not listed is skipped."""
+    state = request.app.state
+    changed = await asyncio.to_thread(
+        lambda: state.archived_chats.set(_listing(state), req.ids, req.archived))
+    return {"changed": changed}
 
 
 @router.get("/current")

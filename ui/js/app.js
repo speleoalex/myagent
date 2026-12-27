@@ -534,7 +534,10 @@ const App = {
         return [...document.querySelectorAll('dialog[open]')].pop() || document.body;
     },
 
-    toast(message, type = 'success') {
+    /** @param {string} message @param {string} [type]
+     *  @param {{ label: string, onClick: () => void }} [action] a button in the
+     *  toast, such as Undo: it then stays long enough to be reached */
+    toast(message, type = 'success', action) {
         const id = 'toast-' + Date.now();
         // No inline handler: the CSP ships `script-src 'self'`, which blocks
         // `onclick=` and left the close button dead. The listener is attached
@@ -543,15 +546,17 @@ const App = {
             <div id="${id}" class="toast align-items-center text-bg-${type} border-0 show position-fixed bottom-0 end-0 m-3" style="z-index:9999">
                 <div class="d-flex">
                     <div class="toast-body">${this.esc(message)}</div>
-                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-toast-close
+                    ${action ? `<button type="button" class="btn btn-outline-light m-1 ms-auto" data-toast-action>${this.esc(action.label)}</button>` : ''}
+                    <button type="button" class="btn-close btn-close-white me-2 ${action ? 'my-auto ms-2' : 'm-auto'}" data-toast-close
                             aria-label="${this.esc(i18n('common.close'))}"></button>
                 </div>
             </div>`;
         this.topLayer().insertAdjacentHTML('beforeend', markup);
         const toast = document.getElementById(id);
-        toast?.querySelector('[data-toast-close]')
-            ?.addEventListener('click', () => document.getElementById(id)?.remove());
-        setTimeout(() => document.getElementById(id)?.remove(), 3000);
+        const close = () => document.getElementById(id)?.remove();
+        toast?.querySelector('[data-toast-close]')?.addEventListener('click', close);
+        toast?.querySelector('[data-toast-action]')?.addEventListener('click', () => { close(); action?.onClick(); });
+        setTimeout(close, action ? 8000 : 3000);
     },
 
     /** A few words above the control just used: the state a switch is now in.

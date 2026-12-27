@@ -2278,6 +2278,12 @@ button.history-group {
 button.history-group:hover {
     color: var(--bs-body-color);
 }
+/* Never squeezed by a long list: its text can take two lines. */
+.history-archive-old {
+    flex: none;
+    margin: 0.75rem 0.5rem;
+    --bs-btn-font-size: 0.85rem;
+}
 /* Months are lower case in most languages, and this one is a heading. */
 .hg-label::first-letter {
     text-transform: uppercase;
