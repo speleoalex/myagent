@@ -113,6 +113,12 @@ const answerText = answer => answer.flow.filter(part => part.type === 'text')
  *  @param {ToolCallData} call */
 const callFailed = call => !call.running && /^\s*ERROR\b/.test(call.result || '');
 
+/** Still working at its timeout, the call went on as a background job: not an
+ *  error, its output comes in a later turn (TOOL_DETACHED in
+ *  app/engine/prompts.py). True of the stored call after the job ended too.
+ *  @param {ToolCallData} call */
+const callDetached = call => /^RUNNING: this call has not finished\b/.test(call.result || '');
+
 function callFromStep(step) {
     return {
         tool: step.tool, arguments: step.arguments || {}, running: false,

@@ -1199,6 +1199,7 @@ I18n.translations.es = {
     'chat.toolCountOne': '1 herramienta',
     'chat.toolCountMany': '{n} herramientas',
     'chat.toolRoundFailed': '{n} con error',
+    'chat.toolDetached': 'sigue en segundo plano',
     'chat.modelDefault': 'Modelo predeterminado',
     'chat.modelTitle': 'Modelo solo para este chat: también sustituye al modelo que el agente tenga fijado',
     'chat.agentAuto': 'Auto (elige por mensaje)',

@@ -1198,6 +1198,7 @@ I18n.translations.en = {
     'chat.toolCountOne': '1 tool',
     'chat.toolCountMany': '{n} tools',
     'chat.toolRoundFailed': '{n} failed',
+    'chat.toolDetached': 'goes on in the background',
     'chat.modelDefault': 'Default model',
     'chat.modelTitle': 'Model for this chat only: it also replaces a model the agent fixes for itself',
     'chat.agentAuto': 'Auto (pick per message)',

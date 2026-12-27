@@ -1303,6 +1303,13 @@ details.page-section[open] > summary::before {
 .tool-call.failed > summary {
     color: var(--bs-danger-text-emphasis);
 }
+/* One that went on in the background: news, not a failure. */
+.tool-call.detached {
+    border-left-color: var(--bs-info-border-subtle);
+}
+.tool-call.detached > summary {
+    color: var(--bs-info-text-emphasis);
+}
 .sub-agent-live > .sub-agent-head::after {
     content: '';
     display: inline-block;

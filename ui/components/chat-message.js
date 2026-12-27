@@ -195,12 +195,14 @@ function ToolCall({ call, name }) {
         redraw(n => n + 1);
     };
     const failed = callFailed(call);
-    const icon = failed ? 'bi-x-circle text-danger' : isDelegation(call) ? 'bi-diagram-3' : 'bi-gear-wide-connected';
+    const detached = callDetached(call);
+    const icon = failed ? 'bi-x-circle text-danger' : detached ? 'bi-hourglass-split' : isDelegation(call) ? 'bi-diagram-3' : 'bi-gear-wide-connected';
     const steps = call.sub && !call.sub.live && call.sub.items.length;
-    return html`<details class=${'tool-call' + (call.running ? ' running' : '') + (failed ? ' failed' : '')} open=${call.open}>
+    return html`<details class=${'tool-call' + (call.running ? ' running' : '') + (failed ? ' failed' : detached ? ' detached' : '')} open=${call.open}>
         <summary onClick=${toggle}>
             <span class="tc-name"><i class=${'bi ' + icon}></i> ${callLabel(call, name)}</span>
             ${steps > 0 && html` <span class="tc-meta">· ${steps === 1 ? i18n('chat.toolCountOne') : i18n('chat.toolCountMany', { n: steps })}</span>`}
+            ${detached && html` <span class="tc-meta">· ${i18n('chat.toolDetached')}</span>`}
             ${call.running && html` <span class="spinner-border spinner-border-sm ms-1"></span>`}
         </summary>
         ${call.open && html`<div class="tool-call-body">
