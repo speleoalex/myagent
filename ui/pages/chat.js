@@ -1039,7 +1039,7 @@ function Chat({ args, query }) {
                 <button type="button" class="btn btn-sm btn-outline-danger" onClick=${() => newChat()}>${i18n('chat.temporaryEnd')}</button>
             <//>`}
             ${readOnly && html`<div class="alert alert-warning py-1 px-2 mb-2 chat-banner">
-                <i class="bi bi-archive"></i> ${i18n(chat.live ? 'chat.liveBanner' : 'chat.archivedBanner')}
+                <i class="bi bi-clock-history"></i> ${i18n(chat.live ? 'chat.liveBanner' : 'chat.archivedBanner')}
                 ${!chat.live && html` <button type="button" class="btn btn-link btn-sm p-0 align-baseline" onClick=${resume}>${i18n('chat.resume')}</button> ·`}
                 <a href="#/chat" class="ms-1">${i18n('chat.backToCurrent')}</a> ·
                 <button type="button" class="btn btn-link btn-sm p-0 align-baseline text-danger"
