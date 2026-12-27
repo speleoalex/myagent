@@ -189,22 +189,44 @@ def seed_home(home: Path) -> None:
     (home / "home").mkdir()
 
 
+#: The system a harness needs to start, read-only. The /bin and /lib
+#: directories are symlinks into /usr on a merged-/usr system, copied as such.
+SYSTEM_DIRS = ("/usr", "/etc", "/sys")
+SYSTEM_LINKS = ("/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32")
+SYSTEM_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+
 def _confine(cmd: list[str], *, chdir: Path | None = None,
              bind: list[tuple[Path, bool]] = (),
              hide: list[Path] = ()) -> list[str]:
-    """``cmd`` inside bubblewrap: the user's home, root and the removable media
-    are an empty tmpfs, and only what the run needs is bound back.
+    """``cmd`` inside bubblewrap: the system read-only, everything else of the
+    machine absent, and only what the run needs bound back.
 
     One boundary for all three harnesses. Without it OpenJarvis answered
     `missing_file` from a file in the user's Documents (2026-12-25): a harness
     with a shell reads the machine it runs on, and a benchmark that lets it is
-    measuring the wrong thing on someone else's files.
+    measuring the wrong thing on someone else's files. Hiding a list of places
+    was not enough: on 2026-12-27 its `find /` walked /tmp, the desktop's
+    document portal under /run/user and the network shares mounted at the
+    root. So nothing is shown unless it is named here, and the process tree
+    is its own, so `ps` cannot read other command lines either. The network
+    stays shared: the harnesses reach the model through it.
     """
-    args = ["bwrap", "--dev-bind", "/", "/", "--tmpfs", "/home",
-            "--dir", str(Path.home())]
-    for path in ("/root", "/media", "/mnt"):
-        if Path(path).exists():
-            args += ["--tmpfs", path]
+    args = ["bwrap", "--unshare-pid", "--die-with-parent",
+            "--proc", "/proc", "--dev", "/dev"]
+    for path in SYSTEM_DIRS:
+        args += ["--ro-bind", path, path]
+    for path in SYSTEM_LINKS:
+        if Path(path).is_symlink():
+            args += ["--symlink", os.readlink(path), path]
+        elif Path(path).is_dir():
+            args += ["--ro-bind", path, path]
+    args += ["--tmpfs", "/tmp", "--tmpfs", "/var", "--dir", "/var/tmp",
+             "--symlink", "../run", "/var/run", "--tmpfs", "/run",
+             "--tmpfs", "/home", "--dir", str(Path.home())]
+    # /etc/resolv.conf points here on systemd-resolved hosts.
+    if Path("/run/systemd/resolve").is_dir():
+        args += ["--ro-bind", "/run/systemd/resolve", "/run/systemd/resolve"]
     for path, writable in bind:
         args += ["--bind" if writable else "--ro-bind", str(path), str(path)]
     for path in hide:
@@ -213,6 +235,16 @@ def _confine(cmd: list[str], *, chdir: Path | None = None,
     if chdir is not None:
         args += ["--chdir", str(chdir)]
     return args + cmd
+
+
+def _clean_env(home: Path, **extra: str) -> dict:
+    """A harness's environment: the locale, a system PATH, the fake HOME and
+    what the harness is given. Nothing else of the runner's: it carries the
+    ssh agent's socket, the desktop bus and session tokens, and a model with
+    a shell can print its environment."""
+    env = {key: value for key, value in os.environ.items()
+           if key in ("LANG", "LANGUAGE", "TZ", "TERM") or key.startswith("LC_")}
+    return {**env, "PATH": SYSTEM_PATH, "HOME": str(home / "home"), **extra}
 
 
 def _node_bin() -> str:
@@ -248,15 +280,16 @@ class MyAgent(Harness):
         self.proc: subprocess.Popen | None = None
 
     def start(self) -> None:
-        env = {**os.environ, "HOME": str(self.home / "home"),
-               "MYAGENT_HOME": str(self.home), "MYAGENT_PORT": str(self.port),
-               "PYTHONPATH": str(SERVER), "PYTHONUNBUFFERED": "1",
-               "PYTHONDONTWRITEBYTECODE": "1"}
+        env = _clean_env(self.home, MYAGENT_HOME=str(self.home),
+                         MYAGENT_PORT=str(self.port), PYTHONPATH=str(SERVER),
+                         PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1")
         log = open(OUT_DIR / "server-myagent.log", "w")
         # The whole server inside the same boundary as the two CLIs: its tools
         # are subprocesses of it, so they cannot see the user's home either.
+        # Its instance is the run's folder, which it writes.
         args = _confine([str(PYTHON), "main.py"], chdir=SERVER,
-                        bind=[(ROOT, False)], hide=[ROOT / "bench"])
+                        bind=[(ROOT, False), (self.home, True)],
+                        hide=[ROOT / "bench"])
         self.proc = subprocess.Popen(args, cwd=SERVER, env=env,
                                      stdout=log, stderr=subprocess.STDOUT)
         deadline = time.time() + 60
@@ -304,11 +337,31 @@ class MyAgent(Harness):
 
 
 class CliHarness(Harness):
-    """A harness driven by its own one-shot CLI, in the case's workspace."""
+    """A harness driven by its own one-shot CLI, in the case's workspace.
+
+    It keeps its config and state in ``state`` and its temporary files in
+    ``tmp``, both under the run's folder, and sees nothing else of that
+    folder: not MyAgent's instance, not the other CLI's state."""
+
+    def __init__(self, home: Path):
+        self.home = home
+        self.state = home / f".{self.name}"
+        self.tmp = home / f".tmp-{self.name}"
+        for path in (home / "home", self.state, self.tmp):
+            path.mkdir(exist_ok=True)
 
     def _env(self, home: Path) -> dict:
-        return {**os.environ, "HOME": str(home / "home"),
-                "PATH": f"{_node_bin()}:{os.environ.get('PATH', '')}"}
+        return _clean_env(home, PATH=f"{_node_bin()}:{SYSTEM_PATH}",
+                          TMPDIR=str(self.tmp))
+
+    def _confined(self, cmd: list[str], space: Path) -> list[str]:
+        # uv's interpreters only, which OpenJarvis's venv points to: not the
+        # tools the user installed with uv beside them.
+        return _confine(cmd, chdir=space, bind=[
+            (HARNESSES, True), (Path.home() / ".nvm", False),
+            (Path.home() / ".local" / "share" / "uv" / "python", False),
+            (space, True), (self.home / "home", True),
+            (self.state, True), (self.tmp, True)])
 
     def _parse(self, text: str) -> dict | None:
         text = (text or "").strip()
@@ -327,14 +380,14 @@ class OpenClaw(CliHarness):
     label = "OpenClaw (agent exec)"
 
     def __init__(self, home: Path):
-        self.home = home
+        super().__init__(home)
         # The checkout's build, not the npm release: `openclaw/small` (the 4B
         # profile) is in main and not yet in the published package.
         self.bin = HARNESSES / "openclaw" / "openclaw.mjs"
         self.node = str(Path(_node_bin()) / "node")
         # Written here, not kept in the repo: the base URL is the recording
         # proxy's, and it changes with every run.
-        self.config = home / "openclaw.json"
+        self.config = self.state / "openclaw.json"
         self.config.write_text(json.dumps({
             "agents": {"defaults": {
                 "model": {"primary": f"local/{MODEL['model']}"},
@@ -353,7 +406,7 @@ class OpenClaw(CliHarness):
 
     def _env(self, home: Path) -> dict:
         env = super()._env(home)
-        env["OPENCLAW_HOME"] = str(home / ".openclaw")
+        env["OPENCLAW_HOME"] = str(self.state)
         return env
 
     def run(self, message: str, space: Path) -> dict:
@@ -363,10 +416,8 @@ class OpenClaw(CliHarness):
                "--cwd", str(space), "--model", f"local/{MODEL['model']}",
                "--code-mode", "direct", "--local-model-lean", "--json", message]
         try:
-            proc = subprocess.run(_confine(
-                cmd, chdir=space,
-                bind=[(HARNESSES, True), (Path.home() / ".nvm", False),
-                      (Path.home() / ".local" / "share" / "uv", False)]),
+            proc = subprocess.run(
+                self._confined(cmd, space),
                 capture_output=True, text=True, timeout=CLI_TIMEOUT_S,
                 env=self._env(self.home))
             got = self._parse(proc.stdout) or {}
@@ -394,9 +445,9 @@ class OpenJarvis(CliHarness):
     label = "OpenJarvis (jarvis ask)"
 
     def __init__(self, home: Path):
-        self.home = home
+        super().__init__(home)
         self.bin = HARNESSES / "OpenJarvis" / ".venv" / "bin" / "jarvis"
-        self.config = home / "openjarvis.toml"
+        self.config = self.state / "openjarvis.toml"
         self.config.write_text(
             "# Generated by run.py: the base URL is the recording proxy's.\n"
             "[intelligence]\n"
@@ -416,7 +467,7 @@ class OpenJarvis(CliHarness):
     def _env(self, home: Path) -> dict:
         env = super()._env(home)
         env["OPENJARVIS_CONFIG"] = str(self.config)
-        env["OPENJARVIS_HOME"] = str(home / ".openjarvis")
+        env["OPENJARVIS_HOME"] = str(self.state)
         return env
 
     def run(self, message: str, space: Path) -> dict:
@@ -426,10 +477,8 @@ class OpenJarvis(CliHarness):
                "--tools", "file_read,file_write,shell_exec",
                "--engine", "llamacpp", "--model", MODEL["model"], message]
         try:
-            proc = subprocess.run(_confine(
-                cmd, chdir=space,
-                bind=[(HARNESSES, True), (Path.home() / ".nvm", False),
-                      (Path.home() / ".local" / "share" / "uv", False)]),
+            proc = subprocess.run(
+                self._confined(cmd, space),
                 capture_output=True, text=True, timeout=CLI_TIMEOUT_S,
                 env=self._env(self.home), cwd=space)
             got = self._parse(proc.stdout) or {}
