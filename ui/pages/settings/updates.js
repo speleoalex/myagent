@@ -29,7 +29,11 @@ function Updates() {
             let update = null;
             try {
                 update = await App.api('GET', '/system/update?check=false');
-            } catch (error) { /* restarting */ }
+            } catch (error) {
+                // A 4xx is the server's own answer and waiting does not change
+                // it. No answer, or a proxy's 502, is the restart.
+                if (error.status >= 400 && error.status < 500) return setView({ phase: 'failed', error: error.message });
+            }
             if (!update || update.state === 'running') {
                 timer.current = setTimeout(tick, 3000);
             } else if (update.last_exit === 0) {

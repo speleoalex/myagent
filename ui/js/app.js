@@ -495,7 +495,8 @@ const App = {
         if (res.status === 401) this._handleUnauthorized();
         if (!res.ok) {
             const text = await res.text();
-            throw new Error(this.errorText(text) || `HTTP ${res.status}`);
+            // `status`: an answer that refuses, told apart from a server that is down.
+            throw Object.assign(new Error(this.errorText(text) || `HTTP ${res.status}`), { status: res.status });
         }
         return res.json();
     },
