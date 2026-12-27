@@ -122,7 +122,7 @@ function FilePreview({ path, entry }) {
 /** The mount instructions, one block per way of reaching these folders from
  *  another computer. Everything is filled with the folder on screen and with
  *  the address the browser used, so a command is right for this install. */
-function Share({ folder, roots, info, enabled, onToggle }) {
+function Share({ folder, roots, info, enabled, onToggle, onClose }) {
     const origin = new URL(App.apiUrl('/'), location.href);
     const host = origin.hostname;
     const user = info?.user || 'myagent';
@@ -147,7 +147,7 @@ function Share({ folder, roots, info, enabled, onToggle }) {
         + `   read only = no\n`
         + `   valid users = ${user}`;
 
-    return html`<${Section} id="files-share" icon="bi-pc-display" title=${i18n('files.share.title')}>
+    return html`<${Dialog} id="files-share" icon="bi-pc-display" title=${i18n('files.share.title')} onClose=${onClose}>
         <p class="form-text mt-0">${i18n('files.share.intro')}</p>
         ${info && info.api_key_set === false && html`<div class="alert alert-warning small">
             <i class="bi bi-exclamation-triangle"></i> ${i18n('files.share.noKey')}
@@ -304,8 +304,7 @@ function Files({ query }) {
                    title=${i18n('files.hidden')} aria-label=${i18n('files.hidden')}>
                     <i class=${'bi ' + (hidden ? 'bi-eye-slash' : 'bi-eye')}></i>
                     <span class="d-none d-sm-inline ms-1">${i18n('files.hidden')}</span></a>
-                <button type="button" class=${'btn ' + (sharing ? 'btn-secondary' : 'btn-outline-secondary')}
-                        aria-expanded=${sharing} aria-controls="files-share" onClick=${() => setSharing(!sharing)}
+                <button type="button" class="btn btn-outline-secondary" aria-haspopup="dialog" onClick=${() => setSharing(true)}
                         title=${i18n('files.share.title')} aria-label=${i18n('files.share.title')}>
                     <i class="bi bi-pc-display"></i>
                     <span class="d-none d-sm-inline ms-1">${i18n('files.share.title')}</span></button>
@@ -316,7 +315,7 @@ function Files({ query }) {
         </div>
 
         ${sharing && listing && info && html`<${Share} folder=${listing.path} roots=${roots} info=${info}
-            enabled=${!!info.webdav_enabled} onToggle=${reloadInfo} />`}
+            enabled=${!!info.webdav_enabled} onToggle=${reloadInfo} onClose=${() => setSharing(false)} />`}
 
         <div class="files-roots d-flex gap-2 mb-3" ref=${rootsEl}>
             ${roots.map(root => html`<a key=${root.label + root.path}

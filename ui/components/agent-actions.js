@@ -60,25 +60,13 @@ async function showAgentPreview(agent, agents, tools) {
     const agentsById = Object.fromEntries(agents.map(other => [other.id, other]));
     agentsById[agent.id] = agent;
     const toolsById = Object.fromEntries(tools.map(tool => [tool.id, tool]));
-    const dialog = document.createElement('dialog');
-    dialog.className = 'confirm-dialog agent-preview';
-    const close = () => {
-        render(null, dialog);
-        dialog.remove();
-    };
-    dialog.addEventListener('close', close);
-    render(html`
-        <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
-            <h5 class="mb-0"><i class="bi bi-diagram-3"></i> ${i18n('agents.previewTitle', { name: App.agentName(agent) })}</h5>
-            <button type="button" class="btn-close" aria-label=${i18n('common.close')} onClick=${() => dialog.close()}></button>
-        </div>
+    const show = openDialog({ icon: 'bi-diagram-3', title: i18n('agents.previewTitle', { name: App.agentName(agent) }) });
+    show(html`
         <div class="agent-tree"><div class="agent-node">
             <div class="agent-node-head"><i class="bi bi-robot"></i> <strong>${App.agentName(agent)}</strong>
                 ${agent.model_id && html` <span class="badge text-bg-secondary">${agent.model_id}</span>`}</div>
             <${AgentTree} agent=${agent} agentsById=${agentsById} toolsById=${toolsById} path=${[agent.id]} depth=${0} />
-        </div></div>`, dialog);
-    document.body.append(dialog);
-    dialog.showModal();
+        </div></div>`);
 }
 
 /** Download the agent as one file. Through fetch and not a plain link: the

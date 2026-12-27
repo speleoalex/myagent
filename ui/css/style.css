@@ -575,13 +575,6 @@ details.page-section[open] > summary::before {
     max-height: 12rem;
     overflow-y: auto;
 }
-/* components/agent-actions.js: the tree needs more room than a question. */
-.confirm-dialog.agent-preview {
-    width: min(48rem, calc(100vw - 2rem));
-    max-width: none;
-    max-height: calc(100vh - 2rem);
-    overflow: auto;
-}
 /* components/form-page.js: Save stays in view however long the form is. */
 .save-bar {
     position: sticky;
@@ -628,6 +621,22 @@ details.page-section[open] > summary::before {
 }
 .confirm-dialog::backdrop {
     background: rgba(0, 0, 0, 0.5);
+}
+/* components/dialog.js: more room than a question, and only the content
+   scrolls, so the X stays in sight. */
+.dialog-window {
+    width: min(48rem, calc(100vw - 2rem));
+    max-width: none;
+    max-height: calc(100dvh - 2rem);
+    white-space: normal;
+}
+.dialog-window[open] {
+    display: flex;
+    flex-direction: column;
+}
+.dialog-body {
+    min-height: 0;
+    overflow: auto;
 }
 
 /* ---- Home dashboard ------------------------------------------------------ */
@@ -1704,7 +1713,8 @@ details.page-section[open] > summary::before {
 .msg-attachment-see:focus-visible {
     background: rgba(20, 28, 38, 0.9);
 }
-.masked-file {
+.dialog-window.masked-file {
+    width: fit-content;
     max-width: min(92vw, 1100px);
 }
 .masked-file-img {
@@ -2562,8 +2572,8 @@ button.history-group:hover {
     padding: 0.75rem 3rem 0.75rem 0.75rem;
     border-radius: 0.375rem;
     background: var(--bs-tertiary-bg);
-    overflow-x: auto;
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 /* The shortcuts (workspace, MyAgent, the agents' folders, the home, /) on ONE
    row that scrolls sideways where it does not fit: wrapped onto three rows on

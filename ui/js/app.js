@@ -528,6 +528,12 @@ const App = {
         return body;
     },
 
+    /** Where something must go to be seen and used now: an open dialog covers
+     *  the rest of the page and makes it inert. */
+    topLayer() {
+        return [...document.querySelectorAll('dialog[open]')].pop() || document.body;
+    },
+
     toast(message, type = 'success') {
         const id = 'toast-' + Date.now();
         // No inline handler: the CSP ships `script-src 'self'`, which blocks
@@ -541,7 +547,7 @@ const App = {
                             aria-label="${this.esc(i18n('common.close'))}"></button>
                 </div>
             </div>`;
-        document.body.insertAdjacentHTML('beforeend', markup);
+        this.topLayer().insertAdjacentHTML('beforeend', markup);
         const toast = document.getElementById(id);
         toast?.querySelector('[data-toast-close]')
             ?.addEventListener('click', () => document.getElementById(id)?.remove());

@@ -119,7 +119,7 @@ async function copyText(text) {
     area.value = text;
     area.setAttribute('readonly', '');
     area.style.cssText = 'position:fixed;top:0;left:-9999px';
-    document.body.appendChild(area);
+    App.topLayer().appendChild(area);
     area.select();
     let copied = false;
     try { copied = document.execCommand('copy'); } catch { copied = false; }
