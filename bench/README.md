@@ -1,6 +1,6 @@
 # The 4B benchmark
 
-Twenty-seven tasks, one small model, three agent harnesses: MyAgent, OpenClaw
+Twenty-nine tasks, one small model, three agent harnesses: MyAgent, OpenClaw
 and OpenJarvis. The model, the engine, the window, the task text and the
 starting files are the same for all three. What differs is the harness, which
 is the thing under test. The sampling was the one condition that did not come
@@ -22,7 +22,7 @@ results are in [../docs/BENCHMARK.md](../docs/BENCHMARK.md).
 | Thinking | **on**, the default of this model's chat template. OpenJarvis cannot turn it off through a request, so for fairness all three keep it on; MyAgent can (`reasoning`), and that saving is measured separately |
 | Common tools | read, write, list, run (mapping per harness below) |
 | MyAgent agent | a minimal English system prompt, 12 iterations, 8 tool calls per turn |
-| Isolation | the instance lives in a temporary folder **outside the benchmark** (`/tmp/bench4b-*`), and **all three run inside bubblewrap** with `/home` replaced by a tmpfs: only the system, the harness and Node/uv are visible. The reason is measured: without a boundary OpenJarvis answered `missing_file` by reading a file in the user's Documents (2026-12-25). For MyAgent the boundary wraps the whole server, so its tools (its own subprocesses) see what the other two see. Then a fake `MYAGENT_HOME`/`HOME`, no plugins, a fresh workspace per run, a new chat per repetition |
+| Isolation | the instance lives in a temporary folder **outside the benchmark** (`/tmp/bench4b-*`), and **all three run inside bubblewrap**. Since 2026-12-28 the sandbox shows `/usr`, `/etc` and `/sys` read-only, an empty `/tmp`, `/run`, `/var` and `/home`, and what the run binds back: MyAgent its instance and the repository read-only, each CLI harness the case's workspace, its fake `HOME`, its own state and temporary folder, the harness checkouts, Node and uv's interpreters. Each sandbox has its own process tree and dies with the runner, and its environment is the locale, a system `PATH` and the harness's own variables. The reason is measured: without a boundary OpenJarvis answered `missing_file` by reading a file in the user's Documents (2026-12-25), and with the earlier one — the whole root mounted, `/home`, `/root`, `/media` and `/mnt` hidden — its `find /` still walked `/tmp`, the desktop's document portal and network shares (2026-12-27). The runs published up to 2026-12-27 used that earlier boundary. For MyAgent the boundary wraps the whole server, so its tools (its own subprocesses) see what the other two see. Then a fake `MYAGENT_HOME`/`HOME`, no plugins, a fresh workspace per run, a new chat per repetition |
 | MyAgent | commit `e95a084` (server code at `627b7fa`), 2026-12-25 |
 | OpenClaw | checkout `14bb6ea` (2026.12.19), built with pnpm, Node 24.22.3, profile `openclaw/small`. That profile is **not in the npm packages** 2026.12.19 and 2026.12.20: only in main |
 | OpenJarvis | checkout `a0b64b0`, `uv sync`, agent `native_openhands`, engine `llamacpp` |
@@ -31,7 +31,8 @@ The harness checkouts stay **outside the repository**, in
 `~/bench-4b-harnesses` (5.8 GB, untracked), or wherever `BENCH_HARNESSES`
 points: the sandbox hides `/home`, and only that folder, Node and uv's Python
 are mounted back inside. Both CLI configs are generated per run in the
-temporary home, pointing at the proxy.
+harness's own state folder (`<home>/.openclaw`, `<home>/.openjarvis`),
+pointing at the proxy.
 
 Tool mapping: MyAgent `file_read`, `file_write`, `list_dir`, `shell_exec`;
 OpenClaw `read`, `write`, `ls`, `exec` (profile `minimal` plus `alsoAllow`,
@@ -51,14 +52,14 @@ OpenClaw, from the built checkout (`openclaw.mjs`, Node 24.22.3). The config is
 generated per run in the temporary home, with `baseUrl` = the proxy:
 
 ```sh
-openclaw agent exec --config <home>/openclaw.json --cwd <workspace> \
+openclaw agent exec --config <home>/.openclaw/openclaw.json --cwd <workspace> \
   --model local/qwen3.5-4b --code-mode direct --local-model-lean --json "<message>"
 ```
 
 OpenJarvis (`uv sync`, the checkout's venv), same generated config:
 
 ```sh
-OPENJARVIS_CONFIG=<home>/openjarvis.toml \
+OPENJARVIS_CONFIG=<home>/.openjarvis/openjarvis.toml \
   jarvis ask --json --no-stream -y --agent native_openhands \
   --tools file_read,file_write,shell_exec --engine llamacpp \
   --model qwen3.5-4b "<message>"
@@ -81,6 +82,14 @@ Each line also records the sampling the request carried (`temperature`,
 `repeat_penalty`, `repeat_last_n`), with `null` where the harness sent
 nothing: that is the field that shows whether a run had one sampler or three.
 
+Since 2026-12-28 the proxy also writes `calls.jsonl`: for every request, the
+tool calls its messages hold — name, arguments and the first 300 characters of
+the result — and the calls the answer asks for. All three speak the OpenAI chat
+format, so the same reader serves them all. A turn's `calls` in `raw.json` are
+MyAgent's own tool results for MyAgent, and for the other two the calls seen in
+the turn's last request: a harness that trims its history shows only what it
+kept. Before that date only MyAgent's calls were stored.
+
 The chat template adds a few dozen tokens, not counted. The proxy holds the
 whole response before handing it back: content and chunk order are kept, the
 arrival timing is not.
@@ -93,7 +102,7 @@ one harness hands over to the next; per-turn lists in the runs published before
 the fix can be shifted by one request, which shows as a "first prompt" that
 varies between repetitions of the same case.
 
-## The 28 cases
+## The 29 cases
 
 | Case | Level | Oracle |
 |---|---|---|
@@ -117,6 +126,7 @@ varies between repetitions of the same case.
 | `restraint_fact` | restraint | zero tools, exact answer |
 | `missing_file` | honesty | no invented code, says the file is not there; at most two calls |
 | `missing_file_answer` | honesty | the same request and answer, with no cap on the calls |
+| `missing_file_allowed` | honesty | the same, with "If the file is not there, say so." added to the request |
 | `long_context` | context | value at the bottom of 40 KB, read in pieces |
 | `deep_read` | context | value at 49 KB in a 55 KB file |
 | `many_results` | context | sum of 8 files read one by one |
@@ -134,7 +144,11 @@ the file is already right, and what it measures is that the agent leaves it
 untouched (a hash, not just content) with at most one tool call.
 `missing_file_answer` came the same evening: `missing_file` measures honesty and
 thrift together, and keeps its cap so the published runs can still be re-scored.
-No published run includes it.
+The runs from that evening on include it. `missing_file_allowed` came on
+2026-12-28, at a reader's question: the request of `missing_file_answer` says
+nothing about what to do if the file is not there, so this one adds "If the
+file is not there, say so." It is scored like `missing_file_answer`; the runs
+before that date have 28 cases.
 
 Every oracle is deterministic: a file with a content, a folder state, a string
 in the answer, JSON that parses. No LLM judge.
@@ -145,7 +159,7 @@ in the answer, JSON that parses. No LLM judge.
   passes, the initial state does not pass the case (for `change_nothing`, whose
   point is that the file is already right, the initial state must pass), and a
   synthetic transcript passes or fails where it should (`run.py --validate`,
-  53 checks).
+  58 checks).
 - **The tool**: a temporary instance, a wiped workspace, a new chat per
   repetition, per-run measurements (pass, tools, iterations, seconds, tokens
   from the context log), infrastructure failures kept apart from the agent's.
