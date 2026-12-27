@@ -7,7 +7,7 @@
  * the filters are the same in both, and survive the panel closing.
  */
 
-const SOURCE_ICONS = { telegram: 'bi-telegram', mail: 'bi-envelope', autonomous: 'bi-robot' };
+const SOURCE_ICONS = { telegram: 'bi-telegram', mail: 'bi-envelope', autonomous: 'bi-robot', cli: 'bi-terminal' };
 
 /** Where a chat was held, by tab: the key of its label and of what an empty
  *  tab says.
@@ -22,10 +22,11 @@ const HISTORY_TABS = {
  *  @typedef {{ id?: string, title?: string, agent_id?: string, message_count?: number, updated_at?: string,
  *              source?: string, channel?: string, unread?: boolean }} SessionSummary */
 
-/** The tab a stored chat belongs to. A chat of this page has no provenance.
+/** The tab a stored chat belongs to. A chat of this page has no provenance;
+ *  one started by a script or from the command line (`cli`) is automatic.
  *  @param {SessionSummary} session */
 function historyTab(session) {
-    if (session.source === 'autonomous') return 'automatic';
+    if (['autonomous', 'cli'].includes(session.source)) return 'automatic';
     return session.source || session.channel ? 'channels' : 'web';
 }
 
