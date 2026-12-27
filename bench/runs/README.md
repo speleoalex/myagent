@@ -1,8 +1,8 @@
 # The published runs
 
-Nine runs, kept so the numbers in
+The runs, kept so the numbers in
 [../../docs/BENCHMARK.md](../../docs/BENCHMARK.md) can be re-counted instead of
-trusted. Each folder holds:
+trusted. Each run folder holds:
 
 - `raw.json` — one entry per turn: harness, case, pass, every check with its
   verdict, tool calls, iterations, seconds, the answer cut at 600 characters,
@@ -25,6 +25,10 @@ trusted. Each folder holds:
 | `2026-12-26-after-fixes-100` | MyAgent only, 1.00, all 28 cases after the first fixes | 140/140 | — | — |
 | `2026-12-26-coder-after-115` | MyAgent only, `--agent coder`, its own 1.15, all 28 cases after the first fixes | 124/140 | — | — |
 | `2026-12-26-others-after-fixes-100` | 1.00, `long_edit` with the whole-file oracle and `missing_file_answer` (10 turns each) | — | 6/10 | 0/10 |
+| `2026-12-27-master-28/earlier-1` … `-3` | MyAgent only, `--agent master` with the earlier seed, its own 1.15, all 28 cases once per run | 26, 25, 22 of 28 | — | — |
+| `2026-12-27-master-28/lean-1` … `-3` | the same with Master's new seed (no `web/*`, no `images/*`), alternated with the above | 23, 26, 24 of 28 | — | — |
+| `2026-12-27-master-missing/earlier` | earlier seed, `missing_file` and `missing_file_answer` ten times each | 10/20 | — | — |
+| `2026-12-27-master-missing/lean` | new seed, the same two cases ten times each | 9/20 | — | — |
 
 The three runs of the evening of 2026-12-26 follow the first fixes
 ([After the first fixes](../../docs/BENCHMARK.md#after-the-first-fixes)): from
@@ -32,6 +36,36 @@ these on, `raw.json` also stores MyAgent's tool calls with their arguments. Only
 the last of the three ran with the proxy that writes each request's line before
 it answers; the other two had started before that fix. Coder's 124 is a
 re-score with the answer pattern that also accepts "there's no" (122 as stored).
+
+The `2026-12-27-master-*` runs compare the two Master seeds
+([Master with fewer tools](../../docs/BENCHMARK.md#master-with-fewer-tools)).
+The earlier Master's `missing` run is 10/20 as re-scored (11 as stored): one of
+its two invented answers passed the pattern until the pattern required the
+admission within the first 250 characters. In `master-missing/lean/raw.json`
+the results of `network_scan`, which saw the local network of the machine
+that ran the benchmark, are replaced by a `[redacted: …]` line, local
+addresses by `<lan-address>` and the user name under `/home` by `<user>`; no
+verdict changes with it. Everything else is byte for byte what the runner
+wrote.
+
+`2026-12-27-master-everyday` holds `earlier.json` and `lean.json`: nine
+requests, in Italian, twice each on a temporary instance, for the two seeds,
+read by hand rather than by an oracle. One entry per request and repetition:
+the reply, the tool calls with arguments and results, the tasks and files it
+left, the agents installed and the token counts of its requests. The `key` of
+each entry is one of these requests:
+
+| `key` | Request |
+|---|---|
+| `file` | scrivi in un file frase.txt una frase sul mare |
+| `reminder` | ricordami domani alle 9 di chiamare il dentista |
+| `howto_tool` | come si aggiunge un tool? |
+| `make_agent` | crea un agente che traduce in inglese |
+| `time` | che ora è? |
+| `restore` | cos'è un punto di ripristino? |
+| `script` | scrivi ed esegui uno script python che stampa i primi 10 numeri primi |
+| `web` | cerca sul web che tempo farà domani a Genova |
+| `picture` | disegna un gatto rosso su un muretto |
 
 The `coder-115` and `master-115` rows run the same cases with the agents an installation
 ships, from the seeded config (`--agent coder`, `--agent master`), MyAgent
@@ -64,7 +98,9 @@ whole point of keeping all three:
   the only run where all three sampled the same; this is the one the page
   quotes.
 
-Checked before publishing (2026-12-26): no path or content from the user's home,
-no email address, no key-like string. Every run happened inside bubblewrap with
-`/home` an empty tmpfs, so an answer can only quote the case's own workspace
-under `/tmp`. Hashes are in `SHA256SUMS`.
+Checked before publishing (2026-12-26, and 2026-12-27 for the Master runs): no
+path or content from the user's home, no email address, no key-like string, no
+local address. Every run happened inside bubblewrap with `/home` an empty
+tmpfs, so an answer can only quote the case's own workspace under `/tmp`, or
+what Master's web and network tools brought in: bubblewrap hides the files, not
+the network. Hashes are in `SHA256SUMS`.

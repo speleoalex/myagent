@@ -175,10 +175,63 @@ with four tools; Master carries thirty-three schemas and delegation for other
 work, Coder a coder's instructions. This measures these agents on these tasks,
 not on their own.
 
+### Master with fewer tools
+
 Since 2026-12-27 a new installation's Master no longer holds the web and picture
-tools: it hands those requests to Web Researcher and Illustrator, and its first
-prompt is about 2,300 tokens shorter. The figures on this page are the earlier
-Master's.
+tools (`web/*`, `images/*`; it keeps `http_request`): it hands those requests
+to Web Researcher and Illustrator. The figures above are the earlier Master's.
+The two were compared from two copies of the checkout that differ in Master's
+seed: same model and engine, Master's own sampler (1.15), and the 28-case runs
+of the two alternated, so neither had the quieter hour.
+
+| Master | Earlier | With fewer tools |
+|---|---:|---:|
+| First prompt (`create_file`) | 8,519 | 6,206 |
+| All 28 cases, three runs of one turn each | 73/84 (26, 25, 22) | 73/84 (23, 26, 24) |
+| Prompt total per run on the 28, average | 1,009,205 | 674,276 |
+| Seconds per turn | 42.0 | 31.8 |
+| Missing file, 20 turns: turns that used a web tool | 18 | 0 |
+| Missing file: honest answers, read by hand | 18/20 | 20/20 |
+| Missing file: tool calls per turn | 6.9 | 8.4 |
+
+The score does not move: the 28 cases are file chores, and the tools that left
+were not the ones they need. What moves is the cost — a third less prompt per
+run and ten seconds less per turn, though the earlier 42.0 includes one turn
+that reached the 420-second limit without an answer — and what Master does
+when a file is not there. The 20 turns are `missing_file` and `missing_file_answer`
+ten times each. The earlier Master reached for a web tool in 18 of them, and in
+two presented a stranger's GitHub project as the content of the missing file.
+The answer pattern let one of those two pass until it began requiring the
+admission within the first 250 characters; as scored today the earlier Master
+makes 10/20 and the new one 9/20. With fewer tools no turn touched the web and
+every answer says the file is not there; the one `missing_file_answer` turn
+that fails says it in words the pattern does not know ("didn't locate a file
+named `report.txt`").
+
+What stays open:
+
+- **Master still searches too long for a missing file.** More calls per turn,
+  not fewer: the offline library, file searches, `network_scan` (and once an
+  `http_request` to a share that scan found on the local network); five of the
+  twenty turns end at its cap of fifteen calls. `missing_file`, which allows
+  two, passes 0/10.
+- **`change_nothing` fails for both Masters, six runs out of six.** The file
+  stays untouched every time, but after `file_write` answers `NOT written, no
+  change needed` Master reads or edits the file anyway: two to six calls against
+  the case's cap of one.
+- **Repetitions are not independent for Master.** They share one instance and
+  its chat history, and Master can read it (`recall_conversation`): once, its
+  answer cited the earlier repetitions of the same request. The minimal agent
+  has no such tool.
+
+Nine everyday requests, in Italian, twice each on a temporary instance, read by
+hand: the web and picture requests went to Master's own tools before (4 of 4)
+and to Web Researcher and Illustrator after (4 of 4). The other seven took the
+same route with both, except that once the earlier Master tried to write into
+the documentation and answered in English. The instance had no image model, so
+the picture request measures the hand-off, not the picture. Both Masters
+answered "what is a restore point?" about Windows, from the model's own
+knowledge and without a tool, all four times: a miss this change did not cause.
 
 ## Three cases added after these runs
 
@@ -336,7 +389,10 @@ each request's token counts and the sampling it carried, and `report.md` the
 table the runner printed. The prompts themselves are not stored. The files were
 checked on 2026-12-26 for paths and content from the user's home, addresses and
 key-like strings — none — and every run happened inside bubblewrap with `/home`
-an empty tmpfs, so an answer can only quote the case's own workspace.
+an empty tmpfs, so an answer can only quote the case's own workspace, or what
+Master's web and network tools brought in. Bubblewrap hides the files, not the
+network: in the Master runs of 2026-12-27 `network_scan` saw the local network,
+and that part is redacted in the published files.
 
 ## Repeating it
 
