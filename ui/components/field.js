@@ -45,20 +45,21 @@ function SecretField({ value, onInput, placeholder, label, readonly, children })
     </div>`;
 }
 
-/** A read-only value with a copy button. The clipboard API needs a secure
- *  context, which a LAN http install does not have: the fallback selects the
- *  text so it can be copied by hand.
+/** Copy `text` and say how it went. Resolves to whether it was copied.
+ *  @param {string} text */
+async function copyAndTell(text) {
+    const done = await copyText(text);
+    App.toast(i18n(done ? 'common.copied' : 'common.copyManual'), done ? 'success' : 'warning');
+    return done;
+}
+
+/** A read-only value with a copy button. Where the browser refuses to copy,
+ *  the text is left selected to be copied by hand.
  *  @param {{ value: string, small?: boolean }} props */
 function CopyField({ value, small }) {
     const input = useRef();
     const copy = async () => {
-        try {
-            await navigator.clipboard.writeText(value);
-            App.toast(i18n('common.copied'));
-        } catch (e) {
-            input.current.select();
-            App.toast(i18n('common.copyManual'), 'warning');
-        }
+        if (!await copyAndTell(value)) input.current.select();
     };
     return html`<div class=${'input-group' + (small ? ' input-group-sm' : '')}>
         <input type="text" class="form-control font-monospace" ref=${input} value=${value} readonly />

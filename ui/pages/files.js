@@ -59,15 +59,10 @@ function fileDate(mtime) {
 
 /** A command or a config snippet with the button that copies it whole. */
 function CopyBlock({ text }) {
-    const copy = async () => {
-        const done = await copyText(text);
-        App.toast(i18n(done ? 'common.copied' : 'common.copyManual'),
-                  done ? 'success' : 'warning');
-    };
     return html`<div class="position-relative mb-2">
         <pre class="files-code mb-0">${text}</pre>
         <button type="button" class="btn btn-sm btn-outline-secondary position-absolute top-0 end-0"
-                title=${i18n('common.copy')} aria-label=${i18n('common.copy')} onClick=${copy}>
+                title=${i18n('common.copy')} aria-label=${i18n('common.copy')} onClick=${() => copyAndTell(text)}>
             <i class="bi bi-clipboard"></i></button>
     </div>`;
 }
