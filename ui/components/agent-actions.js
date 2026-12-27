@@ -88,12 +88,7 @@ async function exportAgent(id) {
     try {
         const answer = await fetch(App.apiUrl(`/agents/${encodeURIComponent(id)}/export`), { headers: App.authHeaders() });
         if (!answer.ok) throw new Error(App.errorText(await answer.text()) || `HTTP ${answer.status}`);
-        const url = URL.createObjectURL(await answer.blob());
-        const link = Object.assign(document.createElement('a'), { href: url, download: `myagent-${id}.tar.gz` });
-        document.body.append(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        saveFile(await answer.blob(), `myagent-${id}.tar.gz`);
     } catch (error) {
         App.toast(error.message, 'danger');
     }

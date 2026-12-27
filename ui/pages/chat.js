@@ -602,6 +602,14 @@ function Chat({ args, query }) {
     };
     /** "Keep this chat": the temporary chat becomes an ordinary one. Refused
      *  while an answer is being written (the server says so). */
+    const exportShown = () => {
+        const shown = viewing() ? (chat.sessions || []).find(row => row.id === chat.sessionId) : chat.current;
+        const agentId = viewing() ? chat.storedAgent : chat.agentId;
+        return exportChat({
+            title: shown?.title || i18n('chat.untitled'), agent: agentId === 'auto' ? i18n('chat.agentAuto') : name(agentId),
+            messages: chat.messages.filter(message => !message.hidden), name,
+        }).catch(error => App.toast(error.message, 'danger'));
+    };
     const keepChat = async () => {
         const session = await api('POST', '/sessions/current/keep').catch(error => { App.toast(error.message, 'danger'); });
         if (!session) return;
@@ -1027,10 +1035,12 @@ function Chat({ args, query }) {
                     <button type="button" class="btn btn-outline-primary text-nowrap" title=${i18n('chat.newChatTitle')} onClick=${() => newChat()}>
                         <i class="bi bi-plus-lg"></i><span class="d-none d-md-inline"> ${i18n('chat.newChat')}</span></button>
                     <button type="button" class="btn btn-outline-primary dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown"
-                            aria-expanded="false" aria-label=${i18n('chat.newChatMore')}></button>
+                            aria-expanded="false" aria-label=${i18n('common.actions')}></button>
                     <ul class="dropdown-menu dropdown-menu-end">
                         <li><button type="button" class="dropdown-item" onClick=${() => newChat(true)}>
                             <i class="bi bi-incognito"></i> ${i18n('chat.newTemporaryChat')}</button></li>
+                        <li><button type="button" class="dropdown-item" disabled=${chat.sending || !visible.length} onClick=${exportShown}>
+                            <i class="bi bi-filetype-html"></i> ${i18n('chat.exportHtml')}</button></li>
                     </ul>
                 </div>
             </div>

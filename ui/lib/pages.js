@@ -40,6 +40,18 @@ const Pages = {
     },
 };
 
+/** Hand `blob` to the browser as a download called `name`.
+ *  @param {Blob} blob
+ *  @param {string} name */
+function saveFile(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const link = Object.assign(document.createElement('a'), { href: url, download: name });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /** GET `path` when the component mounts; an empty path asks nothing. Returns
  *  [data, reload, error]: data is undefined while loading (or not asked) and
  *  null when the request failed.

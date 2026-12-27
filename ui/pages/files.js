@@ -147,7 +147,7 @@ function Share({ folder, roots, info, enabled, onToggle }) {
         + `   read only = no\n`
         + `   valid users = ${user}`;
 
-    return html`<${Section} closed icon="bi-share" title=${i18n('files.share.title')}>
+    return html`<${Section} id="files-share" icon="bi-pc-display" title=${i18n('files.share.title')}>
         <p class="form-text mt-0">${i18n('files.share.intro')}</p>
         ${info && info.api_key_set === false && html`<div class="alert alert-warning small">
             <i class="bi bi-exclamation-triangle"></i> ${i18n('files.share.noKey')}
@@ -195,6 +195,7 @@ function Files({ query }) {
     const shown = query.file || '';
     const hidden = query.hidden === '1';
     const [term, setTerm] = useState('');
+    const [sharing, setSharing] = useState(false);
     const preview = useRef(/** @type {HTMLElement | null} */ (null));
     const crumbsEl = useRef(/** @type {HTMLElement | null} */ (null));
     const rootsEl = useRef(/** @type {HTMLElement | null} */ (null));
@@ -303,11 +304,19 @@ function Files({ query }) {
                    title=${i18n('files.hidden')} aria-label=${i18n('files.hidden')}>
                     <i class=${'bi ' + (hidden ? 'bi-eye-slash' : 'bi-eye')}></i>
                     <span class="d-none d-sm-inline ms-1">${i18n('files.hidden')}</span></a>
+                <button type="button" class=${'btn ' + (sharing ? 'btn-secondary' : 'btn-outline-secondary')}
+                        aria-expanded=${sharing} aria-controls="files-share" onClick=${() => setSharing(!sharing)}
+                        title=${i18n('files.share.title')} aria-label=${i18n('files.share.title')}>
+                    <i class="bi bi-pc-display"></i>
+                    <span class="d-none d-sm-inline ms-1">${i18n('files.share.title')}</span></button>
                 <button type="button" class="btn btn-outline-secondary" onClick=${reload}
                         title=${i18n('files.reload')} aria-label=${i18n('files.reload')}>
                     <i class="bi bi-arrow-clockwise"></i></button>
             </div>
         </div>
+
+        ${sharing && listing && info && html`<${Share} folder=${listing.path} roots=${roots} info=${info}
+            enabled=${!!info.webdav_enabled} onToggle=${reloadInfo} />`}
 
         <div class="files-roots d-flex gap-2 mb-3" ref=${rootsEl}>
             ${roots.map(root => html`<a key=${root.label + root.path}
@@ -380,9 +389,6 @@ function Files({ query }) {
                 </a>
             </div>`)}
         </div>`}
-
-        ${listing && info && html`<${Share} folder=${listing.path} roots=${roots} info=${info}
-            enabled=${!!info.webdav_enabled} onToggle=${reloadInfo} />`}
     </div>`;
 }
 

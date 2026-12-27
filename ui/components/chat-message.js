@@ -257,6 +257,37 @@ function ToolRound({ items, name }) {
 
 /* ---- Delivered files ----------------------------------------------------- */
 
+/** `url` when it is http(s), else null. Checked although the server did: the
+ *  entry may come from a session file, and a javascript: href must never be
+ *  drawn.
+ *  @param {string} url */
+function webUrl(url) {
+    try {
+        const parsed = new URL(url);
+        return ['http:', 'https:'].includes(parsed.protocol) ? parsed : null;
+    } catch {
+        return null;
+    }
+}
+
+/** @param {Delivered} item */
+const deliveredTitle = item => item.title || (item.path ? String(item.path).split('/').pop() : String(item.url || ''));
+
+/** An HTML page short enough to be shown in the answer: a heavy one inline in
+ *  every reload would drag the whole chat.
+ *  @param {Delivered} resource */
+const isInlinePage = resource => !resource.url && resource.mime === 'text/html' && (resource.size || 0) <= 512 * 1024;
+
+/** The source of a delivered page. Fetched with the Bearer header, so no URL
+ *  carries the key.
+ *  @param {string} path */
+async function fetchPage(path) {
+    const response = await fetch(App.apiUrl('/files/' + path.split('/').map(encodeURIComponent).join('/')),
+        { headers: App.authHeaders() });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.text();
+}
+
 /** @param {{ title: string }} props */
 const Missing = ({ title }) => html`<span class="res-missing">${title} — ${i18n('chat.resourceMissing')}</span>`;
 
@@ -293,9 +324,8 @@ const HEIGHT_PROBE = '<script>(function(){var p=function(){try{parent.postMessag
 
 /** An HTML file the agent made, shown inline. sandbox="allow-scripts"
  *  without allow-same-origin, fed through srcdoc: its scripts run in an
- *  opaque origin, away from localStorage and the api key. Fetched with the
- *  Bearer header, so no URL carries the key. Open while it is short; a page
- *  taller than the room it would get starts folded.
+ *  opaque origin, away from localStorage and the api key. Open while it is
+ *  short; a page taller than the room it would get starts folded.
  *  @param {{ resource: Delivered, title: string }} props */
 function HtmlPreview({ resource, title }) {
     const [page, setPage] = useState(undefined);
@@ -303,10 +333,7 @@ function HtmlPreview({ resource, title }) {
     const touched = useRef(false);
     const frame = useRef();
     useEffect(() => {
-        const path = resource.path.split('/').map(encodeURIComponent).join('/');
-        fetch(App.apiUrl('/files/' + path), { headers: App.authHeaders() })
-            .then(response => { if (!response.ok) throw new Error(); return response.text(); })
-            .then(setPage, () => setPage(null));
+        fetchPage(resource.path).then(setPage, () => setPage(null));
     }, [resource.path]);
     useEffect(() => {
         const element = frame.current;
@@ -348,21 +375,15 @@ const Card = ({ href, icon, title, hint, rel = 'noopener' }) => html`
 /** @param {{ resource: Delivered }} props */
 function Resource({ resource }) {
     if (resource.url) {
-        // Checked again although the server did: the entry may come from a
-        // session file, and a javascript: href must never be drawn.
-        let url = null;
-        try { url = new URL(resource.url); } catch { url = null; }
-        if (!url || !['http:', 'https:'].includes(url.protocol)) {
-            return html`<span class="res-missing">${resource.title || String(resource.url || '')}</span>`;
-        }
+        const url = webUrl(resource.url);
+        if (!url) return html`<span class="res-missing">${deliveredTitle(resource)}</span>`;
         return html`<${Card} href=${url.href} icon="bi-box-arrow-up-right" rel="noopener noreferrer"
                             title=${resource.title || url.href} hint=${`${i18n('chat.resourceLink')} · ${url.host}`} />`;
     }
     const mime = String(resource.mime || '');
-    const title = resource.title || String(resource.path || '').split('/').pop();
+    const title = deliveredTitle(resource);
     if (isImage(resource)) return html`<${Thumb} resource=${resource} title=${title} />`;
-    // A heavy page inline in every reload would drag the whole chat.
-    if (mime === 'text/html' && (resource.size || 0) <= 512 * 1024) return html`<${HtmlPreview} resource=${resource} title=${title} />`;
+    if (isInlinePage(resource)) return html`<${HtmlPreview} resource=${resource} title=${title} />`;
     if (mime === 'text/html') {
         return html`<${Card} href=${`viewer.html?path=${encodeURIComponent(resource.path)}&title=${encodeURIComponent(title)}`}
                             icon="bi-window-fullscreen" title=${title} hint=${i18n('chat.resourceOpen')} />`;
@@ -389,15 +410,10 @@ const SOURCES_SHOWN = 5;
 
 /** Where a source opens: an HTML page in the sandboxed viewer (the api key
  *  stays out of its URL), text inline, anything else (PDF, Office) as the
- *  file, which the browser or the OS opens. Null for a URL that is not
- *  http(s): the entry may come from a session file.
+ *  file, which the browser or the OS opens. Null for a URL that is not http(s).
  *  @param {Delivered} source */
 function sourceHref(source) {
-    if (source.url) {
-        let url = null;
-        try { url = new URL(source.url); } catch { url = null; }
-        return url && ['http:', 'https:'].includes(url.protocol) ? url.href : null;
-    }
+    if (source.url) return webUrl(source.url)?.href || null;
     const mime = String(source.mime || '');
     if (mime === 'text/html') {
         return `viewer.html?path=${encodeURIComponent(source.path)}&title=${encodeURIComponent(source.title || '')}`;
@@ -416,7 +432,7 @@ function Sources({ sources, text }) {
         <div class="msg-sources-title">${i18n('chat.sources')}</div>
         <ol>${shown.map(source => {
             const href = sourceHref(source);
-            const title = source.title || String(source.path || source.url || '').split('/').pop();
+            const title = deliveredTitle(source);
             const images = source.images.filter(image => !text.includes(image.path));
             return html`<li key=${source.path || source.url}>
                 ${href ? html`<a href=${href} target="_blank" rel=${source.url ? 'noopener noreferrer' : 'noopener'}>${title}</a>`
@@ -456,13 +472,21 @@ function Sources({ sources, text }) {
  *  tool call that went on in the background. */
 const JOB_LINE = /^JOB (DONE|FAILED|STOPPED) \S+ \((agent|tool) '([^']+)'\)/;
 
+/** How a job ended, and the sentence that says so.
+ *  @param {UserMessageData} msg
+ *  @param {(id: string) => string} name */
+function jobOutcome(msg, name) {
+    const [, outcome = 'DONE', kind = 'agent', id = ''] = JOB_LINE.exec(msg.text || '') || [];
+    const key = (kind === 'tool' ? 'chat.toolJob' : 'chat.job') + outcome[0] + outcome.slice(1).toLowerCase();
+    return { outcome, text: i18n(key, { agent: name(id) || id, tool: id }) };
+}
+
 /** @param {{ msg: UserMessageData, name: (id: string) => string }} props */
 function JobReport({ msg, name }) {
-    const [, outcome = 'DONE', kind = 'agent', id = ''] = JOB_LINE.exec(msg.text || '') || [];
+    const { outcome, text } = jobOutcome(msg, name);
     const icon = { DONE: 'bi-check2-circle', FAILED: 'bi-x-circle', STOPPED: 'bi-pause-circle' }[outcome];
-    const key = (kind === 'tool' ? 'chat.toolJob' : 'chat.job') + outcome[0] + outcome.slice(1).toLowerCase();
     return html`<div class="msg msg-notice msg-job"><i class=${'bi ' + icon}></i>
-        ${i18n(key, { agent: name(id) || id, tool: id })}<${Time} ts=${msg.ts} /></div>`;
+        ${text}<${Time} ts=${msg.ts} /></div>`;
 }
 
 /** A user's message as text, the skill it opens with as a label (and the
