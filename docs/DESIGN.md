@@ -132,10 +132,21 @@ database needed by the core, and changes to its own code that can be undone.
 Naming a size is no longer unusual, as the table above shows. The test of
 December 2026 that OpenClaw and other harnesses were not usable with a 4B model
 predates `openclaw/small`, the profile a 4B is meant to run under. Redone
-against that profile, the sentence no longer holds: OpenClaw completes the
-work. What the same test does show is where the size is won or lost: for the
-minimal agent it runs, OpenClaw sends three to five times MyAgent's prompt in
-total for the same work, and its failures on writing the right file come and go
-between runs on an identical task; OpenJarvis, with about MyAgent's own prompt,
-fails two cases for good.
+against that profile, the sentence no longer holds: OpenClaw completes most of
+the work. What the same test does show is where the size is won or lost, and
+that the model counts as much as the harness:
+
+- **OpenClaw** sends about four and a half times the prompt of MyAgent's
+  minimal agent for the same work. It fails to write one file right, the merge
+  of two CSV files, in nine series out of ten.
+- **OpenJarvis** spends a little less prompt than MyAgent. With the original
+  weights it still fails three cases in every series, one of them because its
+  agent truncates a long message.
+- **The model, not OpenJarvis:** two failures first put on OpenJarvis went away
+  with the original weights. They were an edit it reported but did not make,
+  and a missing file it searched for until its turns ran out.
+- **Master:** the agent an installation ships scores and spends about what
+  OpenClaw does on the same tasks. The minimal agent shows what the size
+  allows, not yet what the default agent delivers.
+
 Details and caveats: [the benchmark](BENCHMARK.md).

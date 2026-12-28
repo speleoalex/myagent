@@ -212,15 +212,22 @@ longer unusual: OpenClaw states a Qwen3.5 4B on 8 GiB, and Hermes Agent refuses
 a context below 64,000 tokens. What is still rare is putting the harnesses side
 by side on the same small model, with the runs published.
 
-**Measured on a 4B.** In 24 simple file tasks, repeated five times with the same
-model and the same sampling for all three, a minimal MyAgent agent passed 120 of
-120 turns, OpenClaw 111 and OpenJarvis 110. On the same tasks it spends about a
-fifth of OpenClaw's prompt in total. At MyAgent's own default penalty the agents
-an installation ships do worse: `Coder` passes 102 of 120 and `Master` 107, with
-prompts of about 2,400 and 8,500 tokens against 680, because these are file
-chores written for four tools and those two are built for other work. The model
-was an abliterated Qwen3.5-4B. This shows that a 4B can do this work; it is not
-a ranking. [Method and limits](docs/BENCHMARK.md).
+**Measured on a 4B.** The test is 28 simple file tasks, run in ten separate
+series with the same model and the same sampling for all three harnesses: five
+series on an abliterated Qwen3.5-4B, five on the original.
+
+- A minimal MyAgent agent passed 140 of 140 turns with both models.
+- OpenClaw passed 122 and 127, OpenJarvis 115 and 125: the abliterated model
+  held those two back.
+- The minimal agent spends about a fifth of OpenClaw's prompt; OpenJarvis
+  spends a little less than MyAgent.
+
+A perfect score mostly says that the tasks are easy for that agent. The agent
+an installation ships does not keep its lead yet. On the same tasks, at its own
+sampling, `Master` passed 73 of 84 turns with about 24,000 prompt tokens per
+task: about OpenClaw's score, with a little less prompt and half the time.
+Bringing it closer to the minimal agent is open work. This shows that a 4B can
+do this work; it is not a ranking. [Method and limits](docs/BENCHMARK.md).
 
 The comparison, project by project, with what MyAgent lacks:
 [docs/DESIGN.md](docs/DESIGN.md#next-to-similar-projects).

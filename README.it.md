@@ -215,16 +215,25 @@ dichiara un Qwen3.5 4B su 8 GiB, e Hermes Agent rifiuta un contesto sotto i
 64.000 token. Ciò che resta raro è mettere gli harness affiancati sullo stesso
 modello piccolo, con i dati pubblicati.
 
-**Misurato con un 4B.** In 24 semplici compiti su file, ripetuti cinque volte
-con lo stesso modello e lo stesso campionamento per tutti e tre, un agente
-MyAgent minimale ha superato 120 prove su 120, OpenClaw 111 e OpenJarvis 110.
-Sugli stessi compiti consuma circa un quinto del prompt di OpenClaw in totale.
-Alla penalità predefinita di MyAgent gli agenti installati fanno peggio: `Coder`
-supera 102 prove su 120 e `Master` 107, con prompt di circa 2.400 e 8.500 token
-contro 680, perché questi sono lavori sui file scritti per quattro strumenti e
-quei due sono costruiti per altro. Il modello era un Qwen3.5-4B abliterated. Il
-test mostra che un 4B può fare questo lavoro; non è una classifica.
-[Metodo e limiti](docs/BENCHMARK.md).
+**Misurato con un 4B.** Il test è fatto di 28 semplici compiti su file,
+eseguiti in dieci serie separate con lo stesso modello e lo stesso
+campionamento per tutti e tre gli harness: cinque serie su un Qwen3.5-4B
+abliterated, cinque sull'originale.
+
+- Un agente MyAgent minimale ha superato 140 prove su 140 con entrambi i
+  modelli.
+- OpenClaw ne ha superate 122 e 127, OpenJarvis 115 e 125: l'abliterated
+  frenava quei due.
+- L'agente minimale consuma circa un quinto del prompt di OpenClaw; OpenJarvis
+  un po' meno di MyAgent.
+
+Un punteggio pieno dice soprattutto che i compiti sono facili per quell'agente.
+L'agente che un'installazione porta con sé non tiene ancora quel vantaggio.
+Sugli stessi compiti, con il proprio campionamento, `Master` ha superato 73
+prove su 84 con circa 24.000 token di prompt per compito: più o meno il
+punteggio di OpenClaw, con un po' meno prompt e metà del tempo. Avvicinarlo
+all'agente minimale è lavoro ancora da fare. Il test mostra che un 4B può fare
+questo lavoro; non è una classifica. [Metodo e limiti](docs/BENCHMARK.md).
 
 Il confronto, progetto per progetto, con ciò che a MyAgent manca:
 [docs/DESIGN.md](docs/DESIGN.md#next-to-similar-projects).
