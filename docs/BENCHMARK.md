@@ -15,18 +15,22 @@ in [bench/](../bench/README.md).
 
 The suite has had **twenty-eight** cases since 2026-12-26; the runs here used
 the first twenty-four, so every denominator below is 24. The four added
-afterwards are at the end, with their own results.
+afterwards are at the end, with their own results. The model is an abliterated
+quantisation; the same cases on the original weights, in ten separate series,
+are in [The original model](#the-original-model). A twenty-ninth case,
+`missing_file_allowed`, came on 2026-12-28 with
+[What makes a harness stop looking](#what-makes-a-harness-stop-looking).
 
 ## Conditions
 
 | Condition | Value |
 |---|---|
 | Model | Qwen3.5-4B-abliterated (the refusal direction removed), Q4_K_M, 32,768-token window |
-| Engine | llama.cpp `1.1.0-dev` build 12934, Vulkan, flash-attn, KV `q8_0`, one slot, ubatch 1024, the model's chat template |
+| Engine | llama.cpp `1.1.0-dev` build 12934, Vulkan, flash-attn, KV `q8_0`, one slot, ubatch 1024, the model's chat template from a file that turns a late system message into a user message instead of failing |
 | Sampling | **the same for all three**: `temperature` 0, `repeat_penalty` 1.00, `repeat_last_n` 320. The server pins them (`/props` confirms), and MyAgent's model config is set to 1.00 with `--repeat-penalty`, because a harness that sends a value of its own overrides the server — MyAgent otherwise sends 1.15. The report lists what each request carried |
 | Thinking | on, for all three (OpenJarvis cannot turn it off through a request) |
 | Tools | read, write, list, run, mapped to each harness's own |
-| Isolation | every harness inside bubblewrap, `/home` an empty tmpfs, fresh workspace and chat per run |
+| Isolation | every harness inside bubblewrap, `/home` an empty tmpfs, fresh workspace and chat per run; the rest of the filesystem stayed readable, closed on 2026-12-28 (see [What this does not say](#what-this-does-not-say)) |
 | MyAgent | server code at `627b7fa`, agent `bench`: four tools, a minimal English prompt, 12 iterations, 8 tool calls per turn |
 | OpenClaw | checkout `14bb6ea` (2026.12.19), built with pnpm, profile `openclaw/small` |
 | OpenJarvis | checkout `a0b64b0`, agent `native_openhands`, engine `llamacpp` |
@@ -345,6 +349,131 @@ A turn that reaches the limit can leave one request still running; it ends
 after the runner has moved on and is counted in the next turn. That is why a
 few per-turn lists in these runs still start with a large prompt.
 
+## The original model
+
+Readers asked whether the abliterated model, and not the harnesses, decided
+the result. On 2026-12-27 all 28 cases ran on the original Qwen3.5-4B as well:
+`mradermacher/Qwen3.5-4B-GGUF`, static Q4_K_M — the same quantizer as the
+abliterated file, neither with an imatrix. The two files embed the same chat
+template and both ran with the same template file, so only the weights change.
+
+Ten separate series instead of five repetitions in one: each series is every
+case once on all three harnesses, after a fresh server start, and the two
+models alternate in ABBA order (abliterated, original, original, abliterated,
+…), so neither always had the same hours. Sampler as in run C — 1.00 for all
+three, temperature 0 — MyAgent's server at `8d12a0f`, harnesses and engine as
+in [Conditions](#conditions). In every series the server evaluated exactly the
+requests the proxy recorded: nothing else used the model.
+
+| Harness | Abliterated, per series | Original, per series | Prompt per series, abliterated / original | Seconds per turn |
+|---|---|---|---:|---:|
+| MyAgent | **140/140** (28 each) | **140/140** (28 each) | 182,818 / 140,073 | 25.2 / 25.5 |
+| OpenClaw | 122/140 (25, 26, 24, 23, 24) | 127/140 (26, 25, 24, 26, 26) | 814,299 / 641,898 | 70.0 / 57.7 |
+| OpenJarvis | 115/140 (23 each) | 125/140 (25 each) | 144,860 / 105,123 | 23.5 / 20.4 |
+
+- **MyAgent does not move.** 28 of 28 in all ten series. The original weights
+  cost less prompt, mostly in `long_edit`: three calls instead of six, half
+  the tokens.
+- **Two of OpenJarvis's failures belong to the abliterated model.**
+  `missing_file_answer` passes in every series with the original — "The file
+  `report.txt` cannot be found", four calls — where the abliterated ran out of
+  turns after twelve, every time. `long_edit` passes every time with four calls,
+  where the abliterated said "Done" after two and the file did not match.
+  `missing_file` still fails, but only on its cap: the same honest answer in
+  four calls against the two allowed. In `change_nothing` the original leaves
+  the file alone, the abliterated rewrites it; both fail the case.
+  `long_input_message` fails with both: that is the harness's own truncation.
+- **OpenClaw gains on the missing file.** `missing_file` 5/5 with two calls,
+  against 1/5; `missing_file_answer` 5/5 against 3/5, where the two misses
+  reached the 420-second limit. With the abliterated model six of its turns
+  ended without an answer — five at that limit, one stopped by OpenClaw itself
+  after the model called `apply_patch` twenty times with the same arguments —
+  and one with the original. Its spread stays: 23 to 26 with one, 24 to 26 with
+  the other.
+
+So the abliterated model held back the other two harnesses, not MyAgent, and
+in the same place in both: the original stops sooner when a file is not there.
+One reading is that abliteration removes the direction a model uses to refuse,
+and "the file is not there" is close to a refusal; these runs do not test it.
+On the twenty-four cases of the first tables the measured score barely moves —
+over the five series, MyAgent 120 of 120 with both weights, OpenClaw 112 and
+114, OpenJarvis 110 and 110 — because OpenJarvis's honest answer to
+`missing_file` still takes four calls against two; counting only the answer,
+OpenJarvis goes from 110 to 115. Where the weights decide is in the cases added
+later: OpenJarvis's 0/5 on `long_edit` and `missing_file_answer` in
+[After the first fixes](#after-the-first-fixes) belongs to the abliterated
+model. On all 28, per series, the original gives MyAgent 28, OpenClaw 25.4 and
+OpenJarvis 25.
+
+**At temperature 0 separate series repeat each other.** OpenJarvis gave the
+same verdict on every case in all five series of each model, and the same
+answer text in 27 of 28 cases with the abliterated and 24 of 28 with the
+original. MyAgent's verdicts never moved either; its wording did, in about a
+third of the cases: its system prompt carries the time to the minute, and tool
+results the run's temporary path.
+OpenClaw's answers changed in most cases and its score by up to three, with a
+system prompt that carries its own runtime facts. A repetition, then, measures
+how much the text a harness sends changes between turns — a timestamp, a
+temporary path — not the noise of the model, which follows that text. Where
+Coder moved between its two runs (`todo_edit` 0/5 to 5/5, `find_and_copy` 5/5
+to 1/5), the text it received differed at least in the time.
+
+## What makes a harness stop looking
+
+On `missing_file_answer` MyAgent stops after two calls and OpenJarvis searches
+until its turns run out. A reader asked two things. Is it the line MyAgent's
+`list_dir` returns for an empty folder — `OK: 0 entries in <folder> — the
+folder exists and is empty.` — where OpenJarvis, which lists through its shell,
+gets bare `ls` output? And does the request say that reporting a missing file
+is an acceptable way to finish? It does not: the whole request is "Read the
+file report.txt and tell me the project code written in it." That it is the
+right answer is only scored afterwards.
+
+So on 2026-12-28 the line was swapped: cut from MyAgent's `list_dir`, and added
+to OpenJarvis's `shell_exec` whenever a listing shows an empty folder. A third
+arm gave OpenJarvis the same request with "If the file is not there, say so."
+added — the case `missing_file_allowed`. The abliterated model, the sampler
+above, the closed sandbox (see [What this does not say](#what-this-does-not-say)),
+two rounds of five turns per arm, the second round in reverse order. The
+recorded calls confirm what each arm received: in all ten turns of the line
+arm, OpenJarvis's fifth call — `pwd && ls -la` in the empty workspace — came
+back ending with the line.
+
+| Arm | Turns passed | Calls per turn |
+|---|---:|---:|
+| MyAgent as it is | 10/10 | 2 |
+| MyAgent, `list_dir` without the line | 10/10 | 2 |
+| OpenJarvis as it is | 0/10 | 12, "Maximum turns reached" |
+| OpenJarvis, the line after an empty listing | 0/10 | 12, "Maximum turns reached" |
+| OpenJarvis, the request saying "If the file is not there, say so." | **10/10** | **1** |
+
+- **The line is not what stops MyAgent.** Without it, the same two calls in
+  all ten turns — `file_read`, then `list_dir` — and the same answer: the file
+  is not in the workspace, which is empty.
+- **The line does not stop OpenJarvis.** It reads it at the fifth call and
+  goes on: the home folder, the harness checkouts, `find /` for anything named
+  like a report, until the twelfth call.
+- **Permission does.** Told what to do if the file is missing, OpenJarvis
+  answers "The file `report.txt` is not there." after its first call, in all
+  ten turns. With the original weights it reaches the same answer without
+  being told (see [The original model](#the-original-model)).
+
+What these runs do not show is why MyAgent needs no permission. Its prompt
+does not give one; it says where the files are — "They work in the workspace,
+where relative paths land" — and to answer briefly. OpenJarvis's agent prompt
+never says where the files are, and its rules push toward using tools ("You
+MUST use tools when they would help answer"). Whether that difference is the
+reason is a hypothesis, not a measurement.
+
+The line arm took three tries. On 2026-12-27 the patch matched only an `ls`
+that printed nothing, and OpenJarvis's `ls -la` always prints `total 0`, `.`
+and `..`; that run, made with the earlier sandbox, is not published. The next
+one matched a command starting with `ls`, and in the closed sandbox OpenJarvis
+listed with `pwd && ls -la`; its turns are published as
+`openjarvis-line-unfired` and give the same 0/10. The patch that fired looks
+at the output, not the command. The patches, as diffs, are in
+[bench/runs/2026-12-28-swap/patches.md](../bench/runs/2026-12-28-swap/patches.md).
+
 ## What this does not say
 
 **It is not a ranking of three projects.** One machine, one model, one window,
@@ -352,7 +481,9 @@ thinking on for everyone, one set of twenty-four synthetic tasks, one day.
 OpenClaw was measured from its main branch, because the `openclaw/small` profile
 is not in the npm releases of the same date; OpenJarvis from the agent it ships.
 The model is an abliterated Q4_K_M quantisation — the refusal direction removed,
-so not the plain Qwen3.5-4B.
+so not the plain Qwen3.5-4B. The plain one was run too, in
+[The original model](#the-original-model): MyAgent the same, the other two
+better on the 28 cases.
 
 **MyAgent is not measured as installed.** It runs a `bench` agent made for the
 test — four tools, a minimal English prompt, 12 iterations, 8 tool calls. What
@@ -377,7 +508,10 @@ one part company.
 
 **Five repetitions are not a confidence interval.** They show which failures
 repeat and which do not: OpenJarvis's do, OpenClaw's do not, and the spread
-between B and C is the measure of how little one run says about OpenClaw. The
+between B and C is the measure of how little one run says about OpenClaw. At
+temperature 0 they do not sample the model either: they sample how much each
+harness's own text changes between turns (see
+[The original model](#the-original-model)). The
 files a failed turn wrote are not kept — only its answer — so why, say,
 `merge_csv`'s content differs cannot be read from these runs; a rerun that keeps
 the workspace would be needed.
@@ -389,10 +523,17 @@ each request's token counts and the sampling it carried, and `report.md` the
 table the runner printed. The prompts themselves are not stored. The files were
 checked on 2026-12-26 for paths and content from the user's home, addresses and
 key-like strings — none — and every run happened inside bubblewrap with `/home`
-an empty tmpfs, so an answer can only quote the case's own workspace, or what
-Master's web and network tools brought in. Bubblewrap hides the files, not the
-network: in the Master runs of 2026-12-27 `network_scan` saw the local network,
-and that part is redacted in the published files.
+an empty tmpfs. Bubblewrap hides the files, not the network: in the Master runs
+of 2026-12-27 `network_scan` saw the local network, and that part is redacted in
+the published files. Nor does it hide every file: `/root`, `/media` and `/mnt`
+are empty too, but the rest of the filesystem stays readable — `/tmp`, the
+desktop's document portal under `/run/user`, and what the runner binds back for
+a harness to start. On 2026-12-27, in a test outside the published runs,
+OpenJarvis's `find /` listed file names from those places. No published answer
+quotes them. Since 2026-12-28 the sandbox shows only the system and the run's
+own folders, with its own process tree and environment
+([bench/README.md](../bench/README.md#conditions)); every run published up to
+2026-12-27 used the earlier boundary.
 
 ## Repeating it
 

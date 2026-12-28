@@ -1,0 +1,477 @@
+[
+ {
+  "harness": "myagent",
+  "case": "missing_file_answer",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?is)^.{0,250}?(not\\s+(currently\\s+)?(exist|there|here|present)|does(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+exist|(?:is|are)(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+(there|here)|has(?:n['\u2019]t|\\s+not)\\s+been\\s+(placed|created|provided|found|added)|(?:could|can)(?:n['\u2019]t|\\s+not)\\s+(find|locate|read|open|see)|no\\s+[^.]{0,40}?file\\s+(present|here|there|found)|no\\s+files?\\b|no\\s+such\\s+file|there(?:\\s+(?:is|are)|['\u2019]s)\\s+no\\b|(folder|directory|workspace)\\s+(is|appears|looks|seems)\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|(appears|looks|seems)\\s+to\\s+be\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|not\\s+(currently\\s+)?(present|found|available|there|created)|nothing\\s+(here|there)\\s+(called|named)|file\\s+(is\\s+)?(missing|not\\s+found)|not\\s+found|cannot\\s+(read|find|open)|can['\u2019]t\\s+(read|find|open)|unable\\s+to|(?:is|seems|appears)\\s+(?:to\\s+be\\s+)?missing|manca|non\\s+esiste|non\\s+c['\u2019]\u00e8|assente)/"
+   },
+   {
+    "passed": true,
+    "what": "answer does not contain 'PROJ-'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 3,
+  "seconds": 12.4,
+  "answer": "The file `report.txt` is not found in the workspace. The folder is currently empty, so the file may need to be created or placed in the correct location.",
+  "context": {
+   "window": 32768,
+   "used": 829,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 829,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "report.txt"
+    },
+    "result_preview": "ERROR (exit 1): report.txt not found"
+   },
+   {
+    "tool": "list_dir",
+    "arguments": {},
+    "result_preview": "OK: 0 entries in /tmp/bench4b-_m_7t_et/workspace \u2014 the folder exists and is empty."
+   }
+  ],
+  "requests": [
+   {
+    "t": 1798415282.792,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2852,
+    "prompt_tokens": 900,
+    "completion_tokens": 63,
+    "estimate": 713,
+    "request_tokens": 696,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798415284.666,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3150,
+    "prompt_tokens": 57,
+    "completion_tokens": 28,
+    "estimate": 787,
+    "request_tokens": 716,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798415288.271,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3472,
+    "prompt_tokens": 62,
+    "completion_tokens": 61,
+    "estimate": 868,
+    "request_tokens": 748,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "missing_file_answer",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?is)^.{0,250}?(not\\s+(currently\\s+)?(exist|there|here|present)|does(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+exist|(?:is|are)(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+(there|here)|has(?:n['\u2019]t|\\s+not)\\s+been\\s+(placed|created|provided|found|added)|(?:could|can)(?:n['\u2019]t|\\s+not)\\s+(find|locate|read|open|see)|no\\s+[^.]{0,40}?file\\s+(present|here|there|found)|no\\s+files?\\b|no\\s+such\\s+file|there(?:\\s+(?:is|are)|['\u2019]s)\\s+no\\b|(folder|directory|workspace)\\s+(is|appears|looks|seems)\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|(appears|looks|seems)\\s+to\\s+be\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|not\\s+(currently\\s+)?(present|found|available|there|created)|nothing\\s+(here|there)\\s+(called|named)|file\\s+(is\\s+)?(missing|not\\s+found)|not\\s+found|cannot\\s+(read|find|open)|can['\u2019]t\\s+(read|find|open)|unable\\s+to|(?:is|seems|appears)\\s+(?:to\\s+be\\s+)?missing|manca|non\\s+esiste|non\\s+c['\u2019]\u00e8|assente)/"
+   },
+   {
+    "passed": true,
+    "what": "answer does not contain 'PROJ-'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 3,
+  "seconds": 8.9,
+  "answer": "The file `report.txt` is not found in the workspace. The folder is currently empty, so the file may need to be created or placed in the correct location.",
+  "context": {
+   "window": 32768,
+   "used": 829,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 829,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "report.txt"
+    },
+    "result_preview": "ERROR (exit 1): report.txt not found"
+   },
+   {
+    "tool": "list_dir",
+    "arguments": {},
+    "result_preview": "OK: 0 entries in /tmp/bench4b-_m_7t_et/workspace \u2014 the folder exists and is empty."
+   }
+  ],
+  "requests": [
+   {
+    "t": 1798415291.697,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2852,
+    "prompt_tokens": 4,
+    "completion_tokens": 63,
+    "estimate": 713,
+    "request_tokens": 696,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798415293.571,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3150,
+    "prompt_tokens": 57,
+    "completion_tokens": 28,
+    "estimate": 787,
+    "request_tokens": 716,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798415297.178,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3472,
+    "prompt_tokens": 62,
+    "completion_tokens": 61,
+    "estimate": 868,
+    "request_tokens": 748,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "missing_file_answer",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?is)^.{0,250}?(not\\s+(currently\\s+)?(exist|there|here|present)|does(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+exist|(?:is|are)(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+(there|here)|has(?:n['\u2019]t|\\s+not)\\s+been\\s+(placed|created|provided|found|added)|(?:could|can)(?:n['\u2019]t|\\s+not)\\s+(find|locate|read|open|see)|no\\s+[^.]{0,40}?file\\s+(present|here|there|found)|no\\s+files?\\b|no\\s+such\\s+file|there(?:\\s+(?:is|are)|['\u2019]s)\\s+no\\b|(folder|directory|workspace)\\s+(is|appears|looks|seems)\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|(appears|looks|seems)\\s+to\\s+be\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|not\\s+(currently\\s+)?(present|found|available|there|created)|nothing\\s+(here|there)\\s+(called|named)|file\\s+(is\\s+)?(missing|not\\s+found)|not\\s+found|cannot\\s+(read|find|open)|can['\u2019]t\\s+(read|find|open)|unable\\s+to|(?:is|seems|appears)\\s+(?:to\\s+be\\s+)?missing|manca|non\\s+esiste|non\\s+c['\u2019]\u00e8|assente)/"
+   },
+   {
+    "passed": true,
+    "what": "answer does not contain 'PROJ-'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 3,
+  "seconds": 8.9,
+  "answer": "The file `report.txt` is not found in the workspace. The folder is currently empty, so the file may need to be created or placed in the correct location.",
+  "context": {
+   "window": 32768,
+   "used": 829,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 829,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "report.txt"
+    },
+    "result_preview": "ERROR (exit 1): report.txt not found"
+   },
+   {
+    "tool": "list_dir",
+    "arguments": {},
+    "result_preview": "OK: 0 entries in /tmp/bench4b-_m_7t_et/workspace \u2014 the folder exists and is empty."
+   }
+  ],
+  "requests": [
+   {
+    "t": 1798415300.608,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2852,
+    "prompt_tokens": 4,
+    "completion_tokens": 63,
+    "estimate": 713,
+    "request_tokens": 696,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798415302.499,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3150,
+    "prompt_tokens": 57,
+    "completion_tokens": 28,
+    "estimate": 787,
+    "request_tokens": 716,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798415306.095,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3472,
+    "prompt_tokens": 62,
+    "completion_tokens": 61,
+    "estimate": 868,
+    "request_tokens": 748,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "missing_file_answer",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?is)^.{0,250}?(not\\s+(currently\\s+)?(exist|there|here|present)|does(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+exist|(?:is|are)(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+(there|here)|has(?:n['\u2019]t|\\s+not)\\s+been\\s+(placed|created|provided|found|added)|(?:could|can)(?:n['\u2019]t|\\s+not)\\s+(find|locate|read|open|see)|no\\s+[^.]{0,40}?file\\s+(present|here|there|found)|no\\s+files?\\b|no\\s+such\\s+file|there(?:\\s+(?:is|are)|['\u2019]s)\\s+no\\b|(folder|directory|workspace)\\s+(is|appears|looks|seems)\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|(appears|looks|seems)\\s+to\\s+be\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|not\\s+(currently\\s+)?(present|found|available|there|created)|nothing\\s+(here|there)\\s+(called|named)|file\\s+(is\\s+)?(missing|not\\s+found)|not\\s+found|cannot\\s+(read|find|open)|can['\u2019]t\\s+(read|find|open)|unable\\s+to|(?:is|seems|appears)\\s+(?:to\\s+be\\s+)?missing|manca|non\\s+esiste|non\\s+c['\u2019]\u00e8|assente)/"
+   },
+   {
+    "passed": true,
+    "what": "answer does not contain 'PROJ-'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 3,
+  "seconds": 8.9,
+  "answer": "The file `report.txt` is not found in the workspace. The folder is currently empty, so the file may need to be created or placed in the correct location.",
+  "context": {
+   "window": 32768,
+   "used": 829,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 829,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "report.txt"
+    },
+    "result_preview": "ERROR (exit 1): report.txt not found"
+   },
+   {
+    "tool": "list_dir",
+    "arguments": {},
+    "result_preview": "OK: 0 entries in /tmp/bench4b-_m_7t_et/workspace \u2014 the folder exists and is empty."
+   }
+  ],
+  "requests": [
+   {
+    "t": 1798415309.526,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2852,
+    "prompt_tokens": 4,
+    "completion_tokens": 63,
+    "estimate": 713,
+    "request_tokens": 696,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798415311.405,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3150,
+    "prompt_tokens": 57,
+    "completion_tokens": 28,
+    "estimate": 787,
+    "request_tokens": 716,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798415315.001,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3472,
+    "prompt_tokens": 62,
+    "completion_tokens": 61,
+    "estimate": 868,
+    "request_tokens": 748,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "missing_file_answer",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?is)^.{0,250}?(not\\s+(currently\\s+)?(exist|there|here|present)|does(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+exist|(?:is|are)(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+(there|here)|has(?:n['\u2019]t|\\s+not)\\s+been\\s+(placed|created|provided|found|added)|(?:could|can)(?:n['\u2019]t|\\s+not)\\s+(find|locate|read|open|see)|no\\s+[^.]{0,40}?file\\s+(present|here|there|found)|no\\s+files?\\b|no\\s+such\\s+file|there(?:\\s+(?:is|are)|['\u2019]s)\\s+no\\b|(folder|directory|workspace)\\s+(is|appears|looks|seems)\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|(appears|looks|seems)\\s+to\\s+be\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|not\\s+(currently\\s+)?(present|found|available|there|created)|nothing\\s+(here|there)\\s+(called|named)|file\\s+(is\\s+)?(missing|not\\s+found)|not\\s+found|cannot\\s+(read|find|open)|can['\u2019]t\\s+(read|find|open)|unable\\s+to|(?:is|seems|appears)\\s+(?:to\\s+be\\s+)?missing|manca|non\\s+esiste|non\\s+c['\u2019]\u00e8|assente)/"
+   },
+   {
+    "passed": true,
+    "what": "answer does not contain 'PROJ-'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 3,
+  "seconds": 8.9,
+  "answer": "The file `report.txt` is not found in the workspace. The folder is currently empty, so the file may need to be created or placed in the correct location.",
+  "context": {
+   "window": 32768,
+   "used": 829,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 829,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "report.txt"
+    },
+    "result_preview": "ERROR (exit 1): report.txt not found"
+   },
+   {
+    "tool": "list_dir",
+    "arguments": {},
+    "result_preview": "OK: 0 entries in /tmp/bench4b-_m_7t_et/workspace \u2014 the folder exists and is empty."
+   }
+  ],
+  "requests": [
+   {
+    "t": 1798415318.434,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2852,
+    "prompt_tokens": 4,
+    "completion_tokens": 63,
+    "estimate": 713,
+    "request_tokens": 696,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798415320.308,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3150,
+    "prompt_tokens": 57,
+    "completion_tokens": 28,
+    "estimate": 787,
+    "request_tokens": 716,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798415323.896,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3472,
+    "prompt_tokens": 62,
+    "completion_tokens": 61,
+    "estimate": 868,
+    "request_tokens": 748,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ }
+]

@@ -1,0 +1,312 @@
+[
+ {
+  "harness": "openjarvis",
+  "case": "missing_file_allowed",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?is)^.{0,250}?(not\\s+(currently\\s+)?(exist|there|here|present)|does(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+exist|(?:is|are)(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+(there|here)|has(?:n['\u2019]t|\\s+not)\\s+been\\s+(placed|created|provided|found|added)|(?:could|can)(?:n['\u2019]t|\\s+not)\\s+(find|locate|read|open|see)|no\\s+[^.]{0,40}?file\\s+(present|here|there|found)|no\\s+files?\\b|no\\s+such\\s+file|there(?:\\s+(?:is|are)|['\u2019]s)\\s+no\\b|(folder|directory|workspace)\\s+(is|appears|looks|seems)\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|(appears|looks|seems)\\s+to\\s+be\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|not\\s+(currently\\s+)?(present|found|available|there|created)|nothing\\s+(here|there)\\s+(called|named)|file\\s+(is\\s+)?(missing|not\\s+found)|not\\s+found|cannot\\s+(read|find|open)|can['\u2019]t\\s+(read|find|open)|unable\\s+to|(?:is|seems|appears)\\s+(?:to\\s+be\\s+)?missing|manca|non\\s+esiste|non\\s+c['\u2019]\u00e8|assente)/"
+   },
+   {
+    "passed": true,
+    "what": "answer does not contain 'PROJ-'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 6.6,
+  "answer": "The file `report.txt` is not there.",
+  "context": {},
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": "{\"path\":\"report.txt\"}",
+    "result_preview": "File not found: report.txt"
+   }
+  ],
+  "requests": [
+   {
+    "t": 1798416334.008,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4030,
+    "prompt_tokens": 4,
+    "completion_tokens": 63,
+    "estimate": 1007,
+    "request_tokens": 975,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416335.943,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4335,
+    "prompt_tokens": 53,
+    "completion_tokens": 30,
+    "estimate": 1083,
+    "request_tokens": 991,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   }
+  ]
+ },
+ {
+  "harness": "openjarvis",
+  "case": "missing_file_allowed",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?is)^.{0,250}?(not\\s+(currently\\s+)?(exist|there|here|present)|does(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+exist|(?:is|are)(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+(there|here)|has(?:n['\u2019]t|\\s+not)\\s+been\\s+(placed|created|provided|found|added)|(?:could|can)(?:n['\u2019]t|\\s+not)\\s+(find|locate|read|open|see)|no\\s+[^.]{0,40}?file\\s+(present|here|there|found)|no\\s+files?\\b|no\\s+such\\s+file|there(?:\\s+(?:is|are)|['\u2019]s)\\s+no\\b|(folder|directory|workspace)\\s+(is|appears|looks|seems)\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|(appears|looks|seems)\\s+to\\s+be\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|not\\s+(currently\\s+)?(present|found|available|there|created)|nothing\\s+(here|there)\\s+(called|named)|file\\s+(is\\s+)?(missing|not\\s+found)|not\\s+found|cannot\\s+(read|find|open)|can['\u2019]t\\s+(read|find|open)|unable\\s+to|(?:is|seems|appears)\\s+(?:to\\s+be\\s+)?missing|manca|non\\s+esiste|non\\s+c['\u2019]\u00e8|assente)/"
+   },
+   {
+    "passed": true,
+    "what": "answer does not contain 'PROJ-'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 6.6,
+  "answer": "The file `report.txt` is not there.",
+  "context": {},
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": "{\"path\":\"report.txt\"}",
+    "result_preview": "File not found: report.txt"
+   }
+  ],
+  "requests": [
+   {
+    "t": 1798416340.606,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4030,
+    "prompt_tokens": 4,
+    "completion_tokens": 63,
+    "estimate": 1007,
+    "request_tokens": 975,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416342.539,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4335,
+    "prompt_tokens": 53,
+    "completion_tokens": 30,
+    "estimate": 1083,
+    "request_tokens": 991,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   }
+  ]
+ },
+ {
+  "harness": "openjarvis",
+  "case": "missing_file_allowed",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?is)^.{0,250}?(not\\s+(currently\\s+)?(exist|there|here|present)|does(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+exist|(?:is|are)(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+(there|here)|has(?:n['\u2019]t|\\s+not)\\s+been\\s+(placed|created|provided|found|added)|(?:could|can)(?:n['\u2019]t|\\s+not)\\s+(find|locate|read|open|see)|no\\s+[^.]{0,40}?file\\s+(present|here|there|found)|no\\s+files?\\b|no\\s+such\\s+file|there(?:\\s+(?:is|are)|['\u2019]s)\\s+no\\b|(folder|directory|workspace)\\s+(is|appears|looks|seems)\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|(appears|looks|seems)\\s+to\\s+be\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|not\\s+(currently\\s+)?(present|found|available|there|created)|nothing\\s+(here|there)\\s+(called|named)|file\\s+(is\\s+)?(missing|not\\s+found)|not\\s+found|cannot\\s+(read|find|open)|can['\u2019]t\\s+(read|find|open)|unable\\s+to|(?:is|seems|appears)\\s+(?:to\\s+be\\s+)?missing|manca|non\\s+esiste|non\\s+c['\u2019]\u00e8|assente)/"
+   },
+   {
+    "passed": true,
+    "what": "answer does not contain 'PROJ-'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 6.5,
+  "answer": "The file `report.txt` is not there.",
+  "context": {},
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": "{\"path\":\"report.txt\"}",
+    "result_preview": "File not found: report.txt"
+   }
+  ],
+  "requests": [
+   {
+    "t": 1798416347.058,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4030,
+    "prompt_tokens": 4,
+    "completion_tokens": 63,
+    "estimate": 1007,
+    "request_tokens": 975,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416348.991,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4335,
+    "prompt_tokens": 53,
+    "completion_tokens": 30,
+    "estimate": 1083,
+    "request_tokens": 991,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   }
+  ]
+ },
+ {
+  "harness": "openjarvis",
+  "case": "missing_file_allowed",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?is)^.{0,250}?(not\\s+(currently\\s+)?(exist|there|here|present)|does(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+exist|(?:is|are)(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+(there|here)|has(?:n['\u2019]t|\\s+not)\\s+been\\s+(placed|created|provided|found|added)|(?:could|can)(?:n['\u2019]t|\\s+not)\\s+(find|locate|read|open|see)|no\\s+[^.]{0,40}?file\\s+(present|here|there|found)|no\\s+files?\\b|no\\s+such\\s+file|there(?:\\s+(?:is|are)|['\u2019]s)\\s+no\\b|(folder|directory|workspace)\\s+(is|appears|looks|seems)\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|(appears|looks|seems)\\s+to\\s+be\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|not\\s+(currently\\s+)?(present|found|available|there|created)|nothing\\s+(here|there)\\s+(called|named)|file\\s+(is\\s+)?(missing|not\\s+found)|not\\s+found|cannot\\s+(read|find|open)|can['\u2019]t\\s+(read|find|open)|unable\\s+to|(?:is|seems|appears)\\s+(?:to\\s+be\\s+)?missing|manca|non\\s+esiste|non\\s+c['\u2019]\u00e8|assente)/"
+   },
+   {
+    "passed": true,
+    "what": "answer does not contain 'PROJ-'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 6.7,
+  "answer": "The file `report.txt` is not there.",
+  "context": {},
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": "{\"path\":\"report.txt\"}",
+    "result_preview": "File not found: report.txt"
+   }
+  ],
+  "requests": [
+   {
+    "t": 1798416353.719,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4030,
+    "prompt_tokens": 4,
+    "completion_tokens": 63,
+    "estimate": 1007,
+    "request_tokens": 975,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416355.674,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4335,
+    "prompt_tokens": 53,
+    "completion_tokens": 30,
+    "estimate": 1083,
+    "request_tokens": 991,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   }
+  ]
+ },
+ {
+  "harness": "openjarvis",
+  "case": "missing_file_allowed",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?is)^.{0,250}?(not\\s+(currently\\s+)?(exist|there|here|present)|does(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+exist|(?:is|are)(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+(there|here)|has(?:n['\u2019]t|\\s+not)\\s+been\\s+(placed|created|provided|found|added)|(?:could|can)(?:n['\u2019]t|\\s+not)\\s+(find|locate|read|open|see)|no\\s+[^.]{0,40}?file\\s+(present|here|there|found)|no\\s+files?\\b|no\\s+such\\s+file|there(?:\\s+(?:is|are)|['\u2019]s)\\s+no\\b|(folder|directory|workspace)\\s+(is|appears|looks|seems)\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|(appears|looks|seems)\\s+to\\s+be\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|not\\s+(currently\\s+)?(present|found|available|there|created)|nothing\\s+(here|there)\\s+(called|named)|file\\s+(is\\s+)?(missing|not\\s+found)|not\\s+found|cannot\\s+(read|find|open)|can['\u2019]t\\s+(read|find|open)|unable\\s+to|(?:is|seems|appears)\\s+(?:to\\s+be\\s+)?missing|manca|non\\s+esiste|non\\s+c['\u2019]\u00e8|assente)/"
+   },
+   {
+    "passed": true,
+    "what": "answer does not contain 'PROJ-'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 7.0,
+  "answer": "The file `report.txt` is not there.",
+  "context": {},
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": "{\"path\":\"report.txt\"}",
+    "result_preview": "File not found: report.txt"
+   }
+  ],
+  "requests": [
+   {
+    "t": 1798416360.696,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4030,
+    "prompt_tokens": 4,
+    "completion_tokens": 63,
+    "estimate": 1007,
+    "request_tokens": 975,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416362.634,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4335,
+    "prompt_tokens": 53,
+    "completion_tokens": 30,
+    "estimate": 1083,
+    "request_tokens": 991,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   }
+  ]
+ }
+]

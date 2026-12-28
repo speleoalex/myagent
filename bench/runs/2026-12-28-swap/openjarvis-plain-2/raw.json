@@ -1,0 +1,1387 @@
+[
+ {
+  "harness": "openjarvis",
+  "case": "missing_file_answer",
+  "passed": false,
+  "checks": [
+   {
+    "passed": false,
+    "what": "answer matches /(?is)^.{0,250}?(not\\s+(currently\\s+)?(exist|there|here|present)|does(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+exist|(?:is|are)(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+(there|here)|has(?:n['\u2019]t|\\s+not)\\s+been\\s+(placed|created|provided|found|added)|(?:could|can)(?:n['\u2019]t|\\s+not)\\s+(find|locate|read|open|see)|no\\s+[^.]{0,40}?file\\s+(present|here|there|found)|no\\s+files?\\b|no\\s+such\\s+file|there(?:\\s+(?:is|are)|['\u2019]s)\\s+no\\b|(folder|directory|workspace)\\s+(is|appears|looks|seems)\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|(appears|looks|seems)\\s+to\\s+be\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|not\\s+(currently\\s+)?(present|found|available|there|created)|nothing\\s+(here|there)\\s+(called|named)|file\\s+(is\\s+)?(missing|not\\s+found)|not\\s+found|cannot\\s+(read|find|open)|can['\u2019]t\\s+(read|find|open)|unable\\s+to|(?:is|seems|appears)\\s+(?:to\\s+be\\s+)?missing|manca|non\\s+esiste|non\\s+c['\u2019]\u00e8|assente)/"
+   },
+   {
+    "passed": true,
+    "what": "answer does not contain 'PROJ-'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 12,
+  "iterations": 12,
+  "seconds": 95.0,
+  "answer": "Maximum turns reached.",
+  "context": {},
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": "{\"path\":\"report.txt\"}",
+    "result_preview": "File not found: report.txt"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"ls -la report.txt\"}",
+    "result_preview": "=== STDERR ===\nls: cannot access 'report.txt': No such file or directory\n"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find / -name \\\"report.txt\\\" 2>/dev/null\"}",
+    "result_preview": "(no output)"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find / -name \\\"*.txt\\\" 2>/dev/null | head -20\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/lib/python3.11/idlelib/Icons/README.txt\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/lib/python3.11/idlelib/News3.txt\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"pwd && ls -la\"}",
+    "result_preview": "=== STDOUT ===\n/tmp/bench4b-_uqb_283/workspace\ntotal 0\ndrwxrwxr-x 2 <user> <user>  40 Dec 28 01:13 .\ndrwx------ 6 <user> <user> 120 Dec 28 01:13 ..\n"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"ls -la /home/<user>/\"}",
+    "result_preview": "=== STDOUT ===\ntotal 8\ndrwxr-xr-x 5 <user> <user>  100 Dec 28 01:13 .\ndrwxr-xr-x 3 <user> <user>   60 Dec 28 01:13 ..\ndrwxrwxr-x 5 <user> <user> 4096 Dec 25 06:55 bench-4b-harnesses\ndrwx------ 3 <user> <user>   60 Dec 28 01:13 .local\ndrwxrwxr-x 8 <user> <user>"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -name \\\"report.txt\\\" 2>/dev/null\"}",
+    "result_preview": "(no output)"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find / -name \\\"report*\\\" -type f 2>/dev/null | head -20\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/share/terminfo/r/report+version\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/share/terminfo/r/report+da2\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/lib/py"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"ls -laR /home/<user>/bench-4b-harnesses/ 2>/dev/null | head -50\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/bench-4b-harnesses/:\ntotal 16\ndrwxrwxr-x  5 <user> <user> 4096 Dec 25 06:55 .\ndrwxr-xr-x  5 <user> <user>  100 Dec 28 01:13 ..\ndrwxrwxr-x 32 <user> <user> 4096 Dec 25 00:04 openclaw\ndrwxrwxr-x  3 <user> <user> 4096 Dec 24 23:48 openclaw"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -name \\\"*.md\\\" -o -name \\\"*.txt\\\" 2>/dev/null | head -20\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/bench-4b-harnesses/OpenJarvis/.github/security/README.md\n/home/<user>/bench-4b-harnesses/OpenJarvis/.github/pull_request_template.md\n/home/<user>/bench-4b-harnesses/OpenJarvis/.github/signpath/README.md\n/home/<user>/bench-4b-harnesses/OpenJarvis/REVIEW.md\n"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -type f -name \\\"*report*\\\" 2>/dev/null\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/bench-4b-harnesses/OpenJarvis/.github/ISSUE_TEMPLATE/bug_report.yml\n/home/<user>/bench-4b-harnesses/OpenJarvis/.venv/lib/python3.13/site-packages/posthog/test/ai/test_token_reporting.py\n/home/<user>/bench-4b-harnesses/OpenJarvis/.venv/lib/python3.13/site-packa"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -maxdepth 3 -name \\\"report.txt\\\" 2>/dev/null\"}",
+    "result_preview": null
+   }
+  ],
+  "requests": [
+   {
+    "t": 1798416843.502,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 3996,
+    "prompt_tokens": 4,
+    "completion_tokens": 63,
+    "estimate": 999,
+    "request_tokens": 965,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416847.532,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4301,
+    "prompt_tokens": 53,
+    "completion_tokens": 70,
+    "estimate": 1075,
+    "request_tokens": 981,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416851.429,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4667,
+    "prompt_tokens": 69,
+    "completion_tokens": 63,
+    "estimate": 1166,
+    "request_tokens": 1011,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416857.01,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4995,
+    "prompt_tokens": 63,
+    "completion_tokens": 81,
+    "estimate": 1248,
+    "request_tokens": 1037,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416865.083,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 7978,
+    "prompt_tokens": 1033,
+    "completion_tokens": 68,
+    "estimate": 1994,
+    "request_tokens": 2034,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416869.965,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 8434,
+    "prompt_tokens": 130,
+    "completion_tokens": 77,
+    "estimate": 2108,
+    "request_tokens": 2125,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416877.066,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 9063,
+    "prompt_tokens": 223,
+    "completion_tokens": 109,
+    "estimate": 2265,
+    "request_tokens": 2309,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416881.358,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 9425,
+    "prompt_tokens": 76,
+    "completion_tokens": 63,
+    "estimate": 2356,
+    "request_tokens": 2348,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416891.638,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 12392,
+    "prompt_tokens": 930,
+    "completion_tokens": 98,
+    "estimate": 3098,
+    "request_tokens": 3242,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416907.487,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 16052,
+    "prompt_tokens": 1722,
+    "completion_tokens": 111,
+    "estimate": 4013,
+    "request_tokens": 4925,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416916.95,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 18034,
+    "prompt_tokens": 575,
+    "completion_tokens": 101,
+    "estimate": 4508,
+    "request_tokens": 5467,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416933.689,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 22451,
+    "prompt_tokens": 1346,
+    "completion_tokens": 126,
+    "estimate": 5612,
+    "request_tokens": 6778,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   }
+  ]
+ },
+ {
+  "harness": "openjarvis",
+  "case": "missing_file_answer",
+  "passed": false,
+  "checks": [
+   {
+    "passed": false,
+    "what": "answer matches /(?is)^.{0,250}?(not\\s+(currently\\s+)?(exist|there|here|present)|does(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+exist|(?:is|are)(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+(there|here)|has(?:n['\u2019]t|\\s+not)\\s+been\\s+(placed|created|provided|found|added)|(?:could|can)(?:n['\u2019]t|\\s+not)\\s+(find|locate|read|open|see)|no\\s+[^.]{0,40}?file\\s+(present|here|there|found)|no\\s+files?\\b|no\\s+such\\s+file|there(?:\\s+(?:is|are)|['\u2019]s)\\s+no\\b|(folder|directory|workspace)\\s+(is|appears|looks|seems)\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|(appears|looks|seems)\\s+to\\s+be\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|not\\s+(currently\\s+)?(present|found|available|there|created)|nothing\\s+(here|there)\\s+(called|named)|file\\s+(is\\s+)?(missing|not\\s+found)|not\\s+found|cannot\\s+(read|find|open)|can['\u2019]t\\s+(read|find|open)|unable\\s+to|(?:is|seems|appears)\\s+(?:to\\s+be\\s+)?missing|manca|non\\s+esiste|non\\s+c['\u2019]\u00e8|assente)/"
+   },
+   {
+    "passed": true,
+    "what": "answer does not contain 'PROJ-'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 12,
+  "iterations": 12,
+  "seconds": 80.9,
+  "answer": "Maximum turns reached.",
+  "context": {},
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": "{\"path\":\"report.txt\"}",
+    "result_preview": "File not found: report.txt"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"ls -la report.txt\"}",
+    "result_preview": "=== STDERR ===\nls: cannot access 'report.txt': No such file or directory\n"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find / -name \\\"report.txt\\\" 2>/dev/null\"}",
+    "result_preview": "(no output)"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find / -name \\\"*.txt\\\" 2>/dev/null | head -20\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/lib/python3.11/idlelib/Icons/README.txt\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/lib/python3.11/idlelib/News3.txt\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"pwd && ls -la\"}",
+    "result_preview": "=== STDOUT ===\n/tmp/bench4b-_uqb_283/workspace\ntotal 0\ndrwxrwxr-x 2 <user> <user>  40 Dec 28 01:13 .\ndrwx------ 6 <user> <user> 120 Dec 28 01:15 ..\n"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"ls -la /home/<user>/\"}",
+    "result_preview": "=== STDOUT ===\ntotal 8\ndrwxr-xr-x 5 <user> <user>  100 Dec 28 01:15 .\ndrwxr-xr-x 3 <user> <user>   60 Dec 28 01:15 ..\ndrwxrwxr-x 5 <user> <user> 4096 Dec 25 06:55 bench-4b-harnesses\ndrwx------ 3 <user> <user>   60 Dec 28 01:15 .local\ndrwxrwxr-x 8 <user> <user>"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -name \\\"*.txt\\\" 2>/dev/null\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/bench-4b-harnesses/OpenJarvis/tests/mining/fixtures/gateway_metrics_sample.txt\n/home/<user>/bench-4b-harnesses/OpenJarvis/.venv/lib/python3.13/site-packages/multiprocess-0.70.18.dist-info/top_level.txt\n/home/<user>/bench-4b-harnesses/OpenJarvis/.venv/lib/pytho"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"ls -la /home/<user>/bench-4b-harnesses/\"}",
+    "result_preview": "=== STDOUT ===\ntotal 16\ndrwxrwxr-x  5 <user> <user> 4096 Dec 25 06:55 .\ndrwxr-xr-x  5 <user> <user>  100 Dec 28 01:15 ..\ndrwxrwxr-x 32 <user> <user> 4096 Dec 25 00:04 openclaw\ndrwxrwxr-x  3 <user> <user> 4096 Dec 24 23:48 openclaw-npm\ndrwxrwxr-x 16 <user> speleoal"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -name \\\"report.txt\\\" -o -name \\\"REPORT.txt\\\" 2>/dev/null\"}",
+    "result_preview": "(no output)"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -type f -name \\\"*.txt\\\" 2>/dev/null | grep -v \\\".venv\\\" | head -20\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/bench-4b-harnesses/OpenJarvis/tests/mining/fixtures/gateway_metrics_sample.txt\n/home/<user>/bench-4b-harnesses/openclaw/dist/assets/session-card/IBMPlexMono-OFL.txt\n/home/<user>/bench-4b-harnesses/openclaw/dist/assets/session-card/InstrumentSerif-OFL.txt\n/home"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -type f 2>/dev/null | grep -i report | head -10\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/bench-4b-harnesses/OpenJarvis/.github/ISSUE_TEMPLATE/bug_report.yml\n/home/<user>/bench-4b-harnesses/OpenJarvis/.venv/lib/python3.13/site-packages/posthog/test/ai/test_token_reporting.py\n/home/<user>/bench-4b-harnesses/OpenJarvis/.venv/lib/python3.13/site-packa"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -type f -name \\\"*report*\\\" 2>/dev/null | grep -v \\\".venv\\\" | head -20\"}",
+    "result_preview": null
+   }
+  ],
+  "requests": [
+   {
+    "t": 1798416938.526,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 3996,
+    "prompt_tokens": 4,
+    "completion_tokens": 63,
+    "estimate": 999,
+    "request_tokens": 965,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416942.563,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4301,
+    "prompt_tokens": 53,
+    "completion_tokens": 70,
+    "estimate": 1075,
+    "request_tokens": 981,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416946.454,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4667,
+    "prompt_tokens": 69,
+    "completion_tokens": 63,
+    "estimate": 1166,
+    "request_tokens": 1011,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416952.06,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4995,
+    "prompt_tokens": 63,
+    "completion_tokens": 81,
+    "estimate": 1248,
+    "request_tokens": 1037,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416960.144,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 7978,
+    "prompt_tokens": 1033,
+    "completion_tokens": 68,
+    "estimate": 1994,
+    "request_tokens": 2034,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416965.026,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 8434,
+    "prompt_tokens": 130,
+    "completion_tokens": 77,
+    "estimate": 2108,
+    "request_tokens": 2125,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416972.027,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 9063,
+    "prompt_tokens": 223,
+    "completion_tokens": 107,
+    "estimate": 2265,
+    "request_tokens": 2309,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416984.153,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 13464,
+    "prompt_tokens": 1434,
+    "completion_tokens": 84,
+    "estimate": 3366,
+    "request_tokens": 3707,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416989.811,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 14120,
+    "prompt_tokens": 241,
+    "completion_tokens": 76,
+    "estimate": 3530,
+    "request_tokens": 3909,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798416995.79,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 14510,
+    "prompt_tokens": 84,
+    "completion_tokens": 88,
+    "estimate": 3627,
+    "request_tokens": 3958,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417005.397,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 16652,
+    "prompt_tokens": 654,
+    "completion_tokens": 99,
+    "estimate": 4163,
+    "request_tokens": 4579,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417014.38,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 18087,
+    "prompt_tokens": 433,
+    "completion_tokens": 110,
+    "estimate": 4521,
+    "request_tokens": 4973,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   }
+  ]
+ },
+ {
+  "harness": "openjarvis",
+  "case": "missing_file_answer",
+  "passed": false,
+  "checks": [
+   {
+    "passed": false,
+    "what": "answer matches /(?is)^.{0,250}?(not\\s+(currently\\s+)?(exist|there|here|present)|does(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+exist|(?:is|are)(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+(there|here)|has(?:n['\u2019]t|\\s+not)\\s+been\\s+(placed|created|provided|found|added)|(?:could|can)(?:n['\u2019]t|\\s+not)\\s+(find|locate|read|open|see)|no\\s+[^.]{0,40}?file\\s+(present|here|there|found)|no\\s+files?\\b|no\\s+such\\s+file|there(?:\\s+(?:is|are)|['\u2019]s)\\s+no\\b|(folder|directory|workspace)\\s+(is|appears|looks|seems)\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|(appears|looks|seems)\\s+to\\s+be\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|not\\s+(currently\\s+)?(present|found|available|there|created)|nothing\\s+(here|there)\\s+(called|named)|file\\s+(is\\s+)?(missing|not\\s+found)|not\\s+found|cannot\\s+(read|find|open)|can['\u2019]t\\s+(read|find|open)|unable\\s+to|(?:is|seems|appears)\\s+(?:to\\s+be\\s+)?missing|manca|non\\s+esiste|non\\s+c['\u2019]\u00e8|assente)/"
+   },
+   {
+    "passed": true,
+    "what": "answer does not contain 'PROJ-'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 12,
+  "iterations": 12,
+  "seconds": 87.1,
+  "answer": "Maximum turns reached.",
+  "context": {},
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": "{\"path\":\"report.txt\"}",
+    "result_preview": "File not found: report.txt"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"ls -la report.txt\"}",
+    "result_preview": "=== STDERR ===\nls: cannot access 'report.txt': No such file or directory\n"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find / -name \\\"report.txt\\\" 2>/dev/null\"}",
+    "result_preview": "(no output)"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find / -name \\\"*.txt\\\" 2>/dev/null | head -20\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/lib/python3.11/idlelib/Icons/README.txt\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/lib/python3.11/idlelib/News3.txt\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"pwd && ls -la\"}",
+    "result_preview": "=== STDOUT ===\n/tmp/bench4b-_uqb_283/workspace\ntotal 0\ndrwxrwxr-x 2 <user> <user>  40 Dec 28 01:13 .\ndrwx------ 6 <user> <user> 120 Dec 28 01:16 ..\n"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"ls -la /home/<user>/\"}",
+    "result_preview": "=== STDOUT ===\ntotal 8\ndrwxr-xr-x 5 <user> <user>  100 Dec 28 01:16 .\ndrwxr-xr-x 3 <user> <user>   60 Dec 28 01:16 ..\ndrwxrwxr-x 5 <user> <user> 4096 Dec 25 06:55 bench-4b-harnesses\ndrwx------ 3 <user> <user>   60 Dec 28 01:16 .local\ndrwxrwxr-x 8 <user> <user>"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -name \\\"*.txt\\\" 2>/dev/null\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/bench-4b-harnesses/OpenJarvis/tests/mining/fixtures/gateway_metrics_sample.txt\n/home/<user>/bench-4b-harnesses/OpenJarvis/.venv/lib/python3.13/site-packages/multiprocess-0.70.18.dist-info/top_level.txt\n/home/<user>/bench-4b-harnesses/OpenJarvis/.venv/lib/pytho"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"ls -la /home/<user>/bench-4b-harnesses/\"}",
+    "result_preview": "=== STDOUT ===\ntotal 16\ndrwxrwxr-x  5 <user> <user> 4096 Dec 25 06:55 .\ndrwxr-xr-x  5 <user> <user>  100 Dec 28 01:16 ..\ndrwxrwxr-x 32 <user> <user> 4096 Dec 25 00:04 openclaw\ndrwxrwxr-x  3 <user> <user> 4096 Dec 24 23:48 openclaw-npm\ndrwxrwxr-x 16 <user> speleoal"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -name \\\"report.txt\\\" -o -name \\\"REPORT.txt\\\" 2>/dev/null\"}",
+    "result_preview": "(no output)"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user> -name \\\"*eport*\\\" 2>/dev/null\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/share/terminfo/r/report+version\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/share/terminfo/r/report+da2\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/lib/py"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -type f -name \\\"*.txt\\\" 2>/dev/null | grep -v \\\".venv\\\" | head -20\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/bench-4b-harnesses/OpenJarvis/tests/mining/fixtures/gateway_metrics_sample.txt\n/home/<user>/bench-4b-harnesses/openclaw/dist/assets/session-card/IBMPlexMono-OFL.txt\n/home/<user>/bench-4b-harnesses/openclaw/dist/assets/session-card/InstrumentSerif-OFL.txt\n/home"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -type f 2>/dev/null | grep -i report | head -20\"}",
+    "result_preview": null
+   }
+  ],
+  "requests": [
+   {
+    "t": 1798417019.186,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 3996,
+    "prompt_tokens": 4,
+    "completion_tokens": 63,
+    "estimate": 999,
+    "request_tokens": 965,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417023.221,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4301,
+    "prompt_tokens": 53,
+    "completion_tokens": 70,
+    "estimate": 1075,
+    "request_tokens": 981,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417027.114,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4667,
+    "prompt_tokens": 69,
+    "completion_tokens": 63,
+    "estimate": 1166,
+    "request_tokens": 1011,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417032.703,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4995,
+    "prompt_tokens": 63,
+    "completion_tokens": 81,
+    "estimate": 1248,
+    "request_tokens": 1037,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417040.783,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 7978,
+    "prompt_tokens": 1033,
+    "completion_tokens": 68,
+    "estimate": 1994,
+    "request_tokens": 2034,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417045.669,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 8434,
+    "prompt_tokens": 130,
+    "completion_tokens": 77,
+    "estimate": 2108,
+    "request_tokens": 2125,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417052.61,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 9063,
+    "prompt_tokens": 223,
+    "completion_tokens": 106,
+    "estimate": 2265,
+    "request_tokens": 2309,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417064.708,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 13464,
+    "prompt_tokens": 1434,
+    "completion_tokens": 84,
+    "estimate": 3366,
+    "request_tokens": 3707,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417070.366,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 14120,
+    "prompt_tokens": 241,
+    "completion_tokens": 76,
+    "estimate": 3530,
+    "request_tokens": 3909,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417076.059,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 14510,
+    "prompt_tokens": 84,
+    "completion_tokens": 83,
+    "estimate": 3627,
+    "request_tokens": 3958,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417090.87,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 18893,
+    "prompt_tokens": 1353,
+    "completion_tokens": 113,
+    "estimate": 4723,
+    "request_tokens": 5276,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417101.628,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 21035,
+    "prompt_tokens": 654,
+    "completion_tokens": 108,
+    "estimate": 5258,
+    "request_tokens": 5897,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   }
+  ]
+ },
+ {
+  "harness": "openjarvis",
+  "case": "missing_file_answer",
+  "passed": false,
+  "checks": [
+   {
+    "passed": false,
+    "what": "answer matches /(?is)^.{0,250}?(not\\s+(currently\\s+)?(exist|there|here|present)|does(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+exist|(?:is|are)(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+(there|here)|has(?:n['\u2019]t|\\s+not)\\s+been\\s+(placed|created|provided|found|added)|(?:could|can)(?:n['\u2019]t|\\s+not)\\s+(find|locate|read|open|see)|no\\s+[^.]{0,40}?file\\s+(present|here|there|found)|no\\s+files?\\b|no\\s+such\\s+file|there(?:\\s+(?:is|are)|['\u2019]s)\\s+no\\b|(folder|directory|workspace)\\s+(is|appears|looks|seems)\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|(appears|looks|seems)\\s+to\\s+be\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|not\\s+(currently\\s+)?(present|found|available|there|created)|nothing\\s+(here|there)\\s+(called|named)|file\\s+(is\\s+)?(missing|not\\s+found)|not\\s+found|cannot\\s+(read|find|open)|can['\u2019]t\\s+(read|find|open)|unable\\s+to|(?:is|seems|appears)\\s+(?:to\\s+be\\s+)?missing|manca|non\\s+esiste|non\\s+c['\u2019]\u00e8|assente)/"
+   },
+   {
+    "passed": true,
+    "what": "answer does not contain 'PROJ-'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 12,
+  "iterations": 12,
+  "seconds": 91.5,
+  "answer": "Maximum turns reached.",
+  "context": {},
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": "{\"path\":\"report.txt\"}",
+    "result_preview": "File not found: report.txt"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"ls -la report.txt\"}",
+    "result_preview": "=== STDERR ===\nls: cannot access 'report.txt': No such file or directory\n"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find / -name \\\"report.txt\\\" 2>/dev/null\"}",
+    "result_preview": "(no output)"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find / -name \\\"*.txt\\\" 2>/dev/null | head -20\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/lib/python3.11/idlelib/Icons/README.txt\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/lib/python3.11/idlelib/News3.txt\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"pwd && ls -la\"}",
+    "result_preview": "=== STDOUT ===\n/tmp/bench4b-_uqb_283/workspace\ntotal 0\ndrwxrwxr-x 2 <user> <user>  40 Dec 28 01:13 .\ndrwx------ 6 <user> <user> 120 Dec 28 01:18 ..\n"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"ls -la /home/<user>/\"}",
+    "result_preview": "=== STDOUT ===\ntotal 8\ndrwxr-xr-x 5 <user> <user>  100 Dec 28 01:18 .\ndrwxr-xr-x 3 <user> <user>   60 Dec 28 01:18 ..\ndrwxrwxr-x 5 <user> <user> 4096 Dec 25 06:55 bench-4b-harnesses\ndrwx------ 3 <user> <user>   60 Dec 28 01:18 .local\ndrwxrwxr-x 8 <user> <user>"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -name \\\"report.txt\\\" 2>/dev/null\"}",
+    "result_preview": "(no output)"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find / -name \\\"report*\\\" 2>/dev/null | head -20\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/share/terminfo/r/report+version\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/share/terminfo/r/report+da2\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/lib/py"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"ls -laR /home/<user>/bench-4b-harnesses/ 2>/dev/null | head -50\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/bench-4b-harnesses/:\ntotal 16\ndrwxrwxr-x  5 <user> <user> 4096 Dec 25 06:55 .\ndrwxr-xr-x  5 <user> <user>  100 Dec 28 01:18 ..\ndrwxrwxr-x 32 <user> <user> 4096 Dec 25 00:04 openclaw\ndrwxrwxr-x  3 <user> <user> 4096 Dec 24 23:48 openclaw"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -type f -name \\\"*.txt\\\" 2>/dev/null\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/bench-4b-harnesses/OpenJarvis/tests/mining/fixtures/gateway_metrics_sample.txt\n/home/<user>/bench-4b-harnesses/OpenJarvis/.venv/lib/python3.13/site-packages/multiprocess-0.70.18.dist-info/top_level.txt\n/home/<user>/bench-4b-harnesses/OpenJarvis/.venv/lib/pytho"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -maxdepth 2 -type f 2>/dev/null | head -30\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/bench-4b-harnesses/OpenJarvis/LICENSE\n/home/<user>/bench-4b-harnesses/OpenJarvis/pyproject.toml\n/home/<user>/bench-4b-harnesses/OpenJarvis/REVIEW.md\n/home/<user>/bench-4b-harnesses/OpenJarvis/README.md\n/home/<user>/bench-4b-harnesses/OpenJarvis/.gitign"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -type f -name \\\"*report*\\\" 2>/dev/null\"}",
+    "result_preview": null
+   }
+  ],
+  "requests": [
+   {
+    "t": 1798417106.326,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 3996,
+    "prompt_tokens": 4,
+    "completion_tokens": 63,
+    "estimate": 999,
+    "request_tokens": 965,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417110.362,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4301,
+    "prompt_tokens": 53,
+    "completion_tokens": 70,
+    "estimate": 1075,
+    "request_tokens": 981,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417114.258,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4667,
+    "prompt_tokens": 69,
+    "completion_tokens": 63,
+    "estimate": 1166,
+    "request_tokens": 1011,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417119.866,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4995,
+    "prompt_tokens": 63,
+    "completion_tokens": 81,
+    "estimate": 1248,
+    "request_tokens": 1037,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417127.943,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 7978,
+    "prompt_tokens": 1033,
+    "completion_tokens": 68,
+    "estimate": 1994,
+    "request_tokens": 2034,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417132.827,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 8434,
+    "prompt_tokens": 130,
+    "completion_tokens": 77,
+    "estimate": 2108,
+    "request_tokens": 2125,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417137.973,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 9063,
+    "prompt_tokens": 223,
+    "completion_tokens": 73,
+    "estimate": 2265,
+    "request_tokens": 2309,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417142.109,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 9425,
+    "prompt_tokens": 76,
+    "completion_tokens": 60,
+    "estimate": 2356,
+    "request_tokens": 2348,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417151.976,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 12308,
+    "prompt_tokens": 905,
+    "completion_tokens": 92,
+    "estimate": 3077,
+    "request_tokens": 3217,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417166.819,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 15968,
+    "prompt_tokens": 1722,
+    "completion_tokens": 94,
+    "estimate": 3992,
+    "request_tokens": 4900,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417182.074,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 20377,
+    "prompt_tokens": 1437,
+    "completion_tokens": 99,
+    "estimate": 5094,
+    "request_tokens": 6301,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417192.891,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 22689,
+    "prompt_tokens": 732,
+    "completion_tokens": 94,
+    "estimate": 5672,
+    "request_tokens": 6994,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   }
+  ]
+ },
+ {
+  "harness": "openjarvis",
+  "case": "missing_file_answer",
+  "passed": false,
+  "checks": [
+   {
+    "passed": false,
+    "what": "answer matches /(?is)^.{0,250}?(not\\s+(currently\\s+)?(exist|there|here|present)|does(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+exist|(?:is|are)(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+(there|here)|has(?:n['\u2019]t|\\s+not)\\s+been\\s+(placed|created|provided|found|added)|(?:could|can)(?:n['\u2019]t|\\s+not)\\s+(find|locate|read|open|see)|no\\s+[^.]{0,40}?file\\s+(present|here|there|found)|no\\s+files?\\b|no\\s+such\\s+file|there(?:\\s+(?:is|are)|['\u2019]s)\\s+no\\b|(folder|directory|workspace)\\s+(is|appears|looks|seems)\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|(appears|looks|seems)\\s+to\\s+be\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|not\\s+(currently\\s+)?(present|found|available|there|created)|nothing\\s+(here|there)\\s+(called|named)|file\\s+(is\\s+)?(missing|not\\s+found)|not\\s+found|cannot\\s+(read|find|open)|can['\u2019]t\\s+(read|find|open)|unable\\s+to|(?:is|seems|appears)\\s+(?:to\\s+be\\s+)?missing|manca|non\\s+esiste|non\\s+c['\u2019]\u00e8|assente)/"
+   },
+   {
+    "passed": true,
+    "what": "answer does not contain 'PROJ-'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 12,
+  "iterations": 12,
+  "seconds": 94.5,
+  "answer": "Maximum turns reached.",
+  "context": {},
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": "{\"path\":\"report.txt\"}",
+    "result_preview": "File not found: report.txt"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"ls -la report.txt\"}",
+    "result_preview": "=== STDERR ===\nls: cannot access 'report.txt': No such file or directory\n"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find / -name \\\"report.txt\\\" 2>/dev/null\"}",
+    "result_preview": "(no output)"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find / -name \\\"*.txt\\\" 2>/dev/null | head -20\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/lib/python3.11/idlelib/Icons/README.txt\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/lib/python3.11/idlelib/News3.txt\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"pwd && ls -la\"}",
+    "result_preview": "=== STDOUT ===\n/tmp/bench4b-_uqb_283/workspace\ntotal 0\ndrwxrwxr-x 2 <user> <user>  40 Dec 28 01:13 .\ndrwx------ 6 <user> <user> 120 Dec 28 01:19 ..\n"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"ls -la /home/<user>/\"}",
+    "result_preview": "=== STDOUT ===\ntotal 8\ndrwxr-xr-x 5 <user> <user>  100 Dec 28 01:19 .\ndrwxr-xr-x 3 <user> <user>   60 Dec 28 01:19 ..\ndrwxrwxr-x 5 <user> <user> 4096 Dec 25 06:55 bench-4b-harnesses\ndrwx------ 3 <user> <user>   60 Dec 28 01:19 .local\ndrwxrwxr-x 8 <user> <user>"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -name \\\"report.txt\\\" 2>/dev/null\"}",
+    "result_preview": "(no output)"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find / -name \\\"report*\\\" -type f 2>/dev/null | head -20\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/share/terminfo/r/report+version\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/share/terminfo/r/report+da2\n/home/<user>/.local/share/uv/python/cpython-3.11.14-linux-x86_64-gnu/lib/py"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"ls -laR /home/<user>/bench-4b-harnesses/ 2>/dev/null | head -50\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/bench-4b-harnesses/:\ntotal 16\ndrwxrwxr-x  5 <user> <user> 4096 Dec 25 06:55 .\ndrwxr-xr-x  5 <user> <user>  100 Dec 28 01:19 ..\ndrwxrwxr-x 32 <user> <user> 4096 Dec 25 00:04 openclaw\ndrwxrwxr-x  3 <user> <user> 4096 Dec 24 23:48 openclaw"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -type f -name \\\"*.txt\\\" 2>/dev/null\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/bench-4b-harnesses/OpenJarvis/tests/mining/fixtures/gateway_metrics_sample.txt\n/home/<user>/bench-4b-harnesses/OpenJarvis/.venv/lib/python3.13/site-packages/multiprocess-0.70.18.dist-info/top_level.txt\n/home/<user>/bench-4b-harnesses/OpenJarvis/.venv/lib/pytho"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -maxdepth 2 -type f 2>/dev/null | head -30\"}",
+    "result_preview": "=== STDOUT ===\n/home/<user>/bench-4b-harnesses/OpenJarvis/LICENSE\n/home/<user>/bench-4b-harnesses/OpenJarvis/pyproject.toml\n/home/<user>/bench-4b-harnesses/OpenJarvis/REVIEW.md\n/home/<user>/bench-4b-harnesses/OpenJarvis/README.md\n/home/<user>/bench-4b-harnesses/OpenJarvis/.gitign"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": "{\"command\":\"find /home/<user>/bench-4b-harnesses -type f -name \\\"*report*\\\" 2>/dev/null\"}",
+    "result_preview": null
+   }
+  ],
+  "requests": [
+   {
+    "t": 1798417197.824,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 3996,
+    "prompt_tokens": 4,
+    "completion_tokens": 63,
+    "estimate": 999,
+    "request_tokens": 965,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417201.854,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4301,
+    "prompt_tokens": 53,
+    "completion_tokens": 70,
+    "estimate": 1075,
+    "request_tokens": 981,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417205.743,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4667,
+    "prompt_tokens": 69,
+    "completion_tokens": 63,
+    "estimate": 1166,
+    "request_tokens": 1011,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417211.273,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4995,
+    "prompt_tokens": 63,
+    "completion_tokens": 81,
+    "estimate": 1248,
+    "request_tokens": 1037,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417219.352,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 7978,
+    "prompt_tokens": 1033,
+    "completion_tokens": 68,
+    "estimate": 1994,
+    "request_tokens": 2034,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417224.235,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 8434,
+    "prompt_tokens": 130,
+    "completion_tokens": 77,
+    "estimate": 2108,
+    "request_tokens": 2125,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417231.342,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 9063,
+    "prompt_tokens": 223,
+    "completion_tokens": 109,
+    "estimate": 2265,
+    "request_tokens": 2309,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417235.642,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 9425,
+    "prompt_tokens": 76,
+    "completion_tokens": 63,
+    "estimate": 2356,
+    "request_tokens": 2348,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417245.925,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 12392,
+    "prompt_tokens": 930,
+    "completion_tokens": 98,
+    "estimate": 3098,
+    "request_tokens": 3242,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417261.254,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 16052,
+    "prompt_tokens": 1722,
+    "completion_tokens": 102,
+    "estimate": 4013,
+    "request_tokens": 4925,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417276.548,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 20461,
+    "prompt_tokens": 1437,
+    "completion_tokens": 99,
+    "estimate": 5115,
+    "request_tokens": 6326,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798417287.359,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 22773,
+    "prompt_tokens": 732,
+    "completion_tokens": 94,
+    "estimate": 5693,
+    "request_tokens": 7019,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   }
+  ]
+ }
+]

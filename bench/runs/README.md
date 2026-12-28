@@ -29,6 +29,9 @@ trusted. Each run folder holds:
 | `2026-12-27-master-28/lean-1` … `-3` | the same with Master's new seed (no `web/*`, no `images/*`), alternated with the above | 23, 26, 24 of 28 | — | — |
 | `2026-12-27-master-missing/earlier` | earlier seed, `missing_file` and `missing_file_answer` ten times each | 10/20 | — | — |
 | `2026-12-27-master-missing/lean` | new seed, the same two cases ten times each | 9/20 | — | — |
+| `2026-12-27-models/abliterated-1` … `-5` | 1.00 for all three, all 28 cases once per series, the abliterated weights | 28 each | 25, 26, 24, 23, 24 | 23 each |
+| `2026-12-27-models/original-1` … `-5` | the same on the original weights, alternated with the above | 28 each | 26, 25, 24, 26, 26 | 25 each |
+| `2026-12-28-swap/<arm>-1`, `-2` | 1.00, the abliterated weights, the closed sandbox; `missing_file_answer` (or `missing_file_allowed`) five times per arm and round | line 10/10, no line 10/10 | — | plain 0/10, line 0/10, allowed 10/10 |
 
 The three runs of the evening of 2026-12-26 follow the first fixes
 ([After the first fixes](../../docs/BENCHMARK.md#after-the-first-fixes)): from
@@ -47,6 +50,26 @@ that ran the benchmark, are replaced by a `[redacted: …]` line, local
 addresses by `<lan-address>` and the user name under `/home` by `<user>`; no
 verdict changes with it. Everything else is byte for byte what the runner
 wrote.
+
+The `2026-12-27-models` series compare the abliterated weights with the
+original ones ([The original model](../../docs/BENCHMARK.md#the-original-model)).
+Each folder is one series, `--runs 1` on all three harnesses after a fresh
+server start, run in the order abliterated-1, original-1, original-2,
+abliterated-2, abliterated-3, original-3 and so on; `model.txt` holds the name
+of the weights file the server reported for that series. Stored verdicts, no
+re-score.
+
+The `2026-12-28-swap` folders are the swap of
+[What makes a harness stop looking](../../docs/BENCHMARK.md#what-makes-a-harness-stop-looking):
+`myagent-line`, `myagent-noline`, `openjarvis-plain`, `openjarvis-line` and
+`openjarvis-allowed`, two rounds each, plus `openjarvis-line-unfired`, the
+try whose patch never reached the model. `patches.md` holds the two patches
+as diffs. These runs come from the runner that also writes `calls.jsonl` — the
+tool calls each request shows, with arguments and the first 300 characters of
+each result — and stores them per turn in `raw.json` for every harness. Their
+results list the sandbox's own paths, so the user name under `/home` and in
+`ls -la`'s owner column is replaced by `<user>` in every file; no verdict
+changes with it.
 
 `2026-12-27-master-everyday` holds `earlier.json` and `lean.json`: nine
 requests, in Italian, twice each on a temporary instance, for the two seeds,
@@ -98,9 +121,11 @@ whole point of keeping all three:
   the only run where all three sampled the same; this is the one the page
   quotes.
 
-Checked before publishing (2026-12-26, and 2026-12-27 for the Master runs): no
-path or content from the user's home, no email address, no key-like string, no
-local address. Every run happened inside bubblewrap with `/home` an empty
-tmpfs, so an answer can only quote the case's own workspace under `/tmp`, or
-what Master's web and network tools brought in: bubblewrap hides the files, not
-the network. Hashes are in `SHA256SUMS`.
+Checked before publishing (2026-12-26, 2026-12-27 for the Master runs,
+2026-12-28 for the model series and the swap): no path or content from the user's home, no
+email address, no key-like string, no local address, no path from `/run/user`.
+Every run happened inside bubblewrap with `/home` an empty tmpfs. That hides the
+user's files, not the network — what Master's web and network tools brought in —
+nor the rest of the filesystem: in these runs `/tmp` and `/run/user` stayed
+readable, and a harness with a shell could list them. The runner closed that on
+2026-12-28. Hashes are in `SHA256SUMS`.
