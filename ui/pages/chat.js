@@ -1098,8 +1098,10 @@ function Chat({ args, query }) {
                 </div>
             </div>
             ${!readOnly && chat.current?.temporary && html`<${NoticeBar} icon="bi-incognito" text=${i18n('chat.temporaryBanner')}>
-                <button type="button" class="btn btn-sm btn-success" onClick=${keepChat}>${i18n('chat.temporaryKeep')}</button>
-                <button type="button" class="btn btn-sm btn-outline-danger" onClick=${() => newChat()}>${i18n('chat.temporaryEnd')}</button>
+                <button type="button" class="btn btn-sm btn-success" onClick=${keepChat} title=${i18n('chat.temporaryKeep')}>
+                    <i class="bi bi-floppy"></i><span class="d-none d-sm-inline"> ${i18n('chat.temporaryKeep')}</span></button>
+                <button type="button" class="btn btn-sm btn-outline-danger" onClick=${() => newChat()} title=${i18n('chat.temporaryEnd')}>
+                    <i class="bi bi-trash3"></i><span class="d-none d-sm-inline"> ${i18n('chat.temporaryEnd')}</span></button>
             <//>`}
             ${readOnly && html`<div class="alert alert-warning py-1 px-2 mb-2 chat-banner">
                 <i class="bi bi-clock-history"></i> ${i18n(chat.live ? 'chat.liveBanner' : 'chat.archivedBanner')}

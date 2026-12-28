@@ -940,6 +940,20 @@ details.page-section[open] > summary::before {
 .notice-text {
     flex: 1 1 16rem;
 }
+/* On a phone: one line, all of it at a tap (NoticeBar). The small basis lets
+   icon buttons stay on the same row; buttons with words still wrap below. */
+@media (max-width: 575.98px) {
+    .notice-text {
+        flex-basis: 8rem;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .notice-text.open {
+        white-space: normal;
+    }
+}
 /* A value the model saw as a placeholder (app.engine.privacy). */
 .masked-value {
     background: rgba(var(--bs-secondary-rgb), 0.3);
