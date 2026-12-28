@@ -87,7 +87,7 @@ function RangeField({ spec, value, onChange, ctx = {} }) {
         </div>
         <div class=${'form-text rf-desc' + (warn ? ' text-warning-emphasis' : '')}>${text}</div>
         ${spec.help && html`<details class="rf-more">
-            <summary class="small text-secondary">${i18n('field.what')}</summary>
+            <summary class="small text-secondary"><i class="bi bi-question-circle"></i> ${i18n('field.what')}</summary>
             <div class="form-text mt-1">${spec.help}</div>
         </details>`}
     </div>`;
