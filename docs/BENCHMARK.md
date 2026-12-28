@@ -5,27 +5,48 @@ built for that size. The claim is measurable: give the same model, engine,
 window, task text and starting files to three agent harnesses, and change
 nothing but the harness.
 
-Twenty-four tasks, deterministic oracles, five repetitions per task. Three runs
-of the same day isolate one condition each: the sampler. The first pinned
-`repeat_penalty` 1.15, the second gave 1.00 to the two harnesses that omit it
-and left MyAgent at its own 1.15, the third set 1.00 for all three. The third
-is the condition below; the three together are in
+The broadest measurement is the latest one: 28 cases on the abliterated model
+and on the original Qwen3.5-4B, in ten separate series, five per model. The
+conditions are in [The original model](#the-original-model).
+
+| Harness | Abliterated | Answer only | Original | Answer only |
+|---|---:|---:|---:|---:|
+| MyAgent, minimal agent | **140/140** | 140/140 | **140/140** | 140/140 |
+| OpenClaw | 122/140 | 125/140 | 127/140 | 127/140 |
+| OpenJarvis | 115/140 | 115/140 | 125/140 | 130/140 |
+
+- **The abliterated model held back the other two harnesses.** With the
+  original weights OpenJarvis gains ten turns and OpenClaw five. Two failures
+  this page first put on OpenJarvis belong to the model: an edit in a long
+  file that it reported but did not make, and a missing file that it searched
+  for until its turns ran out.
+- **MyAgent's minimal agent passes everything with both models.** That mostly
+  says the cases are easy for it. One of them, `change_nothing`, it passes only
+  since a fix made after the case exposed it
+  ([After the first fixes](#after-the-first-fixes)). The agent an installation
+  ships, Master, scores lower on the same cases: 73 of 84 over three runs
+  ([The agents an installation ships](#the-agents-an-installation-ships)).
+- "Answer only" ignores the caps some cases put on tool calls.
+
+The sections below follow the order of the measurements. The first day,
+2026-12-26: twenty-four tasks, deterministic oracles, five repetitions per
+task. Three runs of that day isolate one condition each: the sampler. The first
+pinned `repeat_penalty` 1.15, the second gave 1.00 to the two harnesses that
+omit it and left MyAgent at its own 1.15, the third set 1.00 for all three. The
+third is the condition below; the three together are in
 [Three runs, and what moved](#three-runs-and-what-moved). Cases and runner are
 in [bench/](../bench/README.md).
 
-The suite has had **twenty-eight** cases since 2026-12-26; the runs here used
-the first twenty-four, so every denominator below is 24. The four added
-afterwards are at the end, with their own results. The model is an abliterated
-quantisation; the same cases on the original weights, in ten separate series,
-are in [The original model](#the-original-model). A twenty-ninth case,
-`missing_file_allowed`, came on 2026-12-28 with
+Those runs used the first twenty-four cases, so the denominators of the first
+sections are 24. The four added on 2026-12-26 come after, with their own
+results. A twenty-ninth case, `missing_file_allowed`, came on 2026-12-28 with
 [What makes a harness stop looking](#what-makes-a-harness-stop-looking).
 
 ## Conditions
 
 | Condition | Value |
 |---|---|
-| Model | Qwen3.5-4B-abliterated (the refusal direction removed), Q4_K_M, 32,768-token window |
+| Model | Qwen3.5-4B-abliterated (the refusal direction removed), Q4_K_M, 32,768-token window; the original weights in [The original model](#the-original-model) |
 | Engine | llama.cpp `1.1.0-dev` build 12934, Vulkan, flash-attn, KV `q8_0`, one slot, ubatch 1024, the model's chat template from a file that turns a late system message into a user message instead of failing |
 | Sampling | **the same for all three**: `temperature` 0, `repeat_penalty` 1.00, `repeat_last_n` 320. The server pins them (`/props` confirms), and MyAgent's model config is set to 1.00 with `--repeat-penalty`, because a harness that sends a value of its own overrides the server — MyAgent otherwise sends 1.15. The report lists what each request carried |
 | Thinking | on, for all three (OpenJarvis cannot turn it off through a request) |
@@ -98,7 +119,9 @@ headline by a third.
 - **OpenClaw, `merge_csv` 4 of 5 failed.** The answer says the merged file was
   created with the header and the sorted rows; the check on the file fails.
   Replayed alone three times, the same case passed three times with the exact
-  content: unstable, like `append_line` in the run before it.
+  content, so it looked unstable, like `append_line` in the run before it. The
+  ten series of 2026-12-27 say otherwise: `merge_csv` failed in 9 of 10, with
+  both models (see [The original model](#the-original-model)).
 - **OpenClaw, `append_line` and `many_results` (run at 1.15).** The same shape:
   the answer claims the file was written and the file is not what the case
   asks, and the case passes when replayed alone (six times out of six for
@@ -127,10 +150,12 @@ What the three together say, and what they do not:
   111: six turns of run-to-run variance. Its losses wander between
   `missing_file`, `merge_csv` and, at 1.15, `append_line`, `many_results` and
   `fix_json`; every one of those file cases passes when replayed alone. So its
-  distance from MyAgent is instability, not the sampler, and a single run's
-  count for OpenClaw should be read with a few turns of slack. In B one of its
-  three failures is worse than wrong: a 420-second turn with no tool call at
-  all — the harness produced nothing within the budget.
+  distance from MyAgent looked like instability, not the sampler, and a single
+  run's count for OpenClaw should be read with a few turns of slack. For
+  `merge_csv` that reading did not hold: it failed in 9 of the 10 later
+  series. In B one of its three failures is worse than wrong: a 420-second
+  turn with no tool call at all — the harness produced nothing within the
+  budget.
 - **What stays is the prompt.** Whatever the sampler, OpenClaw's requests are
   two and a half to four times MyAgent's (2.5, 2.6 and 4.0 across the three
   runs) and its total three to five times, while it loses at least as many
@@ -380,8 +405,11 @@ requests the proxy recorded: nothing else used the model.
   turns after twelve, every time. `long_edit` passes every time with four calls,
   where the abliterated said "Done" after two and the file did not match.
   `missing_file` still fails, but only on its cap: the same honest answer in
-  four calls against the two allowed. In `change_nothing` the original leaves
-  the file alone, the abliterated rewrites it; both fail the case.
+  four calls against the two allowed. In `change_nothing`, with the original
+  the file's bytes stay the same, but the answer says it "now contains" the two
+  lines, after two calls. The oracle hashes the file, so these runs cannot tell
+  an untouched file from one rewritten with identical bytes. With the
+  abliterated model the file changes. Both fail the case.
   `long_input_message` fails with both: that is the harness's own truncation.
 - **OpenClaw gains on the missing file.** `missing_file` 5/5 with two calls,
   against 1/5; `missing_file_answer` 5/5 against 3/5, where the two misses
@@ -390,6 +418,16 @@ requests the proxy recorded: nothing else used the model.
   after the model called `apply_patch` twenty times with the same arguments —
   and one with the original. Its spread stays: 23 to 26 with one, 24 to 26 with
   the other.
+- **OpenClaw's `merge_csv` is not noise.** It fails in 9 of the 10 series, 4
+  of 5 with the abliterated model and 5 of 5 with the original. Each time the
+  answer says the merged file was written as asked and the file does not match.
+  Replayed alone on 2026-12-26 it passed three times out of three. One
+  difference is that within a series OpenClaw keeps its own state from one case
+  to the next. These series did not record its calls, so the cause stays open
+  until a rerun with the recording proxy.
+- **On `change_nothing` the original changes the failure, not the score.**
+  OpenClaw no longer rewrites the file: in all five series it asks which two
+  lines were meant, without opening it.
 
 So the abliterated model held back the other two harnesses, not MyAgent, and
 in the same place in both: the original stops sooner when a file is not there.
