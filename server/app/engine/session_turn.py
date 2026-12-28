@@ -76,7 +76,9 @@ def make_web_drive(executor, message, prior, attachments, session, session_store
                     session["messages"].append(
                         {"role": et, "text": str(event.get("data", "")), "ts": now_iso()}
                     )
-                    await asyncio.to_thread(session_store.persist, session)
+                    await asyncio.to_thread(
+                        session_store.persist_finished if et == "error"
+                        else session_store.persist, session)
                 elif et == "done":
                     data = event.get("data", {})
                     steps = steps_from(data.get("trace"), tool_events)
@@ -91,7 +93,8 @@ def make_web_drive(executor, message, prior, attachments, session, session_store
                                 data.get("reasoning") or reasoning_text,
                                 data.get("context"))
                     recorded = True
-                    await asyncio.shield(asyncio.to_thread(session_store.persist, session))
+                    await asyncio.shield(
+                        asyncio.to_thread(session_store.persist_finished, session))
                     schedule_compaction(executor, session["id"],
                                         session_store=session_store, live=live)
                 run.emit(event)

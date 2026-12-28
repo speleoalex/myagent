@@ -390,7 +390,7 @@ While it is open:
 
 It ends with *New chat*, *Close and delete*, or by opening another chat from
 the history. Then its answer and its jobs are stopped, and the chat and its
-folders are deleted. A folder left behind (the server stopped in between) is
+folders are deleted; if something is still running, the page asks first. A folder left behind (the server stopped in between) is
 removed at the next start.
 
 *Keep this chat* turns it into an ordinary chat, files included. It is not

@@ -240,6 +240,10 @@ async def chat_stream(req: ChatRequest, request: Request,
     # start a twin run on the same session.
     if live.is_active(sid):
         return _sse(live.get(sid).subscribe())
+    # A temporary chat closed in that window is gone, and there was no run yet
+    # for its end to stop.
+    if session.get("temporary") and not session_store.is_current(sid):
+        raise HTTPException(409, "This temporary chat was closed")
     try:
         executor = await AgentExecutor.create_for_agent(
             req.agent_id, tool_registry, stores,

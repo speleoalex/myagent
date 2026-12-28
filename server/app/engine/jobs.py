@@ -498,11 +498,9 @@ class JobRunner:
         if executor is not None and self.live.is_active(sid):
             return None                 # a turn of this chat runs: next tick
         self._mark_reported(t)
-        if not self.sessions.is_current(sid):
-            session["unread"] = True
         if executor is None:
             await asyncio.to_thread(self._record_plain, session, t, header, step)
-            await asyncio.to_thread(self.sessions.persist, session)
+            await asyncio.to_thread(self.sessions.persist_finished, session)
             return True
         # No await from here to live.start: a chat turn starting in between
         # would be overwritten (live.start does not check).

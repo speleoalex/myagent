@@ -94,6 +94,9 @@ function Chat({ args, query }) {
             agents: undefined, models: [], sessions: undefined, current: null,
             agentId: 'auto', urlAgentApplied: null, modelOverride: null, reasoning: null, mask: null, caps: null,
             messages: [], sessionId: null, storedAgent: '', live: false, sending: false,
+            // The stored chat shown is being answered; until when the history is
+            // looked at again after leaving an answer; the page is gone.
+            running: false, leftUntil: 0, sessionsTimer: null, closed: false,
             attachments: [], pasted: 0, text: '', historyOpen: false, dragging: false, voice: null, handsFree: null,
             turn: null, watch: null, stick: true, view: null, loaded: false, offline: null,
             // The "+": the tools switched on for the chat, the skill picked
@@ -128,6 +131,12 @@ function Chat({ args, query }) {
         // Unreachable keeps the list shown: an empty one would say the chats are gone.
         chat.sessions = await api('GET', '/sessions').catch(() => chat.sessions || []);
         redraw();
+        // A chat left while it answers goes on: look until it has ended. One
+        // just left may not be running yet (auto mode picks the agent first).
+        clearTimeout(chat.sessionsTimer);
+        if (!chat.closed && (Date.now() < chat.leftUntil || chat.sessions.some(session => session.running))) {
+            chat.sessionsTimer = setTimeout(loadSessions, 4000);
+        }
     };
     const setCurrentMeta = session => {
         chat.current = { id: session.id, title: session.title, agent_id: session.agent_id, count: (session.messages || []).length,
@@ -146,6 +155,7 @@ function Chat({ args, query }) {
         chat.watch?.abort();
         chat.watch = null;
         chat.sending = false;
+        chat.running = false;
     };
     const pushMessage = (message, before) => {
         const at = before ? chat.messages.indexOf(before) : -1;
@@ -308,20 +318,24 @@ function Chat({ args, query }) {
         };
         chat.jobsTimer = setTimeout(poll, 0);
     };
+    const markSeen = id => api('POST', '/sessions/' + encodeURIComponent(id) + '/seen').then(loadSessions).catch(() => null);
     const stopJob = async job => {
         await api('POST', '/chat/stop?session_id=' + encodeURIComponent(job.session_id)).catch(() => null);
         await loadJobs();
     };
-    /** Follow, read only, a session something else drives (an autonomous
-     *  agent's wakes, a messaging bot): its file is written when a run ends,
-     *  so a running one streams in here, and between runs this polls. */
+    /** Follow, read only, the stored chat shown. One something else drives (an
+     *  autonomous agent's wakes, a messaging bot) has its file written when a
+     *  run ends: a running one streams in here, and between runs this polls.
+     *  One of this page left mid-answer is followed until the answer ends. */
     const watchLive = async id => {
         const token = chat.watch = Object.assign(new AbortController(), { attach: true });
         const query = `session_id=${encodeURIComponent(id)}`;
         while (chat.watch === token) {
             const live = await api('GET', `/chat/live?${query}`).catch(() => null);
             if (chat.watch !== token) return;
+            chat.running = !!live?.active;
             if (!live?.active) {
+                if (!chat.live) return redraw();
                 await new Promise(resolve => setTimeout(resolve, 4000));
                 continue;
             }
@@ -329,8 +343,11 @@ function Chat({ args, query }) {
             // Lost: the page starts watching again once it is back.
             if (chat.watch !== token || chat.offline) return;
             const session = await api('GET', '/sessions/' + encodeURIComponent(id)).catch(() => null);
+            if (chat.watch !== token) return;
             if (session) chat.messages = messagesFromSession(session);
+            chat.running = false;
             redraw();
+            if (!chat.live) markSeen(id);
         }
     };
 
@@ -396,10 +413,22 @@ function Chat({ args, query }) {
         chat.loaded = false;
         return chat.view = {};
     };
+    /** Whether the current chat may give way to another. An ordinary one goes
+     *  on answering in the history; asked only when something would be lost:
+     *  the answer of a temporary chat, or the messages still in the queue. */
+    const mayLeave = async () => {
+        const current = chat.current || await api('GET', '/sessions/current').catch(() => null);
+        // On a stored chat nothing streams here: the server knows.
+        const answering = current?.temporary && (chat.sending || chat.jobs?.length > 0
+            || (await api('GET', '/chat/live').catch(() => null))?.active);
+        const lost = answering ? 'chat.leaveTemporary' : queue.length ? 'chat.leaveQueued' : '';
+        return !lost || confirmDialog({ text: i18n(lost), action: i18n('chat.leave'), danger: true });
+    };
     /** Archive the current chat and start an empty one with `agentId`. What
      *  was written for the old chat does not follow. A temporary chat is
      *  deleted instead of archived, by the server. */
     const startChat = async (agentId, temporary = false) => {
+        if (chat.sending) chat.leftUntil = Date.now() + 30000;
         const session = await api('POST', '/sessions/new', { agent_id: agentId, temporary }).catch(() => null);
         chat.attachments = [];
         chat.skill = null;
@@ -422,6 +451,10 @@ function Chat({ args, query }) {
         const picked = urlAgent && urlAgent !== chat.urlAgentApplied && chat.agents.some(agent => agent.id === urlAgent);
         chat.urlAgentApplied = urlAgent;
         if (picked && (session.agent_auto || session.agent_id !== urlAgent)) {
+            setCurrentMeta(session);
+            const leave = await mayLeave();
+            if (chat.view !== view) return;
+            if (!leave) return location.replace('#/chat');
             session = await startChat(urlAgent) || session;
             if (chat.view !== view) return;
         }
@@ -470,12 +503,12 @@ function Chat({ args, query }) {
         const row = (chat.sessions || []).find(entry => entry.id === id);
         chat.live = !!row?.live;
         chat.jobs = [];
-        if (row?.unread) api('POST', '/sessions/' + encodeURIComponent(id) + '/seen').then(loadSessions).catch(() => null);
+        if (row?.unread) markSeen(id);
         chat.messages = messagesFromSession(session);
         chat.loaded = true;
         chat.stick = true;
         redraw();
-        if (chat.live) watchLive(id);
+        watchLive(id);
         watchJobs();
     };
 
@@ -501,6 +534,8 @@ function Chat({ args, query }) {
         Markdown.preload(redraw);
         loadPage();
         return () => {
+            chat.closed = true;
+            clearTimeout(chat.sessionsTimer);
             stopHandsFree();
             dropStreams();
             endOffline();
@@ -596,6 +631,7 @@ function Chat({ args, query }) {
     /* ---- actions ------------------------------------------------------- */
 
     const newChat = async (temporary = false) => {
+        if (!await mayLeave()) return;
         await startChat(chat.agentId, temporary);
         if (location.hash.startsWith('#/chat/session/')) location.hash = '#/chat';
         else setReloads(n => n + 1);
@@ -636,6 +672,7 @@ function Chat({ args, query }) {
                   { label: i18n('common.undo'), onClick: () => archive(done.changed, !archived, true) });
     };
     const resume = async () => {
+        if (!await mayLeave()) return;
         await api('POST', `/sessions/${encodeURIComponent(chat.sessionId)}/resume`).catch(error => App.toast(error.message, 'danger'));
         chat.attachments = [];
         queue.length = 0;
@@ -683,6 +720,11 @@ function Chat({ args, query }) {
         if (!chat.sending) return sendQueued();
         redraw();
         api('POST', '/chat/stop').catch(() => null);
+    };
+    /** Stop the answer on screen: the current chat's, or a stored one's. */
+    const stopAnswer = () => {
+        Voice.stop();
+        api('POST', '/chat/stop' + (viewing() ? '?session_id=' + encodeURIComponent(chat.sessionId) : '')).catch(() => null);
     };
     /** Regenerate and edit both rewind the stored chat to a user turn, then
      *  send again through the normal path: the server never re-runs alone. */
@@ -1190,11 +1232,11 @@ function Chat({ args, query }) {
                             Voice.setEnabled(!Voice.enabled); redraw();
                             App.flash(event.currentTarget, i18n(Voice.enabled ? 'chat.readRepliesNowOn' : 'chat.readRepliesNowOff'));
                         }}><i class=${'bi ' + (Voice.enabled ? 'bi-volume-up-fill' : 'bi-volume-mute')}></i></button>`}
-                ${!chat.sending
+                ${!chat.sending && (!chat.running || chat.live)
                     ? html`<button type="button" class="btn btn-primary" aria-label=${i18n('chat.send')} disabled=${readOnly || uploading()} onClick=${submit}><i class="bi bi-send"></i></button>`
-                    : !hasDraft
+                    : !hasDraft || readOnly
                     ? html`<button type="button" class="btn btn-danger" title=${i18n('chat.stop')} aria-label=${i18n('chat.stop')}
-                                   onClick=${() => { Voice.stop(); api('POST', '/chat/stop').catch(() => null); }}><i class="bi bi-stop-fill"></i></button>`
+                                   onClick=${stopAnswer}><i class="bi bi-stop-fill"></i></button>`
                     // Something written while the answer comes: queue it
                     // (Enter does the same), or stop the answer and send it now.
                     : html`<button type="button" class="btn btn-primary" title=${i18n('chat.queue')} aria-label=${i18n('chat.queue')}

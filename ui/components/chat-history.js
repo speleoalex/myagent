@@ -21,7 +21,7 @@ const HISTORY_TABS = {
 
 /** A stored chat, as GET /sessions lists it.
  *  @typedef {{ id?: string, title?: string, agent_id?: string, message_count?: number, updated_at?: string,
- *              source?: string, channel?: string, unread?: boolean, archived?: boolean }} SessionSummary */
+ *              source?: string, channel?: string, unread?: boolean, running?: boolean, archived?: boolean }} SessionSummary */
 
 /** The tab a stored chat belongs to. A chat of this page has no provenance;
  *  one started by a script or from the command line (`cli`) is automatic.
@@ -110,7 +110,8 @@ function ChatHistory({ sessions, current, active, name, open, onClose, onDelete,
                title=${`${title}\n${i18n('chat.messagesCount', { n: session.message_count || 0 })}`}>
                 <div class="hi-title">${title}</div>
                 <div class="hi-meta">
-                    ${session.unread && html`<span class="badge text-bg-primary">${i18n('chat.unread')}</span>`}
+                    ${session.running ? html`<span class="badge text-bg-success">${i18n('chat.running')}</span>`
+                        : session.unread && html`<span class="badge text-bg-primary">${i18n('chat.unread')}</span>`}
                     ${time && html`<span>${time}</span>`}
                     ${tab === 'channels' && html`<i class=${'bi ' + (SOURCE_ICONS[session.source] || 'bi-broadcast-pin')}
                         title=${session.channel || session.source}></i>`}

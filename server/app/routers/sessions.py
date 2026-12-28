@@ -9,10 +9,10 @@ from app.storage.attachments import remove_chat_files
 
 router = APIRouter()
 
-#: How long the end of a temporary chat waits for its stopped generation to
-#: finish writing, before deleting its files. Not what keeps the chat out of
-#: the history (the store's lock does that): a file written later recreates
-#: its folder, and the clean-up at start removes it.
+#: How long deleting a chat waits for its stopped generation to finish writing.
+#: For a temporary chat this is not what keeps it out of the history (the
+#: store's lock does that): a file written later recreates its folder, and the
+#: clean-up at start removes it.
 END_WAIT_S = 10
 
 
@@ -21,6 +21,12 @@ class NewChatReq(BaseModel):
     # A temporary chat: when it ends it leaves nothing (no history, no memory,
     # no trace, no files made for it). Only a new, empty chat can be one.
     temporary: bool = False
+
+
+async def _ended(run) -> None:
+    """Wait for a stopped generation (None = there was none) to write its last."""
+    if run is not None and run.task is not None:
+        await asyncio.wait({run.task}, timeout=END_WAIT_S)
 
 
 async def _replace_current(request: Request, replace, slot: str = ""):
@@ -37,8 +43,7 @@ async def _replace_current(request: Request, replace, slot: str = ""):
     await state.live.stop(sid)
     await state.jobs.stop_chat(sid)
     out = await asyncio.to_thread(replace)
-    if run is not None and run.task is not None:
-        await asyncio.wait({run.task}, timeout=END_WAIT_S)
+    await _ended(run)
     await asyncio.to_thread(remove_chat_files, sid)
     return out
 
@@ -89,9 +94,11 @@ async def list_sessions(request: Request):
     reset or rotated — a Telegram chat active minutes ago was invisible while
     an autonomous one was listed, for no reason beyond the prefix filter this
     used to pass (reported 2026-08-10). Their `channel`/`source` fields already
-    feed the provenance badge, so no listing shape changes."""
+    feed the provenance badge, so no listing shape changes. ``running``: an answer
+    is being written there now (a chat left mid-turn goes on)."""
     state = request.app.state
-    return await asyncio.to_thread(lambda: state.archived_chats.mark(_listing(state)))
+    rows = await asyncio.to_thread(lambda: state.archived_chats.mark(_listing(state)))
+    return [{**row, "running": state.live.is_active(row["id"])} for row in rows]
 
 
 @router.post("/archive")
@@ -230,7 +237,13 @@ async def get_session(session_id: str, request: Request):
 
 @router.delete("/{session_id}")
 async def delete_session(session_id: str, request: Request):
-    if request.app.state.sessions.delete(session_id):
+    store, live = request.app.state.sessions, request.app.state.live
+    if store.exists(session_id) and not store.is_current(session_id):
+        # Left mid-turn: the turn's last write would bring the chat back.
+        run = live.get(session_id)
+        await live.stop(session_id)
+        await _ended(run)
+    if store.delete(session_id):
         return {"ok": True}
     named = request.app.state.named_sessions
     if named.exists(session_id):

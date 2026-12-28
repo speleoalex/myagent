@@ -216,7 +216,12 @@ files delivered to the chat (see *Resources* under
   store. When the connection drops, the chat waits for the server (the browser's
   `online` event, retries from 1 to 15 s), reloads in place and re-attaches; a
   message with no response goes back to the queue and is not sent again if the
-  server stored it (`lostConnection` in `ui/pages/chat.js`).
+  server stored it (`lostConnection` in `ui/pages/chat.js`). A chat left
+  mid-answer (*New chat*, resuming another) goes on in the history:
+  `GET /api/sessions` marks it `running`, `SessionStore.persist_finished` marks
+  it `unread` at the end, and deleting it stops the run first. The page asks
+  before leaving only when something would be lost (`mayLeave`): a temporary
+  chat at work, or messages still queued.
 
 ## Model providers
 

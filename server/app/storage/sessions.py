@@ -349,7 +349,8 @@ def session_summary(s: dict, fallback_id: str = "") -> dict:
         # legacy spelling written by older archives).
         "channel": s.get("channel") or s.get("channel_id") or "",
         "source": s.get("source", ""),
-        # A background job reported here while the chat was not open.
+        # An answer or a background job's report ended here while the chat
+        # was not open.
         "unread": bool(s.get("unread")),
     }
 
@@ -458,6 +459,16 @@ class SessionStore:
             elif not session.get("temporary"):
                 write_json(self.history_dir / f"{sid}.json", session)
         return session
+
+    def persist_finished(self, session: dict) -> dict:
+        """:meth:`persist` for a turn that just ended: ``unread`` when the chat
+        is in nobody's window, so the history says the answer is there."""
+        with self._lock:
+            if self.is_current(session.get("id")):
+                session.pop("unread", None)
+            else:
+                session["unread"] = True
+            return self.persist(session)
 
     def archive_current(self, slot: str = "") -> str | None:
         """Move that client's active chat into history (only if it has

@@ -128,7 +128,9 @@ right, next to *Chat*.
 
 It shows a card for every enabled agent with its picture. One click opens the
 chat with that agent: the current chat when it is already theirs, a new one
-otherwise (the previous goes to the history). The agent of the chat in progress
+otherwise (the previous goes to the history, and an answer still being written
+goes on there: the history marks it *Answering*, then *New result*; open it to
+follow the answer or stop it). The agent of the chat in progress
 has a *continue chat* badge; inside a chat, a card above the first message says
 which agent it is held with, and the gear in its corner opens that agent's form.
 
