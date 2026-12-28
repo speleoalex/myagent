@@ -14,8 +14,8 @@ affronta lavori più difficili.
 
 ## Cosa fa
 
-- **Funziona offline, su hardware modesto.** Su una Jetson Orin Nano con 8 GB
-  di memoria, o su un portatile con una GPU da 4 GB di memoria video,
+- **Funziona offline, su hardware modesto.** Su una Jetson Orin Nano Super con
+  8 GB di memoria, o su un portatile con una GPU da 4 GB di memoria video,
   l'assistente scrive da 18 a 20 token al secondo, più in fretta di quanto la
   maggior parte delle persone legga ([hardware](docs/INSTALL.md#hardware)).
 - **Risponde da una biblioteca sul tuo disco.** Wikipedia completa, manuali di

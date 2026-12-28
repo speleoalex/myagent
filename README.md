@@ -13,8 +13,8 @@ work.
 
 ## What it does
 
-- **Works offline, on modest hardware.** On a Jetson Orin Nano with 8 GB of
-  memory, or on a laptop GPU with 4 GB of video memory, the assistant writes
+- **Works offline, on modest hardware.** On a Jetson Orin Nano Super with 8 GB
+  of memory, or on a laptop GPU with 4 GB of video memory, the assistant writes
   18 to 20 tokens per second, faster than most people read
   ([hardware](docs/INSTALL.md#hardware)).
 - **Answers from a library on your disk.** A full Wikipedia, manuals on
