@@ -1309,7 +1309,11 @@ def main():
             print(f"NOTE: '{given}' is in the library, not in the workspace: "
                   f"searched the whole library.")
             root, given = library, ""
-    if not os.path.exists(root):
+    # A library never filled is reported below like an empty one, with exit 0:
+    # it is the true answer, where "search path not found" read as a failure
+    # to retry. It did not change how often the master agent searched (bench,
+    # missing_file_answer, 2026-12-28).
+    if given and not os.path.exists(root):
         print(f"ERROR: search path not found: {root}", file=sys.stderr)
         sys.exit(1)
     # Said only when nothing is found: a 'path' outside the library is the

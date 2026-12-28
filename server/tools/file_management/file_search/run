@@ -229,11 +229,12 @@ def main():
              "hit_file_cap": False, "hit_deadline": False,
              "deadline": time.monotonic() + DEADLINE_S}
 
-    rows, total = [], 0
+    rows, total, seen = [], 0, 0
     for fpath in collect_files(root, pats, stats):
         if time.monotonic() > stats["deadline"]:
             stats["hit_deadline"] = True
             break
+        seen += 1
         # The query is matched against the file NAME too: a file called
         # spesa.md holding only "Latte, Pane" was otherwise invisible to a
         # search for "spesa", and a PDF is only ever found this way.
@@ -298,6 +299,13 @@ def main():
         notes.append("Time limit reached: give a narrower 'path' or a 'pattern' "
                      "to cover the rest.")
 
+    if not total and not (seen or pats or stats["noise"] or stats["links"]):
+        # No file to look at, so no "search again": other words cannot find
+        # anything here, and the line was false. Removing it did not change
+        # how often the master agent searched an empty workspace (bench,
+        # missing_file_answer, 2026-12-28, one instance per turn).
+        print(f'No matches for "{query}": there are no files in {where}.')
+        return
     if not total:
         # A bare "no matches" gets reported to the user as "it does not exist".
         # The retry instruction is what turns that into a second, better call.

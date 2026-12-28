@@ -64,9 +64,13 @@ except (OSError, UnicodeDecodeError):
     current = None  # missing or not text: the write below decides
 
 if current is not None and current.rstrip() == content.rstrip():
-    note = "" if current == content else " (only whitespace at the end differs)"
     # Not "OK": the 4B then answers "Done, the file now contains...". Opening
     # with NOT helps on some requests, not on all of them.
+    # Final newlines are not named: nobody means them, and "only whitespace at
+    # the end differs" read as something to fix (file_edit after it, bench
+    # change_nothing 2026-12-28: 1 in 10 with the note, 0 in 10 without).
+    trailing = current.rstrip("\r\n") != content.rstrip("\r\n")
+    note = " (only whitespace at the end differs)" if trailing else ""
     print(f"NOT written, no change needed: the file already had this content{note}")
     sys.exit(0)
 
