@@ -17,7 +17,10 @@ class TurnState:
     attachments: list[dict] | None
     memory_context: list | None
     transcribed: bool
-    max_tool_calls: int  # hard limit per run
+    # The limits in force: the agent's own values, raised while the turn moves
+    # forward (see Limits._renew_budget).
+    max_tool_calls: int
+    max_iterations: int
     # Turns answered by other agents, quoted in the system prompt.
     foreign_context: str | None = None
     # The whole history window, foreign turns included: what goes back to the
@@ -33,6 +36,12 @@ class TurnState:
 
     iterations: int = 0
     total_tool_calls: int = 0
+    budget_renewals: int = 0
+    # One entry per counted call since the last allotment: did it bring
+    # something the turn had not seen?
+    progress: list[bool] = field(default_factory=list)
+    # The answers behind it, each without the words of its own call.
+    seen_answers: set[str] = field(default_factory=set)
     # Rich recursive trace (full results + sub-agents).
     trace_steps: list[dict] = field(default_factory=list)
     # (name, args) keys already run: a repeat is dropped before it runs.

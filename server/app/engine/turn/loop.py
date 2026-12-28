@@ -102,7 +102,8 @@ class Loop:
 
         turn = TurnState(attachments=attachments, memory_context=memory_context,
                          transcribed=transcribed,
-                         max_tool_calls=self.agent.max_tool_calls)
+                         max_tool_calls=self.agent.max_tool_calls,
+                         max_iterations=self.agent.max_iterations)
 
         turn.tool_defs = await self._turn_tool_defs(chosen, lent_defs, invoked, recent_tools)
 
@@ -130,7 +131,7 @@ class Loop:
         # produced an answer and a turn that produced a promise. Reset at the
         # top of every pass, so it can never buy more than the single round the
         # latching flags already bound.
-        while turn.iterations < self.agent.max_iterations or turn.extra_round:
+        while turn.iterations < turn.max_iterations or turn.extra_round:
             turn.extra_round = False
             turn.iterations += 1
 
@@ -457,9 +458,9 @@ class Loop:
         if self._is_degenerate_reply(final_text) and turn.stream_error:
             yield {"type": "error", "data": turn.stream_error}
             final_text = f"ERROR: LLM call failed: {turn.stream_error}"
-        elif not final_text and turn.iterations >= self.agent.max_iterations:
+        elif not final_text and turn.iterations >= turn.max_iterations:
             final_text = prompts.NO_FINAL_RESPONSE
-        if turn.iterations >= self.agent.max_iterations and not self.budget_hit:
+        if turn.iterations >= turn.max_iterations and not self.budget_hit:
             self.budget_hit = "max_iterations"
         trace_out = self._build_trace(final_text, turn.iterations, turn.trace_steps)
         unbacked = traced_unbacked_files(turn, final_text)

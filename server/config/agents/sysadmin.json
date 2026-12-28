@@ -8,7 +8,8 @@
     "shell_exec",
     "file_management/*"
   ],
-  "max_iterations": 5,
+  "max_iterations": 20,
+  "max_tool_calls": 15,
   "temperature": 0.1,
   "response_temperature": 0.5,
   "enabled": true,

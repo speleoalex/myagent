@@ -66,6 +66,19 @@ _BUDGET_WARN_FRACTION = 0.25
 _BUDGET_WARN_MIN = 2
 _BUDGET_WARN_MAX = 5
 
+# The agent's max_tool_calls is a first allotment: a turn that is still moving
+# forward gets the same amount again, up to this many times the agent's number.
+# A fixed cap cut turns whose calls were all different and all useful as if
+# they were looping; the ceiling stays because every call resends the context.
+_BUDGET_CEILING = 3
+# Moving forward = this share of the calls since the last allotment brought
+# something new (at least two calls: one answer proves nothing, and a budget of
+# 1 means 1). Measured on recorded turns of a 4B, 2026-12-28: 42 long turns
+# that were working sat at 1.0, 16 that kept looking for a missing file between
+# 0.46 and 0.67. The last few calls alone do not tell them apart: a wandering
+# turn has runs of new answers too.
+_PROGRESS_SHARE = 0.75
+
 _FORCE_ANSWER_PROMPT = prompts.FORCE_ANSWER
 
 
@@ -84,6 +97,29 @@ class Limits:
     continues: bool
     budget_hit: str
 
+    def _renew_budget(self, turn: TurnState, near: int) -> None:
+        """Give the turn its budget again when `near` calls or rounds are left
+        and it is still moving forward. Not to a background job, which already
+        goes on in another turn, and not once the delivery round is open."""
+        left = min(turn.max_tool_calls - turn.total_tool_calls,
+                   turn.max_iterations - turn.iterations)
+        if (left > near or turn.budget_renewals >= _BUDGET_CEILING - 1
+                or self.continues or turn.delivery_offered
+                or len(turn.progress) < 2
+                or sum(turn.progress) < _PROGRESS_SHARE * len(turn.progress)):
+            return
+        turn.budget_renewals += 1
+        turn.max_tool_calls += self.agent.max_tool_calls
+        # A round usually carries one call, and the last round can only answer:
+        # with fewer rounds than calls plus one, some could never be spent.
+        turn.max_iterations = max(
+            turn.max_iterations,
+            turn.iterations + turn.max_tool_calls - turn.total_tool_calls + 1)
+        turn.budget_warned.clear()
+        turn.progress.clear()
+        trace.log(f"  BUDGET RENEWED ({turn.budget_renewals}): {turn.max_tool_calls} "
+                  f"tool calls, {turn.max_iterations} iterations")
+
     def _budget_gate(self, turn: TurnState, tool_calls: list[dict] | None, content: str,
                      callable_defs: list[dict]) -> tuple[list[dict] | None, bool]:
         """The calls the turn's limits still let through; and whether a
@@ -99,7 +135,7 @@ class Limits:
         # checked in different places, a turn holding file_write reached both
         # and never wrote its report.
         budget_out = turn.total_tool_calls >= turn.max_tool_calls
-        iterations_out = turn.iterations >= self.agent.max_iterations
+        iterations_out = turn.iterations >= turn.max_iterations
         if not (tool_calls and (budget_out or iterations_out)):
             return tool_calls, False
         # Indices, not dicts: two identical calls (same name, same

@@ -47,7 +47,8 @@ connectors/            # optional Telegram plugin: source only, NOT deployed
 2. `server/app/routers/chat.py` → `AgentExecutor`
    (`server/app/engine/executor.py`).
 3. `AgentExecutor` loops: LLM call → parse tool calls → execute tools →
-   repeat (bounded by per-agent `max_iterations` and `max_tool_calls`).
+   repeat (bounded by per-agent `max_iterations` and `max_tool_calls`, renewed
+   up to three times the set numbers while the calls bring something new: `Limits._renew_budget`).
    `run_stream()` is the single implementation, an async generator of SSE
    events; `run()` drains it for non-streaming callers (`POST /api/chat`,
    `call_agent`).

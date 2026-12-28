@@ -17,7 +17,7 @@ from app.engine import embedding, imagegen, prompts, trace
 from app.engine.turn.limits import budget_warn_at
 from app.engine.turn.permissions import FROM_CHANNEL, changes_myagent
 from app.engine.turn.state import TurnState
-from app.engine.turn.tool_calls import (ACTIVATE_TOOLS, answer_may_change, listed_id_in,
+from app.engine.turn.tool_calls import (ACTIVATE_TOOLS, answer_may_change, bare_answer, listed_id_in,
                                         listed_ids, parsed_args, tool_call_args,
                                         tool_call_key, tool_call_name)
 from app.storage.sessions import DELEGATION_TOOL, now_iso as _now_iso
@@ -130,6 +130,7 @@ class ToolRound:
                 result = f"ERROR: Could not parse tool arguments: {raw_args}"
                 if not self._is_gate_call(tc):
                     turn.total_tool_calls += 1
+                    turn.progress.append(False)
                 turn.executed_calls.add(tool_call_key(tc))
                 step = self._make_step(func_name, {}, result)
                 turn.trace_steps.append(step)
@@ -163,9 +164,6 @@ class ToolRound:
                     yield item
                 else:
                     result = item
-            if not self._is_gate_call(tc):
-                turn.total_tool_calls += 1
-
             # What a device says with its picture, unless only OK, is read
             # again after the picture: the model reads the picture last, and
             # Qwen3.5 4B, told "NOT typed" before it, described the page and
@@ -180,6 +178,10 @@ class ToolRound:
             )
             if self._device_tools.get(func_name) == "image":
                 turn.round_images += [dict(item, said=said if said != "OK" else "") for item in step_resources]
+
+            if not self._is_gate_call(tc):
+                turn.total_tool_calls += 1
+                self._note_progress(turn, func_name, func_args, result)
 
             # A call whose answer may change stays runnable until it gets the
             # same answer twice: that is the loop, not the world changing.
@@ -372,6 +374,20 @@ class ToolRound:
                 parts.append({"type": "text", "text": item["said"]})
         return parts
 
+    def _note_progress(self, turn: TurnState, func_name: str, func_args: dict,
+                       result: str) -> None:
+        """Record whether a call moved the turn forward: it did not fail, and
+        its answer is new to the turn. A device's picture shows a screen that
+        just changed, unless the device said otherwise."""
+        answer = bare_answer(func_args, result)
+        if self._device_tools.get(func_name) == "image":
+            answer = result.partition("\n")[0].strip()
+            fresh = answer == "OK" or answer not in turn.seen_answers
+        else:
+            fresh = answer not in turn.seen_answers
+        turn.seen_answers.add(answer)
+        turn.progress.append(fresh and not result.lstrip().startswith("ERROR"))
+
     def _result_notes(self, turn: TurnState, func_name: str, func_args: dict,
                       result: str, last_of_round: bool,
                       callable_defs: list[dict]) -> str:
@@ -442,9 +458,14 @@ class ToolRound:
         # budget exploring and has nothing left to deliver with.
         # Two notes, not one per count: at the quarter mark, where the
         # model can still choose what to drop, and at the last call.
+        # Renewed here and not at zero: a turn that will get more calls must
+        # not be told to wrap up first.
+        warn_at = budget_warn_at(self.agent.max_tool_calls)
+        if last_of_round:
+            self._renew_budget(turn, warn_at)
         left = turn.max_tool_calls - turn.total_tool_calls
         if (left not in turn.budget_warned
-                and left in (budget_warn_at(turn.max_tool_calls), 1)
+                and left in (warn_at, 1)
                 and not turn.delivery_round and last_of_round):
             turn.budget_warned.add(left)
             deliver_with = self._delivery_tool(callable_defs)
@@ -498,7 +519,7 @@ class ToolRound:
             # budget still allows a tool call, the next turn is a DECISION,
             # so keep the tool-calling temperature for it.
             if ((turn.total_tool_calls >= turn.max_tool_calls and not turn.delivery_round)
-                    or turn.iterations + 1 >= self.agent.max_iterations):
+                    or turn.iterations + 1 >= turn.max_iterations):
                 turn.use_response_temp = True
             trace.log("  Added 'decide: next tool or answer' nudge")
 

@@ -94,7 +94,10 @@ the function name the model calls.
 
 ### Delivery tools (`delivery`)
 
-A turn has a hard `max_tool_calls` budget. When it runs out, the executor opens
+A turn has a `max_tool_calls` budget. While at least three calls in four bring
+an answer the turn had not seen (no error, no repeated "nothing found") it is
+renewed, up to three times the agent's number; a budget of 1 is never renewed,
+nor is that of a background job, which goes on in another turn. When it runs out, the executor opens
 ONE reserved round whose only callable tool is the one that produces the
 turn's artifact. That tool is declared here, not hardcoded: `notify_user`,
 `write_pdf`, `file_write`, `file_edit` and `file_append` ship with

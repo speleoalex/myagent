@@ -9,7 +9,8 @@
     "browse_web",
     "browser"
   ],
-  "max_iterations": 5,
+  "max_iterations": 15,
+  "max_tool_calls": 12,
   "temperature": 0.1,
   "response_temperature": 0.5,
   "enabled": true,

@@ -87,6 +87,15 @@ def answer_may_change(definition: dict | None, args: dict, result: str,
     return volatile is True
 
 
+def bare_answer(args: dict, result: str) -> str:
+    """The result without the text of the call's own arguments, so the same
+    "nothing found" for two different queries compares equal."""
+    values = {v.strip() for v in args.values() if isinstance(v, str) and v.strip()}
+    for value in sorted(values, key=len, reverse=True):
+        result = result.replace(value, "")
+    return result.strip()
+
+
 def listed_ids(result: str) -> list[str]:
     """The ids a `read_with` tool's result lists: one result per line, the id
     before the first ` | ` (docs/TOOLS.md)."""
