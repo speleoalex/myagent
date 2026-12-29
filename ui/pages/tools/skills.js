@@ -19,16 +19,7 @@ function skillBadges(skill) {
 function Skills() {
     const [skills, reload, failed] = useApi('/skills');
 
-    const request = async (method, path, body, done) => {
-        try {
-            await App.api(method, path, body);
-            App.toast(i18n(done));
-        } catch (error) {
-            App.toast(error.message, 'danger');
-        }
-        reload();
-    };
-    const confirmed = async (text, action, danger) => confirmDialog({ text, action, danger });
+    const request = (method, path, body, done) => runApi(() => App.api(method, path, body), { done, reload });
 
     const row = skill => {
         const path = `/skills/${encodeURIComponent(skill.id)}`;
@@ -42,11 +33,12 @@ function Skills() {
                 { label: i18n(skill.enabled ? 'skills.switchOff' : 'skills.switchOn'), icon: skill.enabled ? 'bi-pause' : 'bi-check-lg',
                   onClick: () => request('PUT', `${path}/enabled`, { enabled: !skill.enabled },
                                          skill.enabled ? 'skills.switchedOff' : 'skills.switchedOn') },
-                skill.has_override && { label: i18n('skills.reset'), icon: 'bi-arrow-counterclockwise', onClick: async () =>
-                    await confirmed(i18n('skills.confirmReset'), i18n('skills.reset')) && request('POST', `${path}/reset`, undefined, 'skills.resetDone') },
-                skill.origin === 'custom' && { label: i18n('common.delete'), icon: 'bi-trash', danger: true, onClick: async () =>
-                    await confirmed(i18n('skills.confirmDelete', { id: skill.id }), i18n('common.delete'), true)
-                        && request('DELETE', path, undefined, 'skills.deleted') },
+                skill.has_override && { label: i18n('skills.reset'), icon: 'bi-arrow-counterclockwise',
+                    onClick: () => confirmThen({ text: i18n('skills.confirmReset'), action: i18n('skills.reset'), danger: false,
+                                                 call: () => App.api('POST', `${path}/reset`), done: 'skills.resetDone', reload }) },
+                skill.origin === 'custom' && { label: i18n('common.delete'), icon: 'bi-trash', danger: true,
+                    onClick: () => confirmThen({ text: i18n('skills.confirmDelete', { id: skill.id }),
+                                                 call: () => App.api('DELETE', path), done: 'skills.deleted', reload }) },
             ],
         };
     };

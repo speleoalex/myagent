@@ -20,27 +20,30 @@ const SETTINGS_TABS = [
 const countChanged = (settings, keys, defaults = {}) =>
     keys.filter(key => (settings[key] || defaults[key] || '') !== (defaults[key] || '')).length;
 
-/** The server's settings: `stored` as the server has them (undefined while
- *  loading, null when it did not answer) and `draft` as the page shows them.
- *  `saves` counts the saves, for what must ask the server again after one.
- *  Every tab saves the whole object, as PUT /system/settings takes it;
- *  `save` resolves to whether the server took it. */
-function useSettings() {
+/** The body of a PUT /system/settings: typed values keep their spaces while
+ *  being typed, not when stored. */
+const trimmed = data => Object.fromEntries(Object.entries(data)
+    .map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value]));
+
+/** The server's settings, or another resource edited the same way
+ *  (`options.path`, as privacy): `stored` as the server has them (undefined
+ *  while loading, null when it did not answer) and `draft` as the page shows
+ *  them. `saves` counts the saves, for what must ask the server again after
+ *  one. `select` is what `dirty` compares, `payload` builds the PUT body.
+ *  The setters and `load` are for what answers on its own (a model
+ *  downloading) without touching the user's edits. */
+function useSettings({ path = '/system/settings', select = data => data, payload = trimmed } = {}) {
     const [stored, setStored] = useState();
     const [draft, setDraft] = useState();
     const [saves, setSaves] = useState(0);
+    const load = () => App.api('GET', path);
     useEffect(() => {
-        App.api('GET', '/system/settings').then(
-            data => { setStored(data); setDraft(data); },
-            () => setStored(null));
-    }, []);
+        load().then(data => { setStored(data); setDraft(data); }, () => setStored(null));
+    }, [path]);
     const save = async () => {
-        // Typed values keep their spaces while being typed, not when stored.
-        const payload = Object.fromEntries(Object.entries(draft)
-            .map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value]));
         try {
             // The server normalizes some values (a path with ~): show what it stored.
-            const saved = await App.api('PUT', '/system/settings', payload);
+            const saved = await App.api('PUT', path, payload(draft));
             setStored(saved);
             setDraft(saved);
             setSaves(saves + 1);
@@ -51,10 +54,10 @@ function useSettings() {
         }
     };
     return {
-        stored, draft, saves, save,
+        stored, draft, saves, save, load, setStored, setDraft,
         // Nothing loaded is nothing to save: a server that did not answer
         // left `stored` null and `draft` undefined, two different strings.
-        dirty: !!stored && JSON.stringify(draft) !== JSON.stringify(stored),
+        dirty: !!stored && JSON.stringify(select(draft)) !== JSON.stringify(select(stored)),
         set: (key, value) => setDraft(current => ({ ...current, [key]: value })),
         discard: () => setDraft(stored),
     };

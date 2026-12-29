@@ -119,16 +119,7 @@ function Plugins() {
     const wait = pending(data, error);
     if (wait) return wait;
 
-    const change = async (confirmKey, action, danger, method, id, step = '') => {
-        if (!await confirmDialog({ text: i18n(confirmKey, { name: id }), action: i18n(action), danger })) return;
-        try {
-            await App.api(method, `/plugins/${encodeURIComponent(id)}${step}`);
-        } catch (failure) {
-            App.toast(failure.message, 'danger');
-        }
-        reload();
-        setStamp(stamp + 1);
-    };
+    const change = packageControl({ base: '/plugins', reload, changed: () => setStamp(s => s + 1) });
     const restartServer = async () => {
         const runs = data.active_runs;
         if (!await confirmDialog({
@@ -148,9 +139,7 @@ function Plugins() {
 
     const detail = plugin => [plugin.id, plugin.version && `v${plugin.version}`, plugin.source?.repo
         && `${plugin.source.repo}@${(plugin.source.commit || plugin.source.ref || '').slice(0, 12)}`].filter(Boolean).join(' · ');
-    const button = (label, icon, style, onClick) => html`
-        <button type="button" class=${'btn btn-sm ' + style} disabled=${busy} onClick=${onClick}>
-            <i class=${'bi ' + icon}></i> ${i18n(label)}</button>`;
+    const button = (label, icon, style, onClick) => packageButton(busy, label, icon, style, onClick);
     const uninstallButton = id => button('settings.pluginUninstall', 'bi-trash', 'btn-outline-danger',
         () => change('settings.pluginConfirm.uninstall', 'settings.pluginUninstall', true, 'DELETE', id));
     const installed = [

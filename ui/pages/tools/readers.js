@@ -34,17 +34,10 @@ function Readers() {
     const [data, reload, failed] = useApi('/readers');
     const dir = data ? data.dir : '~/myagent/readers';
 
-    const remove = async (/** @type {Reader} */ reader) => {
-        if (!await confirmDialog({ text: i18n('readers.confirmDelete', { id: reader.id }),
-                                   action: i18n('common.delete'), danger: true })) return;
-        try {
-            await App.api('DELETE', `/readers/${encodeURIComponent(reader.id)}`);
-            App.toast(i18n('readers.deleted'));
-        } catch (error) {
-            App.toast(error.message, 'danger');
-        }
-        reload();
-    };
+    const remove = (/** @type {Reader} */ reader) => confirmThen({
+        text: i18n('readers.confirmDelete', { id: reader.id }),
+        call: () => App.api('DELETE', `/readers/${encodeURIComponent(reader.id)}`),
+        done: 'readers.deleted', reload });
 
     const row = (/** @type {Reader} */ reader) => ({
         key: reader.id, title: reader.name,

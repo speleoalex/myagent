@@ -15,7 +15,6 @@ const PWA = {
     // not offered one (already installed, criteria unmet, or Safari/Firefox,
     // which never fire it).
     deferred: null,
-    registration: null,
     // Settings hooks this to re-render when the prompt arrives after the page.
     onchange: null,
 
@@ -76,7 +75,7 @@ const PWA = {
             // Relative path on purpose — the UI may be served from a subpath,
             // and the worker's scope is the directory it is served from.
             navigator.serviceWorker.register('sw.js')
-                .then(reg => { this.registration = reg; this._changed(); })
+                .then(() => this._changed())
                 .catch(() => { /* nothing to offer; Settings reports it */ });
         });
     },

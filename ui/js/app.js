@@ -23,7 +23,7 @@ const App = {
         // Which server this is — name and color in the navbar. Not awaited
         // either: the pages render, the brand fills in when /system/info
         // answers.
-        this.instancePromise = this.loadInstance();
+        this.loadInstance();
         // One question at a time: back pressed twice while it is open only
         // moves where "leave" goes, instead of stacking a second dialog.
         let leaving = null;
@@ -50,19 +50,15 @@ const App = {
         if (trialBar) render(html`<${TrialBar} />`, trialBar);
     },
 
-    /** Identity of the server this UI is talking to: {label, name, color,
-     * hostname, timezone_name}, or null before /system/info has answered. Two
-     * MyAgent instances look identical otherwise, and "which one am I on" is a
-     * question the URL bar answers badly (a reverse proxy, an installed PWA
-     * and a phone all hide it). */
-    instance: null,
-    instancePromise: null,
-
+    /** Identity of the server this UI is talking to, painted into the chrome:
+     *  {label, name, color, hostname}, or null before /system/info has
+     *  answered. Two MyAgent instances look identical otherwise, and "which
+     *  one am I on" is a question the URL bar answers badly (a reverse proxy,
+     *  an installed PWA and a phone all hide it). */
     async loadInstance() {
         let info = null;
         try { info = await this.api('GET', '/system/info'); } catch (e) { /* older server, or down */ }
         this.applyInstance(info);
-        return this.instance;
     },
 
     /** Paint the identity into the chrome that is outside the SPA container.
@@ -78,15 +74,6 @@ const App = {
         const color = /^#[0-9a-fA-F]{6}$/.test((info && info.instance_color) || '')
             ? info.instance_color.toLowerCase() : '';
         const label = name || hostname;
-        // The server's own zone, carried here so the Settings placeholder can
-        // say what an empty timezone falls back to. '' on an older server.
-        const timezone_name = ((info && info.timezone_name) || '').trim();
-        this.instance = { label, name, color, hostname, timezone_name };
-        // The working folder in use, its default (the Settings placeholder)
-        // and whether MYAGENT_WORKSPACE pins it.
-        this.instance.workspace_dir = (info && info.workspace_dir) || '';
-        this.instance.workspace_default = (info && info.workspace_default) || '';
-        this.instance.workspace_pinned = !!(info && info.workspace_pinned);
 
         const brandName = document.getElementById('brand-name');
         if (brandName) brandName.textContent = label || 'MyAgent';
@@ -95,8 +82,6 @@ const App = {
         // Settings page alone. Root is flagged, not just named.
         const user = ((info && info.user) || '').trim();
         const isRoot = !!(info && info.is_root);
-        this.instance.user = user;
-        this.instance.is_root = isRoot;
         const brandUser = document.getElementById('brand-user');
         if (brandUser) {
             brandUser.innerHTML = user ? `<i class="bi ${isRoot ? 'bi-exclamation-triangle-fill' : 'bi-person'}"></i> ${this.esc(user)}` : '';

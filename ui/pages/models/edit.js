@@ -110,10 +110,11 @@ function ModelEdit({ args }) {
             setContext('failed');
         }
     };
-    useEffect(() => {
+    useLoadedForm({
         // The form needs the providers to know which window to show at once.
-        if (chatProviders === undefined) return;
-        const open = data => {
+        id, version, enabled: chatProviders !== undefined, back: '#/models', notFound: 'models.notFound',
+        load: () => id ? App.api('GET', `/models/${encodeURIComponent(id)}`) : {},
+        open: data => {
             const loaded = { ...NEW_MODEL, ...data, kind: data.kind || 'chat', options: data.options || {} };
             loaded.extra = JSON.stringify(otherOptions(loaded.options), null, 2);
             setStored(loaded);
@@ -122,13 +123,7 @@ function ModelEdit({ args }) {
             // paid provider is asked only with the button.
             const remote = (chatProviders || []).find(info => info.name === loaded.provider)?.remote;
             if (id && loaded.kind === 'chat' && !remote) detectContext(false);
-        };
-        if (!id) return open({});
-        App.api('GET', `/models/${encodeURIComponent(id)}`).then(open, () => {
-            App.toast(i18n('models.notFound'), 'danger');
-            location.hash = '#/models';
-        });
-    }, [id, chatProviders, version]);
+        } });
     if (!model) return html`<${FormPage} loading />`;
 
     const { kind, provider } = model;

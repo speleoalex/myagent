@@ -173,21 +173,17 @@ function TaskEdit({ args, query }) {
     const promptField = useRef();
     const set = patch => setTask(current => ({ ...current, ...patch }));
     const setControls = patch => setTask(current => ({ ...current, controls: { ...current.controls, ...patch } }));
-    useEffect(() => {
-        const open = data => {
+    useLoadedForm({
+        id, version, back: '#/tasks',
+        load: () => id ? App.api('GET', `/tasks/${encodeURIComponent(id)}`) : { id: '', agent_id: query.agent || '' },
+        open: data => {
             const loaded = { agent_id: '', prompt: '', enabled: true, history_runs: 0, source: 'user', ...data };
             loaded.controls = scheduleControls(loaded);
             loaded.checkTool = loaded.check?.tool || '';
             loaded.checkArgs = Object.keys(loaded.check?.args || {}).length ? JSON.stringify(loaded.check.args) : '';
             setStored(loaded);
             setTask(loaded);
-        };
-        if (!id) return open({ id: '', agent_id: query.agent || '' });
-        App.api('GET', `/tasks/${encodeURIComponent(id)}`).then(open, error => {
-            App.toast(error.message, 'danger');
-            location.hash = '#/tasks';
-        });
-    }, [id, version]);
+        } });
     if (!task || agents === undefined) return html`<${FormPage} loading />`;
 
     const agent = (agents || []).find(a => a.id === task.agent_id);

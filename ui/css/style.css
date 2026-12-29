@@ -936,9 +936,18 @@ details.page-section[open] > summary::before {
     background: var(--bs-warning-bg-subtle);
 }
 /* NoticeBar: a long text wraps beside its icon, the buttons go to the right
-   while they fit and below it when they do not. */
+   while they fit and below it when they do not. It is a button that looks
+   like text (a tap on a phone shows all of it), so it needs the look of text
+   and a target of 44px (padding, not a flex box: a flex one would break the
+   ellipsis). */
 .notice-text {
     flex: 1 1 16rem;
+    background: none;
+    border: 0;
+    padding: 0.75rem 0;
+    text-align: left;
+    color: inherit;
+    cursor: pointer;
 }
 /* On a phone: one line, all of it at a tap (NoticeBar). The small basis lets
    icon buttons stay on the same row; buttons with words still wrap below. */

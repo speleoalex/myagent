@@ -60,11 +60,8 @@ const withSkill = (skill, text) => skill ? `/${skill.id}${text ? ' ' + text : ''
  *  to, `onRemove` drops it) and in a sent message.
  *  @param {{ skill: InjectSkill, agent?: string, onRemove?: () => void }} props */
 function SkillChip({ skill, agent, onRemove }) {
-    return html`<span class="badge d-inline-flex align-items-center p-1 attach-chip text-bg-primary" title=${skill.description}>
-        <i class="bi bi-lightning-charge me-1"></i><span class="small">/${skill.id}${agent ? ' → ' + agent : ''}</span>
-        ${onRemove && html`<button type="button" class="btn-close btn-close-white ms-1"
-                aria-label=${i18n('common.delete')} onClick=${onRemove}></button>`}
-    </span>`;
+    return html`<${AttachChip} icon="bi-lightning-charge" tone="primary" title=${skill.description}
+        label=${'/' + skill.id + (agent ? ' → ' + agent : '')} onRemove=${onRemove} />`;
 }
 
 /** One button per skill: `/id [hint]`, what it does, and what picking it

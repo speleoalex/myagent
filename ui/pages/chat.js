@@ -20,9 +20,6 @@
 // Past this, pasted text goes in as a file: a wall of text in the box hides
 // the question, and a file keeps its own name in the turn.
 const PASTE_AS_FILE = 4000;
-// A voice message stops by itself here: whisper on a CPU takes about a third of
-// the recording's length, and a forgotten microphone should not cost minutes.
-const MAX_VOICE_SECONDS = 120;
 // The skills before GET /chat/inject answers: one list, so the messages
 // (memoized on their props) are not redrawn for a new empty one.
 const NO_SKILLS = [];
@@ -536,10 +533,10 @@ function Chat({ args, query }) {
         return () => {
             chat.closed = true;
             clearTimeout(chat.sessionsTimer);
-            stopHandsFree();
+            mic.stopHandsFree();
             dropStreams();
             endOffline();
-            stopVoice(true);
+            mic.stopVoice(true);
             Voice.onchange = DeviceTools.onchange = null;
         };
     }, []);
@@ -550,7 +547,7 @@ function Chat({ args, query }) {
         // loaded again (a new agent list, after the connection) keeps them.
         const shown = `${shownId}/${urlAgent}/${reloads}`;
         if (chat.shown !== shown) {
-            stopHandsFree();
+            mic.stopHandsFree();
             chat.historyOpen = false;
         }
         chat.shown = shown;
@@ -737,135 +734,19 @@ function Chat({ args, query }) {
         // An edited voice message is typed text now: its recording no longer
         // says the same thing, so it stays behind. Regenerating keeps both.
         const original = result.message;
-        const voice = !!original.transcribed && text === undefined;
+        const wasVoice = !!original.transcribed && text === undefined;
         const attachments = (original.attachments || [])
-            .filter(attachment => voice || !original.transcribed || attachment.kind !== 'audio');
-        send(text ?? original.text, attachments.map(forSend), voice);
+            .filter(attachment => wasVoice || !original.transcribed || attachment.kind !== 'audio');
+        send(text ?? original.text, attachments.map(forSend), wasVoice);
     };
 
-    /* ---- voice message -------------------------------------------------
-     * Record, transcribe on the server, send at once: the transcript is the
-     * message and the recording rides along, for a model that can hear it.
-     * `transcribed` tells the model the text may be misheard. */
+    /* ---- voice and hands-free ------------------------------------------
+     * A spoken message, and the conversation with the microphone open:
+     * lib/chat-voice.js. It works on this page's chat, and a spoken message
+     * leaves the way a typed one does. */
 
-    const record = async () => {
-        if (chat.voice || chat.handsFree || viewing()) return;
-        // A gesture: the spoken reply to this message plays long after it.
-        Voice.unlock();
-        let stream;
-        try {
-            stream = await Microphone.open();
-        } catch (error) {
-            App.toast(i18n('chat.voiceDenied', { error: error.message || error.name }), 'danger');
-            return;
-        }
-        const voice = chat.voice = { state: 'recording', stream, recording: Microphone.record(stream), started: Date.now(),
-                                     ticker: setInterval(redraw, 1000), limit: setTimeout(() => stopVoice(false), MAX_VOICE_SECONDS * 1000) };
-        redraw();
-    };
-    /** Stop recording: `cancel` throws the recording away. */
-    const stopVoice = async cancel => {
-        const voice = chat.voice;
-        if (!voice || voice.state !== 'recording') return;
-        clearTimeout(voice.limit);
-        clearInterval(voice.ticker);
-        if (cancel) chat.voice = null;
-        else voice.state = 'transcribing';
-        redraw();
-        const blob = await voice.recording.finish();
-        stopStream(voice.stream);
-        if (!cancel) transcribe(voice, blob);
-    };
-    /** The voice message `blob` holds: its transcript, the recording
-     *  attached. null when nothing was said. */
-    const voiceDraft = async (blob, extension) => {
-        const data = await fileData(blob);
-        // The UI's language as a hint: whisper misreads short clips
-        // ("Ciao!" came out as Portuguese) unless told what to expect.
-        const result = await api('POST', '/chat/transcribe', { data, language: I18n.locale });
-        const text = (result?.text || '').trim();
-        if (!text) return null;
-        const draft = { key: messageKey(), text: skillText(text), transcribed: true, language: result.language || '',
-                        attachments: [{ name: `${i18n('chat.voiceFile')}.${extension}`, kind: 'audio', data, mime: blob.type.split(';')[0] }] };
-        chat.skill = null;
-        return draft;
-    };
-    const transcribe = async (voice, blob) => {
-        try {
-            const draft = await voiceDraft(blob, voice.recording.extension);
-            if (!draft) return App.toast(i18n('chat.voiceNoSpeech'), 'warning');
-            // Same road as a typed message: now, or after the answer coming.
-            if (!chat.sending && chat.loaded && !viewing()) send(draft.text, draft.attachments, true, draft.language);
-            else {
-                queue.push(draft);
-                chat.stick = true;
-            }
-        } catch (error) {
-            App.toast(i18n('chat.voiceFailed', { error: error.message }), 'danger');
-        } finally {
-            if (chat.voice === voice) chat.voice = null;
-            redraw();
-        }
-    };
+    const mic = voiceControl({ chat, redraw, viewing, skillText, send, interrupt, queue, api });
 
-    /* ---- hands-free ----------------------------------------------------
-     * The microphone stays open (lib/microphone.js) and every utterance is a
-     * voice message, sent at once and answered aloud. Talking over the reply
-     * holds it: if something was said, the reply stops and what was said
-     * goes next; if not (a cough, a door), the reply goes on. */
-
-    const handsFree = async () => {
-        if (chat.handsFree) return stopHandsFree();
-        if (chat.voice || viewing()) return;
-        // A gesture: the replies play long after it.
-        Voice.unlock();
-        // The lightbulb goes off (reasoningChoice) and comes back as it was,
-        // unless switched on meanwhile.
-        const hands = chat.handsFree = { listener: null, transcribing: 0, reasoning: chat.reasoning };
-        chat.reasoning = null;
-        redraw();
-        try {
-            hands.listener = await Microphone.listen({
-                speaking: () => Voice.playing(),
-                onSpeech: () => Voice.hold(),
-                onUtterance: (blob, extension) => heard(hands, blob, extension),
-                onChange: redraw,
-                onEnd: stopHandsFree,
-            });
-        } catch (error) {
-            if (chat.handsFree === hands) stopHandsFree();
-            return App.toast(i18n('chat.voiceDenied', { error: error.message || error.name }), 'danger');
-        }
-        // Switched off while the browser was asking for the microphone.
-        if (chat.handsFree !== hands) hands.listener.stop();
-        redraw();
-    };
-    const stopHandsFree = () => {
-        if (!chat.handsFree) return;
-        chat.handsFree.listener?.stop();
-        chat.reasoning ??= chat.handsFree.reasoning;
-        chat.handsFree = null;
-        Voice.resume();
-        redraw();
-    };
-    const heard = async (hands, blob, extension) => {
-        hands.transcribing++;
-        redraw();
-        try {
-            const draft = await voiceDraft(blob, extension);
-            // Switched off meanwhile: what was heard is not sent.
-            if (chat.handsFree !== hands) return;
-            if (!draft) return Voice.resume();
-            Voice.stop();
-            interrupt(draft);
-        } catch (error) {
-            Voice.resume();
-            App.toast(i18n('chat.voiceFailed', { error: error.message }), 'danger');
-        } finally {
-            hands.transcribing--;
-            redraw();
-        }
-    };
     const addFiles = async files => {
         for (const file of files) {
             if (file.size > MAX_FILE) {
@@ -1161,23 +1042,19 @@ function Chat({ args, query }) {
                     onRemove=${() => { chat.skill = null; redraw(); }} />`}
                 ${chat.tools.map(id => {
                     const lent = toolRow(id)?.state === 'lend';
-                    return html`<span class=${'badge border d-inline-flex align-items-center p-1 attach-chip ' + (lent ? 'text-bg-warning' : 'text-bg-light')} key=${'tool-' + id}
-                            title=${toolRow(id)?.description || id}>
-                        <i class="bi bi-tools me-1"></i><span class="small">${toolRow(id)?.name || id}${lent ? ' · ' + i18n('chat.toolLent') : ''}</span>
-                        <button type="button" class="btn-close ms-1" aria-label=${i18n('common.delete')} onClick=${() => toggleTool(id)}></button>
-                    </span>`;
+                    return html`<${AttachChip} key=${'tool-' + id} icon="bi-tools" tone=${lent ? 'warning' : 'light'}
+                        title=${toolRow(id)?.description || id}
+                        label=${(toolRow(id)?.name || id) + (lent ? ' · ' + i18n('chat.toolLent') : '')}
+                        onRemove=${() => toggleTool(id)} />`;
                 })}
-                ${deviceOn.map(tool => html`<span class="badge text-bg-light border d-inline-flex align-items-center p-1 attach-chip" key=${'device-' + tool.name}>
-                    <i class=${'bi ' + tool.icon + ' me-1'}></i><span class="small">${i18n(tool.label)}</span>
-                    <button type="button" class="btn-close ms-1" aria-label=${i18n('common.delete')} onClick=${() => toggleDevice(tool)}></button>
-                </span>`)}
-                ${chat.attachments.map((attachment, index) => html`<span class="badge text-bg-light border d-inline-flex align-items-center p-1 attach-chip" key=${index}>
-                    ${attachment.uploading ? html`<span class="spinner-border spinner-border-sm me-1" role="status" aria-label=${i18n('chat.uploading')}></span>`
-                        : attachment.kind === 'image' ? html`<img src=${attachment.data} alt="" class="me-1" />` : html`<i class="bi bi-file-earmark-text me-1"></i>`}
-                    <span class="small">${attachment.name}</span>
-                    <button type="button" class="btn-close ms-1" aria-label=${i18n('common.delete')}
-                            onClick=${() => { chat.attachments = chat.attachments.filter((_, n) => n !== index); redraw(); }}></button>
-                </span>`)}
+                ${deviceOn.map(tool => html`<${AttachChip} key=${'device-' + tool.name} icon=${tool.icon}
+                    label=${i18n(tool.label)} onRemove=${() => toggleDevice(tool)} />`)}
+                ${chat.attachments.map((attachment, index) => html`<${AttachChip} key=${index}
+                    busy=${attachment.uploading}
+                    image=${attachment.kind === 'image' ? attachment.data : undefined}
+                    icon=${attachment.kind === 'image' ? undefined : 'bi-file-earmark-text'}
+                    label=${attachment.name}
+                    onRemove=${() => { chat.attachments = chat.attachments.filter((_, n) => n !== index); redraw(); }} />`)}
             </div>`}
             ${!readOnly && mediaUnmasked && html`<div class="form-text text-warning-emphasis mt-0 mb-2">
                 <i class="bi bi-exclamation-triangle"></i> ${i18n('chat.maskMedia')}</div>`}
@@ -1186,7 +1063,7 @@ function Chat({ args, query }) {
             ${offlineBar}
             ${handsState && html`<${NoticeBar} icon=${handsState === 'Hearing' ? 'bi-mic-fill voice-recording' : 'bi-headset'}
                     text=${i18n('chat.handsFree' + handsState)}>
-                <button type="button" class="btn btn-sm btn-outline-danger" onClick=${stopHandsFree}>${i18n('chat.handsFreeEnd')}</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" onClick=${mic.stopHandsFree}>${i18n('chat.handsFreeEnd')}</button>
             <//>`}
             <div class="input-group chat-composer">
                 <${InjectMenu} open=${slash.length ? 'slash' : chat.menu} data=${chat.inject} query=${chat.text.slice(1)}
@@ -1200,15 +1077,15 @@ function Chat({ args, query }) {
                     }} />
                 ${showMic && Microphone.canListen() && html`<button type="button"
                         class=${'btn ' + (hands ? 'btn-outline-primary active' : 'btn-outline-secondary')} aria-pressed=${!!hands} disabled=${!!voice}
-                        title=${i18n('chat.handsFreeTitle')} aria-label=${i18n('chat.handsFree')} onClick=${handsFree}><i class="bi bi-headset"></i></button>`}
+                        title=${i18n('chat.handsFreeTitle')} aria-label=${i18n('chat.handsFree')} onClick=${mic.handsFree}><i class="bi bi-headset"></i></button>`}
                 ${showMic && !hands && (!voice
                     ? html`<button class="btn btn-outline-secondary" type="button" title=${i18n('chat.voiceTitle')} aria-label=${i18n('chat.voiceTitle')}
-                                   onClick=${record}><i class="bi bi-mic"></i></button>`
+                                   onClick=${mic.record}><i class="bi bi-mic"></i></button>`
                     : voice.state === 'recording'
                     ? html`<button class="btn btn-danger voice-recording" type="button" title=${i18n('chat.voiceStop')} aria-label=${i18n('chat.voiceStop')}
-                                   onClick=${() => stopVoice(false)}><i class="bi bi-mic-fill"></i> <span class="voice-time">${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}</span></button>
+                                   onClick=${() => mic.stopVoice(false)}><i class="bi bi-mic-fill"></i> <span class="voice-time">${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}</span></button>
                            <button class="btn btn-outline-secondary" type="button" title=${i18n('chat.voiceCancel')} aria-label=${i18n('chat.voiceCancel')}
-                                   onClick=${() => stopVoice(true)}><i class="bi bi-x-lg"></i></button>`
+                                   onClick=${() => mic.stopVoice(true)}><i class="bi bi-x-lg"></i></button>`
                     : html`<button class="btn btn-outline-secondary" type="button" disabled title=${i18n('chat.voiceTranscribing')} aria-label=${i18n('chat.voiceTranscribing')}>
                                    <span class="spinner-border spinner-border-sm"></span></button>`)}
                 <textarea ref=${input} class="form-control" rows="1" value=${chat.text} disabled=${readOnly}

@@ -200,36 +200,29 @@ function McpEdit({ args, query }) {
     const [version, stay] = useStay();
     const set = patch => setForm(current => ({ ...current, ...patch }));
 
-    useEffect(() => {
-        const open = server => {
-            setStored(toForm(server));
-            setForm(toForm(server));
-        };
-        if (id) {
-            App.api('GET', `/mcp/${encodeURIComponent(id)}`).then(open, () => {
-                App.toast(i18n('mcp.notFound'), 'danger');
-                location.hash = '#/tools/mcp';
-            });
-            return;
-        }
-        if (!presetId) return open(NEW_SERVER);
-        // A preset fills the form; the credentials and the folder paths are the
-        // user's to choose, and nothing is written before Save.
-        App.api('GET', '/mcp/presets').then(list => {
-            const found = (list || []).find(item => item.id === presetId);
-            if (!found) {
-                App.toast(i18n('mcp.presetUnknown'), 'danger');
-                return open(NEW_SERVER);
-            }
-            setPreset(found);
-            open({
-                ...NEW_SERVER, id: found.id, name: localText(found.name),
-                description: localText(found.description), transport: found.transport || 'http',
-                url: found.url || '', command: found.command || '', args: found.args || [],
-                auth: found.auth === 'oauth' ? 'oauth' : 'none', oauth: found.oauth || {},
-            });
-        }, () => open(NEW_SERVER));
-    }, [id, presetId, version]);
+    useLoadedForm({
+        id, version, deps: [presetId], back: '#/tools/mcp', notFound: id ? 'mcp.notFound' : undefined,
+        load: () => {
+            if (id) return App.api('GET', `/mcp/${encodeURIComponent(id)}`);
+            if (!presetId) return NEW_SERVER;
+            // A preset fills the form; the credentials and the folder paths are
+            // the user's to choose, and nothing is written before Save.
+            return App.api('GET', '/mcp/presets').then(list => {
+                const found = (list || []).find(item => item.id === presetId);
+                if (!found) {
+                    App.toast(i18n('mcp.presetUnknown'), 'danger');
+                    return NEW_SERVER;
+                }
+                setPreset(found);
+                return {
+                    ...NEW_SERVER, id: found.id, name: localText(found.name),
+                    description: localText(found.description), transport: found.transport || 'http',
+                    url: found.url || '', command: found.command || '', args: found.args || [],
+                    auth: found.auth === 'oauth' ? 'oauth' : 'none', oauth: found.oauth || {},
+                };
+            }, () => NEW_SERVER);
+        },
+        open: server => { setStored(toForm(server)); setForm(toForm(server)); } });
     if (!form) return html`<${FormPage} tabs=${TOOLS_TABS} loading />`;
 
     const leave = () => {
@@ -246,16 +239,10 @@ function McpEdit({ args, query }) {
             App.toast(error.message, 'danger');
         }
     };
-    const remove = async () => {
-        if (!await confirmDialog({ text: i18n('mcp.confirmDelete', { name: stored.name || id }), action: i18n('common.delete'), danger: true })) return;
-        try {
-            await App.api('DELETE', `/mcp/${encodeURIComponent(id)}`);
-            App.toast(i18n('mcp.deleted'));
-            leave();
-        } catch (error) {
-            App.toast(error.message, 'danger');
-        }
-    };
+    const remove = () => confirmThen({
+        text: i18n('mcp.confirmDelete', { name: stored.name || id }),
+        call: () => App.api('DELETE', `/mcp/${encodeURIComponent(id)}`),
+        done: 'mcp.deleted', after: leave });
     const runTest = async () => {
         setTest('testing');
         try {

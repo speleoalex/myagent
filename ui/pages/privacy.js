@@ -123,30 +123,48 @@ function NerBox({ model, packages, checked, onChange, onDownload, onDelete, onUn
     <//>`;
 }
 
-/** The dictionary, every row edited in place and saved with the page. A row
- *  just added is shown whatever the filter, and focused, which scrolls the
- *  box to it.
- *  @param {{ entries: PrivacyEntry[], kinds: string[], onChange: (entries: PrivacyEntry[]) => void }} props */
-function Dictionary({ entries, kinds, onChange }) {
+/** Rows edited in place under one search box: the dictionary and the user's
+ *  rules differ only in the controls of a row. A row just added is shown
+ *  whatever the filter, and focused, which scrolls the box to it.
+ *  @template T
+ *  @param {{ entries: T[], text: (entry: T) => string, renderRow: (entry: T, index: number) => Child,
+ *            onAdd: () => void, addLabel: string, hint: string, empty?: string }} props */
+function FilteredEditableList({ entries, text, renderRow, onAdd, addLabel, hint, empty }) {
     const [filter, setFilter] = useState('');
     const [added, setAdded] = useState(0);
     const box = useRef(/** @type {HTMLElement | null} */ (null));
-    useEffect(() => { if (added) [...(box.current?.querySelectorAll('input') || [])].pop()?.focus(); }, [added]);
-    /** @param {number} index @param {Partial<PrivacyEntry> | null} patch null removes the row */
-    const change = (index, patch) => onChange(patch
-        ? entries.map((entry, at) => at === index ? { ...entry, ...patch } : entry)
-        : entries.filter((_, at) => at !== index));
-    const add = () => { onChange([...entries, { text: '', kind: 'NAME' }]); setFilter(''); setAdded(added + 1); };
+    // The text input of the row just added, not a checkbox beside it.
+    useEffect(() => {
+        if (added) [...(box.current?.querySelectorAll('input[type="text"]') || [])].pop()?.focus();
+    }, [added]);
+    const add = () => { onAdd(); setFilter(''); setAdded(added + 1); };
     const rows = entries.map((entry, index) => ({ entry, index }))
-        .filter(({ entry }) => !entry.text || matchesFilter(entry.text, filter));
+        .filter(({ entry }) => !text(entry) || matchesFilter(text(entry), filter));
     return html`
         <div class="d-flex gap-2 mb-2">
             <${SearchBox} value=${filter} onInput=${setFilter} />
             <button type="button" class="btn btn-outline-secondary text-nowrap" onClick=${add}>
-                <i class="bi bi-plus-lg"></i> ${i18n('privacy.addEntry')}</button>
+                <i class="bi bi-plus-lg"></i> ${i18n(addLabel)}</button>
         </div>
         <div class="scroll-box" ref=${box}>
-            ${rows.map(({ entry, index }) => html`<div class="input-group mb-2" key=${index}>
+            ${rows.map(({ entry, index }) => renderRow(entry, index))}
+            ${entries.length > 0 && !rows.length && html`<p class="text-secondary mb-2">${i18n('common.noMatch')}</p>`}
+            ${!entries.length && empty && html`<p class="text-secondary mb-2">${empty}</p>`}
+        </div>
+        <div class="form-text">${hint}</div>`;
+}
+
+/** The dictionary, every row edited in place and saved with the page.
+ *  @param {{ entries: PrivacyEntry[], kinds: string[], onChange: (entries: PrivacyEntry[]) => void }} props */
+function Dictionary({ entries, kinds, onChange }) {
+    /** @param {number} index @param {Partial<PrivacyEntry> | null} patch null removes the row */
+    const change = (index, patch) => onChange(patch
+        ? entries.map((entry, at) => at === index ? { ...entry, ...patch } : entry)
+        : entries.filter((_, at) => at !== index));
+    return html`<${FilteredEditableList} entries=${entries} text=${entry => entry.text}
+            onAdd=${() => onChange([...entries, { text: '', kind: 'NAME' }])} addLabel="privacy.addEntry"
+            hint=${i18n('privacy.dictionaryHint')}
+            renderRow=${(entry, index) => html`<div class="input-group mb-2" key=${index}>
                 <input type="text" class="form-control" value=${entry.text} placeholder=${i18n('privacy.entryPlaceholder')}
                        aria-label=${i18n('privacy.dictionary')} onInput=${e => change(index, { text: e.target.value })} />
                 <select class="form-select flex-grow-0 w-auto" value=${entry.kind} aria-label=${i18n('privacy.kind')}
@@ -155,10 +173,7 @@ function Dictionary({ entries, kinds, onChange }) {
                 </select>
                 <button type="button" class="btn btn-outline-secondary" title=${i18n('common.delete')}
                         aria-label=${i18n('common.delete')} onClick=${() => change(index, null)}><i class="bi bi-x-lg"></i></button>
-            </div>`)}
-            ${entries.length > 0 && !rows.length && html`<p class="text-secondary mb-2">${i18n('common.noMatch')}</p>`}
-        </div>
-        <div class="form-text">${i18n('privacy.dictionaryHint')}</div>`;
+            </div>`} />`;
 }
 
 /** The rules of the user's: a regular expression, the kind of placeholder it
@@ -169,32 +184,14 @@ function Dictionary({ entries, kinds, onChange }) {
  *  @param {{ rules: PrivacyRule[], kinds: string[], checks: string[],
  *            onChange: (rules: PrivacyRule[]) => void }} props */
 function Rules({ rules, kinds, checks, onChange }) {
-    const [filter, setFilter] = useState('');
-    const [added, setAdded] = useState(0);
-    const box = useRef(/** @type {HTMLElement | null} */ (null));
-    // The pattern of the row just added, not the checkbox beside it.
-    useEffect(() => {
-        if (added) [...(box.current?.querySelectorAll('input[type="text"]') || [])].pop()?.focus();
-    }, [added]);
     /** @param {number} index @param {Partial<PrivacyRule> | null} patch null removes the row */
     const change = (index, patch) => onChange(patch
         ? rules.map((rule, at) => at === index ? { ...rule, ...patch } : rule)
         : rules.filter((_, at) => at !== index));
-    const add = () => {
-        onChange([...rules, { pattern: '', kind: 'ID', check: 'none', ignore_case: false }]);
-        setFilter('');
-        setAdded(added + 1);
-    };
-    const rows = rules.map((rule, index) => ({ rule, index }))
-        .filter(({ rule }) => !rule.pattern || matchesFilter(rule.pattern, filter));
-    return html`
-        <div class="d-flex gap-2 mb-2">
-            <${SearchBox} value=${filter} onInput=${setFilter} />
-            <button type="button" class="btn btn-outline-secondary text-nowrap" onClick=${add}>
-                <i class="bi bi-plus-lg"></i> ${i18n('privacy.addRule')}</button>
-        </div>
-        <div class="scroll-box" ref=${box}>
-            ${rows.map(({ rule, index }) => html`<div class="input-group mb-2" key=${index}>
+    return html`<${FilteredEditableList} entries=${rules} text=${rule => rule.pattern}
+            onAdd=${() => onChange([...rules, { pattern: '', kind: 'ID', check: 'none', ignore_case: false }])}
+            addLabel="privacy.addRule" hint=${i18n('privacy.ruleHint')} empty=${i18n('privacy.noRules')}
+            renderRow=${(rule, index) => html`<div class="input-group mb-2" key=${index}>
                 <input type="text" class="form-control font-monospace" value=${rule.pattern}
                        placeholder=${i18n('privacy.rulePlaceholder')} aria-label=${i18n('privacy.rulePattern')}
                        onInput=${e => change(index, { pattern: e.target.value })} />
@@ -214,11 +211,7 @@ function Rules({ rules, kinds, checks, onChange }) {
                 </label>
                 <button type="button" class="btn btn-outline-secondary" title=${i18n('common.delete')}
                         aria-label=${i18n('common.delete')} onClick=${() => change(index, null)}><i class="bi bi-x-lg"></i></button>
-            </div>`)}
-            ${rules.length > 0 && !rows.length && html`<p class="text-secondary mb-2">${i18n('common.noMatch')}</p>`}
-            ${!rules.length && html`<p class="text-secondary mb-2">${i18n('privacy.noRules')}</p>`}
-        </div>
-        <div class="form-text">${i18n('privacy.ruleHint')}</div>`;
+            </div>`} />`;
 }
 
 /** The detectors' proposals: a value goes to the dictionary only when added here.
@@ -245,28 +238,21 @@ function Suggestions({ suggested, onResolve }) {
 
 /** @param {{ args: string[] }} props */
 function Privacy({ args }) {
-    const [stored, setStored] = useState();
-    const [draft, setDraft] = useState();
+    // Rows left empty are not entries: dropped on save rather than refused.
+    const { stored, draft, dirty, load, save: put, set, discard, setStored, setDraft } = useSettings({
+        path: '/system/privacy', select: editable,
+        payload: draft => ({ ...editable(draft),
+            dictionary: draft.dictionary.filter(entry => entry.text.trim()),
+            rules: draft.rules.filter(rule => rule.pattern.trim()) }) });
+    const save = () => put().then(ok => {
+        if (ok) App.toast(i18n('common.saved'));
+        return ok;
+    });
     const [models] = useApi('/models');
-    const load = () => App.api('GET', '/system/privacy');
-    useEffect(() => { load().then(data => { setStored(data); setDraft(data); }, () => setStored(null)); }, []);
     // While a model downloads: its progress, not the user's edits.
     useInterval(() => load().then(data => setStored(s => ({ ...s, ner_models: data.ner_models,
                                                            ner_packages: data.ner_packages, problem: data.problem })), () => {}),
                 stored?.ner_models?.some(m => m.running) ? 2000 : 0);
-    // Rows left empty are not entries: dropped on save rather than refused.
-    const save = async () => {
-        const dictionary = draft.dictionary.filter(entry => entry.text.trim());
-        const rules = draft.rules.filter(rule => rule.pattern.trim());
-        try {
-            const saved = await App.api('PUT', '/system/privacy', { ...editable(draft), dictionary, rules });
-            setStored(saved);
-            setDraft(saved);
-            App.toast(i18n('common.saved'));
-        } catch (error) {
-            App.toast(error.message, 'danger');
-        }
-    };
     /** @param {PrivacySuggestion} entry @param {string} action */
     const resolve = async (entry, action) => {
         try {
@@ -278,7 +264,6 @@ function Privacy({ args }) {
             App.toast(error.message, 'danger');
         }
     };
-    const set = (key, value) => setDraft({ ...draft, [key]: value });
     // The models' download and deletion answer with the catalog's state only:
     // the user's edits stay as they are.
     const keep = data => setStored(s => ({ ...s, ner_models: data.ner_models,
@@ -315,8 +300,6 @@ function Privacy({ args }) {
         .filter(d => d === id ? on : draft.detectors.includes(d)));
     const ticked = id => !!draft?.detectors.includes(id);
     const nerTicked = draft ? stored.ner_models.filter(m => ticked(m.id)).length : 0;
-    // Nothing loaded is nothing to save (as useSettings).
-    const dirty = !!stored && JSON.stringify(editable(draft)) !== JSON.stringify(editable(stored));
     // Only a local chat model may find the data: a cloud one would receive it.
     const locals = (models || []).filter(m => (m.kind || 'chat') === 'chat' && !m.cloud);
     // The page is four views of one draft, each on an address of its own under
@@ -339,7 +322,7 @@ function Privacy({ args }) {
     if (stored === null) return html`<p class="text-danger">${i18n('settings.loadFailed')}</p>`;
     if (!stored) return html`<${Spinner} text=${i18n('common.loading')} />`;
     return html`<${FormPage} dirty=${dirty} home="#/privacy"
-                              onSave=${save} onDiscard=${() => setDraft(stored)}>
+                              onSave=${save} onDiscard=${discard}>
         ${draft && html`
             <p class="form-text mb-2">${i18n('privacy.intro')} <a href="#/models">${i18n('privacy.introModels')}</a></p>
             <${Tabs} items=${views} />

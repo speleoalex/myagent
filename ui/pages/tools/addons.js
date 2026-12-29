@@ -12,19 +12,8 @@ function Addons() {
     const busy = job.state === 'running';
     useInterval(reload, busy ? 2000 : 0);
 
-    const change = async (confirmKey, action, danger, method, id, step = '') => {
-        if (!await confirmDialog({ text: i18n(confirmKey, { name: id }), action: i18n(action), danger })) return;
-        try {
-            await App.api(method, `/addons/${encodeURIComponent(id)}${step}`);
-        } catch (failure) {
-            App.toast(failure.message, 'danger');
-        }
-        reload();
-        setStamp(stamp + 1);
-    };
-    const button = (label, icon, style, onClick) => html`
-        <button type="button" class=${'btn btn-sm ' + style} disabled=${busy} onClick=${onClick}>
-            <i class=${'bi ' + icon}></i> ${i18n(label)}</button>`;
+    const change = packageControl({ base: '/addons', reload, changed: () => setStamp(s => s + 1) });
+    const button = (label, icon, style, onClick) => packageButton(busy, label, icon, style, onClick);
     const links = (ids, label, href) => ids.length > 0 && html` · ${i18n(label)} ${ids.map((id, n) => html`${n > 0 && ', '}
         <a href=${href(id)}>${id}</a>`)}`;
     const edit = page => id => page + encodeURIComponent(id);

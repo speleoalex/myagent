@@ -6,6 +6,26 @@
  *  @returns {string} */
 const localText = value => (typeof value === 'string' ? value : value?.[I18n.locale] || value?.en) || '';
 
+/** A button of a package row, disabled while an install is running.
+ *  @param {boolean} busy @param {string} label @param {string} icon @param {string} style
+ *  @param {() => void} onClick */
+const packageButton = (busy, label, icon, style, onClick) => html`
+    <button type="button" class=${'btn btn-sm ' + style} disabled=${busy} onClick=${onClick}>
+        <i class=${'bi ' + icon}></i> ${i18n(label)}</button>`;
+
+/** The control every package row repeats: ask (`confirmKey`, the question;
+ *  `action`, the button of the dialog), then call `<base>/<id><step>`. `base`
+ *  is `/plugins` or `/addons`; `reload` re-reads the page and `changed` tells
+ *  the catalog that a package moved.
+ *  @param {{ base: string, reload: () => void, changed?: () => void }} control
+ *  @returns {(confirmKey: string, action: string, danger: boolean, method: string,
+ *             id: string, step?: string) => Promise<boolean>} */
+const packageControl = ({ base, reload, changed }) => (confirmKey, action, danger, method, id, step = '') =>
+    confirmThen({
+        text: i18n(confirmKey, { name: id }), action: i18n(action), danger,
+        call: () => App.api(method, `${base}/${encodeURIComponent(id)}${step}`),
+        reload, after: changed });
+
 /** The packages of one kind, or `empty` when there are none.
  *  @param {{ rows: Child[], empty: Child }} props */
 const PackageList = ({ rows, empty }) => rows.length ? html`<div class="list-group mb-3">${rows}</div>`

@@ -71,17 +71,10 @@ function SkillEdit({ args }) {
     const [skill, setSkill] = useState();
     const [version, stay] = useStay();
 
-    useEffect(() => {
-        const open = data => {
-            setStored(data);
-            setSkill({ id: data.id, content: data.content });
-        };
-        if (!id) return open({ ...NEW_SKILL, files: [] });
-        App.api('GET', `/skills/${encodeURIComponent(id)}`).then(open, () => {
-            App.toast(i18n('skills.notFound'), 'danger');
-            location.hash = '#/tools/skills';
-        });
-    }, [id, version]);
+    useLoadedForm({
+        id, version, back: '#/tools/skills', notFound: 'skills.notFound',
+        load: () => id ? App.api('GET', `/skills/${encodeURIComponent(id)}`) : { ...NEW_SKILL, files: [] },
+        open: data => { setStored(data); setSkill({ id: data.id, content: data.content }); } });
     if (!skill) return html`<${FormPage} tabs=${TOOLS_TABS} loading />`;
 
     const path = `/skills/${encodeURIComponent(id)}`;
@@ -90,21 +83,15 @@ function SkillEdit({ args }) {
         location.hash = '#/tools/skills';
     };
     const stayHere = () => stay('#/tools/skills/edit/' + encodeURIComponent(id || skill.id.trim()));
-    const run = async (call, done, after = stayHere) => {
-        try {
-            await call();
-            App.toast(i18n(done));
-            after();
-        } catch (error) {
-            App.toast(error.message, 'danger');
-        }
-    };
+    const run = (call, done, after = stayHere) => runApi(call, { done, after });
     const save = () => run(() => id ? App.api('PUT', path, { content: skill.content })
                                     : App.api('POST', '/skills', { id: skill.id.trim(), content: skill.content }), 'skills.saved');
-    const reset = async () => await confirmDialog({ text: i18n('skills.confirmReset'), action: i18n('skills.reset') })
-        && run(() => App.api('POST', `${path}/reset`), 'skills.resetDone');
-    const remove = async () => await confirmDialog({ text: i18n('skills.confirmDelete', { id }), action: i18n('common.delete'), danger: true })
-        && run(() => App.api('DELETE', path), 'skills.deleted', leave);
+    const reset = () => confirmThen({
+        text: i18n('skills.confirmReset'), action: i18n('skills.reset'), danger: false,
+        call: () => App.api('POST', `${path}/reset`), done: 'skills.resetDone', after: stayHere });
+    const remove = () => confirmThen({
+        text: i18n('skills.confirmDelete', { id }), call: () => App.api('DELETE', path),
+        done: 'skills.deleted', after: leave });
 
     const edit = keys => setSkill({ ...skill, content: Object.entries(keys)
         .reduce((text, [key, value]) => withFrontValue(text, key, value), skill.content) });

@@ -27,33 +27,32 @@ function ToolEdit({ args }) {
     const [all] = useApi(id ? '' : '/tools');
     const set = patch => setTool(current => ({ ...current, ...patch }));
 
-    useEffect(() => {
-        if (!id) {
-            setStored(NEW_TOOL);
-            return setTool(NEW_TOOL);
-        }
-        const path = `/tools/${encodeURIComponent(id)}`;
-        Promise.all([App.api('GET', path), App.api('GET', `${path}/source`).catch(() => ({ script: '' }))]).then(([data, source]) => {
-            // System tools are code inside the server: only the settings
-            // one declares are shown.
-            if (data.internal && !(data.config || []).length) throw new Error();
-            const loaded = { ...NEW_TOOL, ...data, category: data.category || '', script: source.script,
+    useLoadedForm({
+        id, version, back: '#/tools', notFound: 'tools.notFound',
+        load: () => {
+            if (!id) return NEW_TOOL;
+            const path = `/tools/${encodeURIComponent(id)}`;
+            return Promise.all([App.api('GET', path), App.api('GET', `${path}/source`).catch(() => ({ script: '' }))])
+                .then(([data, source]) => {
+                    // System tools are code inside the server: only the settings
+                    // one declares are shown.
+                    if (data.internal && !(data.config || []).length) throw new Error();
+                    return { ...NEW_TOOL, ...data, category: data.category || '', script: source.script,
                              parameters: JSON.stringify(data.parameters || {}, null, 2) };
+                });
+        },
+        open: loaded => {
             setStored(loaded);
             setTool(loaded);
-            if ((data.config || []).length) {
-                App.api('GET', `${path}/config`).then(config => {
+            if ((loaded.config || []).length) {
+                App.api('GET', `/tools/${encodeURIComponent(id)}/config`).then(config => {
                     // Every field present, so typing then clearing one is no change.
                     const filled = Object.fromEntries(config.fields.map(field => [field.key, config.values[field.key] || '']));
                     setSettings({ ...config, values: filled });
                     setValues(filled);
                 });
             }
-        }).catch(() => {
-            App.toast(i18n('tools.notFound'), 'danger');
-            location.hash = '#/tools';
-        });
-    }, [id, version]);
+        } });
     if (!tool) return html`<${FormPage} tabs=${TOOLS_TABS} loading />`;
 
     const toolChanged = JSON.stringify(tool) !== JSON.stringify(stored);
@@ -85,16 +84,9 @@ function ToolEdit({ args }) {
             App.toast(error.message, 'danger');
         }
     };
-    const act = async (text, action, method, path, done, after) => {
-        if (!await confirmDialog({ text, action, danger: method === 'DELETE' })) return;
-        try {
-            await App.api(method, `/tools/${encodeURIComponent(id)}${path}`);
-            App.toast(i18n(done));
-            after();
-        } catch (error) {
-            App.toast(error.message, 'danger');
-        }
-    };
+    const act = (text, action, method, path, done, after) => confirmThen({
+        text, action, danger: method === 'DELETE',
+        call: () => App.api(method, `/tools/${encodeURIComponent(id)}${path}`), done, after });
 
     const categories = [...new Set((all || []).map(other => other.category).filter(Boolean))].sort();
     const changed = [tool.timeout !== NEW_TOOL.timeout, tool.max_output !== NEW_TOOL.max_output, tool.delivery].filter(Boolean).length;

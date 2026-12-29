@@ -369,19 +369,14 @@ function Files({ query }) {
         ${listing && !visible.length && html`<p class="text-secondary">
             ${listing.entries.length ? i18n('common.noMatch') : i18n('files.empty')}</p>`}
         ${listing && visible.length > 0 && html`<div class="list-rows mb-4">
-            ${visible.map(item => html`<div class="list-row" key=${item.name}>
-                <a class="list-row-main d-flex align-items-center column-gap-3"
-                   href=${item.dir ? filesLink(childPath(listing.path, item.name), '', hidden)
-                       : filesLink(listing.path, item.name, hidden)}>
-                    <i class=${'bi ' + fileIcon(item) + ' fs-5'}></i>
-                    <div class="list-row-text">
-                        <div class="list-row-head"><strong class="text-break">${item.name}</strong></div>
-                        <div class="list-row-detail small text-secondary">
-                            ${item.dir ? i18n('files.folder') : formatBytes(item.size)} · ${fileDate(item.mtime)}
-                        </div>
-                    </div>
-                </a>
-            </div>`)}
+            ${visible.map(item => html`<${ListRowView} key=${item.name} row=${{
+                key: item.name, menu: false,
+                href: item.dir ? filesLink(childPath(listing.path, item.name), '', hidden)
+                    : filesLink(listing.path, item.name, hidden),
+                lead: html`<i class=${'bi ' + fileIcon(item) + ' fs-5'}></i>`,
+                title: item.name,
+                detail: html`${item.dir ? i18n('files.folder') : formatBytes(item.size)} · ${fileDate(item.mtime)}`,
+            }} />`)}
         </div>`}
     </div>`;
 }

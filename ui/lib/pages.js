@@ -66,6 +66,56 @@ function useApi(path) {
     return [result.data, load, result.error];
 }
 
+/** A call to the server with what every page wants around it: the toast of
+ *  what was done (`done`, an i18n key), or the failure's message, and then
+ *  `reload` (a list that follows the change) and `after` either way.
+ *  @param {() => Promise<any>} call
+ *  @param {{ done?: string, reload?: () => void, after?: () => void }} [options]
+ *  @returns {Promise<any>} the answer, or undefined when it failed */
+async function runApi(call, { done, reload, after } = {}) {
+    try {
+        const answer = await call();
+        if (done) App.toast(i18n(done));
+        if (after) after();
+        return answer;
+    } catch (error) {
+        App.toast(error.message, 'danger');
+    } finally {
+        if (reload) reload();
+    }
+}
+
+/** Load what a form edits when it opens, and again after a save that stays
+ *  on the page (`version`): `load` answers the data (the empty one when new),
+ *  `open` fills the form; a failure toasts `notFound` (an i18n key; without
+ *  it, the server's message) and goes back to `back`. `enabled` holds it
+ *  until what `load` needs is there; `deps` are the other values `load` reads
+ *  (a preset id from the address).
+ *  @param {{ id?: string, version?: unknown, enabled?: boolean, deps?: unknown[],
+ *            load: () => Promise<any> | any, open: (data: any) => void, back: string,
+ *            notFound?: string }} options */
+function useLoadedForm({ id, version, enabled = true, deps = [], load, open, back, notFound }) {
+    useEffect(() => {
+        if (!enabled) return;
+        Promise.resolve(load()).then(open, error => {
+            App.toast(notFound ? i18n(notFound) : error.message, 'danger');
+            location.hash = back;
+        });
+    }, [enabled, id, version, ...deps]);
+}
+
+/** The question first, then the call: the shape of every delete and every
+ *  uninstall. `danger` is on unless told otherwise, because that is the rule
+ *  it was born from.
+ *  @param {{ text: string, action?: string, danger?: boolean, call: () => Promise<any>,
+ *            done?: string, reload?: () => void, after?: () => void }} options
+ *  @returns {Promise<boolean>} false when the question was turned down */
+async function confirmThen({ text, action, danger, call, done, reload, after }) {
+    if (!await confirmDialog({ text, action: action || i18n('common.delete'), danger: danger !== false })) return false;
+    await runApi(call, { done, reload, after });
+    return true;
+}
+
 /** Call `fn` every `ms` while `ms` is not 0.
  *  @param {() => void} fn
  *  @param {number} ms */

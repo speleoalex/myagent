@@ -94,16 +94,10 @@ function Mcp() {
         }
         reload();
     };
-    const remove = async server => {
-        if (!await confirmDialog({ text: i18n('mcp.confirmDelete', { name: server.name || server.id }), action: i18n('common.delete'), danger: true })) return;
-        try {
-            await App.api('DELETE', `/mcp/${encodeURIComponent(server.id)}`);
-            App.toast(i18n('mcp.deleted'));
-        } catch (error) {
-            App.toast(error.message, 'danger');
-        }
-        reload();
-    };
+    const remove = server => confirmThen({
+        text: i18n('mcp.confirmDelete', { name: server.name || server.id }),
+        call: () => App.api('DELETE', `/mcp/${encodeURIComponent(server.id)}`),
+        done: 'mcp.deleted', reload });
 
     const row = server => {
         const status = server.status || {};

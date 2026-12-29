@@ -70,16 +70,10 @@ function RestorePoints() {
         setOpen(null);
         reload();
     };
-    const remove = async point => {
-        if (!await confirmDialog({ text: i18n('settings.restoreDeleteConfirm', { when: formatWhen(point.created_at) }),
-                                   action: i18n('settings.restoreDelete'), danger: true })) return;
-        try {
-            await App.api('DELETE', `/restore/${encodeURIComponent(point.id)}`);
-        } catch (failure) {
-            App.toast(failure.message, 'danger');
-        }
-        reload();
-    };
+    const remove = point => confirmThen({
+        text: i18n('settings.restoreDeleteConfirm', { when: formatWhen(point.created_at) }),
+        action: i18n('settings.restoreDelete'),
+        call: () => App.api('DELETE', `/restore/${encodeURIComponent(point.id)}`), reload });
     const detail = point => [point.label,
         ...RESTORE_PARTS.filter(part => point.parts[part]?.files)
             .map(part => `${partName(part)} ${i18n('settings.restoreFiles', { n: point.parts[part].files })}`),

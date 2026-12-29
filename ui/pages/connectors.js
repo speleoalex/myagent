@@ -93,15 +93,7 @@ function Bindings() {
     useEffect(() => { fetchChannelTypes().then(setTypes); }, []);
     // The state of every channel changes on its own: followed while shown.
     useInterval(reload, (bindings || []).length ? 5000 : 0);
-    const run = async (call, done) => {
-        try {
-            await call();
-            App.toast(i18n(done));
-        } catch (error) {
-            App.toast(error.message, 'danger');
-        }
-        reload();
-    };
+    const run = (call, done) => runApi(call, { done, reload });
     const path = binding => `/connectors/bindings/${encodeURIComponent(binding.id)}`;
 
     const row = binding => {
@@ -122,9 +114,9 @@ function Bindings() {
                     onClick: () => run(() => App.api('POST', `${path(binding)}/resume`), 'connectors.resumed') },
                 { label: i18n(binding.enabled === false ? 'common.enable' : 'common.disable'), icon: binding.enabled === false ? 'bi-check-lg' : 'bi-pause',
                   onClick: () => run(() => App.api('PUT', path(binding), { ...stored, enabled: binding.enabled === false }), 'connectors.saved') },
-                { label: i18n('common.delete'), icon: 'bi-trash', danger: true, onClick: async () =>
-                    await confirmDialog({ text: i18n('connectors.confirmDelete', { name: binding.name || binding.id }), action: i18n('common.delete'), danger: true })
-                    && run(() => App.api('DELETE', path(binding)), 'connectors.deleted') },
+                { label: i18n('common.delete'), icon: 'bi-trash', danger: true, onClick: () =>
+                    confirmThen({ text: i18n('connectors.confirmDelete', { name: binding.name || binding.id }),
+                                  call: () => App.api('DELETE', path(binding)), done: 'connectors.deleted', reload }) },
             ],
         };
     };

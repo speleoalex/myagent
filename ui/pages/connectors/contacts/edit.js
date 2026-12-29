@@ -13,19 +13,17 @@ function ContactEdit({ args }) {
     const [form, setForm] = useState();
     const [version, stay] = useStay();
     const set = patch => setForm(current => ({ ...current, ...patch }));
-    useEffect(() => {
-        Promise.all([
+    useLoadedForm({
+        id, version, back: '#/connectors/contacts',
+        load: () => Promise.all([
             id ? App.api('GET', `/connectors/contacts/${encodeURIComponent(id)}`) : { id: '', name: '', handles: {}, notes: '' },
             fetchChannelTypes(), App.api('GET', '/connectors/bindings').catch(() => []),
         ]).then(([contact, types, bindings]) => {
             const loaded = { ...contact, handles: { ...contact.handles } };
-            setData({ stored: contact, types: types.filter(type => type.handle), bindings, baseline: JSON.stringify(loaded) });
-            setForm(loaded);
-        }, error => {
-            App.toast(error.message, 'danger');
-            location.hash = '#/connectors/contacts';
-        });
-    }, [id, version]);
+            return { stored: contact, types: types.filter(type => type.handle), bindings, loaded,
+                     baseline: JSON.stringify(loaded) };
+        }),
+        open: ({ loaded, ...data }) => { setData(data); setForm(loaded); } });
     if (!form) return html`<${ConnectorsGate}><${FormPage} tabs=${CONNECTORS_TABS} loading /><//>`;
 
     const { stored, types, bindings } = data;
@@ -53,16 +51,10 @@ function ContactEdit({ args }) {
             App.toast(error.message, 'danger');
         }
     };
-    const remove = async () => {
-        if (!await confirmDialog({ text: i18n('connectors.contactConfirmDelete', { name: stored.name || id }), action: i18n('common.delete'), danger: true })) return;
-        try {
-            await App.api('DELETE', `/connectors/contacts/${encodeURIComponent(id)}`);
-            App.toast(i18n('connectors.deleted'));
-            leave();
-        } catch (error) {
-            App.toast(error.message, 'danger');
-        }
-    };
+    const remove = () => confirmThen({
+        text: i18n('connectors.contactConfirmDelete', { name: stored.name || id }),
+        call: () => App.api('DELETE', `/connectors/contacts/${encodeURIComponent(id)}`),
+        done: 'connectors.deleted', after: leave });
     const handleField = type => {
         const value = form.handles[type.type] || '';
         if (type.handle.source !== 'bindings') {

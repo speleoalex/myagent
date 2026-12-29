@@ -112,15 +112,7 @@ function Agents() {
     const [status] = useApi('/autonomy/status');
     const reload = () => { reloadAgents(); reloadNative(); };
 
-    const run = async (call, done) => {
-        try {
-            await call();
-            App.toast(i18n(done));
-        } catch (error) {
-            App.toast(error.message, 'danger');
-        }
-        reload();
-    };
+    const run = (call, done) => runApi(call, { done, reload });
     const put = (agent, patch, done) => run(() => App.api('PUT', `/agents/${encodeURIComponent(agent.id)}`, { ...agent, ...patch }), done);
     const importNative = (id, overwrite) => run(() => App.api('POST', `/agents/native/${encodeURIComponent(id)}/import`, { overwrite }),
                                                 overwrite ? 'agents.reimported' : 'agents.imported');

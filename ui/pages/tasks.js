@@ -7,26 +7,16 @@ function Tasks() {
     // A run started here, or by the scheduler, is followed until it ends.
     useInterval(reload, (tasks || []).some(task => task.running_since) ? 4000 : 0);
 
-    const request = async (method, path, body) => {
-        try {
-            return await App.api(method, path, body);
-        } catch (error) {
-            App.toast(error.message, 'danger');
-        } finally {
-            reload();
-        }
-    };
+    const request = (method, path, body) => runApi(() => App.api(method, path, body), { reload });
     const runNow = async task => {
         const answer = await request('POST', `/tasks/${encodeURIComponent(task.id)}/run`);
         if (!answer) return;
         const key = !answer.agent_enabled ? 'tasks.runAgentDisabled' : answer.started === false ? 'tasks.runAfterCurrent' : 'tasks.runQueued';
         App.toast(i18n(key), key === 'tasks.runQueued' ? 'success' : 'warning');
     };
-    const remove = async task => {
-        if (await confirmDialog({ text: i18n('tasks.confirmDelete', { prompt: taskTitle(task) }), action: i18n('common.delete'), danger: true })) {
-            await request('DELETE', `/tasks/${encodeURIComponent(task.id)}`);
-        }
-    };
+    const remove = task => confirmThen({
+        text: i18n('tasks.confirmDelete', { prompt: taskTitle(task) }),
+        call: () => App.api('DELETE', `/tasks/${encodeURIComponent(task.id)}`), reload });
 
     const byId = Object.fromEntries((agents || []).map(agent => [agent.id, agent]));
     const row = task => {

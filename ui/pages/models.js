@@ -78,16 +78,10 @@ function Models() {
         }
         reloadSettings();
     };
-    const remove = async model => {
-        if (!await confirmDialog({ text: i18n('models.confirmDelete', { name: model.name }), action: i18n('common.delete'), danger: true })) return;
-        try {
-            await App.api('DELETE', `/models/${encodeURIComponent(model.id)}`);
-            App.toast(i18n('models.deleted'));
-        } catch (error) {
-            App.toast(error.message, 'danger');
-        }
-        reloadModels();
-    };
+    const remove = model => confirmThen({
+        text: i18n('models.confirmDelete', { name: model.name }),
+        call: () => App.api('DELETE', `/models/${encodeURIComponent(model.id)}`),
+        done: 'models.deleted', reload: reloadModels });
 
     const row = model => {
         const kind = model.kind || 'chat';

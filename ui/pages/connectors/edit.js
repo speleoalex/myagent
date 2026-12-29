@@ -166,8 +166,9 @@ function BindingEdit({ args }) {
     const [version, stay] = useStay();
     const set = patch => setForm(current => ({ ...current, ...patch }));
 
-    useEffect(() => {
-        Promise.all([
+    useLoadedForm({
+        id, version, back: '#/connectors',
+        load: () => Promise.all([
             id ? App.api('GET', `/connectors/bindings/${encodeURIComponent(id)}`) : null,
             fetchChannelTypes(), App.api('GET', '/agents?selectable=true').catch(() => []),
             App.api('GET', '/connectors/contacts').catch(() => []),
@@ -180,13 +181,10 @@ function BindingEdit({ args }) {
                 ...binding, settings: settingsFor(channel, binding.settings),
                 allowed: [...binding.allowed_ids, ...binding.allowed_usernames.map(name => '@' + name)].join(', '),
             };
-            setData({ stored: binding, types, agents, contacts, baseline: JSON.stringify(toBinding(loaded, channel)) });
-            setForm(loaded);
-        }, error => {
-            App.toast(error.message, 'danger');
-            location.hash = '#/connectors';
-        });
-    }, [id, version]);
+            return { stored: binding, types, agents, contacts, loaded,
+                     baseline: JSON.stringify(toBinding(loaded, channel)) };
+        }),
+        open: ({ loaded, ...data }) => { setData(data); setForm(loaded); } });
     if (!form) return html`<${ConnectorsGate}><${FormPage} tabs=${CONNECTORS_TABS} loading /><//>`;
 
     const { stored, types, agents, contacts } = data;

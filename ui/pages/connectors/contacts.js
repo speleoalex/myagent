@@ -4,16 +4,10 @@
 {
 function Contacts() {
     const [contacts, reload, failed] = useApi('/connectors/contacts');
-    const remove = async contact => {
-        if (!await confirmDialog({ text: i18n('connectors.contactConfirmDelete', { name: contact.name || contact.id }), action: i18n('common.delete'), danger: true })) return;
-        try {
-            await App.api('DELETE', `/connectors/contacts/${encodeURIComponent(contact.id)}`);
-            App.toast(i18n('connectors.deleted'));
-        } catch (error) {
-            App.toast(error.message, 'danger');
-        }
-        reload();
-    };
+    const remove = contact => confirmThen({
+        text: i18n('connectors.contactConfirmDelete', { name: contact.name || contact.id }),
+        call: () => App.api('DELETE', `/connectors/contacts/${encodeURIComponent(contact.id)}`),
+        done: 'connectors.deleted', reload });
     const row = contact => {
         const href = `#/connectors/contacts/edit/${encodeURIComponent(contact.id)}`;
         return {

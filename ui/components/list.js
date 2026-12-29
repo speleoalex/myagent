@@ -9,6 +9,7 @@
  *  @property {string} [group] the id of the heading it goes under
  *  @property {(MenuAction | Falsy)[]} [actions] its "⋯" menu, after the entry that opens `href`
  *  @property {{ label?: string, icon?: string, danger?: boolean }} [open] that entry, when it is not "Edit"
+ *  @property {boolean} [menu] its "⋯" menu, on unless false (a row that only leads somewhere)
  *  @property {MenuAction} [button] the one thing a row without `href` is there for, as a button of its own
  */
 
@@ -31,13 +32,14 @@ function ListRowView({ row, oneLine }) {
         return () => observer.disconnect();
     }, [oneLine, open, row.title]);
     const Main = row.href ? 'a' : 'div';
-    const edit = row.href && { label: i18n('common.edit'), icon: 'bi-pencil', ...row.open, onClick: () => { location.hash = row.href; } };
+    const edit = row.href && row.menu !== false
+        && { label: i18n('common.edit'), icon: 'bi-pencil', ...row.open, onClick: () => { location.hash = row.href; } };
     const toggle = i18n(open ? 'common.showLess' : 'common.showAll');
     return html`<div class="list-row">
         <${Main} class="list-row-main d-flex align-items-center column-gap-3" href=${row.href}>
             ${row.lead}
             <div class="list-row-text">
-                <div class="list-row-head"><strong ref=${title} class=${oneLine && !open ? 'text-truncate' : ''}>${row.title}</strong> ${row.badges}</div>
+                <div class="list-row-head"><strong ref=${title} class=${'text-break' + (oneLine && !open ? ' text-truncate' : '')}>${row.title}</strong> ${row.badges}</div>
                 <div class="list-row-detail small text-secondary text-break">${row.detail}</div>
             </div>
         <//>

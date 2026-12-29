@@ -11,16 +11,9 @@ const groupOf = tool => tool.internal ? 'system' : tool.origin === 'native' ? 'b
 function Tools() {
     const [tools, reload, failed] = useApi('/tools');
 
-    const act = async (confirmText, action, method, path, done) => {
-        if (!await confirmDialog({ text: confirmText, action, danger: method === 'DELETE' })) return;
-        try {
-            await App.api(method, path);
-            App.toast(i18n(done));
-        } catch (error) {
-            App.toast(error.message, 'danger');
-        }
-        reload();
-    };
+    const act = (confirmText, action, method, path, done) => confirmThen({
+        text: confirmText, action, danger: method === 'DELETE',
+        call: () => App.api(method, path), done, reload });
 
     const row = tool => {
         const group = groupOf(tool);
