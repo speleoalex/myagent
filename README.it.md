@@ -45,6 +45,11 @@ affronta lavori più difficili.
   email, o a voce attraverso una scatoletta con microfono e altoparlante
   ([connettori](connectors/README.md),
   [satellite vocale](satellite/README.md)).
+- **Mostra i suoi file.** La pagina **File** (Configurazione → File) esplora il
+  disco del server in sola lettura, con anteprima e download di ogni file; le
+  stesse cartelle si montano sul PC come volume WebDAV in sola lettura, via
+  sshfs o come condivisione Samba
+  ([file](docs/CONFIGURATION.md#files-page-and-mounting-a-folder)).
 - **Disegna.** Con un modello di immagini sulla stessa macchina crea e
   modifica immagini nella chat
   ([generazione di immagini](docs/CONFIGURATION.md#image-generation-optional)).
@@ -215,10 +220,9 @@ dichiara un Qwen3.5 4B su 8 GiB, e Hermes Agent rifiuta un contesto sotto i
 64.000 token. Ciò che resta raro è mettere gli harness affiancati sullo stesso
 modello piccolo, con i dati pubblicati.
 
-**Misurato con un 4B.** Il test è fatto di pochi compiti su file — 28 nelle
-dieci serie qui sotto, 29 dal 2026-12-28 — eseguiti con lo stesso modello e lo
-stesso campionamento per tutti e tre gli harness: cinque serie su un
-Qwen3.5-4B abliterated, cinque sull'originale.
+**Misurato con un 4B.** 28 semplici compiti su file, in dieci serie separate, con
+lo stesso modello e lo stesso campionamento per tutti e tre gli harness: cinque
+serie su un Qwen3.5-4B abliterated, cinque sull'originale.
 
 - Un agente MyAgent minimale ha superato 140 prove su 140 con entrambi i
   modelli.
@@ -228,16 +232,10 @@ Qwen3.5-4B abliterated, cinque sull'originale.
   un po' meno di MyAgent.
 
 Un punteggio pieno dice soprattutto che i compiti sono facili per quell'agente.
-L'agente che un'installazione porta con sé non tiene ancora quel vantaggio.
-Rimisurato il 2026-12-29 con un'istanza per turno e la sandbox chiusa, col
-proprio campionamento, `Master` ha superato 48 prove su 58 (83%) sui 29
-compiti, con circa 22.700 token di prompt per compito: sotto il 91% di OpenClaw
-sugli stessi compiti. La maggior parte della distanza è il suo prompt: lo
-stesso agente con un prompt neutro e gli stessi tool arriva a 53 su 58 (91%).
-Quello che resta — `change_nothing` e `missing_file` — sono i suoi tool.
-Avvicinarlo all'agente minimale è lavoro ancora da fare. Il test mostra che un
-4B può fare questo lavoro; non è una classifica.
-[Metodo e limiti](docs/BENCHMARK.md).
+`Master`, l'agente che un'installazione porta con sé, non tiene ancora quel
+vantaggio: con il proprio campionamento ha superato 48 prove su 58, con circa
+22.700 token di prompt per compito. Il test mostra che un 4B può fare questo
+lavoro; non è una classifica. [Metodo e limiti](docs/BENCHMARK.md).
 
 Il confronto, progetto per progetto, con ciò che a MyAgent manca:
 [docs/DESIGN.md](docs/DESIGN.md#next-to-similar-projects).

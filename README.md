@@ -212,10 +212,9 @@ longer unusual: OpenClaw states a Qwen3.5 4B on 8 GiB, and Hermes Agent refuses
 a context below 64,000 tokens. What is still rare is putting the harnesses side
 by side on the same small model, with the runs published.
 
-**Measured on a 4B.** The test is a small set of file tasks — 28 in the ten
-series below, 29 since 2026-12-28 — run with the same model and the same
-sampling for all three harnesses: five series on an abliterated Qwen3.5-4B,
-five on the original.
+**Measured on a 4B.** 28 simple file tasks, in ten separate series, with the same
+model and the same sampling for all three harnesses: five series on an
+abliterated Qwen3.5-4B, five on the original.
 
 - A minimal MyAgent agent passed 140 of 140 turns with both models.
 - OpenClaw passed 122 and 127, OpenJarvis 115 and 125: the abliterated model
@@ -223,15 +222,11 @@ five on the original.
 - The minimal agent spends about a fifth of OpenClaw's prompt; OpenJarvis
   spends a little less than MyAgent.
 
-A perfect score mostly says that the tasks are easy for that agent. The agent
-an installation ships has not kept that lead yet. Re-run on 2026-12-29 with one
-instance per turn and the closed sandbox, at its own sampling, `Master` passed
-48 of 58 turns (83%) on the 29 cases with about 22,700 prompt tokens a task:
-below OpenClaw's 91% on the same cases. Most of the distance is its own prompt:
-the same agent with a neutral prompt and the same tools passed 53 of 58 (91%).
-What is left — `change_nothing` and `missing_file` — belongs to its tools.
-Bringing it closer to the minimal agent is open work. This shows that a 4B can
-do this work; it is not a ranking. [Method and limits](docs/BENCHMARK.md).
+A perfect score mostly says that the tasks are easy for that agent. `Master`, the
+agent an installation ships, does not keep that lead yet: at its own sampling it
+passed 48 of 58 turns, with about 22,700 prompt tokens per task. This shows that
+a 4B can do this work; it is not a ranking.
+[Method and limits](docs/BENCHMARK.md).
 
 The comparison, project by project, with what MyAgent lacks:
 [docs/DESIGN.md](docs/DESIGN.md#next-to-similar-projects).

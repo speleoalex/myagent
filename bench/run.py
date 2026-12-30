@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""The 4B benchmark: 24 cases, three harnesses, deterministic oracles.
+"""The 4B benchmark: 29 cases, three harnesses, deterministic oracles.
 
 Same conditions for every harness: one GGUF and one llama-server (32k window),
 thinking on, the same task text and the same starting files. What differs is
 the harness, which is the thing under test. The sampling is pinned at the
-server (see SERVER_SAMPLING), because a harness that sends no value would
+server (bench/README.md has the command), because a harness that sends no value would
 otherwise get llama-server's defaults, different for each.
 
 Before any run, `--validate` proves every oracle: a reference solution applied
@@ -56,13 +56,6 @@ MODEL = {
 SETTINGS = {"default_model_id": "qwen35", "check_updates": False,
             "llamacpp_base_url": "http://localhost:8080"}
 
-#: The sampling is pinned at the SERVER, not in each harness: a harness sends
-#: only what its config sets, and a request that omits a value gets llama-server's
-#: defaults — temperature 0.80, repeat_penalty 1.00, repeat_last_n 64 — which
-#: differ from one harness to the next. The command that starts the server with
-#: these is in README.md; the tuple is here so the report can name it.
-SERVER_SAMPLING = ("--temp 0", "--repeat-penalty 1.15", "--repeat-last-n 320")
-
 #: The common subset: every harness compared can read, write, list and run.
 TOOLS = ["file_read", "file_write", "list_dir", "shell_exec"]
 AGENT = {
@@ -84,9 +77,8 @@ AGENT = {
     "reasoning": True,
     "enabled": True,
 }
-#: T4's extra tools, in the fixed order the report names. The first six are
-#: the ones the Master reaches for when it is lost, so the 8- and 16-schema
-#: arms already answer T2 and T9; the rest follow in the catalogue's order.
+#: What --extra-tools adds, in this order. The first six are the ones Master
+#: reaches for when a file is missing; the rest follow the catalogue.
 #: Left out: the three picture tools (they need a service the sandbox does not
 #: have) and the three that change the installation itself (manage_code,
 #: manage_addons, manage_mcp), which measure something other than choosing a
@@ -121,14 +113,13 @@ EXTRA_TOOLS = [
     "web_screenshot",
     "web_search",
 ]
-#: The prompt of every T4 arm: one text for all. Today's prompt lists "four
-#: tools", so the base has to be redone; the arm's point is the number of
-#: schemas, not the names written in the prompt.
+#: The prompt of every --extra-tools / --filler-tokens run: AGENT's own names
+#: four tools, and the runs must differ in schemas, not in words.
 NEUTRAL_PROMPT = (
     "You are an agent with tools. They work in the workspace, where relative "
     "paths land. Use them when the task needs them, then answer briefly. Reply "
     "in the same language the user wrote in.")
-#: What the report says about the arm (T4), empty on every other run.
+#: What the report says about such a run, empty on every other.
 ARM = ""
 
 #: One budget per run, the same for an HTTP turn and a CLI one.
@@ -726,7 +717,7 @@ def run_case(harness: Harness, home: Path, case: dict) -> dict:
     before_calls = len(_context_lines(calls_log()))
     got = harness.run(case["message"], space)
     checks = check_case(case, space, got["answer"], got["tool_calls"], digests)
-    # T6: when a file check fails, keep what the harness actually wrote. The
+    # When a file check fails, keep what the harness actually wrote. The
     # calls show the intent; only the file shows the newline or the header.
     wrong_files = {}
     for check, (passed, _) in zip(case["checks"], checks):
@@ -918,11 +909,11 @@ def main() -> int:
                              "the server's pin, so this is the only way to give "
                              "all three the same one")
     parser.add_argument("--extra-tools", type=int, default=None,
-                        help="T4: how many extra tool schemas to grant the bench "
+                        help="how many extra tool schemas to grant the bench "
                              "agent on top of the four common ones, with the "
                              "neutral prompt")
     parser.add_argument("--filler-tokens", type=int, default=0,
-                        help="T4: neutral text of about this many tokens in the "
+                        help="neutral text of about this many tokens in the "
                              "system prompt, instead of the extra schemas")
     parser.add_argument("--agent", default="bench",
                         help="which MyAgent agent answers: the bench one, or an "
