@@ -114,7 +114,7 @@ The extension is the side panel of MyAgent, a self-hosted AI agent server, and n
 4. Click the extension's toolbar button: MyAgent's chat opens in the side panel. Pick that same agent. The label "Browser tab" above the message box shows the tools are on.
 5. Open https://httpbin.org/forms/post in the tab and write in the panel: "Fill in the form on this page for John Smith, phone 555-0142, email john@example.com: a large pizza with bacon, delivery at 19:30. Then submit it."
 
-If the server has an API key (Settings → Access), the panel asks for it: type the key there.
+If the server has an API key (Settings → API key), the panel asks for it: type the key there.
 
 About the frame in the side panel: it shows the MyAgent server's own web page (the user's server, by default on 127.0.0.1) and has no access to extension APIs. The extension gives it a MessagePort, and only when the frame's origin is the address set in the options. Through that port the page can ask for one of six actions implemented in the package (sidepanel.js, page.js): open_page, go_back, read_page, click, type_text, look_at_page. No code is fetched or evaluated: the page only picks the action and its arguments (an address, an element number, a text).
 ```
