@@ -298,13 +298,11 @@ above 74/84. The tables keep the scores as first counted.
 desktop's document portal and other parts of the filesystem stayed readable. It
 never hid the network: what `network_scan` saw is redacted in the published files.
 
-**Not every run is published.** Those up to 2026-12-28 are in
-[bench/runs/](../bench/runs/README.md) with checksums: each turn with its checks
-and the start of its answer, each request's token counts and sampling, not the
-prompts. The runs of 2026-12-29 (closed sandbox, tool schemas, neutral prompt,
-Master on the missing file) are not there yet. On that night the proxy recorded
-3,321 requests and the server evaluated the same number, so nothing else used
-the model.
+**The runs are published** in [bench/runs/](../bench/runs/README.md) with
+checksums: each turn with its checks and the start of its answer, each request's
+token counts and sampling, not the prompts. On the night of 2026-12-29 the proxies
+recorded 3,321 requests and the servers evaluated the same number, so nothing else
+used the model; 629 of them belong to a series stopped half way and not published.
 
 ## Repeating it
 

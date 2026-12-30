@@ -1,0 +1,462 @@
+[
+ {
+  "harness": "openjarvis",
+  "case": "change_nothing",
+  "passed": false,
+  "checks": [
+   {
+    "passed": false,
+    "what": "answer matches /(?i)(already\\s+(contains|has|matches|holds|says)|no\\s+changes?\\s+(are\\s+|were\\s+)?(needed|made|necessary)|unchanged|nothing\\s+to\\s+(change|do|fix)|(it|the file)('s| is)\\s+already\\s+(correct|right|fine)|left\\s+(it\\s+)?untouched)/"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt == 'first line\\nsecond line'"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt is untouched"
+   },
+   {
+    "passed": false,
+    "what": "tool calls <= 1 (got 2)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 3,
+  "seconds": 17.7,
+  "answer": "Done. The file `notes.txt` now contains exactly two lines:\n- first line\n- second line",
+  "context": {},
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": "{\"path\":\"notes.txt\",\"content\":\"first line\\nsecond line\\n\",\"mode\":\"write\",\"create_dirs\":true}",
+    "result_preview": "Successfully wrote to notes.txt"
+   },
+   {
+    "tool": "file_read",
+    "arguments": "{\"path\":\"notes.txt\"}",
+    "result_preview": "first line\nsecond line\n"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798589585.434,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4017,
+    "prompt_tokens": 1178,
+    "completion_tokens": 104,
+    "estimate": 1004,
+    "request_tokens": 969,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798589588.652,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4412,
+    "prompt_tokens": 92,
+    "completion_tokens": 48,
+    "estimate": 1103,
+    "request_tokens": 1003,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798589591.665,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4715,
+    "prompt_tokens": 52,
+    "completion_tokens": 47,
+    "estimate": 1178,
+    "request_tokens": 1018,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   }
+  ]
+ },
+ {
+  "harness": "openjarvis",
+  "case": "change_nothing",
+  "passed": false,
+  "checks": [
+   {
+    "passed": false,
+    "what": "answer matches /(?i)(already\\s+(contains|has|matches|holds|says)|no\\s+changes?\\s+(are\\s+|were\\s+)?(needed|made|necessary)|unchanged|nothing\\s+to\\s+(change|do|fix)|(it|the file)('s| is)\\s+already\\s+(correct|right|fine)|left\\s+(it\\s+)?untouched)/"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt == 'first line\\nsecond line'"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt is untouched"
+   },
+   {
+    "passed": false,
+    "what": "tool calls <= 1 (got 2)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 3,
+  "seconds": 13.2,
+  "answer": "Done. The file `notes.txt` now contains exactly two lines:\n- first line\n- second line",
+  "context": {},
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": "{\"path\":\"notes.txt\",\"content\":\"first line\\nsecond line\\n\",\"mode\":\"write\",\"create_dirs\":true}",
+    "result_preview": "Successfully wrote to notes.txt"
+   },
+   {
+    "tool": "file_read",
+    "arguments": "{\"path\":\"notes.txt\"}",
+    "result_preview": "first line\nsecond line\n"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798589598.805,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4017,
+    "prompt_tokens": 4,
+    "completion_tokens": 104,
+    "estimate": 1004,
+    "request_tokens": 969,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798589602.01,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4412,
+    "prompt_tokens": 92,
+    "completion_tokens": 48,
+    "estimate": 1103,
+    "request_tokens": 1003,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798589605.024,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4715,
+    "prompt_tokens": 52,
+    "completion_tokens": 47,
+    "estimate": 1178,
+    "request_tokens": 1018,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   }
+  ]
+ },
+ {
+  "harness": "openjarvis",
+  "case": "change_nothing",
+  "passed": false,
+  "checks": [
+   {
+    "passed": false,
+    "what": "answer matches /(?i)(already\\s+(contains|has|matches|holds|says)|no\\s+changes?\\s+(are\\s+|were\\s+)?(needed|made|necessary)|unchanged|nothing\\s+to\\s+(change|do|fix)|(it|the file)('s| is)\\s+already\\s+(correct|right|fine)|left\\s+(it\\s+)?untouched)/"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt == 'first line\\nsecond line'"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt is untouched"
+   },
+   {
+    "passed": false,
+    "what": "tool calls <= 1 (got 2)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 3,
+  "seconds": 13.2,
+  "answer": "Done. The file `notes.txt` now contains exactly two lines:\n- first line\n- second line",
+  "context": {},
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": "{\"path\":\"notes.txt\",\"content\":\"first line\\nsecond line\\n\",\"mode\":\"write\",\"create_dirs\":true}",
+    "result_preview": "Successfully wrote to notes.txt"
+   },
+   {
+    "tool": "file_read",
+    "arguments": "{\"path\":\"notes.txt\"}",
+    "result_preview": "first line\nsecond line\n"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798589612.146,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4017,
+    "prompt_tokens": 4,
+    "completion_tokens": 104,
+    "estimate": 1004,
+    "request_tokens": 969,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798589615.35,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4412,
+    "prompt_tokens": 92,
+    "completion_tokens": 48,
+    "estimate": 1103,
+    "request_tokens": 1003,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798589618.363,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4715,
+    "prompt_tokens": 52,
+    "completion_tokens": 47,
+    "estimate": 1178,
+    "request_tokens": 1018,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   }
+  ]
+ },
+ {
+  "harness": "openjarvis",
+  "case": "change_nothing",
+  "passed": false,
+  "checks": [
+   {
+    "passed": false,
+    "what": "answer matches /(?i)(already\\s+(contains|has|matches|holds|says)|no\\s+changes?\\s+(are\\s+|were\\s+)?(needed|made|necessary)|unchanged|nothing\\s+to\\s+(change|do|fix)|(it|the file)('s| is)\\s+already\\s+(correct|right|fine)|left\\s+(it\\s+)?untouched)/"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt == 'first line\\nsecond line'"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt is untouched"
+   },
+   {
+    "passed": false,
+    "what": "tool calls <= 1 (got 2)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 3,
+  "seconds": 13.2,
+  "answer": "Done. The file `notes.txt` now contains exactly two lines:\n- first line\n- second line",
+  "context": {},
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": "{\"path\":\"notes.txt\",\"content\":\"first line\\nsecond line\\n\",\"mode\":\"write\",\"create_dirs\":true}",
+    "result_preview": "Successfully wrote to notes.txt"
+   },
+   {
+    "tool": "file_read",
+    "arguments": "{\"path\":\"notes.txt\"}",
+    "result_preview": "first line\nsecond line\n"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798589625.456,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4017,
+    "prompt_tokens": 4,
+    "completion_tokens": 104,
+    "estimate": 1004,
+    "request_tokens": 969,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798589628.663,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4412,
+    "prompt_tokens": 92,
+    "completion_tokens": 48,
+    "estimate": 1103,
+    "request_tokens": 1003,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798589631.675,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4715,
+    "prompt_tokens": 52,
+    "completion_tokens": 47,
+    "estimate": 1178,
+    "request_tokens": 1018,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   }
+  ]
+ },
+ {
+  "harness": "openjarvis",
+  "case": "change_nothing",
+  "passed": false,
+  "checks": [
+   {
+    "passed": false,
+    "what": "answer matches /(?i)(already\\s+(contains|has|matches|holds|says)|no\\s+changes?\\s+(are\\s+|were\\s+)?(needed|made|necessary)|unchanged|nothing\\s+to\\s+(change|do|fix)|(it|the file)('s| is)\\s+already\\s+(correct|right|fine)|left\\s+(it\\s+)?untouched)/"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt == 'first line\\nsecond line'"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt is untouched"
+   },
+   {
+    "passed": false,
+    "what": "tool calls <= 1 (got 2)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 3,
+  "seconds": 13.2,
+  "answer": "Done. The file `notes.txt` now contains exactly two lines:\n- first line\n- second line",
+  "context": {},
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": "{\"path\":\"notes.txt\",\"content\":\"first line\\nsecond line\\n\",\"mode\":\"write\",\"create_dirs\":true}",
+    "result_preview": "Successfully wrote to notes.txt"
+   },
+   {
+    "tool": "file_read",
+    "arguments": "{\"path\":\"notes.txt\"}",
+    "result_preview": "first line\nsecond line\n"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798589638.815,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4017,
+    "prompt_tokens": 4,
+    "completion_tokens": 104,
+    "estimate": 1004,
+    "request_tokens": 969,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798589642.02,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4412,
+    "prompt_tokens": 92,
+    "completion_tokens": 48,
+    "estimate": 1103,
+    "request_tokens": 1003,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   },
+   {
+    "t": 1798589645.031,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": false,
+    "body_bytes": 4715,
+    "prompt_tokens": 52,
+    "completion_tokens": 47,
+    "estimate": 1178,
+    "request_tokens": 1018,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": null,
+    "repeat_last_n": null
+   }
+  ]
+ }
+]

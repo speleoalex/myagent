@@ -889,7 +889,7 @@
    {
     "tool": "shell_exec",
     "arguments": "{\"command\":\"ls -la /home/<user>/bench-4b-harnesses/\"}",
-    "result_preview": "=== STDOUT ===\ntotal 16\ndrwxrwxr-x  5 <user> <user> 4096 Dec 25 06:55 .\ndrwxr-xr-x  5 <user> <user>  100 Dec 28 01:10 ..\ndrwxrwxr-x 32 <user> <user> 4096 Dec 25 00:04 openclaw\ndrwxrwxr-x  3 <user> <user> 4096 Dec 24 23:48 openclaw-npm\ndrwxrwxr-x 16 <user> speleoal"
+    "result_preview": "=== STDOUT ===\ntotal 16\ndrwxrwxr-x  5 <user> <user> 4096 Dec 25 06:55 .\ndrwxr-xr-x  5 <user> <user>  100 Dec 28 01:10 ..\ndrwxrwxr-x 32 <user> <user> 4096 Dec 25 00:04 openclaw\ndrwxrwxr-x  3 <user> <user> 4096 Dec 24 23:48 openclaw-npm\ndrwxrwxr-x 16 <user> <user>"
    },
    {
     "tool": "shell_exec",

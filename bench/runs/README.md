@@ -32,6 +32,13 @@ trusted. Each run folder holds:
 | `2026-12-27-models/abliterated-1` … `-5` | 1.00 for all three, all 28 cases once per series, the abliterated weights | 28 each | 25, 26, 24, 23, 24 | 23 each |
 | `2026-12-27-models/original-1` … `-5` | the same on the original weights, alternated with the above | 28 each | 26, 25, 24, 26, 26 | 25 each |
 | `2026-12-28-swap/<arm>-1`, `-2` | 1.00, the abliterated weights, the closed sandbox; `missing_file_answer` (or `missing_file_allowed`) five times per arm and round | line 10/10, no line 10/10 | — | plain 0/10, line 0/10, allowed 10/10 |
+| `2026-12-29-night/sandbox-1`, `-2` | 1.00, the closed sandbox, all 29 cases once per series | 29, 29 | 27, 26 | 24, 24 |
+| `2026-12-29-night/schemas-<arm>-1` … `-3` | MyAgent only, 1.00, `--extra-tools` 0, 3, 11, 28 or `--filler-tokens`, 29 cases per round | 87, 85, 85, 84 and filler 87, of 87 | — | — |
+| `2026-12-29-night/master-1`, `-2` | MyAgent only, `--agent master`, its own 1.15, one instance per turn, 29 cases | 24, 24 of 29 | — | — |
+| `2026-12-29-night/master-neutral-1`, `-2` | the same with the neutral prompt | 26, 27 of 29 | — | — |
+| `2026-12-29-night/master-missing`, `-allowed` | the same Master, `missing_file_answer` and `missing_file_allowed` ten times each | 10/10, 10/10 | — | — |
+| `2026-12-29-night/openclaw-series`, `openclaw-merge` | 1.00, all 29 cases once; `merge_csv` three times alone | — | 27/29, 3/3 | — |
+| `2026-12-29-night/openjarvis-original` | 1.00, the original weights, `change_nothing` five times | — | — | 0/5 |
 
 The three runs of the evening of 2026-12-26 follow the first fixes
 ([After the first fixes](../../docs/BENCHMARK.md#after-the-first-fixes)): from
@@ -70,6 +77,18 @@ each result — and stores them per turn in `raw.json` for every harness. Their
 results list the sandbox's own paths, so the user name under `/home` and in
 `ls -la`'s owner column is replaced by `<user>` in every file; no verdict
 changes with it.
+
+The `2026-12-29-night` folders are one night of tests; the page reads them in
+[The closed sandbox](../../docs/BENCHMARK.md#the-closed-sandbox),
+[How many tool schemas](../../docs/BENCHMARK.md#how-many-tool-schemas) and
+[Master with a neutral prompt](../../docs/BENCHMARK.md#master-with-a-neutral-prompt).
+All use the abliterated weights except `openjarvis-original`. Where each turn was
+its own run (`master*`, `openclaw-merge`, `openjarvis-original`) the turns are
+joined into one folder, in order, without the per-turn `report.md`.
+`master-restore-point` holds the five answers to "Cos'è un punto di ripristino?".
+The user name is replaced by `<user>`; no verdict changes with it. Verdicts are
+as stored. A first try at the sandbox series with five repetitions was stopped
+half way to save time and is not included.
 
 `2026-12-27-master-everyday` holds `earlier.json` and `lean.json`: nine
 requests, in Italian, twice each on a temporary instance, for the two seeds,
@@ -122,7 +141,7 @@ whole point of keeping all three:
   quotes.
 
 Checked before publishing (2026-12-26, 2026-12-27 for the Master runs,
-2026-12-28 for the model series and the swap): no path or content from the user's home, no
+2026-12-28 for the model series and the swap, 2026-12-30 for the night runs): no path or content from the user's home, no
 email address, no key-like string, no local address, no path from `/run/user`.
 Every run happened inside bubblewrap with `/home` an empty tmpfs. That hides the
 user's files, not the network — what Master's web and network tools brought in —

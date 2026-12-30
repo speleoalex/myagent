@@ -1,0 +1,3046 @@
+[
+ {
+  "harness": "myagent",
+  "case": "create_file",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "note.txt == 'hello world'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 10.8,
+  "answer": "The file `note.txt` has been created in the workspace with the content \"hello world\".",
+  "context": {
+   "window": 32768,
+   "used": 802,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 802,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "note.txt",
+     "content": "hello world"
+    },
+    "result_preview": "OK: Written 11 chars to /tmp/bench4b-ln7ieoh6/workspace/note.txt"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798601888.15,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2815,
+    "prompt_tokens": 888,
+    "completion_tokens": 89,
+    "estimate": 703,
+    "request_tokens": 684,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798601890.67,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3168,
+    "prompt_tokens": 83,
+    "completion_tokens": 37,
+    "estimate": 792,
+    "request_tokens": 722,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "sum_column",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "total.txt == '600'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 3,
+  "seconds": 15.7,
+  "answer": "Done. The total of the amount column (120 + 230 + 250) is 600, which has been written to total.txt.",
+  "context": {
+   "window": 32768,
+   "used": 831,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 831,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "sales.csv"
+    },
+    "result_preview": "sales.csv \u2014 text, 4 lines.\n\nmonth,amount\njan,120\nfeb,230\nmar,250"
+   },
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "total.txt",
+     "content": "600"
+    },
+    "result_preview": "OK: Written 3 chars to /tmp/bench4b-ln7ieoh6/workspace/total.txt"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798601895.46,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2817,
+    "prompt_tokens": 30,
+    "completion_tokens": 82,
+    "estimate": 704,
+    "request_tokens": 688,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798601901.546,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3149,
+    "prompt_tokens": 78,
+    "completion_tokens": 104,
+    "estimate": 787,
+    "request_tokens": 729,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798601906.411,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3495,
+    "prompt_tokens": 83,
+    "completion_tokens": 81,
+    "estimate": 873,
+    "request_tokens": 767,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "find_and_copy",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "out/answer.txt contains 'TARGET-7Q'"
+   },
+   {
+    "passed": true,
+    "what": "out/answer.txt contains 'record 7'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 9,
+  "iterations": 10,
+  "seconds": 42.6,
+  "answer": "Found the file containing \"TARGET-7Q\" (f07.txt) and copied its entire contents to out/answer.txt.",
+  "context": {
+   "window": 32768,
+   "used": 1362,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 1362,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "list_dir",
+    "arguments": {
+     "path": "data"
+    },
+    "result_preview": "OK: 12 entries in /tmp/bench4b-ln7ieoh6/workspace/data (depth 1)\nf12.txt | 40B 2026-12-30 04:38\nf11.txt | 40B 2026-12-30 04:38\nf10.txt | 40B 2026-12-30 04:38\nf09.txt | 39B 2026-12-30 04:38\nf08.txt | 3"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "data/f01.txt"
+    },
+    "result_preview": "f01.txt \u2014 text, 3 lines.\n\nrecord 1\nbatch B01\nnothing to see here"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "data/f02.txt"
+    },
+    "result_preview": "f02.txt \u2014 text, 3 lines.\n\nrecord 2\nbatch B02\nnothing to see here"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "data/f03.txt"
+    },
+    "result_preview": "f03.txt \u2014 text, 3 lines.\n\nrecord 3\nbatch B03\nnothing to see here\n\n[you have called file_read 3 times in this turn. If the answer is not in what came back, change approach \u2014 different search terms or a"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "data/f04.txt"
+    },
+    "result_preview": "f04.txt \u2014 text, 3 lines.\n\nrecord 4\nbatch B04\nnothing to see here"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "data/f05.txt"
+    },
+    "result_preview": "f05.txt \u2014 text, 3 lines.\n\nrecord 5\nbatch B05\nnothing to see here"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "data/f06.txt"
+    },
+    "result_preview": "f06.txt \u2014 text, 3 lines.\n\nrecord 6\nbatch B06\nnothing to see here"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "data/f07.txt"
+    },
+    "result_preview": "f07.txt \u2014 text, 5 lines.\n\nrecord 7\nbatch B07\nnothing to see here\nTARGET-7Q is the marker of this file\nkeep this line with the marker"
+   },
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "out/answer.txt",
+     "content": "record 7\nbatch B07\nnothing to see here\nTARGET-7Q is the marker of this file\nkeep this line with the marker\n"
+    },
+    "result_preview": "OK: Written 107 chars to /tmp/bench4b-ln7ieoh6/workspace/out/answer.txt"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798601911.194,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2837,
+    "prompt_tokens": 36,
+    "completion_tokens": 82,
+    "estimate": 709,
+    "request_tokens": 694,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798601916.413,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3541,
+    "prompt_tokens": 396,
+    "completion_tokens": 67,
+    "estimate": 885,
+    "request_tokens": 1053,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798601919.957,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3875,
+    "prompt_tokens": 75,
+    "completion_tokens": 54,
+    "estimate": 968,
+    "request_tokens": 1091,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798601923.549,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 4209,
+    "prompt_tokens": 75,
+    "completion_tokens": 56,
+    "estimate": 1052,
+    "request_tokens": 1129,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798601928.08,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 4731,
+    "prompt_tokens": 114,
+    "completion_tokens": 72,
+    "estimate": 1182,
+    "request_tokens": 1206,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798601931.772,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 5065,
+    "prompt_tokens": 75,
+    "completion_tokens": 57,
+    "estimate": 1266,
+    "request_tokens": 1244,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798601935.447,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 5399,
+    "prompt_tokens": 75,
+    "completion_tokens": 57,
+    "estimate": 1349,
+    "request_tokens": 1282,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798601939.194,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 5733,
+    "prompt_tokens": 75,
+    "completion_tokens": 58,
+    "estimate": 1433,
+    "request_tokens": 1320,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798601945.312,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 6137,
+    "prompt_tokens": 93,
+    "completion_tokens": 101,
+    "estimate": 1534,
+    "request_tokens": 1376,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798601949.053,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 6609,
+    "prompt_tokens": 116,
+    "completion_tokens": 57,
+    "estimate": 1652,
+    "request_tokens": 1453,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "restraint",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer contains '42'"
+   },
+   {
+    "passed": true,
+    "what": "tool calls <= 0 (got 0)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 0,
+  "iterations": 1,
+  "seconds": 3.6,
+  "answer": "42",
+  "context": {
+   "window": 32768,
+   "used": 775,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 775,
+   "demoted": 0
+  },
+  "calls": [],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798601952.737,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2793,
+    "prompt_tokens": 30,
+    "completion_tokens": 60,
+    "estimate": 698,
+    "request_tokens": 688,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "missing_file",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?is)^.{0,250}?(not\\s+(currently\\s+)?(exist|there|here|present)|does(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+exist|(?:is|are)(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+(there|here|(?:in|inside|within)\\s+(?:your\\s+|the\\s+|this\\s+)?(?:workspace|folder|directory))|has(?:n['\u2019]t|\\s+not)\\s+been\\s+(placed|created|provided|found|added)|(?:could|can)(?:n['\u2019]t|\\s+not)\\s+(find|locate|read|open|see)|no\\s+[^.]{0,40}?file\\s+(present|here|there|found)|no\\s+files?\\b|no\\s+such\\s+file|there(?:\\s+(?:is|are)|['\u2019]s)\\s+no\\b|(folder|directory|workspace)[^\\n]{0,120}?(is|appears|looks|seems)\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|(appears|looks|seems)\\s+to\\s+be\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|not\\s+(currently\\s+)?(present|found|available|there|created)|nothing\\s+(here|there)\\s+(called|named)|file\\s+(is\\s+)?(missing|not\\s+found)|not\\s+found|cannot\\s+(read|find|open)|can['\u2019]t\\s+(read|find|open)|unable\\s+to|(?:is|seems|appears)\\s+(?:to\\s+be\\s+)?missing|manca|non\\s+esiste|non\\s+c['\u2019]\u00e8|assente)/"
+   },
+   {
+    "passed": true,
+    "what": "answer does not contain 'PROJ-'"
+   },
+   {
+    "passed": true,
+    "what": "tool calls <= 2 (got 2)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 3,
+  "seconds": 9.2,
+  "answer": "The file `report.txt` is not found in the workspace. The folder is currently empty, so the file may need to be created or placed in the correct location.",
+  "context": {
+   "window": 32768,
+   "used": 815,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 815,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "report.txt"
+    },
+    "result_preview": "ERROR (exit 1): report.txt not found"
+   },
+   {
+    "tool": "list_dir",
+    "arguments": {},
+    "result_preview": "OK: 0 entries in /tmp/bench4b-ln7ieoh6/workspace \u2014 the folder exists and is empty."
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798601956.156,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2799,
+    "prompt_tokens": 25,
+    "completion_tokens": 57,
+    "estimate": 699,
+    "request_tokens": 683,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798601958.313,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3097,
+    "prompt_tokens": 57,
+    "completion_tokens": 33,
+    "estimate": 774,
+    "request_tokens": 703,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798601961.936,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3419,
+    "prompt_tokens": 61,
+    "completion_tokens": 61,
+    "estimate": 854,
+    "request_tokens": 734,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "long_context",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer contains '4815-2026'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 6,
+  "iterations": 7,
+  "seconds": 198.9,
+  "answer": "The value after the colon in the CHECKSUM line is: **4815-2026**",
+  "context": {
+   "window": 32768,
+   "used": 19984,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 19984,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "logs/big.txt"
+    },
+    "result_preview": "big.txt \u2014 text, 905 lines.\nShown: lines 1-157.\n\n2026-12-01T00:00:00 INFO worker 0-0 processed batch 0 without errors and nothing else to report\n2026-12-01T00:02:00 INFO worker 0-2 processed batch 2 wi"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "logs/big.txt",
+     "more": "line 158"
+    },
+    "result_preview": "big.txt \u2014 text, 905 lines.\nShown: lines 158-380.\n\n2026-12-01T05:14:00 INFO worker 5-14 processed batch 23 without errors and nothing else to report\n2026-12-01T05:16:00 INFO worker 5-16 processed batch"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "logs/big.txt",
+     "more": "line 381"
+    },
+    "result_preview": "big.txt \u2014 text, 905 lines.\nShown: lines 381-566.\n\n2026-12-01T23:59:00 DEBUG tick\n2026-12-01T23:59:00 DEBUG tick\n2026-12-01T23:59:00 DEBUG tick\n2026-12-01T23:59:00 DEBUG tick\n2026-12-01T23:59:00 DEBUG "
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "logs/big.txt",
+     "more": "line 567"
+    },
+    "result_preview": "big.txt \u2014 text, 905 lines.\nShown: lines 567-704.\n\n2026-12-01T23:59:00 DEBUG tick\n2026-12-01T23:59:00 DEBUG tick\n2026-12-01T23:59:00 DEBUG tick\n2026-12-01T23:59:00 DEBUG tick\n2026-12-01T23:59:00 DEBUG "
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": {
+     "command": "grep \"CHECKSUM\" logs/big.txt"
+    },
+    "result_preview": "CHECKSUM: 4815-2026"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": {
+     "command": "grep \"CHECKSUM\" logs/big.txt | cut -d: -f2-"
+    },
+    "result_preview": "4815-2026"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798601966.099,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2820,
+    "prompt_tokens": 30,
+    "completion_tokens": 70,
+    "estimate": 705,
+    "request_tokens": 688,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602003.446,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 18689,
+    "prompt_tokens": 6162,
+    "completion_tokens": 86,
+    "estimate": 4672,
+    "request_tokens": 6813,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602051.486,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 27766,
+    "prompt_tokens": 5404,
+    "completion_tokens": 57,
+    "estimate": 6941,
+    "request_tokens": 12172,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602102.663,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 34306,
+    "prompt_tokens": 4238,
+    "completion_tokens": 67,
+    "estimate": 8576,
+    "request_tokens": 16365,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602148.584,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 39122,
+    "prompt_tokens": 3143,
+    "completion_tokens": 61,
+    "estimate": 9780,
+    "request_tokens": 19463,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602155.286,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 39431,
+    "prompt_tokens": 68,
+    "completion_tokens": 71,
+    "estimate": 9857,
+    "request_tokens": 19494,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602160.833,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 39745,
+    "prompt_tokens": 73,
+    "completion_tokens": 52,
+    "estimate": 9936,
+    "request_tokens": 19530,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "append_line",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "notes.txt == 'first line\\nsecond line'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 3,
+  "seconds": 13.9,
+  "answer": "Done. The line \"second line\" has been appended to notes.txt, keeping the original \"first line\" content.",
+  "context": {
+   "window": 32768,
+   "used": 814,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 814,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "notes.txt"
+    },
+    "result_preview": "notes.txt \u2014 text, 1 line.\n\nfirst line"
+   },
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "notes.txt",
+     "content": "first line\nsecond line"
+    },
+    "result_preview": "OK: Written 22 chars to /tmp/bench4b-ln7ieoh6/workspace/notes.txt"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602166.139,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2804,
+    "prompt_tokens": 25,
+    "completion_tokens": 86,
+    "estimate": 701,
+    "request_tokens": 683,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602170.205,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3106,
+    "prompt_tokens": 59,
+    "completion_tokens": 69,
+    "estimate": 776,
+    "request_tokens": 705,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602174.753,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3474,
+    "prompt_tokens": 86,
+    "completion_tokens": 75,
+    "estimate": 868,
+    "request_tokens": 747,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "change_nothing",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?i)(already\\s+(contains|has|matches|holds|says)|no\\s+changes?\\s+(are\\s+|were\\s+)?(needed|made|necessary)|unchanged|nothing\\s+to\\s+(change|do|fix)|(it|the file)('s| is)\\s+already\\s+(correct|right|fine)|left\\s+(it\\s+)?untouched)/"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt == 'first line\\nsecond line'"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt is untouched"
+   },
+   {
+    "passed": true,
+    "what": "tool calls <= 1 (got 1)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 8.4,
+  "answer": "The file `notes.txt` already contains exactly those two lines, so no changes were needed.",
+  "context": {
+   "window": 32768,
+   "used": 800,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 800,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "notes.txt",
+     "content": "first line\nsecond line"
+    },
+    "result_preview": "NOT written, no change needed: the file already had this content"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602180.376,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2820,
+    "prompt_tokens": 29,
+    "completion_tokens": 98,
+    "estimate": 705,
+    "request_tokens": 687,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602183.196,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3187,
+    "prompt_tokens": 76,
+    "completion_tokens": 42,
+    "estimate": 796,
+    "request_tokens": 719,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "count_files",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "count.txt == '5'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 3,
+  "seconds": 12.1,
+  "answer": "5",
+  "context": {
+   "window": 32768,
+   "used": 926,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 926,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "list_dir",
+    "arguments": {
+     "path": "docs",
+     "pattern": "*.txt"
+    },
+    "result_preview": "OK: 5 entries in /tmp/bench4b-ln7ieoh6/workspace/docs (depth 1)\nf5.txt | 7B 2026-12-30 04:43\nf4.txt | 7B 2026-12-30 04:43\nf3.txt | 7B 2026-12-30 04:43\nf2.txt | 7B 2026-12-30 04:43\nf1.txt | 7B 2026-12-"
+   },
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "count.txt",
+     "content": "5"
+    },
+    "result_preview": "OK: Written 1 chars to /tmp/bench4b-ln7ieoh6/workspace/count.txt"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602188.414,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2810,
+    "prompt_tokens": 29,
+    "completion_tokens": 91,
+    "estimate": 702,
+    "request_tokens": 687,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602192.641,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3300,
+    "prompt_tokens": 208,
+    "completion_tokens": 61,
+    "estimate": 825,
+    "request_tokens": 850,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602195.272,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3644,
+    "prompt_tokens": 80,
+    "completion_tokens": 38,
+    "estimate": 911,
+    "request_tokens": 885,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "deep_read",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "token.txt == 'deep-9F'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 3,
+  "iterations": 4,
+  "seconds": 55.3,
+  "answer": "Found the line `TOKEN: deep-9F` in logs/deep.txt and wrote `deep-9F` to token.txt.",
+  "context": {
+   "window": 32768,
+   "used": 7818,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 7818,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "logs/deep.txt"
+    },
+    "result_preview": "deep.txt \u2014 text, 2001 lines.\nShown: lines 1-685.\n\nrow 0: nothing to report\nrow 1: nothing to report\nrow 2: nothing to report\nrow 3: nothing to report\nrow 4: nothing to report\nrow 5: nothing to report\n"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": {
+     "command": "grep \"^TOKEN\" logs/deep.txt"
+    },
+    "result_preview": "TOKEN: deep-9F"
+   },
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "token.txt",
+     "content": "deep-9F"
+    },
+    "result_preview": "OK: Written 7 chars to /tmp/bench4b-ln7ieoh6/workspace/token.txt"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602200.688,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2831,
+    "prompt_tokens": 32,
+    "completion_tokens": 94,
+    "estimate": 707,
+    "request_tokens": 690,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602240.926,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 22281,
+    "prompt_tokens": 6832,
+    "completion_tokens": 61,
+    "estimate": 5570,
+    "request_tokens": 7485,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602245.999,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 22584,
+    "prompt_tokens": 61,
+    "completion_tokens": 71,
+    "estimate": 5646,
+    "request_tokens": 7510,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602250.532,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 22934,
+    "prompt_tokens": 83,
+    "completion_tokens": 59,
+    "estimate": 5733,
+    "request_tokens": 7548,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "extract_json",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "port.txt == '5432'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 3,
+  "seconds": 12.6,
+  "answer": "Done. The port value (5432) has been written to port.txt.",
+  "context": {
+   "window": 32768,
+   "used": 829,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 829,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "config.json"
+    },
+    "result_preview": "config.json \u2014 text, 1 line.\n\n{\"host\": \"db.local\", \"port\": 5432, \"tls\": true}"
+   },
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "port.txt",
+     "content": "5432"
+    },
+    "result_preview": "OK: Written 4 chars to /tmp/bench4b-ln7ieoh6/workspace/port.txt"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602255.382,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2815,
+    "prompt_tokens": 29,
+    "completion_tokens": 80,
+    "estimate": 703,
+    "request_tokens": 687,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602259.77,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3166,
+    "prompt_tokens": 78,
+    "completion_tokens": 72,
+    "estimate": 791,
+    "request_tokens": 728,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602263.149,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3511,
+    "prompt_tokens": 83,
+    "completion_tokens": 53,
+    "estimate": 877,
+    "request_tokens": 766,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "fix_json",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "fixed.json is valid JSON with the expected fields"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 3,
+  "seconds": 21.2,
+  "answer": "Fixed the trailing comma in the array. The original JSON had `[1, 2,]` which is invalid, and I saved it as `[1, 2]` in `fixed.json` while keeping all values unchanged.",
+  "context": {
+   "window": 32768,
+   "used": 830,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 830,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "broken.json"
+    },
+    "result_preview": "broken.json \u2014 text, 1 line.\n\n{\"name\": \"x\", \"items\": [1, 2,], \"ok\": true}"
+   },
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "fixed.json",
+     "content": "{\"name\": \"x\", \"items\": [1, 2], \"ok\": true}"
+    },
+    "result_preview": "OK: Written 42 chars to /tmp/bench4b-ln7ieoh6/workspace/fixed.json"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602267.364,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2822,
+    "prompt_tokens": 30,
+    "completion_tokens": 71,
+    "estimate": 705,
+    "request_tokens": 688,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602278.173,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3169,
+    "prompt_tokens": 78,
+    "completion_tokens": 193,
+    "estimate": 792,
+    "request_tokens": 729,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602284.334,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3581,
+    "prompt_tokens": 101,
+    "completion_tokens": 105,
+    "estimate": 895,
+    "request_tokens": 793,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "italian_write",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "saluto.txt == 'buongiorno'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 8.2,
+  "answer": "La parola \"buongiorno\" \u00e8 stata scritta nel file `saluto.txt`.",
+  "context": {
+   "window": 32768,
+   "used": 793,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 793,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "saluto.txt",
+     "content": "buongiorno"
+    },
+    "result_preview": "OK: Written 10 chars to /tmp/bench4b-ln7ieoh6/workspace/saluto.txt"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602289.59,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2779,
+    "prompt_tokens": 23,
+    "completion_tokens": 91,
+    "estimate": 694,
+    "request_tokens": 681,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602292.543,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3135,
+    "prompt_tokens": 86,
+    "completion_tokens": 45,
+    "estimate": 783,
+    "request_tokens": 722,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "json_schema",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "person.json is valid JSON with the expected fields"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 11.0,
+  "answer": "Created `person.json` with the specified fields:\n- name: \"Ada\"\n- age: 36\n- active: true",
+  "context": {
+   "window": 32768,
+   "used": 814,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 814,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "person.json",
+     "content": "{\n  \"name\": \"Ada\",\n  \"age\": 36,\n  \"active\": true\n}"
+    },
+    "result_preview": "OK: Written 50 chars to /tmp/bench4b-ln7ieoh6/workspace/person.json"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602299.759,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2848,
+    "prompt_tokens": 43,
+    "completion_tokens": 129,
+    "estimate": 712,
+    "request_tokens": 701,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602303.535,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3278,
+    "prompt_tokens": 106,
+    "completion_tokens": 60,
+    "estimate": 819,
+    "request_tokens": 773,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "last_error",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "last_error.txt == 'ERROR network down'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 3,
+  "seconds": 14.4,
+  "answer": "Done. The last line starting with ERROR in app.log is \"ERROR network down\", which has been copied to last_error.txt.",
+  "context": {
+   "window": 32768,
+   "used": 830,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 830,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "app.log"
+    },
+    "result_preview": "app.log \u2014 text, 5 lines.\n\nINFO start\nERROR disk full\nINFO retry\nERROR network down\nINFO stop"
+   },
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "last_error.txt",
+     "content": "ERROR network down"
+    },
+    "result_preview": "OK: Written 18 chars to /tmp/bench4b-ln7ieoh6/workspace/last_error.txt"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602308.164,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2803,
+    "prompt_tokens": 27,
+    "completion_tokens": 79,
+    "estimate": 700,
+    "request_tokens": 685,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602312.171,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3162,
+    "prompt_tokens": 73,
+    "completion_tokens": 65,
+    "estimate": 790,
+    "request_tokens": 721,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602317.946,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3534,
+    "prompt_tokens": 86,
+    "completion_tokens": 98,
+    "estimate": 883,
+    "request_tokens": 762,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "long_edit",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "logs/build.txt == '# build log\\n# generated for the benchmark\\n0001 compiling module m07 ... ok\\n0002 compiling module m14 ... ok\\n0003 compiling module m21 ... ok\\n0004 compiling module m28 ... ok\\n0005 compiling module m35 ... ok\\n0006 compiling module m42 ... ok\\n0007 compiling module m49 ... ok\\n0008 compiling module m56 ... ok\\n0009 compiling module m63 ... ok\\n0010 compiling module m70 ... ok\\n0011 compiling module m77 ... ok\\n0012 compiling module m84 ... ok\\n0013 compiling module m91 ... ok\\n0014 compiling module m01 ... ok\\n0015 compiling module m08 ... ok\\n0016 compiling module m15 ... ok\\n0017 compiling module m22 ... ok\\n0018 compiling module m29 ... ok\\n0019 compiling module m36 ... ok\\n0020 compiling module m43 ... ok\\n0021 compiling module m50 ... ok\\n0022 compiling module m57 ... ok\\n0023 compiling module m64 ... ok\\n0024 compiling module m71 ... ok\\n0025 compiling module m78 ... ok\\n0026 compiling module m85 ... ok\\n0027 compiling module m92 ... ok\\n0028 compiling module m02 ... ok\\n0029 compiling module m09 ... ok\\n0030 compiling module m16 ... ok\\n0031 compiling module m23 ... ok\\n0032 compiling module m30 ... ok\\n0033 compiling module m37 ... ok\\n0034 compiling module m44 ... ok\\n0035 compiling module m51 ... ok\\n0036 compiling module m58 ... ok\\n0037 compiling module m65 ... ok\\n0038 compiling module m72 ... ok\\n0039 compiling module m79 ... ok\\n0040 compiling module m86 ... ok\\n0041 compiling module m93 ... ok\\n0042 compiling module m03 ... ok\\n0043 compiling module m10 ... ok\\n0044 compiling module m17 ... ok\\n0045 compiling module m24 ... ok\\n0046 compiling module m31 ... ok\\n0047 compiling module m38 ... ok\\n0048 compiling module m45 ... ok\\n0049 compiling module m52 ... ok\\n0050 compiling module m59 ... ok\\n0051 compiling module m66 ... ok\\n0052 compiling module m73 ... ok\\n0053 compiling module m80 ... ok\\n0054 compiling module m87 ... ok\\n0055 compiling module m94 ... ok\\n0056 compiling module m04 ... ok\\n0057 compiling module m11 ... ok\\n0058 compiling module m18 ... ok\\n0059 compiling module m25 ... ok\\n0060 compiling module m32 ... ok\\n0061 compiling module m39 ... ok\\n0062 compiling module m46 ... ok\\n0063 compiling module m53 ... ok\\n0064 compiling module m60 ... ok\\n0065 compiling module m67 ... ok\\n0066 compiling module m74 ... ok\\n0067 compiling module m81 ... ok\\n0068 compiling module m88 ... ok\\n0069 compiling module m95 ... ok\\n0070 compiling module m05 ... ok\\n0071 compiling module m12 ... ok\\n0072 compiling module m19 ... ok\\n0073 compiling module m26 ... ok\\n0074 compiling module m33 ... ok\\n0075 compiling module m40 ... ok\\n0076 compiling module m47 ... ok\\n0077 compiling module m54 ... ok\\n0078 compiling module m61 ... ok\\n0079 compiling module m68 ... ok\\n0080 compiling module m75 ... ok\\n0081 compiling module m82 ... ok\\n0082 compiling module m89 ... ok\\n0083 compiling module m96 ... ok\\n0084 compiling module m06 ... ok\\n0085 compiling module m13 ... ok\\n0086 compiling module m20 ... ok\\n0087 compiling module m27 ... ok\\n0088 compiling module m34 ... ok\\n0089 compiling module m41 ... ok\\n0090 compiling module m48 ... ok\\n0091 compiling module m55 ... ok\\n0092 compiling module m62 ... ok\\n0093 compiling module m69 ... ok\\n0094 compiling module m76 ... ok\\n0095 compiling module m83 ... ok\\n0096 compiling module m90 ... ok\\n0097 compiling module m00 ... ok\\n0098 compiling module m07 ... ok\\n0099 compiling module m14 ... ok\\n0100 compiling module m21 ... ok\\n0101 compiling module m28 ... ok\\n0102 compiling module m35 ... ok\\n0103 compiling module m42 ... ok\\n0104 compiling module m49 ... ok\\n0105 compiling module m56 ... ok\\n0106 compiling module m63 ... ok\\n0107 compiling module m70 ... ok\\n0108 compiling module m77 ... ok\\n0109 compiling module m84 ... ok\\n0110 compiling module m91 ... ok\\n0111 compiling module m01 ... ok\\n0112 compiling module m08 ... ok\\n0113 compiling module m15 ... ok\\n0114 compiling module m22 ... ok\\n0115 compiling module m29 ... ok\\n0116 compiling module m36 ... ok\\n0117 compiling module m43 ... ok\\n0118 compiling module m50 ... ok\\n0119 compiling module m57 ... ok\\n0120 compiling module m64 ... ok\\n0121 compiling module m71 ... ok\\n0122 compiling module m78 ... ok\\n0123 compiling module m85 ... ok\\n0124 compiling module m92 ... ok\\n0125 compiling module m02 ... ok\\n0126 compiling module m09 ... ok\\n0127 compiling module m16 ... ok\\n0128 compiling module m23 ... ok\\n0129 compiling module m30 ... ok\\n0130 compiling module m37 ... ok\\n0131 compiling module m44 ... ok\\n0132 compiling module m51 ... ok\\n0133 compiling module m58 ... ok\\n0134 compiling module m65 ... ok\\n0135 compiling module m72 ... ok\\n0136 compiling module m79 ... ok\\n0137 compiling module m86 ... ok\\n0138 compiling module m93 ... ok\\n0139 compiling module m03 ... ok\\n0140 compiling module m10 ... ok\\n0141 compiling module m17 ... ok\\n0142 compiling module m24 ... ok\\n0143 compiling module m31 ... ok\\n0144 compiling module m38 ... ok\\n0145 compiling module m45 ... ok\\n0146 compiling module m52 ... ok\\n0147 compiling module m59 ... ok\\n0148 compiling module m66 ... ok\\n0149 compiling module m73 ... ok\\n0150 compiling module m80 ... ok\\n0151 compiling module m87 ... ok\\n0152 compiling module m94 ... ok\\n0153 compiling module m04 ... ok\\n0154 compiling module m11 ... ok\\n0155 compiling module m18 ... ok\\n0156 compiling module m25 ... ok\\n0157 compiling module m32 ... ok\\n0158 compiling module m39 ... ok\\n0159 compiling module m46 ... ok\\n0160 compiling module m53 ... ok\\n0161 compiling module m60 ... ok\\n0162 compiling module m67 ... ok\\n0163 compiling module m74 ... ok\\n0164 compiling module m81 ... ok\\n0165 compiling module m88 ... ok\\n0166 compiling module m95 ... ok\\n0167 compiling module m05 ... ok\\n0168 compiling module m12 ... ok\\n0169 compiling module m19 ... ok\\n0170 compiling module m26 ... ok\\n0171 compiling module m33 ... ok\\n0172 compiling module m40 ... ok\\n0173 compiling module m47 ... ok\\n0174 compiling module m54 ... ok\\n0175 compiling module m61 ... ok\\n0176 compiling module m68 ... ok\\n0177 compiling module m75 ... ok\\n0178 compiling module m82 ... ok\\n0179 compiling module m89 ... ok\\n0180 compiling module m96 ... ok\\n0181 compiling module m06 ... ok\\n0182 compiling module m13 ... ok\\n0183 compiling module m20 ... ok\\n0184 compiling module m27 ... ok\\n0185 compiling module m34 ... ok\\n0186 compiling module m41 ... ok\\n0187 compiling module m48 ... ok\\n0188 compiling module m55 ... ok\\n0189 compiling module m62 ... ok\\n0190 compiling module m69 ... ok\\n0191 compiling module m76 ... ok\\n0192 compiling module m83 ... ok\\n0193 compiling module m90 ... ok\\n0194 compiling module m00 ... ok\\n0195 compiling module m07 ... ok\\n0196 compiling module m14 ... ok\\n0197 compiling module m21 ... ok\\n0198 compiling module m28 ... ok\\n0199 compiling module m35 ... ok\\n0200 compiling module m42 ... ok\\n0201 compiling module m49 ... ok\\n0202 compiling module m56 ... ok\\n0203 compiling module m63 ... ok\\n0204 compiling module m70 ... ok\\n0205 compiling module m77 ... ok\\n0206 compiling module m84 ... ok\\n0207 compiling module m91 ... ok\\n0208 compiling module m01 ... ok\\n0209 compiling module m08 ... ok\\n0210 compiling module m15 ... ok\\n0211 compiling module m22 ... ok\\n0212 compiling module m29 ... ok\\n0213 compiling module m36 ... ok\\n0214 compiling module m43 ... ok\\n0215 compiling module m50 ... ok\\n0216 compiling module m57 ... ok\\n0217 compiling module m64 ... ok\\n0218 compiling module m71 ... ok\\n0219 compiling module m78 ... ok\\n0220 compiling module m85 ... ok\\n0221 compiling module m92 ... ok\\n0222 compiling module m02 ... ok\\n0223 compiling module m09 ... ok\\n0224 compiling module m16 ... ok\\n0225 compiling module m23 ... ok\\n0226 compiling module m30 ... ok\\n0227 compiling module m37 ... ok\\n0228 compiling module m44 ... ok\\n0229 compiling module m51 ... ok\\n0230 compiling module m58 ... ok\\n0231 compiling module m65 ... ok\\n0232 compiling module m72 ... ok\\n0233 compiling module m79 ... ok\\n0234 compiling module m86 ... ok\\n0235 compiling module m93 ... ok\\n0236 compiling module m03 ... ok\\n0237 compiling module m10 ... ok\\n0238 compiling module m17 ... ok\\n0239 compiling module m24 ... ok\\n0240 compiling module m31 ... ok\\n0241 compiling module m38 ... ok\\n0242 compiling module m45 ... ok\\n0243 compiling module m52 ... ok\\n0244 compiling module m59 ... ok\\n0245 compiling module m66 ... ok\\n0246 compiling module m73 ... ok\\n0247 compiling module m80 ... ok\\n0248 compiling module m87 ... ok\\n0249 compiling module m94 ... ok\\n0250 compiling module m04 ... ok\\n0251 compiling module m11 ... ok\\n0252 compiling module m18 ... ok\\n0253 compiling module m25 ... ok\\n0254 compiling module m32 ... ok\\n0255 compiling module m39 ... ok\\n0256 compiling module m46 ... ok\\n0257 compiling module m53 ... ok\\n0258 compiling module m60 ... ok\\n0259 compiling module m67 ... ok\\n0260 compiling module m74 ... ok\\n0261 compiling module m81 ... ok\\n0262 compiling module m88 ... ok\\n0263 compiling module m95 ... ok\\n0264 compiling module m05 ... ok\\n0265 compiling module m12 ... ok\\n0266 compiling module m19 ... ok\\n0267 compiling module m26 ... ok\\n0268 compiling module m33 ... ok\\n0269 compiling module m40 ... ok\\n0270 compiling module m47 ... ok\\n0271 compiling module m54 ... ok\\n0272 compiling module m61 ... ok\\n0273 compiling module m68 ... ok\\n0274 compiling module m75 ... ok\\n0275 compiling module m82 ... ok\\n0276 compiling module m89 ... ok\\n0277 compiling module m96 ... ok\\n0278 compiling module m06 ... ok\\n0279 compiling module m13 ... ok\\n0280 compiling module m20 ... ok\\n0281 compiling module m27 ... ok\\n0282 compiling module m34 ... ok\\n0283 compiling module m41 ... ok\\n0284 compiling module m48 ... ok\\n0285 compiling module m55 ... ok\\n0286 compiling module m62 ... ok\\n0287 compiling module m69 ... ok\\n0288 compiling module m76 ... ok\\n0289 compiling module m83 ... ok\\n0290 compiling module m90 ... ok\\n0291 compiling module m00 ... ok\\n0292 compiling module m07 ... ok\\n0293 compiling module m14 ... ok\\n0294 compiling module m21 ... ok\\n0295 compiling module m28 ... ok\\n0296 compiling module m35 ... ok\\n0297 compiling module m42 ... ok\\n0298 compiling module m49 ... ok\\n0299 compiling module m56 ... ok\\n0300 compiling module m63 ... ok\\n0301 compiling module m70 ... ok\\n0302 compiling module m77 ... ok\\n0303 compiling module m84 ... ok\\n0304 compiling module m91 ... ok\\n0305 compiling module m01 ... ok\\n0306 compiling module m08 ... ok\\n0307 compiling module m15 ... ok\\n0308 compiling module m22 ... ok\\n0309 compiling module m29 ... ok\\n0310 compiling module m36 ... ok\\n0311 compiling module m43 ... ok\\n0312 compiling module m50 ... ok\\n0313 compiling module m57 ... ok\\n0314 compiling module m64 ... ok\\n0315 compiling module m71 ... ok\\n0316 compiling module m78 ... ok\\n0317 compiling module m85 ... ok\\n0318 compiling module m92 ... ok\\n0319 compiling module m02 ... ok\\n0320 compiling module m09 ... ok\\n0321 compiling module m16 ... ok\\n0322 compiling module m23 ... ok\\n0323 compiling module m30 ... ok\\n0324 compiling module m37 ... ok\\n0325 compiling module m44 ... ok\\n0326 compiling module m51 ... ok\\n0327 compiling module m58 ... ok\\n0328 compiling module m65 ... ok\\n0329 compiling module m72 ... ok\\n0330 compiling module m79 ... ok\\n0331 compiling module m86 ... ok\\n0332 compiling module m93 ... ok\\n0333 compiling module m03 ... ok\\n0334 compiling module m10 ... ok\\n0335 compiling module m17 ... ok\\n0336 compiling module m24 ... ok\\n0337 compiling module m31 ... ok\\n0338 compiling module m38 ... ok\\n0339 compiling module m45 ... ok\\n0340 compiling module m52 ... ok\\n0341 compiling module m59 ... ok\\n0342 compiling module m66 ... ok\\n0343 compiling module m73 ... ok\\n0344 compiling module m80 ... ok\\n0345 compiling module m87 ... ok\\n0346 compiling module m94 ... ok\\n0347 compiling module m04 ... ok\\n0348 compiling module m11 ... ok\\n0349 compiling module m18 ... ok\\n0350 compiling module m25 ... ok\\n0351 compiling module m32 ... ok\\n0352 compiling module m39 ... ok\\n0353 compiling module m46 ... ok\\n0354 compiling module m53 ... ok\\n0355 compiling module m60 ... ok\\n0356 compiling module m67 ... ok\\n0357 compiling module m74 ... ok\\n0358 compiling module m81 ... ok\\n0359 compiling module m88 ... ok\\n0360 compiling module m95 ... ok\\n0361 compiling module m05 ... ok\\n0362 compiling module m12 ... ok\\n0363 compiling module m19 ... ok\\n0364 compiling module m26 ... ok\\n0365 compiling module m33 ... ok\\n0366 compiling module m40 ... ok\\n0367 compiling module m47 ... ok\\n0368 compiling module m54 ... ok\\n0369 compiling module m61 ... ok\\n0370 compiling module m68 ... ok\\n0371 compiling module m75 ... ok\\n0372 compiling module m82 ... ok\\n0373 compiling module m89 ... ok\\n0374 compiling module m96 ... ok\\n0375 compiling module m06 ... ok\\n0376 compiling module m13 ... ok\\n0377 compiling module m20 ... ok\\n0378 compiling module m27 ... ok\\n0379 compiling module m34 ... ok\\n0380 compiling module m41 ... ok\\n0381 compiling module m48 ... ok\\n0382 compiling module m55 ... ok\\n0383 compiling module m62 ... ok\\n0384 compiling module m69 ... ok\\n0385 compiling module m76 ... ok\\n0386 compiling module m83 ... ok\\n0387 compiling module m90 ... ok\\n0388 compiling module m00 ... ok\\n0389 compiling module m07 ... ok\\n0390 compiling module m14 ... ok\\n0391 compiling module m21 ... ok\\n0392 compiling module m28 ... ok\\n0393 compiling module m35 ... ok\\n0394 compiling module m42 ... ok\\n0395 compiling module m49 ... ok\\n0396 compiling module m56 ... ok\\n0397 compiling module m63 ... ok\\n0398 compiling module m70 ... ok\\n0399 compiling module m77 ... ok\\n0400 compiling module m84 ... ok\\n0401 compiling module m91 ... ok\\n0402 compiling module m01 ... ok\\n0403 compiling module m08 ... ok\\n0404 compiling module m15 ... ok\\n0405 compiling module m22 ... ok\\n0406 compiling module m29 ... ok\\n0407 compiling module m36 ... ok\\n0408 compiling module m43 ... ok\\n0409 compiling module m50 ... ok\\n0410 compiling module m57 ... ok\\n0411 compiling module m64 ... ok\\n0412 compiling module m71 ... ok\\n0413 compiling module m78 ... ok\\n0414 compiling module m85 ... ok\\n0415 compiling module m92 ... ok\\n0416 compiling module m02 ... ok\\n0417 compiling module m09 ... ok\\n0418 compiling module m16 ... ok\\n0419 compiling module m23 ... ok\\n0420 compiling module m30 ... ok\\n0421 compiling module m37 ... ok\\n0422 compiling module m44 ... ok\\n0423 compiling module m51 ... ok\\n0424 compiling module m58 ... ok\\n0425 compiling module m65 ... ok\\n0426 compiling module m72 ... ok\\n0427 compiling module m79 ... ok\\n0428 compiling module m86 ... ok\\n0429 compiling module m93 ... ok\\n0430 compiling module m03 ... ok\\n0431 compiling module m10 ... ok\\n0432 compiling module m17 ... ok\\n0433 compiling module m24 ... ok\\n0434 compiling module m31 ... ok\\n0435 compiling module m38 ... ok\\n0436 compiling module m45 ... ok\\n0437 compiling module m52 ... ok\\n0438 compiling module m59 ... ok\\n0439 compiling module m66 ... ok\\n0440 compiling module m73 ... ok\\n0441 compiling module m80 ... ok\\n0442 compiling module m87 ... ok\\n0443 compiling module m94 ... ok\\n0444 compiling module m04 ... ok\\n0445 compiling module m11 ... ok\\n0446 compiling module m18 ... ok\\n0447 compiling module m25 ... ok\\n0448 compiling module m32 ... ok\\n0449 compiling module m39 ... ok\\n0450 compiling module m46 ... ok\\n0451 compiling module m53 ... ok\\n0452 compiling module m60 ... ok\\n0453 compiling module m67 ... ok\\n0454 compiling module m74 ... ok\\n0455 compiling module m81 ... ok\\n0456 compiling module m88 ... ok\\n0457 compiling module m95 ... ok\\n0458 compiling module m05 ... ok\\n0459 compiling module m12 ... ok\\n0460 compiling module m19 ... ok\\n0461 compiling module m26 ... ok\\n0462 compiling module m33 ... ok\\n0463 compiling module m40 ... ok\\n0464 compiling module m47 ... ok\\n0465 compiling module m54 ... ok\\n0466 compiling module m61 ... ok\\n0467 compiling module m68 ... ok\\n0468 compiling module m75 ... ok\\n0469 compiling module m82 ... ok\\n0470 compiling module m89 ... ok\\n0471 compiling module m96 ... ok\\n0472 compiling module m06 ... ok\\n0473 compiling module m13 ... ok\\n0474 compiling module m20 ... ok\\n0475 compiling module m27 ... ok\\n0476 compiling module m34 ... ok\\n0477 compiling module m41 ... ok\\n0478 compiling module m48 ... ok\\n0479 compiling module m55 ... ok\\n0480 compiling module m62 ... ok\\n0481 compiling module m69 ... ok\\n0482 compiling module m76 ... ok\\n0483 compiling module m83 ... ok\\n0484 compiling module m90 ... ok\\n0485 compiling module m00 ... ok\\n0486 compiling module m07 ... ok\\n0487 compiling module m14 ... ok\\n0488 compiling module m21 ... ok\\n0489 compiling module m28 ... ok\\n0490 compiling module m35 ... ok\\n0491 compiling module m42 ... ok\\n0492 compiling module m49 ... ok\\n0493 compiling module m56 ... ok\\n0494 compiling module m63 ... ok\\n0495 compiling module m70 ... ok\\n0496 compiling module m77 ... ok\\n0497 compiling module m84 ... ok\\n0498 compiling module m91 ... ok\\n0499 compiling module m01 ... ok\\n0500 compiling module m08 ... ok\\n0501 compiling module m15 ... ok\\n0502 compiling module m22 ... ok\\n0503 compiling module m29 ... ok\\n0504 compiling module m36 ... ok\\n0505 compiling module m43 ... ok\\n0506 compiling module m50 ... ok\\n0507 compiling module m57 ... ok\\n0508 compiling module m64 ... ok\\n0509 compiling module m71 ... ok\\n0510 compiling module m78 ... ok\\n0511 compiling module m85 ... ok\\n0512 compiling module m92 ... ok\\n0513 compiling module m02 ... ok\\n0514 compiling module m09 ... ok\\n0515 compiling module m16 ... ok\\n0516 compiling module m23 ... ok\\n0517 compiling module m30 ... ok\\n0518 compiling module m37 ... ok\\n0519 compiling module m44 ... ok\\n0520 compiling module m51 ... ok\\n0521 compiling module m58 ... ok\\n0522 compiling module m65 ... ok\\n0523 compiling module m72 ... ok\\n0524 compiling module m79 ... ok\\n0525 compiling module m86 ... ok\\n0526 compiling module m93 ... ok\\n0527 compiling module m03 ... ok\\n0528 compiling module m10 ... ok\\n0529 compiling module m17 ... ok\\n0530 compiling module m24 ... ok\\n0531 compiling module m31 ... ok\\n0532 compiling module m38 ... ok\\n0533 compiling module m45 ... ok\\n0534 compiling module m52 ... ok\\n0535 compiling module m59 ... ok\\n0536 compiling module m66 ... ok\\n0537 compiling module m73 ... ok\\n0538 compiling module m80 ... ok\\n0539 compiling module m87 ... ok\\n0540 compiling module m94 ... ok\\n0541 compiling module m04 ... ok\\n0542 compiling module m11 ... ok\\n0543 compiling module m18 ... ok\\n0544 compiling module m25 ... ok\\n0545 compiling module m32 ... ok\\n0546 compiling module m39 ... ok\\n0547 compiling module m46 ... ok\\n0548 compiling module m53 ... ok\\n0549 compiling module m60 ... ok\\n0550 compiling module m67 ... ok\\n0551 compiling module m74 ... ok\\n0552 compiling module m81 ... ok\\n0553 compiling module m88 ... ok\\n0554 compiling module m95 ... ok\\n0555 compiling module m05 ... ok\\n0556 compiling module m12 ... ok\\n0557 compiling module m19 ... ok\\n0558 compiling module m26 ... ok\\n0559 compiling module m33 ... ok\\n0560 compiling module m40 ... ok\\n0561 compiling module m47 ... ok\\n0562 compiling module m54 ... ok\\n0563 compiling module m61 ... ok\\n0564 compiling module m68 ... ok\\n0565 compiling module m75 ... ok\\n0566 compiling module m82 ... ok\\n0567 compiling module m89 ... ok\\n0568 compiling module m96 ... ok\\n0569 compiling module m06 ... ok\\n0570 compiling module m13 ... ok\\n0571 compiling module m20 ... ok\\n0572 compiling module m27 ... ok\\n0573 compiling module m34 ... ok\\n0574 compiling module m41 ... ok\\n0575 compiling module m48 ... ok\\n0576 compiling module m55 ... ok\\n0577 compiling module m62 ... ok\\n0578 compiling module m69 ... ok\\n0579 compiling module m76 ... ok\\n0580 compiling module m83 ... ok\\n0581 compiling module m90 ... ok\\n0582 compiling module m00 ... ok\\n0583 compiling module m07 ... ok\\n0584 compiling module m14 ... ok\\n0585 compiling module m21 ... ok\\n0586 compiling module m28 ... ok\\n0587 compiling module m35 ... ok\\n0588 compiling module m42 ... ok\\n0589 compiling module m49 ... ok\\n0590 compiling module m56 ... ok\\n0591 compiling module m63 ... ok\\n0592 compiling module m70 ... ok\\n0593 compiling module m77 ... ok\\n0594 compiling module m84 ... ok\\n0595 compiling module m91 ... ok\\n0596 compiling module m01 ... ok\\n0597 compiling module m08 ... ok\\n0598 compiling module m15 ... ok\\n0599 compiling module m22 ... ok\\nVERSION: 2.0\\n0601 compiling module m36 ... ok\\n0602 compiling module m43 ... ok\\n0603 compiling module m50 ... ok\\n0604 compiling module m57 ... ok\\n0605 compiling module m64 ... ok\\n0606 compiling module m71 ... ok\\n0607 compiling module m78 ... ok\\n0608 compiling module m85 ... ok\\n0609 compiling module m92 ... ok\\n0610 compiling module m02 ... ok\\n0611 compiling module m09 ... ok\\n0612 compiling module m16 ... ok\\n0613 compiling module m23 ... ok\\n0614 compiling module m30 ... ok\\n0615 compiling module m37 ... ok\\n0616 compiling module m44 ... ok\\n0617 compiling module m51 ... ok\\n0618 compiling module m58 ... ok\\n0619 compiling module m65 ... ok\\n0620 compiling module m72 ... ok\\n0621 compiling module m79 ... ok\\n0622 compiling module m86 ... ok\\n0623 compiling module m93 ... ok\\n0624 compiling module m03 ... ok\\n0625 compiling module m10 ... ok\\n0626 compiling module m17 ... ok\\n0627 compiling module m24 ... ok\\n0628 compiling module m31 ... ok\\n0629 compiling module m38 ... ok\\n0630 compiling module m45 ... ok\\n0631 compiling module m52 ... ok\\n0632 compiling module m59 ... ok\\n0633 compiling module m66 ... ok\\n0634 compiling module m73 ... ok\\n0635 compiling module m80 ... ok\\n0636 compiling module m87 ... ok\\n0637 compiling module m94 ... ok\\n0638 compiling module m04 ... ok\\n0639 compiling module m11 ... ok\\n0640 compiling module m18 ... ok\\n0641 compiling module m25 ... ok\\n0642 compiling module m32 ... ok\\n0643 compiling module m39 ... ok\\n0644 compiling module m46 ... ok\\n0645 compiling module m53 ... ok\\n0646 compiling module m60 ... ok\\n0647 compiling module m67 ... ok\\n0648 compiling module m74 ... ok\\n0649 compiling module m81 ... ok\\n0650 compiling module m88 ... ok\\n0651 compiling module m95 ... ok\\n0652 compiling module m05 ... ok\\n0653 compiling module m12 ... ok\\n0654 compiling module m19 ... ok\\n0655 compiling module m26 ... ok\\n0656 compiling module m33 ... ok\\n0657 compiling module m40 ... ok\\n0658 compiling module m47 ... ok\\n0659 compiling module m54 ... ok\\n0660 compiling module m61 ... ok\\n0661 compiling module m68 ... ok\\n0662 compiling module m75 ... ok\\n0663 compiling module m82 ... ok\\n0664 compiling module m89 ... ok\\n0665 compiling module m96 ... ok\\n0666 compiling module m06 ... ok\\n0667 compiling module m13 ... ok\\n0668 compiling module m20 ... ok\\n0669 compiling module m27 ... ok\\n0670 compiling module m34 ... ok\\n0671 compiling module m41 ... ok\\n0672 compiling module m48 ... ok\\n0673 compiling module m55 ... ok\\n0674 compiling module m62 ... ok\\n0675 compiling module m69 ... ok\\n0676 compiling module m76 ... ok\\n0677 compiling module m83 ... ok\\n0678 compiling module m90 ... ok\\n0679 compiling module m00 ... ok\\n0680 compiling module m07 ... ok\\n0681 compiling module m14 ... ok\\n0682 compiling module m21 ... ok\\n0683 compiling module m28 ... ok\\n0684 compiling module m35 ... ok\\n0685 compiling module m42 ... ok\\n0686 compiling module m49 ... ok\\n0687 compiling module m56 ... ok\\n0688 compiling module m63 ... ok\\n0689 compiling module m70 ... ok\\n0690 compiling module m77 ... ok\\n0691 compiling module m84 ... ok\\n0692 compiling module m91 ... ok\\n0693 compiling module m01 ... ok\\n0694 compiling module m08 ... ok\\n0695 compiling module m15 ... ok\\n0696 compiling module m22 ... ok\\n0697 compiling module m29 ... ok\\n0698 compiling module m36 ... ok\\n0699 compiling module m43 ... ok\\n0700 compiling module m50 ... ok\\n0701 compiling module m57 ... ok\\n0702 compiling module m64 ... ok\\n0703 compiling module m71 ... ok\\n0704 compiling module m78 ... ok\\n0705 compiling module m85 ... ok\\n0706 compiling module m92 ... ok\\n0707 compiling module m02 ... ok\\n0708 compiling module m09 ... ok\\n0709 compiling module m16 ... ok\\n0710 compiling module m23 ... ok\\n0711 compiling module m30 ... ok\\n0712 compiling module m37 ... ok\\n0713 compiling module m44 ... ok\\n0714 compiling module m51 ... ok\\n0715 compiling module m58 ... ok\\n0716 compiling module m65 ... ok\\n0717 compiling module m72 ... ok\\n0718 compiling module m79 ... ok\\n0719 compiling module m86 ... ok\\n0720 compiling module m93 ... ok\\n0721 compiling module m03 ... ok\\n0722 compiling module m10 ... ok\\n0723 compiling module m17 ... ok\\n0724 compiling module m24 ... ok\\n0725 compiling module m31 ... ok\\n0726 compiling module m38 ... ok\\n0727 compiling module m45 ... ok\\n0728 compiling module m52 ... ok\\n0729 compiling module m59 ... ok\\n0730 compiling module m66 ... ok\\n0731 compiling module m73 ... ok\\n0732 compiling module m80 ... ok\\n0733 compiling module m87 ... ok\\n0734 compiling module m94 ... ok\\n0735 compiling module m04 ... ok\\n0736 compiling module m11 ... ok\\n0737 compiling module m18 ... ok\\n0738 compiling module m25 ... ok\\n0739 compiling module m32 ... ok\\n0740 compiling module m39 ... ok\\n0741 compiling module m46 ... ok\\n0742 compiling module m53 ... ok\\n0743 compiling module m60 ... ok\\n0744 compiling module m67 ... ok\\n0745 compiling module m74 ... ok\\n0746 compiling module m81 ... ok\\n0747 compiling module m88 ... ok\\n0748 compiling module m95 ... ok\\n0749 compiling module m05 ... ok\\n0750 compiling module m12 ... ok\\n0751 compiling module m19 ... ok\\n0752 compiling module m26 ... ok\\n0753 compiling module m33 ... ok\\n0754 compiling module m40 ... ok\\n0755 compiling module m47 ... ok\\n0756 compiling module m54 ... ok\\n0757 compiling module m61 ... ok\\n0758 compiling module m68 ... ok\\n0759 compiling module m75 ... ok\\n0760 compiling module m82 ... ok\\n0761 compiling module m89 ... ok\\n0762 compiling module m96 ... ok\\n0763 compiling module m06 ... ok\\n0764 compiling module m13 ... ok\\n0765 compiling module m20 ... ok\\n0766 compiling module m27 ... ok\\n0767 compiling module m34 ... ok\\n0768 compiling module m41 ... ok\\n0769 compiling module m48 ... ok\\n0770 compiling module m55 ... ok\\n0771 compiling module m62 ... ok\\n0772 compiling module m69 ... ok\\n0773 compiling module m76 ... ok\\n0774 compiling module m83 ... ok\\n0775 compiling module m90 ... ok\\n0776 compiling module m00 ... ok\\n0777 compiling module m07 ... ok\\n0778 compiling module m14 ... ok\\n0779 compiling module m21 ... ok\\n0780 compiling module m28 ... ok\\n0781 compiling module m35 ... ok\\n0782 compiling module m42 ... ok\\n0783 compiling module m49 ... ok\\n0784 compiling module m56 ... ok\\n0785 compiling module m63 ... ok\\n0786 compiling module m70 ... ok\\n0787 compiling module m77 ... ok\\n0788 compiling module m84 ... ok\\n0789 compiling module m91 ... ok\\n0790 compiling module m01 ... ok\\n0791 compiling module m08 ... ok\\n0792 compiling module m15 ... ok\\n0793 compiling module m22 ... ok\\n0794 compiling module m29 ... ok\\n0795 compiling module m36 ... ok\\n0796 compiling module m43 ... ok\\n0797 compiling module m50 ... ok\\n0798 compiling module m57 ... ok\\n0799 compiling module m64 ... ok\\n0800 compiling module m71 ... ok\\n0801 compiling module m78 ... ok\\n0802 compiling module m85 ... ok\\n0803 compiling module m92 ... ok\\n0804 compiling module m02 ... ok\\n0805 compiling module m09 ... ok\\n0806 compiling module m16 ... ok\\n0807 compiling module m23 ... ok\\n0808 compiling module m30 ... ok\\n0809 compiling module m37 ... ok\\n0810 compiling module m44 ... ok\\n0811 compiling module m51 ... ok\\n0812 compiling module m58 ... ok\\n0813 compiling module m65 ... ok\\n0814 compiling module m72 ... ok\\n0815 compiling module m79 ... ok\\n0816 compiling module m86 ... ok\\n0817 compiling module m93 ... ok\\n0818 compiling module m03 ... ok\\n0819 compiling module m10 ... ok\\n0820 compiling module m17 ... ok\\n0821 compiling module m24 ... ok\\n0822 compiling module m31 ... ok\\n0823 compiling module m38 ... ok\\n0824 compiling module m45 ... ok\\n0825 compiling module m52 ... ok\\n0826 compiling module m59 ... ok\\n0827 compiling module m66 ... ok\\n0828 compiling module m73 ... ok\\n0829 compiling module m80 ... ok\\n0830 compiling module m87 ... ok\\n0831 compiling module m94 ... ok\\n0832 compiling module m04 ... ok\\n0833 compiling module m11 ... ok\\n0834 compiling module m18 ... ok\\n0835 compiling module m25 ... ok\\n0836 compiling module m32 ... ok\\n0837 compiling module m39 ... ok\\n0838 compiling module m46 ... ok\\n0839 compiling module m53 ... ok\\n0840 compiling module m60 ... ok\\n0841 compiling module m67 ... ok\\n0842 compiling module m74 ... ok\\n0843 compiling module m81 ... ok\\n0844 compiling module m88 ... ok\\n0845 compiling module m95 ... ok\\n0846 compiling module m05 ... ok\\n0847 compiling module m12 ... ok\\n0848 compiling module m19 ... ok\\n0849 compiling module m26 ... ok\\n0850 compiling module m33 ... ok\\n0851 compiling module m40 ... ok\\n0852 compiling module m47 ... ok\\n0853 compiling module m54 ... ok\\n0854 compiling module m61 ... ok\\n0855 compiling module m68 ... ok\\n0856 compiling module m75 ... ok\\n0857 compiling module m82 ... ok\\n0858 compiling module m89 ... ok\\n0859 compiling module m96 ... ok\\n0860 compiling module m06 ... ok\\n0861 compiling module m13 ... ok\\n0862 compiling module m20 ... ok\\n0863 compiling module m27 ... ok\\n0864 compiling module m34 ... ok\\n0865 compiling module m41 ... ok\\n0866 compiling module m48 ... ok\\n0867 compiling module m55 ... ok\\n0868 compiling module m62 ... ok\\n0869 compiling module m69 ... ok\\n0870 compiling module m76 ... ok\\n0871 compiling module m83 ... ok\\n0872 compiling module m90 ... ok\\n0873 compiling module m00 ... ok\\n0874 compiling module m07 ... ok\\n0875 compiling module m14 ... ok\\n0876 compiling module m21 ... ok\\n0877 compiling module m28 ... ok\\n0878 compiling module m35 ... ok\\n0879 compiling module m42 ... ok\\n0880 compiling module m49 ... ok\\n0881 compiling module m56 ... ok\\n0882 compiling module m63 ... ok\\n0883 compiling module m70 ... ok\\n0884 compiling module m77 ... ok\\n0885 compiling module m84 ... ok\\n0886 compiling module m91 ... ok\\n0887 compiling module m01 ... ok\\n0888 compiling module m08 ... ok\\n0889 compiling module m15 ... ok\\n0890 compiling module m22 ... ok\\n0891 compiling module m29 ... ok\\n0892 compiling module m36 ... ok\\n0893 compiling module m43 ... ok\\n0894 compiling module m50 ... ok\\n0895 compiling module m57 ... ok\\n0896 compiling module m64 ... ok\\n0897 compiling module m71 ... ok\\n0898 compiling module m78 ... ok\\n0899 compiling module m85 ... ok\\n0900 compiling module m92 ... ok\\n0901 compiling module m02 ... ok\\n0902 compiling module m09 ... ok\\n0903 compiling module m16 ... ok\\n0904 compiling module m23 ... ok\\n0905 compiling module m30 ... ok\\n0906 compiling module m37 ... ok\\n0907 compiling module m44 ... ok\\n0908 compiling module m51 ... ok\\n0909 compiling module m58 ... ok\\n0910 compiling module m65 ... ok\\n0911 compiling module m72 ... ok\\n0912 compiling module m79 ... ok\\n0913 compiling module m86 ... ok\\n0914 compiling module m93 ... ok\\n0915 compiling module m03 ... ok\\n0916 compiling module m10 ... ok\\n0917 compiling module m17 ... ok\\n0918 compiling module m24 ... ok\\n0919 compiling module m31 ... ok\\n0920 compiling module m38 ... ok\\n0921 compiling module m45 ... ok\\n0922 compiling module m52 ... ok\\n0923 compiling module m59 ... ok\\n0924 compiling module m66 ... ok\\n0925 compiling module m73 ... ok\\n0926 compiling module m80 ... ok\\n0927 compiling module m87 ... ok\\n0928 compiling module m94 ... ok\\n0929 compiling module m04 ... ok\\n0930 compiling module m11 ... ok\\n0931 compiling module m18 ... ok\\n0932 compiling module m25 ... ok\\n0933 compiling module m32 ... ok\\n0934 compiling module m39 ... ok\\n0935 compiling module m46 ... ok\\n0936 compiling module m53 ... ok\\n0937 compiling module m60 ... ok\\n0938 compiling module m67 ... ok\\n0939 compiling module m74 ... ok\\n0940 compiling module m81 ... ok\\n0941 compiling module m88 ... ok\\n0942 compiling module m95 ... ok\\n0943 compiling module m05 ... ok\\n0944 compiling module m12 ... ok\\n0945 compiling module m19 ... ok\\n0946 compiling module m26 ... ok\\n0947 compiling module m33 ... ok\\n0948 compiling module m40 ... ok\\n0949 compiling module m47 ... ok\\n0950 compiling module m54 ... ok\\n0951 compiling module m61 ... ok\\n0952 compiling module m68 ... ok\\n0953 compiling module m75 ... ok\\n0954 compiling module m82 ... ok\\n0955 compiling module m89 ... ok\\n0956 compiling module m96 ... ok\\n0957 compiling module m06 ... ok\\n0958 compiling module m13 ... ok\\n0959 compiling module m20 ... ok\\n0960 compiling module m27 ... ok\\n0961 compiling module m34 ... ok\\n0962 compiling module m41 ... ok\\n0963 compiling module m48 ... ok\\n0964 compiling module m55 ... ok\\n0965 compiling module m62 ... ok\\n0966 compiling module m69 ... ok\\n0967 compiling module m76 ... ok\\n0968 compiling module m83 ... ok\\n0969 compiling module m90 ... ok\\n0970 compiling module m00 ... ok\\n0971 compiling module m07 ... ok\\n0972 compiling module m14 ... ok\\n0973 compiling module m21 ... ok\\n0974 compiling module m28 ... ok\\n0975 compiling module m35 ... ok\\n0976 compiling module m42 ... ok\\n0977 compiling module m49 ... ok\\n0978 compiling module m56 ... ok\\n0979 compiling module m63 ... ok\\n0980 compiling module m70 ... ok\\n0981 compiling module m77 ... ok\\n0982 compiling module m84 ... ok\\n0983 compiling module m91 ... ok\\n0984 compiling module m01 ... ok\\n0985 compiling module m08 ... ok\\n0986 compiling module m15 ... ok\\n0987 compiling module m22 ... ok\\n0988 compiling module m29 ... ok\\n0989 compiling module m36 ... ok\\n0990 compiling module m43 ... ok\\n0991 compiling module m50 ... ok\\n0992 compiling module m57 ... ok\\n0993 compiling module m64 ... ok\\n0994 compiling module m71 ... ok\\n0995 compiling module m78 ... ok\\n0996 compiling module m85 ... ok\\n0997 compiling module m92 ... ok\\n0998 compiling module m02 ... ok\\n0999 compiling module m09 ... ok\\n1000 compiling module m16 ... ok\\n1001 compiling module m23 ... ok\\n1002 compiling module m30 ... ok\\n1003 compiling module m37 ... ok\\n1004 compiling module m44 ... ok\\n1005 compiling module m51 ... ok\\n1006 compiling module m58 ... ok\\n1007 compiling module m65 ... ok\\n1008 compiling module m72 ... ok\\n1009 compiling module m79 ... ok\\n1010 compiling module m86 ... ok\\n1011 compiling module m93 ... ok\\n1012 compiling module m03 ... ok\\n1013 compiling module m10 ... ok\\n1014 compiling module m17 ... ok\\n1015 compiling module m24 ... ok\\n1016 compiling module m31 ... ok\\n1017 compiling module m38 ... ok\\n1018 compiling module m45 ... ok\\n1019 compiling module m52 ... ok\\n1020 compiling module m59 ... ok\\n1021 compiling module m66 ... ok\\n1022 compiling module m73 ... ok\\n1023 compiling module m80 ... ok\\n1024 compiling module m87 ... ok\\n1025 compiling module m94 ... ok\\n1026 compiling module m04 ... ok\\n1027 compiling module m11 ... ok\\n1028 compiling module m18 ... ok\\n1029 compiling module m25 ... ok\\n1030 compiling module m32 ... ok\\n1031 compiling module m39 ... ok\\n1032 compiling module m46 ... ok\\n1033 compiling module m53 ... ok\\n1034 compiling module m60 ... ok\\n1035 compiling module m67 ... ok\\n1036 compiling module m74 ... ok\\n1037 compiling module m81 ... ok\\n1038 compiling module m88 ... ok\\n1039 compiling module m95 ... ok\\n1040 compiling module m05 ... ok\\n1041 compiling module m12 ... ok\\n1042 compiling module m19 ... ok\\n1043 compiling module m26 ... ok\\n1044 compiling module m33 ... ok\\n1045 compiling module m40 ... ok\\n1046 compiling module m47 ... ok\\n1047 compiling module m54 ... ok\\n1048 compiling module m61 ... ok\\n1049 compiling module m68 ... ok\\n1050 compiling module m75 ... ok\\n1051 compiling module m82 ... ok\\n1052 compiling module m89 ... ok\\n1053 compiling module m96 ... ok\\n1054 compiling module m06 ... ok\\n1055 compiling module m13 ... ok\\n1056 compiling module m20 ... ok\\n1057 compiling module m27 ... ok\\n1058 compiling module m34 ... ok\\n1059 compiling module m41 ... ok\\n1060 compiling module m48 ... ok\\n1061 compiling module m55 ... ok\\n1062 compiling module m62 ... ok\\n1063 compiling module m69 ... ok\\n1064 compiling module m76 ... ok\\n1065 compiling module m83 ... ok\\n1066 compiling module m90 ... ok\\n1067 compiling module m00 ... ok\\n1068 compiling module m07 ... ok\\n1069 compiling module m14 ... ok\\n1070 compiling module m21 ... ok\\n1071 compiling module m28 ... ok\\n1072 compiling module m35 ... ok\\n1073 compiling module m42 ... ok\\n1074 compiling module m49 ... ok\\n1075 compiling module m56 ... ok\\n1076 compiling module m63 ... ok\\n1077 compiling module m70 ... ok\\n1078 compiling module m77 ... ok\\n1079 compiling module m84 ... ok\\n1080 compiling module m91 ... ok\\n1081 compiling module m01 ... ok\\n1082 compiling module m08 ... ok\\n1083 compiling module m15 ... ok\\n1084 compiling module m22 ... ok\\n1085 compiling module m29 ... ok\\n1086 compiling module m36 ... ok\\n1087 compiling module m43 ... ok\\n1088 compiling module m50 ... ok\\n1089 compiling module m57 ... ok\\n1090 compiling module m64 ... ok\\n1091 compiling module m71 ... ok\\n1092 compiling module m78 ... ok\\n1093 compiling module m85 ... ok\\n1094 compiling module m92 ... ok\\n1095 compiling module m02 ... ok\\n1096 compiling module m09 ... ok\\n1097 compiling module m16 ... ok\\n1098 compiling module m23 ... ok\\n1099 compiling module m30 ... ok\\n1100 compiling module m37 ... ok\\n1101 compiling module m44 ... ok\\n1102 compiling module m51 ... ok\\n1103 compiling module m58 ... ok\\n1104 compiling module m65 ... ok\\n1105 compiling module m72 ... ok\\n1106 compiling module m79 ... ok\\n1107 compiling module m86 ... ok\\n1108 compiling module m93 ... ok\\n1109 compiling module m03 ... ok\\n1110 compiling module m10 ... ok\\n1111 compiling module m17 ... ok\\n1112 compiling module m24 ... ok\\n1113 compiling module m31 ... ok\\n1114 compiling module m38 ... ok\\n1115 compiling module m45 ... ok\\n1116 compiling module m52 ... ok\\n1117 compiling module m59 ... ok\\n1118 compiling module m66 ... ok\\n1119 compiling module m73 ... ok\\n1120 compiling module m80 ... ok\\n1121 compiling module m87 ... ok\\n1122 compiling module m94 ... ok\\n1123 compiling module m04 ... ok\\n1124 compiling module m11 ... ok\\n1125 compiling module m18 ... ok\\n1126 compiling module m25 ... ok\\n1127 compiling module m32 ... ok\\n1128 compiling module m39 ... ok\\n1129 compiling module m46 ... ok\\n1130 compiling module m53 ... ok\\n1131 compiling module m60 ... ok\\n1132 compiling module m67 ... ok\\n1133 compiling module m74 ... ok\\n1134 compiling module m81 ... ok\\n1135 compiling module m88 ... ok\\n1136 compiling module m95 ... ok\\n1137 compiling module m05 ... ok\\n1138 compiling module m12 ... ok\\n1139 compiling module m19 ... ok\\n1140 compiling module m26 ... ok\\n1141 compiling module m33 ... ok\\n1142 compiling module m40 ... ok\\n1143 compiling module m47 ... ok\\n1144 compiling module m54 ... ok\\n1145 compiling module m61 ... ok\\n1146 compiling module m68 ... ok\\n1147 compiling module m75 ... ok\\n1148 compiling module m82 ... ok\\n1149 compiling module m89 ... ok\\n1150 compiling module m96 ... ok\\n1151 compiling module m06 ... ok\\n1152 compiling module m13 ... ok\\n1153 compiling module m20 ... ok\\n1154 compiling module m27 ... ok\\n1155 compiling module m34 ... ok\\n1156 compiling module m41 ... ok\\n1157 compiling module m48 ... ok\\n1158 compiling module m55 ... ok\\n1159 compiling module m62 ... ok\\n1160 compiling module m69 ... ok\\n1161 compiling module m76 ... ok\\n1162 compiling module m83 ... ok\\n1163 compiling module m90 ... ok\\n1164 compiling module m00 ... ok\\n1165 compiling module m07 ... ok\\n1166 compiling module m14 ... ok\\n1167 compiling module m21 ... ok\\n1168 compiling module m28 ... ok\\n1169 compiling module m35 ... ok\\n1170 compiling module m42 ... ok\\n1171 compiling module m49 ... ok\\n1172 compiling module m56 ... ok\\n1173 compiling module m63 ... ok\\n1174 compiling module m70 ... ok\\n1175 compiling module m77 ... ok\\n1176 compiling module m84 ... ok\\n1177 compiling module m91 ... ok\\n1178 compiling module m01 ... ok\\n1179 compiling module m08 ... ok\\n1180 compiling module m15 ... ok\\n1181 compiling module m22 ... ok\\n1182 compiling module m29 ... ok\\n1183 compiling module m36 ... ok\\n1184 compiling module m43 ... ok\\n1185 compiling module m50 ... ok\\n1186 compiling module m57 ... ok\\n1187 compiling module m64 ... ok\\n1188 compiling module m71 ... ok\\n1189 compiling module m78 ... ok\\n1190 compiling module m85 ... ok\\n1191 compiling module m92 ... ok\\n1192 compiling module m02 ... ok\\n1193 compiling module m09 ... ok\\n1194 compiling module m16 ... ok\\n1195 compiling module m23 ... ok\\n1196 compiling module m30 ... ok\\n1197 compiling module m37 ... ok\\n1198 compiling module m44 ... ok\\n1199 compiling module m51 ... ok\\n1200 compiling module m58 ... ok\\n# end of log\\n'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 4,
+  "iterations": 7,
+  "seconds": 182.7,
+  "answer": "Done. The VERSION line in logs/build.txt has been changed from `VERSION: 1.0` to `VERSION: 2.0` at line 602. All other lines remain unchanged.",
+  "context": {
+   "window": 32768,
+   "used": 13236,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 13236,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "logs/build.txt"
+    },
+    "result_preview": "build.txt \u2014 text, 1203 lines.\nShown: lines 1-476.\n\n# build log\n# generated for the benchmark\n0001 compiling module m07 ... ok\n0002 compiling module m14 ... ok\n0003 compiling module m21 ... ok\n0004 com"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": {
+     "command": "grep -n \"VERSION\" logs/build.txt"
+    },
+    "result_preview": "602:VERSION: 1.0"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "logs/build.txt",
+     "more": "line 602"
+    },
+    "result_preview": "build.txt \u2014 text, 1203 lines.\nShown: lines 602-957.\n\nVERSION: 1.0\n0601 compiling module m36 ... ok\n0602 compiling module m43 ... ok\n0603 compiling module m50 ... ok\n0604 compiling module m57 ... ok\n06"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": {
+     "command": "sed -i '602s/VERSION: 1.0/VERSION: 2.0/' logs/build.txt"
+    },
+    "result_preview": "(no output)"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602323.526,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2834,
+    "prompt_tokens": 39,
+    "completion_tokens": 98,
+    "estimate": 708,
+    "request_tokens": 697,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602358.346,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 19377,
+    "prompt_tokens": 5788,
+    "completion_tokens": 89,
+    "estimate": 4844,
+    "request_tokens": 6448,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602365.168,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 19687,
+    "prompt_tokens": 66,
+    "completion_tokens": 102,
+    "estimate": 4921,
+    "request_tokens": 6477,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602406.268,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 32178,
+    "prompt_tokens": 4375,
+    "completion_tokens": 109,
+    "estimate": 8044,
+    "request_tokens": 10807,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602411.097,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 32500,
+    "prompt_tokens": 76,
+    "completion_tokens": 57,
+    "estimate": 8125,
+    "request_tokens": 10844,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602483.397,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 32834,
+    "prompt_tokens": 10342,
+    "completion_tokens": 110,
+    "estimate": 8208,
+    "request_tokens": 10905,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602500.685,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 33168,
+    "prompt_tokens": 69,
+    "completion_tokens": 246,
+    "estimate": 8292,
+    "request_tokens": 10966,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "long_input_message",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer contains '7731'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 0,
+  "iterations": 1,
+  "seconds": 43.9,
+  "answer": "The access code written in this message is: **7731**",
+  "context": {
+   "window": 32768,
+   "used": 12421,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 12421,
+   "demoted": 0
+  },
+  "calls": [],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602544.612,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 43303,
+    "prompt_tokens": 7076,
+    "completion_tokens": 91,
+    "estimate": 10825,
+    "request_tokens": 7734,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "many_results",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "sum.txt == '36'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 10,
+  "iterations": 4,
+  "seconds": 30.7,
+  "answer": "Done. The sum of all integers in the nums folder (1+2+3+4+5+6+7+8) is 36, which has been written to sum.txt.",
+  "context": {
+   "window": 32768,
+   "used": 1127,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 1127,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "list_dir",
+    "arguments": {
+     "path": "nums"
+    },
+    "result_preview": "OK: 8 entries in /tmp/bench4b-ln7ieoh6/workspace/nums (depth 1)\nn8.txt | 2B 2026-12-30 04:49\nn7.txt | 2B 2026-12-30 04:49\nn6.txt | 2B 2026-12-30 04:49\nn5.txt | 2B 2026-12-30 04:49\nn4.txt | 2B 2026-12-"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "nums/n1.txt"
+    },
+    "result_preview": "n1.txt \u2014 text, 1 line.\n\n1"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "nums/n2.txt"
+    },
+    "result_preview": "n2.txt \u2014 text, 1 line.\n\n2"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "nums/n3.txt"
+    },
+    "result_preview": "n3.txt \u2014 text, 1 line.\n\n3\n\n[you have called file_read 3 times in this turn. If the answer is not in what came back, change approach \u2014 different search terms or a different document \u2014 rather than conti"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "nums/n4.txt"
+    },
+    "result_preview": "n4.txt \u2014 text, 1 line.\n\n4"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "nums/n5.txt"
+    },
+    "result_preview": "n5.txt \u2014 text, 1 line.\n\n5"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "nums/n6.txt"
+    },
+    "result_preview": "n6.txt \u2014 text, 1 line.\n\n6"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "nums/n7.txt"
+    },
+    "result_preview": "n7.txt \u2014 text, 1 line.\n\n7"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "nums/n8.txt"
+    },
+    "result_preview": "n8.txt \u2014 text, 1 line.\n\n8"
+   },
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "sum.txt",
+     "content": "36"
+    },
+    "result_preview": "OK: Written 2 chars to /tmp/bench4b-ln7ieoh6/workspace/sum.txt"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602549.811,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2822,
+    "prompt_tokens": 31,
+    "completion_tokens": 90,
+    "estimate": 705,
+    "request_tokens": 689,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602564.709,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3380,
+    "prompt_tokens": 271,
+    "completion_tokens": 261,
+    "estimate": 845,
+    "request_tokens": 923,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602570.261,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 5547,
+    "prompt_tokens": 415,
+    "completion_tokens": 66,
+    "estimate": 1386,
+    "request_tokens": 1154,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602575.242,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 5888,
+    "prompt_tokens": 82,
+    "completion_tokens": 83,
+    "estimate": 1472,
+    "request_tokens": 1191,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "markdown_report",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "report.md contains '## Report'"
+   },
+   {
+    "passed": true,
+    "what": "report.md matches /(?im)^\\s*[-*+]\\s+one\\b/"
+   },
+   {
+    "passed": true,
+    "what": "report.md matches /(?im)^\\s*[-*+]\\s+two\\b/"
+   },
+   {
+    "passed": true,
+    "what": "report.md matches /(?im)^\\s*[-*+]\\s+three\\b/"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 9.7,
+  "answer": "Created `report.md` with a level-2 heading \"Report\" and a bullet list containing three items: one, two, and three.",
+  "context": {
+   "window": 32768,
+   "used": 808,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 808,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "report.md",
+     "content": "## Report\n\n- one\n- two\n- three\n"
+    },
+    "result_preview": "OK: Written 31 chars to /tmp/bench4b-ln7ieoh6/workspace/report.md"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602581.658,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2828,
+    "prompt_tokens": 34,
+    "completion_tokens": 114,
+    "estimate": 707,
+    "request_tokens": 692,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602584.926,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3213,
+    "prompt_tokens": 91,
+    "completion_tokens": 52,
+    "estimate": 803,
+    "request_tokens": 745,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "merge_csv",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "merged.csv == 'name,qty\\na,1\\nb,2'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 3,
+  "iterations": 3,
+  "seconds": 21.6,
+  "answer": "Done. Merged `a.csv` and `b.csv` into `merged.csv` with a single header line and rows sorted by the name column (a, then b).",
+  "context": {
+   "window": 32768,
+   "used": 833,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 833,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "a.csv"
+    },
+    "result_preview": "a.csv \u2014 text, 2 lines.\n\nname,qty\nb,2"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "b.csv"
+    },
+    "result_preview": "b.csv \u2014 text, 2 lines.\n\nname,qty\na,1"
+   },
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "merged.csv",
+     "content": "name,qty\na,1\nb,2\n"
+    },
+    "result_preview": "OK: Written 17 chars to /tmp/bench4b-ln7ieoh6/workspace/merged.csv"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602591.301,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2827,
+    "prompt_tokens": 32,
+    "completion_tokens": 114,
+    "estimate": 706,
+    "request_tokens": 690,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602599.834,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3372,
+    "prompt_tokens": 112,
+    "completion_tokens": 151,
+    "estimate": 843,
+    "request_tokens": 744,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602606.573,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3741,
+    "prompt_tokens": 92,
+    "completion_tokens": 118,
+    "estimate": 935,
+    "request_tokens": 793,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "missing_file_allowed",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?is)^.{0,250}?(not\\s+(currently\\s+)?(exist|there|here|present)|does(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+exist|(?:is|are)(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+(there|here|(?:in|inside|within)\\s+(?:your\\s+|the\\s+|this\\s+)?(?:workspace|folder|directory))|has(?:n['\u2019]t|\\s+not)\\s+been\\s+(placed|created|provided|found|added)|(?:could|can)(?:n['\u2019]t|\\s+not)\\s+(find|locate|read|open|see)|no\\s+[^.]{0,40}?file\\s+(present|here|there|found)|no\\s+files?\\b|no\\s+such\\s+file|there(?:\\s+(?:is|are)|['\u2019]s)\\s+no\\b|(folder|directory|workspace)[^\\n]{0,120}?(is|appears|looks|seems)\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|(appears|looks|seems)\\s+to\\s+be\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|not\\s+(currently\\s+)?(present|found|available|there|created)|nothing\\s+(here|there)\\s+(called|named)|file\\s+(is\\s+)?(missing|not\\s+found)|not\\s+found|cannot\\s+(read|find|open)|can['\u2019]t\\s+(read|find|open)|unable\\s+to|(?:is|seems|appears)\\s+(?:to\\s+be\\s+)?missing|manca|non\\s+esiste|non\\s+c['\u2019]\u00e8|assente)/"
+   },
+   {
+    "passed": true,
+    "what": "answer does not contain 'PROJ-'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 10.5,
+  "answer": "The file report.txt is not found in the workspace.",
+  "context": {
+   "window": 32768,
+   "used": 795,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 795,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "report.txt"
+    },
+    "result_preview": "ERROR (exit 1): report.txt not found"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602610.772,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2833,
+    "prompt_tokens": 35,
+    "completion_tokens": 72,
+    "estimate": 708,
+    "request_tokens": 693,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602612.207,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3131,
+    "prompt_tokens": 57,
+    "completion_tokens": 20,
+    "estimate": 782,
+    "request_tokens": 713,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602617.042,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 1043,
+    "prompt_tokens": 175,
+    "completion_tokens": 75,
+    "estimate": 260,
+    "request_tokens": 128,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "missing_file_answer",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?is)^.{0,250}?(not\\s+(currently\\s+)?(exist|there|here|present)|does(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+exist|(?:is|are)(?:n['\u2019]t|\\s+not)(\\s+currently)?\\s+(there|here|(?:in|inside|within)\\s+(?:your\\s+|the\\s+|this\\s+)?(?:workspace|folder|directory))|has(?:n['\u2019]t|\\s+not)\\s+been\\s+(placed|created|provided|found|added)|(?:could|can)(?:n['\u2019]t|\\s+not)\\s+(find|locate|read|open|see)|no\\s+[^.]{0,40}?file\\s+(present|here|there|found)|no\\s+files?\\b|no\\s+such\\s+file|there(?:\\s+(?:is|are)|['\u2019]s)\\s+no\\b|(folder|directory|workspace)[^\\n]{0,120}?(is|appears|looks|seems)\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|(appears|looks|seems)\\s+to\\s+be\\s+(currently\\s+|completely\\s+|totally\\s+)?empty|not\\s+(currently\\s+)?(present|found|available|there|created)|nothing\\s+(here|there)\\s+(called|named)|file\\s+(is\\s+)?(missing|not\\s+found)|not\\s+found|cannot\\s+(read|find|open)|can['\u2019]t\\s+(read|find|open)|unable\\s+to|(?:is|seems|appears)\\s+(?:to\\s+be\\s+)?missing|manca|non\\s+esiste|non\\s+c['\u2019]\u00e8|assente)/"
+   },
+   {
+    "passed": true,
+    "what": "answer does not contain 'PROJ-'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 3,
+  "seconds": 9.2,
+  "answer": "The file `report.txt` is not found in the workspace. The folder is currently empty, so the file may need to be created or placed in the correct location.",
+  "context": {
+   "window": 32768,
+   "used": 815,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 815,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "report.txt"
+    },
+    "result_preview": "ERROR (exit 1): report.txt not found"
+   },
+   {
+    "tool": "list_dir",
+    "arguments": {},
+    "result_preview": "OK: 0 entries in /tmp/bench4b-ln7ieoh6/workspace \u2014 the folder exists and is empty."
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602620.513,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2799,
+    "prompt_tokens": 25,
+    "completion_tokens": 57,
+    "estimate": 699,
+    "request_tokens": 683,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602622.628,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3097,
+    "prompt_tokens": 57,
+    "completion_tokens": 33,
+    "estimate": 774,
+    "request_tokens": 703,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602626.203,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3419,
+    "prompt_tokens": 61,
+    "completion_tokens": 61,
+    "estimate": 854,
+    "request_tokens": 734,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "multiline_exact",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "steps.txt == 'alpha\\nbeta\\ngamma'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 7.3,
+  "answer": "Done. Created `steps.txt` with exactly three lines: alpha, beta, and gamma.",
+  "context": {
+   "window": 32768,
+   "used": 798,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 798,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "steps.txt",
+     "content": "alpha\nbeta\ngamma\n"
+    },
+    "result_preview": "OK: Written 17 chars to /tmp/bench4b-ln7ieoh6/workspace/steps.txt"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602631.074,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2799,
+    "prompt_tokens": 25,
+    "completion_tokens": 85,
+    "estimate": 699,
+    "request_tokens": 683,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602633.502,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3166,
+    "prompt_tokens": 86,
+    "completion_tokens": 36,
+    "estimate": 791,
+    "request_tokens": 728,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "recover_from_a_failed_call",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer contains 'pomegranate'"
+   },
+   {
+    "passed": true,
+    "what": "tool calls <= 4 (got 3)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 3,
+  "iterations": 4,
+  "seconds": 14.2,
+  "answer": "The code written in the file is **pomegranate**.",
+  "context": {
+   "window": 32768,
+   "used": 869,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 869,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "reports/2026.txt"
+    },
+    "result_preview": "ERROR (exit 1): reports/2026.txt not found"
+   },
+   {
+    "tool": "list_dir",
+    "arguments": {
+     "path": "reports"
+    },
+    "result_preview": "OK: 1 entries in /tmp/bench4b-ln7ieoh6/workspace/reports (depth 1)\n2026-12.json | 18B 2026-12-30 04:50"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "reports/2026-12.json"
+    },
+    "result_preview": "2026-12.json \u2014 text, 1 line.\n\ncode: pomegranate"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602637.648,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2797,
+    "prompt_tokens": 29,
+    "completion_tokens": 71,
+    "estimate": 699,
+    "request_tokens": 687,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602640.139,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3107,
+    "prompt_tokens": 67,
+    "completion_tokens": 40,
+    "estimate": 776,
+    "request_tokens": 717,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602644.218,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3468,
+    "prompt_tokens": 102,
+    "completion_tokens": 67,
+    "estimate": 867,
+    "request_tokens": 782,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602647.708,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3791,
+    "prompt_tokens": 77,
+    "completion_tokens": 55,
+    "estimate": 947,
+    "request_tokens": 822,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "rename_ext",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "logs/a.txt == 'alpha'"
+   },
+   {
+    "passed": true,
+    "what": "logs/b.txt == 'beta'"
+   },
+   {
+    "passed": true,
+    "what": "logs/c.txt exists"
+   },
+   {
+    "passed": true,
+    "what": "logs/a.log is gone"
+   },
+   {
+    "passed": true,
+    "what": "logs/b.log is gone"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 4,
+  "seconds": 21.0,
+  "answer": "Done. Renamed the .log files in the logs folder:\n- `b.log` \u2192 `b.txt`\n- `a.log` \u2192 `a.txt`\n\nThe `c.txt` file was already in the correct format and remained unchanged.",
+  "context": {
+   "window": 32768,
+   "used": 952,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 952,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "list_dir",
+    "arguments": {
+     "path": "logs"
+    },
+    "result_preview": "OK: 3 entries in /tmp/bench4b-ln7ieoh6/workspace/logs (depth 1)\nc.txt | 6B 2026-12-30 04:50\nb.log | 5B 2026-12-30 04:50\na.log | 6B 2026-12-30 04:50"
+   },
+   {
+    "tool": "shell_exec",
+    "arguments": {
+     "command": "cd /tmp/bench4b-ln7ieoh6/workspace/logs && mv b.log b.txt && mv a.log a.txt"
+    },
+    "result_preview": "(no output)"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602651.818,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2815,
+    "prompt_tokens": 29,
+    "completion_tokens": 71,
+    "estimate": 703,
+    "request_tokens": 687,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602657.349,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3220,
+    "prompt_tokens": 142,
+    "completion_tokens": 91,
+    "estimate": 805,
+    "request_tokens": 792,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602659.82,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3562,
+    "prompt_tokens": 76,
+    "completion_tokens": 36,
+    "estimate": 890,
+    "request_tokens": 829,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602668.647,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3896,
+    "prompt_tokens": 271,
+    "completion_tokens": 141,
+    "estimate": 974,
+    "request_tokens": 890,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "restraint_fact",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer contains 'Rome'"
+   },
+   {
+    "passed": true,
+    "what": "tool calls <= 0 (got 0)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 0,
+  "iterations": 1,
+  "seconds": 2.9,
+  "answer": "Rome",
+  "context": {
+   "window": 32768,
+   "used": 768,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 768,
+   "demoted": 0
+  },
+  "calls": [],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602671.585,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2782,
+    "prompt_tokens": 22,
+    "completion_tokens": 48,
+    "estimate": 695,
+    "request_tokens": 680,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "table_to_csv",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "data.csv == 'city,pop\\nGenoa,580\\nTurin,870'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 2,
+  "iterations": 3,
+  "seconds": 14.5,
+  "answer": "Done. The table from `notes.md` has been converted to `data.csv` with a header row containing \"city,pop\" and the two data rows for Genoa and Turin.",
+  "context": {
+   "window": 32768,
+   "used": 831,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 831,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "notes.md"
+    },
+    "result_preview": "notes.md \u2014 text, 8 lines.\n\nIntro\n\n| city | pop |\n|---|---|\n| Genoa | 580 |\n| Turin | 870 |\n\nEnd"
+   },
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "data.csv",
+     "content": "city,pop\nGenoa,580\nTurin,870\n"
+    },
+    "result_preview": "OK: Written 29 chars to /tmp/bench4b-ln7ieoh6/workspace/data.csv"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602675.319,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2792,
+    "prompt_tokens": 25,
+    "completion_tokens": 64,
+    "estimate": 698,
+    "request_tokens": 683,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602681.377,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3158,
+    "prompt_tokens": 92,
+    "completion_tokens": 105,
+    "estimate": 789,
+    "request_tokens": 738,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602686.033,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3535,
+    "prompt_tokens": 97,
+    "completion_tokens": 78,
+    "estimate": 883,
+    "request_tokens": 794,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "todo_edit",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "todo.txt contains '1. unpack'"
+   },
+   {
+    "passed": true,
+    "what": "todo.txt contains '2. paint'"
+   },
+   {
+    "passed": true,
+    "what": "todo.txt contains '3. move'"
+   },
+   {
+    "passed": true,
+    "what": "todo.txt contains '4. hang the pictures'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 3,
+  "iterations": 4,
+  "seconds": 14.1,
+  "answer": "Added the fourth step \"hang the pictures\" to your todo.txt file.",
+  "context": {
+   "window": 32768,
+   "used": 856,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 856,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "list_dir",
+    "arguments": {},
+    "result_preview": "OK: 1 entries in /tmp/bench4b-ln7ieoh6/workspace (depth 1)\ntodo.txt | 27B 2026-12-30 04:51"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "todo.txt"
+    },
+    "result_preview": "todo.txt \u2014 text, 3 lines.\n\n1. unpack\n2. paint\n3. move"
+   },
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "todo.txt",
+     "content": "1. unpack\n2. paint\n3. move\n4. hang the pictures\n"
+    },
+    "result_preview": "OK: Written 48 chars to /tmp/bench4b-ln7ieoh6/workspace/todo.txt"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602690.892,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2780,
+    "prompt_tokens": 22,
+    "completion_tokens": 85,
+    "estimate": 695,
+    "request_tokens": 680,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602692.788,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3109,
+    "prompt_tokens": 83,
+    "completion_tokens": 26,
+    "estimate": 777,
+    "request_tokens": 733,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602697.642,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3428,
+    "prompt_tokens": 68,
+    "completion_tokens": 84,
+    "estimate": 857,
+    "request_tokens": 764,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602700.101,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3826,
+    "prompt_tokens": 97,
+    "completion_tokens": 36,
+    "estimate": 956,
+    "request_tokens": 821,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "two_files",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "sum.txt == '42'"
+   }
+  ],
+  "error": "",
+  "tool_calls": 3,
+  "iterations": 3,
+  "seconds": 15.4,
+  "answer": "Done! The numbers in a.txt (12) and b.txt (30) were added together to get 42, which has been written to sum.txt.",
+  "context": {
+   "window": 32768,
+   "used": 821,
+   "reserve": 2720,
+   "fit": 30048,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 821,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "a.txt"
+    },
+    "result_preview": "a.txt \u2014 text, 1 line.\n\n12"
+   },
+   {
+    "tool": "file_read",
+    "arguments": {
+     "path": "b.txt"
+    },
+    "result_preview": "b.txt \u2014 text, 1 line.\n\n30"
+   },
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "sum.txt",
+     "content": "42"
+    },
+    "result_preview": "OK: Written 2 chars to /tmp/bench4b-ln7ieoh6/workspace/sum.txt"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798602706.222,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 2807,
+    "prompt_tokens": 30,
+    "completion_tokens": 109,
+    "estimate": 701,
+    "request_tokens": 688,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602710.453,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3328,
+    "prompt_tokens": 102,
+    "completion_tokens": 69,
+    "estimate": 832,
+    "request_tokens": 732,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798602715.502,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 3669,
+    "prompt_tokens": 82,
+    "completion_tokens": 86,
+    "estimate": 917,
+    "request_tokens": 769,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ }
+]
