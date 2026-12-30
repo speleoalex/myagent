@@ -12,6 +12,25 @@ affronta lavori più difficili.
 
 ![MyAgent — un agente AI locale in un case rugged, silenzioso e affidabile](docs/images/myagent-case.jpg)
 
+## A chi serve
+
+- **A casa.** Un modello piccolo su un piccolo computer basta per parlare con i
+  dispositivi della tua rete, fare controlli e promemoria e scriverti quando
+  succede qualcosa
+  ([dispositivi](docs/AGENTS.md#local-devices--home-automation)).
+- **In azienda.** Una volta installato, MyAgent può lavorare del tutto in
+  locale, senza connessione a internet: modello, documenti e conversazioni
+  restano sulle vostre macchine. Il modello può girare su un server dedicato,
+  per esempio un Mac mini, condiviso da più persone, ognuna con la sua istanza
+  ([più utenti](docs/INSTALL.md#several-users-on-one-machine)). Se invece
+  scegliete un modello nel cloud, l'offuscamento sostituisce i dati personali
+  che riconosce prima che il testo esca
+  ([cosa non protegge](docs/PRIVACY.md#what-masking-does-not-protect)).
+- **Da un modello 4B in su.** Agenti, tool e documenti restano gli stessi quando
+  passi a un modello più grande, e ogni agente può usarne uno diverso: uno
+  piccolo e locale per il lavoro di tutti i giorni, uno grande per i compiti
+  difficili.
+
 ## Cosa fa
 
 - **Funziona offline, su hardware modesto.** Su una Jetson Orin Nano Super con
