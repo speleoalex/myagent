@@ -8,6 +8,9 @@
 # No timeout here: the registry waits for tool.json's `timeout`, then hands a
 # command still running to the background (`background_timeout`), and its
 # output comes back to the agent in a later turn.
+# The output goes through a file, not a pipe: the call ends with the command,
+# while a pipe stays open until every program it left in the background ends
+# (`cd /tmp && firefox >log 2>&1 &` held the call as long as Firefox was open).
 # Reads JSON from stdin: {"command": "..."}
 
 set -o pipefail
@@ -20,8 +23,17 @@ if [ -z "$COMMAND" ]; then
     exit 0
 fi
 
-OUTPUT=$(bash -c "$COMMAND" 2>&1)
+FILE=$(mktemp) || { echo "ERROR: Cannot create a temporary file"; exit 0; }
+exec 3>"$FILE" 4<"$FILE" 5<"$FILE"
+# Removed while open, so that a call killed halfway leaves nothing behind.
+rm -f "$FILE"
+
+bash -c "$COMMAND" >&3 2>&1 3>&- 4<&- 5<&-
 EXIT_CODE=$?
+
+# Only what is there now: a program left running may still be writing.
+# Unquoted on purpose: macOS pads the number with spaces.
+OUTPUT=$(head -c $(wc -c <&4) <&5)
 
 if [ -n "$OUTPUT" ]; then
     printf '%s\n' "$OUTPUT"

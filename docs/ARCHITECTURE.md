@@ -177,7 +177,9 @@ files delivered to the chat (see *Resources* under
   its group past `background_timeout`, on stop or shutdown. The report is the
   caller's turn, headed `JOB DONE|FAILED|STOPPED <id> (tool '<id>')` and opened by
   the tool's step. `MAX_PER_CHAT` and `MAX_CHAIN` count these too; over a limit
-  the call is killed at `timeout`.
+  the call is killed at `timeout`. A program that a `shell_exec` command leaves in
+  the background (`server &`) is not a job: the call ends with the command and the
+  program goes on by itself.
 - **What a sub-agent reported survives the turn**: its reply is the only record
   of what it found, and no `tool` message enters `conversation[]`. The
   caller gets it back two ways, from data already in every session file: the
