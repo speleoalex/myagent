@@ -38,7 +38,7 @@ where you can delete them.
 
 In the browser's extension storage: the addresses of the MyAgent servers you
 added, which one is in use, the random names of the panel's own chats and,
-until the browser closes, which tab has which. Nothing else. (The chats
+until the browser closes, which tab has which chat and server. Nothing else. (The chats
 themselves live on your MyAgent server, with your other chats.)
 
 ## What it does on a page

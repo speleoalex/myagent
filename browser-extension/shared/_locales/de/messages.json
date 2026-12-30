@@ -24,7 +24,7 @@
     "message": "MyAgent-Instanzen"
   },
   "instancesHint": {
-    "message": "Die Seitenleiste öffnet die hier gewählte. Bei mehreren wechselt eine Liste oben in der Seitenleiste zwischen ihnen."
+    "message": "Die Seitenleiste öffnet die hier gewählte. Bei mehreren ändert eine Liste oben in der Leiste sie nur für diesen Tab."
   },
   "add": {
     "message": "Hinzufügen"

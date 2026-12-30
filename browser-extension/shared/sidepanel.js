@@ -233,7 +233,10 @@ window.addEventListener('message', event => {
 
 const picker = document.getElementById('servers');
 picker.setAttribute('aria-label', chrome.i18n.getMessage('switchLabel'));
-picker.addEventListener('change', () => chrome.storage.local.set({ server: picker.value }));
+// The instance picked here is this tab's alone, for as long as the browser runs.
+// A tab that picked none follows the options page.
+const PICKED = 'server-' + TAB_ID;
+picker.addEventListener('change', () => chrome.storage.session.set({ [PICKED]: picker.value }));
 
 // The server the frame shows.
 let shownServer = '';
@@ -269,7 +272,10 @@ function tabChat(server, change = {}) {
 }
 
 async function openChat() {
-    const { server, servers } = await savedServers();
+    const { server: chosen, servers } = await savedServers();
+    const { [PICKED]: picked } = await chrome.storage.session.get(PICKED);
+    // One removed from the options since is no longer there to open.
+    const server = servers.includes(picked) ? picked : chosen;
     picker.hidden = servers.length < 2;
     picker.replaceChildren(...servers.map(address => new Option(shortAddress(address), address, false, address === server)));
     // Only the list changed: the chat in the frame goes on.
@@ -281,6 +287,6 @@ async function openChat() {
 }
 
 chrome.storage.onChanged.addListener(changes => {
-    if (changes.server || changes.servers) openChat();
+    if (changes.server || changes.servers || changes[PICKED]) openChat();
 });
 openChat();

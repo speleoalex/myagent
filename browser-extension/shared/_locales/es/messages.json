@@ -24,7 +24,7 @@
     "message": "Instancias de MyAgent"
   },
   "instancesHint": {
-    "message": "El panel lateral abre la elegida aquí. Si hay más de una, una lista en la parte superior del panel pasa de una a otra."
+    "message": "El panel lateral abre la elegida aquí. Si hay más de una, una lista en la parte superior del panel la cambia solo para esa pestaña."
   },
   "add": {
     "message": "Añadir"
