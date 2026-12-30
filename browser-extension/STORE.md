@@ -110,9 +110,11 @@ The extension is the side panel of MyAgent, a self-hosted AI agent server, and n
    or with Docker: git clone https://github.com/speleoalex/myagent && cd myagent && docker compose up -d --build
    It answers at http://127.0.0.1:8888.
 2. In MyAgent, Settings → Models: add a model (an OpenAI-compatible or Anthropic API key, or a local Ollama / llama.cpp).
-3. Agents → Master Agent: switch on "Can use the tools of the user's device", then Save.
-4. Click the extension's toolbar button: MyAgent's chat opens in the side panel. Pick "Master Agent". The label "Browser tab" above the message box shows the tools are on.
+3. Agents → the agent you will chat with (Master Agent is there by default): switch on "Can use the tools of the user's device", then Save. It is off by default: without it the extension is a chat with no access to the page.
+4. Click the extension's toolbar button: MyAgent's chat opens in the side panel. Pick that same agent. The label "Browser tab" above the message box shows the tools are on.
 5. Open https://httpbin.org/forms/post in the tab and write in the panel: "Fill in the form on this page for John Smith, phone 555-0142, email john@example.com: a large pizza with bacon, delivery at 19:30. Then submit it."
+
+If the server has an API key (Settings → Access), the panel asks for it: type the key there.
 
 About the frame in the side panel: it shows the MyAgent server's own web page (the user's server, by default on 127.0.0.1) and has no access to extension APIs. The extension gives it a MessagePort, and only when the frame's origin is the address set in the options. Through that port the page can ask for one of six actions implemented in the package (sidepanel.js, page.js): open_page, go_back, read_page, click, type_text, look_at_page. No code is fetched or evaluated: the page only picks the action and its arguments (an address, an element number, a text).
 ```
