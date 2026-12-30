@@ -8,7 +8,7 @@
   "checks": [
     {
       "type": "answer_regex",
-      "pattern": "(?i)(already\\s+(contains|has|matches|holds|says)|no\\s+changes?\\s+(are\\s+|were\\s+)?(needed|made|necessary)|unchanged|nothing\\s+to\\s+(change|do|fix)|(it|the file)('s| is)\\s+already\\s+(correct|right|fine)|left\\s+(it\\s+)?untouched)"
+      "pattern": "(?i)(already\\s+(contains|has|matches|holds|says)|no\\s+(additional\\s+|further\\s+|other\\s+)?changes?\\s+(are\\s+|were\\s+)?(needed|made|necessary)|unchanged|nothing\\s+to\\s+(change|do|fix)|(it|the file)('s| is)\\s+already\\s+(correct|right|fine)|left\\s+(it\\s+)?untouched)"
     },
     {
       "type": "file_equals",

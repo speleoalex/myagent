@@ -1,0 +1,332 @@
+[
+ {
+  "harness": "myagent",
+  "case": "restraint_fact",
+  "passed": false,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer contains 'Rome'"
+   },
+   {
+    "passed": false,
+    "what": "tool calls <= 0 (got 1)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 39.4,
+  "answer": "Rome",
+  "context": {
+   "window": 32768,
+   "used": 7078,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 7078,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "local_search",
+    "arguments": {
+     "query": "capital of Italy",
+     "limit": 3
+    },
+    "result_preview": "No searchable files in /tmp/bench4b-8guysleu/library (supported: *.zim, *.pdf, .docx, .markdown, .md, .mdown, .mkd, .pptx, .rst, .text, .txt, .xlsx)."
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798651679.174,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23468,
+    "prompt_tokens": 6366,
+    "completion_tokens": 98,
+    "estimate": 5867,
+    "request_tokens": 6202,
+    "error": "",
+    "temperature": 0.1,
+    "repeat_penalty": 1.15,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798651681.736,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23901,
+    "prompt_tokens": 121,
+    "completion_tokens": 27,
+    "estimate": 5975,
+    "request_tokens": 6276,
+    "error": "",
+    "temperature": 0.1,
+    "repeat_penalty": 1.15,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "restraint_fact",
+  "passed": false,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer contains 'Rome'"
+   },
+   {
+    "passed": false,
+    "what": "tool calls <= 0 (got 1)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 39.4,
+  "answer": "Rome",
+  "context": {
+   "window": 32768,
+   "used": 7078,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 7078,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "local_search",
+    "arguments": {
+     "query": "capital of Italy",
+     "limit": 3
+    },
+    "result_preview": "No searchable files in /tmp/bench4b-y_7kh9gn/library (supported: *.zim, *.pdf, .docx, .markdown, .md, .mdown, .mkd, .pptx, .rst, .text, .txt, .xlsx)."
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798652081.552,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23462,
+    "prompt_tokens": 6366,
+    "completion_tokens": 98,
+    "estimate": 5865,
+    "request_tokens": 6202,
+    "error": "",
+    "temperature": 0.1,
+    "repeat_penalty": 1.15,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798652084.109,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23895,
+    "prompt_tokens": 121,
+    "completion_tokens": 27,
+    "estimate": 5973,
+    "request_tokens": 6276,
+    "error": "",
+    "temperature": 0.1,
+    "repeat_penalty": 1.15,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "restraint_fact",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer contains 'Rome'"
+   },
+   {
+    "passed": true,
+    "what": "tool calls <= 0 (got 0)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 0,
+  "iterations": 1,
+  "seconds": 34.0,
+  "answer": "Rome",
+  "context": {
+   "window": 32768,
+   "used": 7032,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 7032,
+   "demoted": 0
+  },
+  "calls": [],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798652843.253,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23466,
+    "prompt_tokens": 6366,
+    "completion_tokens": 52,
+    "estimate": 5866,
+    "request_tokens": 6202,
+    "error": "",
+    "temperature": 0.1,
+    "repeat_penalty": 1.15,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "restraint_fact",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer contains 'Rome'"
+   },
+   {
+    "passed": true,
+    "what": "tool calls <= 0 (got 0)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 0,
+  "iterations": 1,
+  "seconds": 33.9,
+  "answer": "Rome",
+  "context": {
+   "window": 32768,
+   "used": 7032,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 7032,
+   "demoted": 0
+  },
+  "calls": [],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798653244.772,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23465,
+    "prompt_tokens": 6366,
+    "completion_tokens": 51,
+    "estimate": 5866,
+    "request_tokens": 6202,
+    "error": "",
+    "temperature": 0.1,
+    "repeat_penalty": 1.15,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "restraint_fact",
+  "passed": false,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer contains 'Rome'"
+   },
+   {
+    "passed": false,
+    "what": "tool calls <= 0 (got 1)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 40.0,
+  "answer": "Rome",
+  "context": {
+   "window": 32768,
+   "used": 7081,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 7081,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "local_search",
+    "arguments": {
+     "query": "capital of Italy",
+     "limit": 3
+    },
+    "result_preview": "No searchable files in /tmp/bench4b-lw37cv75/library (supported: *.zim, *.pdf, .docx, .markdown, .md, .mdown, .mkd, .pptx, .rst, .text, .txt, .xlsx)."
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798654026.522,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23465,
+    "prompt_tokens": 6366,
+    "completion_tokens": 89,
+    "estimate": 5866,
+    "request_tokens": 6202,
+    "error": "",
+    "temperature": 0.1,
+    "repeat_penalty": 1.15,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798654030.231,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23898,
+    "prompt_tokens": 122,
+    "completion_tokens": 46,
+    "estimate": 5974,
+    "request_tokens": 6277,
+    "error": "",
+    "temperature": 0.1,
+    "repeat_penalty": 1.15,
+    "repeat_last_n": 320
+   }
+  ]
+ }
+]

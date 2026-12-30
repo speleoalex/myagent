@@ -39,6 +39,7 @@ trusted. Each run folder holds:
 | `2026-12-29-night/master-missing`, `-allowed` | the same Master, `missing_file_answer` and `missing_file_allowed` ten times each | 10/10, 10/10 | — | — |
 | `2026-12-29-night/openclaw-series`, `openclaw-merge` | 1.00, all 29 cases once; `merge_csv` three times alone | — | 27/29, 3/3 | — |
 | `2026-12-29-night/openjarvis-original` | 1.00, the original weights, `change_nothing` five times | — | — | 0/5 |
+| `2026-12-30-master-changes/<arm>` | MyAgent only, `--agent master`, one instance per turn, 1.15 unless the arm says 100 | see below | — | — |
 
 The three runs of the evening of 2026-12-26 follow the first fixes
 ([After the first fixes](../../docs/BENCHMARK.md#after-the-first-fixes)): from
@@ -89,6 +90,23 @@ joined into one folder, in order, without the per-turn `report.md`.
 The user name is replaced by `<user>`; no verdict changes with it. Verdicts are
 as stored. A first try at the sandbox series with five repetitions was stopped
 half way to save time and is not included.
+
+The `2026-12-30-master-changes` folders try fixes on Master
+([Changing Master's prompt and penalty](../../docs/BENCHMARK.md#changing-masters-prompt-and-penalty)).
+The turns of an arm are joined in order, without the per-turn `report.md`;
+`patches.md` holds the changes as diffs.
+
+| Folder | Case | Passed |
+|---|---|---:|
+| `missing-base`, `missing-perm`, `missing-fact` | `missing_file_answer` | 10/10 each |
+| `nothing-115`, `nothing-100`, `nothing-100-t0` | `change_nothing` | 0/10, 10/10, 10/10 |
+| `capital-base`, `capital-fact` | `restraint_fact` | 2/5, 10/10 |
+| `append-base`, `append-note` | `append_line` | 3/5, 10/10 |
+| `guide` | "Cos'è un punto di ripristino in MyAgent?", `answers.json` | read by hand |
+| `all-three-1`, `-2` | the 29 cases, penalty 1.00 with both prompt changes | 27, 25 of 29 |
+| `copy-base`, `copy-100`, `copy-fact`, `copy-perm` | `find_and_copy` | 4/5, 2/5, 4/5, 4/5 |
+
+The user name is replaced by `<user>`; no verdict changes with it.
 
 `2026-12-27-master-everyday` holds `earlier.json` and `lean.json`: nine
 requests, in Italian, twice each on a temporary instance, for the two seeds,
@@ -141,7 +159,7 @@ whole point of keeping all three:
   quotes.
 
 Checked before publishing (2026-12-26, 2026-12-27 for the Master runs,
-2026-12-28 for the model series and the swap, 2026-12-30 for the night runs): no path or content from the user's home, no
+2026-12-28 for the model series and the swap, 2026-12-30 for the night runs and the Master changes): no path or content from the user's home, no
 email address, no key-like string, no local address, no path from `/run/user`.
 Every run happened inside bubblewrap with `/home` an empty tmpfs. That hides the
 user's files, not the network — what Master's web and network tools brought in —

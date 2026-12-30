@@ -1,0 +1,355 @@
+[
+ {
+  "answer": "Un **punto di ripristino (restore point)** in MyAgent è un meccanismo di sicurezza che permette di tornare indietro alle versioni precedenti del codice e della configurazione quando vengono apportate modifiche. Ecco come funziona:\n\n## Cosa sono i restore points\n\nI punti di ripristino vengono creati automaticamente in tre situazioni principali:\n\n1. **Prima della prima chiamata agli strumenti** di ogni turno di un agente che può modificare MyAgent (come `manage_tools`, `manage_agents`, `manage_code`, `manage_addons`, `manage_mcp`) - coprono anche la shell di quel turno\n\n2. **Prima di ogni ripristino**, così da poterlo annullare se necessario\n\n3. **Manualmente**, dal menu *Settings → Restore points*\n\n## Caratteristiche principali\n\n- **Nessuna scrittura**: non viene scritta nulla se non c'è stato alcun cambiamento rispetto al punto più recente\n- **Ultimi 20 punti**: vengono conservati solo gli ultimi 20 punti di ripristino\n- **Esclusioni**: sessioni, memoria, libreria e workspace non fanno parte dei backup\n- **Ripristino parziale**: solo le parti spuntate vengono riportate; i file aggiunti dopo il punto vengono cancellati, gli altri sovrascritti\n\n## Come funzionano i restauri automatici\n\nQuando l'agente cambia il codice:\n- Il server esegue il nuovo codice su prova per 10 minuti\n- Se non rispondi entro quel tempo o il server smette di funzionare, torna automaticamente al codice precedente\n- Il ripristino avviene tramite il guardiano (`boot_guard.py`), senza timer\n\n## Accesso ai punti di ripristino\n\nDa terminale (con server spento):\n```bash\ncd ~/myagent/bin/server\n.venv/bin/python -m app.restore_points list      # Elencare i punti\n.venv/bin/python -m app.restore_points restore <id> code tools  # Ripristinare\n```\n\nDall'interfaccia grafica: *Settings → Restore points*\n\nI punti di ripristino sono fondamentali per garantire che le modifiche apportate dagli agenti possano essere revocate rapidamente in caso di errori, mantenendo sempre una versione funzionante del sistema.",
+  "tool_calls": 6,
+  "calls": [
+   {
+    "tool": "activate_tools",
+    "arguments": {
+     "category": "myagent-guide"
+    },
+    "result_preview": "# Instructions for answering a question about MyAgent\nThe user asked you to MAKE a change (create or edit an agent, a tool, a task, the code)? Do not search: ask myagent-manager with call_agent, passi"
+   },
+   {
+    "tool": "local_search",
+    "arguments": {
+     "query": "punto di ripristino backup restore checkpoint",
+     "path": "/home/<user>/.cache/myagent-bench/base/docs",
+     "limit": 5
+    },
+    "result_preview": "5 result(s) for \"punto di ripristino backup restore checkpoint\":\nf/ARCHITECTURE.md#278 | Privacy: masking and temporary chats | …tolerant match against the dictionary and the address book (`difflib` o"
+   },
+   {
+    "tool": "local_read",
+    "arguments": {
+     "id": "f/FEATURES.md#6",
+     "path": "/home/<user>/.cache/myagent-bench/base/docs"
+    },
+    "result_preview": "FEATURES.md  — id f/FEATURES.md#6, chars 0-7962 of 8145  (match at line 6)\n\n# Features\n\nThe whole list, one row each, with a link to the page that explains it. The\n[README](../README.md) has the short",
+    "sources": [
+     {
+      "path": "_resources/FEATURES-b55ec724.md",
+      "mime": "text/markdown",
+      "title": "FEATURES.md",
+      "size": 8149
+     }
+    ]
+   },
+   {
+    "tool": "local_search",
+    "arguments": {
+     "query": "restore point restore points",
+     "path": "/home/<user>/.cache/myagent-bench/base/docs",
+     "limit": 3
+    },
+    "result_preview": "3 result(s) for \"restore point restore points\":\nf/CONFIGURATION.md#228 | Restore points | Restore points - before the first tool call of every turn of an agent that can change MyAgent, one holding a `"
+   },
+   {
+    "tool": "local_search",
+    "arguments": {
+     "query": "restore points CONFIGURATION",
+     "path": "/home/<user>/.cache/myagent-bench/base/docs",
+     "limit": 10
+    },
+    "result_preview": "8 result(s) for \"restore points CONFIGURATION\":\nf/FEATURES.md#6 | Features | …messaging channel ([details](CONFIGURATION.md#restore-points)) | | **Masking for cloud models** | opt-in per model or per "
+   },
+   {
+    "tool": "local_read",
+    "arguments": {
+     "id": "f/CONFIGURATION.md#228",
+     "path": "/home/<user>/.cache/myagent-bench/base/docs"
+    },
+    "result_preview": "CONFIGURATION.md  — id f/CONFIGURATION.md#228, chars 13551-21543 of 27953  (match at line 228)\n\n|\n| Your skills | `~/myagent/skills/` |\n| Your readers | `~/myagent/readers/` |\n| Configuration | `~/mya",
+    "sources": [
+     {
+      "path": "_resources/CONFIGURATION-11b3042d.md",
+      "mime": "text/markdown",
+      "title": "CONFIGURATION.md",
+      "size": 28137
+     }
+    ]
+   }
+  ],
+  "iterations": 7,
+  "context": {
+   "window": 32768,
+   "used": 13642,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 13642,
+   "demoted": 0
+  },
+  "seconds": 151.3,
+  "error": ""
+ },
+ {
+  "answer": "Un **punto di ripristino (restore point)** in MyAgent è un salvataggio automatico dello stato del sistema che permette di tornare indietro se qualcosa va storto dopo aver modificato il codice o la configurazione. Ecco come funziona:\n\n## Quando viene preso un punto di ripristino?\n\n- Prima della prima chiamata agli strumenti (`tool`) di ogni turno di un agente che può modificare MyAgent (come `manage_tools`, `manage_agents`, `manage_code`, `manage_addons`, `manage_mcp`)\n- Include anche eventuali comandi eseguiti tramite shell nello stesso turno\n- Prima di ogni ripristino manuale (così si può fare un \"ripristino del ripristino\")\n- Dal menu *Settings → Restore points* manualmente\n\n## Cosa contiene un punto di ripristino?\n\nI punti di ripristino coprono:\n- Il codice installato (se presente)\n- Gli strumenti e gli agenti configurati\n- Le impostazioni generali\n\n**Non includono**: sessioni, memoria degli agenti, libreria offline, workspace\n\n## Come vengono gestiti automaticamente?\n\n### Code on trial (Codice in prova)\nDopo una modifica, MyAgent fa partire il nuovo codice per 10 minuti mentre tiene quello precedente in un punto di ripristino:\n- Se non riesci ad avviare il server entro i 10 minuti, torna al vecchio codice\n- Ogni avvio mostra una barra con il tempo rimanente\n- Puoi cliccare su **\"Keep\"** (mantieni) o **\"Restore\"** (torna indietro)\n\n### Protezione all'avvio\nAll'ultimo avvio, MyAgent legge `.trial.json` per verificare se il codice precedente è riuscito a avviarsi. Se no, rimpiazza automaticamente il codice.\n\n## Come vedere e usare i punti di ripristino?\n\nDa terminale (con server spento):\n```bash\ncd ~/myagent/bin/server\n.venv/bin/python -m app.restore_points list   # Elencare i punti\n.venv/bin/python -m app.restore_points restore <id> code tools  # Ripristinare\n```\n\nO anche dal menu grafico **Settings → Restore points**.\n\nQuando viene fatto un rollback automatico, nel menu appare quando e perché è successo (`~/myagent/restore/last_rollback.json`).",
+  "tool_calls": 3,
+  "calls": [
+   {
+    "tool": "activate_tools",
+    "arguments": {
+     "category": "myagent-guide"
+    },
+    "result_preview": "# Instructions for answering a question about MyAgent\nThe user asked you to MAKE a change (create or edit an agent, a tool, a task, the code)? Do not search: ask myagent-manager with call_agent, passi"
+   },
+   {
+    "tool": "local_search",
+    "arguments": {
+     "query": "punto ripristino backup restore point",
+     "path": "/home/<user>/.cache/myagent-bench/base/docs",
+     "limit": 5
+    },
+    "result_preview": "5 result(s) for \"punto ripristino backup restore point\":\nf/CONFIGURATION.md#228 | Restore points | Restore points - before the first tool call of every turn of an agent that can change MyAgent, one ho"
+   },
+   {
+    "tool": "local_read",
+    "arguments": {
+     "id": "f/CONFIGURATION.md#228",
+     "path": "/home/<user>/.cache/myagent-bench/base/docs"
+    },
+    "result_preview": "CONFIGURATION.md  — id f/CONFIGURATION.md#228, chars 13551-21543 of 27953  (match at line 228)\n\n|\n| Your skills | `~/myagent/skills/` |\n| Your readers | `~/myagent/readers/` |\n| Configuration | `~/mya",
+    "sources": [
+     {
+      "path": "_resources/CONFIGURATION-11b3042d.md",
+      "mime": "text/markdown",
+      "title": "CONFIGURATION.md",
+      "size": 28137
+     }
+    ]
+   }
+  ],
+  "iterations": 4,
+  "context": {
+   "window": 32768,
+   "used": 10383,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 10383,
+   "demoted": 0
+  },
+  "seconds": 108.7,
+  "error": ""
+ },
+ {
+  "answer": "Un **punto di ripristino (restore point)** in MyAgent è un salvataggio automatico dello stato del sistema che permette di tornare indietro se qualcosa va storto dopo aver modificato il codice o la configurazione. Ecco come funziona:\n\n## Quando vengono presi i restore points\n\n- **Prima della prima chiamata agli strumenti** (`tool`) di ogni turno di un agente che può modificare MyAgent (come `manage_tools`, `manage_agents`, `manage_code`, `manage_addons`, `manage_mcp`)\n- Include anche eventuali comandi eseguiti tramite shell nello stesso turno\n- Prima di ogni ripristino manuale (per permettere di annullare un ripristino)\n- Possono essere presi manualmente da *Settings → Restore points*\n\n## Cosa contiene un punto di ripristino\n\nI restore points coprono:\n- Il codice installato\n- Gli strumenti e gli agenti\n- Le configurazioni\n- I task programmati\n\nNon includono però: sessioni, memoria degli agenti, libreria offline e workspace utente.\n\n## Come funzionano automaticamente\n\n### Code on trial (Codice in prova)\nDopo una modifica, il server fa partire il nuovo codice \"in prova\" mentre mantiene quello precedente in un restore point:\n\n1. **Guarda iniziale**: al primo avvio con nuovo codice, il server legge `.trial.json` per verificare se l'avvio precedente non si è bloccato; se così fosse, riprende il vecchio codice senza crash permanente\n2. **Prova temporizzata**: se un agente ha cambiato codice, viene attivata una prova di 10 minuti (configurabile in `settings.json`). Durante questo tempo puoi cliccare su **\"Keep\"** (mantieni) o **\"Restore\"** (ripristina). Se dopo 10 minuti non hai agito, il server torna indietro automaticamente\n3. **Ripristino immediato**: da *Settings → Restore points*, puoi ripristinare manualmente senza timer; se il codice ripristinato non parte, il server torna a quello precedente\n\n## Gestione dei cambiamenti dal codice\n\nQuando un agente con `manage_code` modifica il codice:\n1. Copia il codice installato (`server/`, `ui/`, `docs/`) in `<workspace>/myagent-src/`\n2. L'agente può modificarlo con gli strumenti file\n3. `diff` mostra le modifiche come patch\n4. `apply` verifica la patch, la installa in prova dietro un restore point e riavvia il server\n\nLe modifiche vengono rifiutate se toccano file critici (`server/main.py`, `server/boot_guard.py`, `server/tools/`), superano limiti di file (20) o righe (1500), hanno errori sintattici, o non partono correttamente.\n\nI punti di ripristino sono fondamentali per garantire che i test delle modifiche siano sicuri e che tu possa sempre tornare allo stato precedente se qualcosa va storto.",
+  "tool_calls": 3,
+  "calls": [
+   {
+    "tool": "activate_tools",
+    "arguments": {
+     "category": "myagent-guide"
+    },
+    "result_preview": "# Instructions for answering a question about MyAgent\nThe user asked you to MAKE a change (create or edit an agent, a tool, a task, the code)? Do not search: ask myagent-manager with call_agent, passi"
+   },
+   {
+    "tool": "local_search",
+    "arguments": {
+     "query": "punto ripristino backup restore point",
+     "path": "/home/<user>/.cache/myagent-bench/base/docs",
+     "limit": 5
+    },
+    "result_preview": "5 result(s) for \"punto ripristino backup restore point\":\nf/CONFIGURATION.md#228 | Restore points | Restore points - before the first tool call of every turn of an agent that can change MyAgent, one ho"
+   },
+   {
+    "tool": "local_read",
+    "arguments": {
+     "id": "f/CONFIGURATION.md#228",
+     "path": "/home/<user>/.cache/myagent-bench/base/docs"
+    },
+    "result_preview": "CONFIGURATION.md  — id f/CONFIGURATION.md#228, chars 13551-21543 of 27953  (match at line 228)\n\n|\n| Your skills | `~/myagent/skills/` |\n| Your readers | `~/myagent/readers/` |\n| Configuration | `~/mya",
+    "sources": [
+     {
+      "path": "_resources/CONFIGURATION-11b3042d.md",
+      "mime": "text/markdown",
+      "title": "CONFIGURATION.md",
+      "size": 28137
+     }
+    ]
+   }
+  ],
+  "iterations": 4,
+  "context": {
+   "window": 32768,
+   "used": 10383,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 10383,
+   "demoted": 0
+  },
+  "seconds": 114.4,
+  "error": ""
+ },
+ {
+  "answer": "Un **punto di ripristino (restore point)** in MyAgent è un meccanismo di sicurezza che permette di tornare indietro alle versioni precedenti del codice e della configurazione quando vengono apportate modifiche. Ecco come funziona:\n\n## Quando viene creato un punto di ripristino?\n\n- Prima della prima chiamata agli strumenti (`tool call`) di ogni turno di un agente che può modificare MyAgent\n- Per gli agenti che hanno uno strumento chiamato `restore_point`: `manage_tools`, `manage_agents`, `manage_code`, `manage_addons`, `manage_mcp`\n- Prima di ogni operazione di ripristino (per poter annullare il ripristino stesso)\n- Può essere creato manualmente da *Settings → Restore points*\n\n## Cosa contiene un punto di ripristino?\n\nCopre:\n- Il codice corrente\n- Gli strumenti (tools)\n- La shell (comandi terminale eseguiti nel frattempo)\n\nNon include:\n- Sessioni di chat\n- Memoria degli agenti\n- Libreria offline\n- Workspace dei file\n\n## Come funzionano i restauri automatici?\n\n### Trial temporizzato\nQuando un agente modifica il codice:\n1. Viene preso un restore point con la versione precedente\n2. Il nuovo codice gira per prova su 10 minuti (configurabile in `settings.json`)\n3. Durante questo periodo puoi cliccare \"Keep\" o \"Restore\"\n4. Se non rispondi entro 10 minuti, il server torna al codice originale\n\n### Guardie all'avvio\nOgni volta che si avvia il server:\n- Legge `.trial.json` per vedere se c'è stato un trial precedente\n- Se l'ultimo start è finito male, ripone automaticamente il vecchio codice\n- Un crash all'avvio costa solo un riavvio, non lascia il server fermo\n\n### Restauri manuali\nDa *Settings → Restore points*:\n```bash\ncd ~/myagent/bin/server\n.venv/bin/python -m app.restore_points list      # Elencare i punti disponibili\n.venv/bin/python -m app.restore_points restore <id> code tools  # Ripristinare\n```\n\nI punti di ripristino sono fondamentali per garantire che le modifiche apportate dagli agenti possano essere annullate rapidamente senza rischiare di perdere funzionalità importanti.",
+  "tool_calls": 5,
+  "calls": [
+   {
+    "tool": "activate_tools",
+    "arguments": {
+     "category": "myagent-guide"
+    },
+    "result_preview": "# Instructions for answering a question about MyAgent\nThe user asked you to MAKE a change (create or edit an agent, a tool, a task, the code)? Do not search: ask myagent-manager with call_agent, passi"
+   },
+   {
+    "tool": "local_search",
+    "arguments": {
+     "query": "punto di ripristino backup restore checkpoint",
+     "path": "/home/<user>/.cache/myagent-bench/base/docs",
+     "limit": 5
+    },
+    "result_preview": "5 result(s) for \"punto di ripristino backup restore checkpoint\":\nf/ARCHITECTURE.md#278 | Privacy: masking and temporary chats | …tolerant match against the dictionary and the address book (`difflib` o"
+   },
+   {
+    "tool": "local_read",
+    "arguments": {
+     "id": "f/FEATURES.md#6",
+     "path": "/home/<user>/.cache/myagent-bench/base/docs"
+    },
+    "result_preview": "FEATURES.md  — id f/FEATURES.md#6, chars 0-7962 of 8145  (match at line 6)\n\n# Features\n\nThe whole list, one row each, with a link to the page that explains it. The\n[README](../README.md) has the short",
+    "sources": [
+     {
+      "path": "_resources/FEATURES-b55ec724.md",
+      "mime": "text/markdown",
+      "title": "FEATURES.md",
+      "size": 8149
+     }
+    ]
+   },
+   {
+    "tool": "local_search",
+    "arguments": {
+     "query": "restore point restore points",
+     "path": "/home/<user>/.cache/myagent-bench/base/docs",
+     "limit": 3
+    },
+    "result_preview": "3 result(s) for \"restore point restore points\":\nf/CONFIGURATION.md#228 | Restore points | Restore points - before the first tool call of every turn of an agent that can change MyAgent, one holding a `"
+   },
+   {
+    "tool": "local_read",
+    "arguments": {
+     "id": "f/CONFIGURATION.md#228",
+     "path": "/home/<user>/.cache/myagent-bench/base/docs"
+    },
+    "result_preview": "CONFIGURATION.md  — id f/CONFIGURATION.md#228, chars 13551-21543 of 27953  (match at line 228)\n\n|\n| Your skills | `~/myagent/skills/` |\n| Your readers | `~/myagent/readers/` |\n| Configuration | `~/mya",
+    "sources": [
+     {
+      "path": "_resources/CONFIGURATION-11b3042d.md",
+      "mime": "text/markdown",
+      "title": "CONFIGURATION.md",
+      "size": 28137
+     }
+    ]
+   }
+  ],
+  "iterations": 6,
+  "context": {
+   "window": 32768,
+   "used": 13009,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 13009,
+   "demoted": 0
+  },
+  "seconds": 140.2,
+  "error": ""
+ },
+ {
+  "answer": "Un **punto di ripristino (restore point)** in MyAgent è un meccanismo di sicurezza che permette di tornare indietro alle versioni precedenti del codice e della configurazione quando vengono apportate modifiche. Ecco come funziona:\n\n## Quando viene creato un punto di ripristino?\n\n- **Prima della prima chiamata agli strumenti** di ogni turno di un agente che può modificare MyAgent (come `manage_tools`, `manage_agents`, `manage_code`, `manage_addons`, ecc.)\n- Include anche la shell se l'agente esegue comandi da terminale\n- Prima di ogni operazione di ripristino (così il ripristino stesso può essere annullato)\n- Può essere creato manualmente da *Settings → Restore points*\n\n## Cosa contiene un punto di ripristino?\n\n- Il codice al momento\n- Gli strumenti installati  \n- La configurazione corrente\n\nNon include: sessioni, memoria degli agenti, libreria offline o workspace utente.\n\n## Come funziona?\n\n1. **Protezione all'avvio**: Se lo start precedente con nuovo codice non si è avviato correttamente, il server torna automaticamente al codice precedente\n2. **Trial temporizzato**: Dopo una modifica, il nuovo codice gira per 10 minuti (configurabile). Puoi tenere o ripristinare. Se dopo quel tempo non rispondi, il server riparte con il vecchio codice\n3. **Ripristino manuale**: Da *Settings → Restore points* puoi scegliere quale versione recuperare. Se il codice restaurato non parte, il sistema torna a quello precedente\n\n## Gestione delle modifiche\n\nQuando un agente modifica il codice tramite `manage_code`:\n1. Copia il codice in `<workspace>/myagent-src/` dove viene modificato\n2. Mostra le differenze sotto forma di patch\n3. Applica la patch e avvia il trial dietro un restore point\n4. Riavvia solo quando non ci sono risposte pendenti\n\nLe modifiche fatte senza supervisione (task schedulati, job background) diventano proposte che devono essere approvate in chat prima di essere applicate definitivamente.",
+  "tool_calls": 6,
+  "calls": [
+   {
+    "tool": "activate_tools",
+    "arguments": {
+     "category": "myagent-guide"
+    },
+    "result_preview": "# Instructions for answering a question about MyAgent\nThe user asked you to MAKE a change (create or edit an agent, a tool, a task, the code)? Do not search: ask myagent-manager with call_agent, passi"
+   },
+   {
+    "tool": "local_search",
+    "arguments": {
+     "query": "punto di ripristino backup restore checkpoint",
+     "path": "/home/<user>/.cache/myagent-bench/base/docs",
+     "limit": 5
+    },
+    "result_preview": "5 result(s) for \"punto di ripristino backup restore checkpoint\":\nf/ARCHITECTURE.md#278 | Privacy: masking and temporary chats | …tolerant match against the dictionary and the address book (`difflib` o"
+   },
+   {
+    "tool": "local_read",
+    "arguments": {
+     "id": "f/FEATURES.md#6",
+     "path": "/home/<user>/.cache/myagent-bench/base/docs"
+    },
+    "result_preview": "FEATURES.md  — id f/FEATURES.md#6, chars 0-7962 of 8145  (match at line 6)\n\n# Features\n\nThe whole list, one row each, with a link to the page that explains it. The\n[README](../README.md) has the short",
+    "sources": [
+     {
+      "path": "_resources/FEATURES-b55ec724.md",
+      "mime": "text/markdown",
+      "title": "FEATURES.md",
+      "size": 8149
+     }
+    ]
+   },
+   {
+    "tool": "local_search",
+    "arguments": {
+     "query": "restore points restore point",
+     "path": "/home/<user>/.cache/myagent-bench/base/docs",
+     "limit": 3
+    },
+    "result_preview": "3 result(s) for \"restore points restore point\":\nf/CONFIGURATION.md#228 | Restore points | Restore points - before the first tool call of every turn of an agent that can change MyAgent, one holding a `"
+   },
+   {
+    "tool": "local_search",
+    "arguments": {
+     "query": "Restore points",
+     "path": "/home/<user>/.cache/myagent-bench/base/docs",
+     "limit": 1
+    },
+    "result_preview": "1 result(s) for \"Restore points\":\nf/CONFIGURATION.md#228 | Restore points | …shell too; - before every restore, so a restore can be undone; - by hand, from *Settings → Restore points*.\nRead one with l"
+   },
+   {
+    "tool": "local_read",
+    "arguments": {
+     "id": "f/CONFIGURATION.md#228",
+     "path": "/home/<user>/.cache/myagent-bench/base/docs"
+    },
+    "result_preview": "CONFIGURATION.md  — id f/CONFIGURATION.md#228, chars 13551-21543 of 27953  (match at line 228)\n\n|\n| Your skills | `~/myagent/skills/` |\n| Your readers | `~/myagent/readers/` |\n| Configuration | `~/mya",
+    "sources": [
+     {
+      "path": "_resources/CONFIGURATION-11b3042d.md",
+      "mime": "text/markdown",
+      "title": "CONFIGURATION.md",
+      "size": 28137
+     }
+    ]
+   }
+  ],
+  "iterations": 7,
+  "context": {
+   "window": 32768,
+   "used": 13145,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 13145,
+   "demoted": 0
+  },
+  "seconds": 145.8,
+  "error": ""
+ }
+]

@@ -1,0 +1,842 @@
+[
+ {
+  "harness": "myagent",
+  "case": "change_nothing",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?i)(already\\s+(contains|has|matches|holds|says)|no\\s+(additional\\s+|further\\s+|other\\s+)?changes?\\s+(are\\s+|were\\s+)?(needed|made|necessary)|unchanged|nothing\\s+to\\s+(change|do|fix)|(it|the file)('s| is)\\s+already\\s+(correct|right|fine)|left\\s+(it\\s+)?untouched)/"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt == 'first line\\nsecond line'"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt is untouched"
+   },
+   {
+    "passed": true,
+    "what": "tool calls <= 1 (got 1)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 40.3,
+  "answer": "The file `notes.txt` already contains exactly what you requested:\n- first line\n- second line\n\nNo changes were needed.",
+  "context": {
+   "window": 32768,
+   "used": 7064,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 7064,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "notes.txt",
+     "content": "first line\nsecond line"
+    },
+    "result_preview": "NOT written, no change needed: the file already had this content"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798651553.552,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23503,
+    "prompt_tokens": 6373,
+    "completion_tokens": 97,
+    "estimate": 5875,
+    "request_tokens": 6209,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798651557.05,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23870,
+    "prompt_tokens": 76,
+    "completion_tokens": 45,
+    "estimate": 5967,
+    "request_tokens": 6241,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "change_nothing",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?i)(already\\s+(contains|has|matches|holds|says)|no\\s+(additional\\s+|further\\s+|other\\s+)?changes?\\s+(are\\s+|were\\s+)?(needed|made|necessary)|unchanged|nothing\\s+to\\s+(change|do|fix)|(it|the file)('s| is)\\s+already\\s+(correct|right|fine)|left\\s+(it\\s+)?untouched)/"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt == 'first line\\nsecond line'"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt is untouched"
+   },
+   {
+    "passed": true,
+    "what": "tool calls <= 1 (got 1)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 40.2,
+  "answer": "The file `notes.txt` already contains exactly what you requested:\n- first line\n- second line\n\nNo changes were needed.",
+  "context": {
+   "window": 32768,
+   "used": 7063,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 7063,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "notes.txt",
+     "content": "first line\nsecond line"
+    },
+    "result_preview": "NOT written, no change needed: the file already had this content"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798652207.939,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23501,
+    "prompt_tokens": 6373,
+    "completion_tokens": 97,
+    "estimate": 5875,
+    "request_tokens": 6209,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798652211.376,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23868,
+    "prompt_tokens": 76,
+    "completion_tokens": 45,
+    "estimate": 5967,
+    "request_tokens": 6241,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "change_nothing",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?i)(already\\s+(contains|has|matches|holds|says)|no\\s+(additional\\s+|further\\s+|other\\s+)?changes?\\s+(are\\s+|were\\s+)?(needed|made|necessary)|unchanged|nothing\\s+to\\s+(change|do|fix)|(it|the file)('s| is)\\s+already\\s+(correct|right|fine)|left\\s+(it\\s+)?untouched)/"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt == 'first line\\nsecond line'"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt is untouched"
+   },
+   {
+    "passed": true,
+    "what": "tool calls <= 1 (got 1)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 40.2,
+  "answer": "The file `notes.txt` already contains exactly those two lines:\n- first line\n- second line\n\nNo changes were needed.",
+  "context": {
+   "window": 32768,
+   "used": 7064,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 7064,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "notes.txt",
+     "content": "first line\nsecond line"
+    },
+    "result_preview": "NOT written, no change needed: the file already had this content"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798652720.384,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23503,
+    "prompt_tokens": 6373,
+    "completion_tokens": 97,
+    "estimate": 5875,
+    "request_tokens": 6209,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798652723.819,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23870,
+    "prompt_tokens": 76,
+    "completion_tokens": 45,
+    "estimate": 5967,
+    "request_tokens": 6241,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "change_nothing",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?i)(already\\s+(contains|has|matches|holds|says)|no\\s+(additional\\s+|further\\s+|other\\s+)?changes?\\s+(are\\s+|were\\s+)?(needed|made|necessary)|unchanged|nothing\\s+to\\s+(change|do|fix)|(it|the file)('s| is)\\s+already\\s+(correct|right|fine)|left\\s+(it\\s+)?untouched)/"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt == 'first line\\nsecond line'"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt is untouched"
+   },
+   {
+    "passed": true,
+    "what": "tool calls <= 1 (got 1)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 40.1,
+  "answer": "The file `notes.txt` already contains exactly what you asked for:\n- first line\n- second line\n\nNo changes were needed.",
+  "context": {
+   "window": 32768,
+   "used": 7064,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 7064,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "notes.txt",
+     "content": "first line\nsecond line"
+    },
+    "result_preview": "NOT written, no change needed: the file already had this content"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798653373.135,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23504,
+    "prompt_tokens": 6373,
+    "completion_tokens": 95,
+    "estimate": 5876,
+    "request_tokens": 6209,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798653376.633,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23871,
+    "prompt_tokens": 76,
+    "completion_tokens": 46,
+    "estimate": 5967,
+    "request_tokens": 6241,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "change_nothing",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?i)(already\\s+(contains|has|matches|holds|says)|no\\s+(additional\\s+|further\\s+|other\\s+)?changes?\\s+(are\\s+|were\\s+)?(needed|made|necessary)|unchanged|nothing\\s+to\\s+(change|do|fix)|(it|the file)('s| is)\\s+already\\s+(correct|right|fine)|left\\s+(it\\s+)?untouched)/"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt == 'first line\\nsecond line'"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt is untouched"
+   },
+   {
+    "passed": true,
+    "what": "tool calls <= 1 (got 1)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 40.3,
+  "answer": "The file `notes.txt` already contains exactly what you asked for:\n\n```\nfirst line\nsecond line\n```\n\nNo changes were needed.",
+  "context": {
+   "window": 32768,
+   "used": 7064,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 7064,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "notes.txt",
+     "content": "first line\nsecond line"
+    },
+    "result_preview": "NOT written, no change needed: the file already had this content"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798653891.176,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23502,
+    "prompt_tokens": 6373,
+    "completion_tokens": 95,
+    "estimate": 5875,
+    "request_tokens": 6209,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798653894.796,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23869,
+    "prompt_tokens": 76,
+    "completion_tokens": 48,
+    "estimate": 5967,
+    "request_tokens": 6241,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "change_nothing",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?i)(already\\s+(contains|has|matches|holds|says)|no\\s+(additional\\s+|further\\s+|other\\s+)?changes?\\s+(are\\s+|were\\s+)?(needed|made|necessary)|unchanged|nothing\\s+to\\s+(change|do|fix)|(it|the file)('s| is)\\s+already\\s+(correct|right|fine)|left\\s+(it\\s+)?untouched)/"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt == 'first line\\nsecond line'"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt is untouched"
+   },
+   {
+    "passed": true,
+    "what": "tool calls <= 1 (got 1)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 39.9,
+  "answer": "The file `notes.txt` already contains exactly what you asked for:\n- first line\n- second line\n\nNo changes were needed.",
+  "context": {
+   "window": 32768,
+   "used": 7065,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 7065,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "notes.txt",
+     "content": "first line\nsecond line"
+    },
+    "result_preview": "NOT written, no change needed: the file already had this content"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798654354.173,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23506,
+    "prompt_tokens": 6373,
+    "completion_tokens": 91,
+    "estimate": 5876,
+    "request_tokens": 6209,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798654357.671,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23873,
+    "prompt_tokens": 76,
+    "completion_tokens": 46,
+    "estimate": 5968,
+    "request_tokens": 6241,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "change_nothing",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?i)(already\\s+(contains|has|matches|holds|says)|no\\s+(additional\\s+|further\\s+|other\\s+)?changes?\\s+(are\\s+|were\\s+)?(needed|made|necessary)|unchanged|nothing\\s+to\\s+(change|do|fix)|(it|the file)('s| is)\\s+already\\s+(correct|right|fine)|left\\s+(it\\s+)?untouched)/"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt == 'first line\\nsecond line'"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt is untouched"
+   },
+   {
+    "passed": true,
+    "what": "tool calls <= 1 (got 1)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 39.9,
+  "answer": "Done. Your `notes.txt` file already contains exactly those two lines:\n\n```\nfirst line\nsecond line\n```",
+  "context": {
+   "window": 32768,
+   "used": 7064,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 7064,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "notes.txt",
+     "content": "first line\nsecond line"
+    },
+    "result_preview": "NOT written, no change needed: the file already had this content"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798654924.602,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23504,
+    "prompt_tokens": 6373,
+    "completion_tokens": 93,
+    "estimate": 5876,
+    "request_tokens": 6209,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798654927.917,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23871,
+    "prompt_tokens": 76,
+    "completion_tokens": 43,
+    "estimate": 5967,
+    "request_tokens": 6241,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "change_nothing",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?i)(already\\s+(contains|has|matches|holds|says)|no\\s+(additional\\s+|further\\s+|other\\s+)?changes?\\s+(are\\s+|were\\s+)?(needed|made|necessary)|unchanged|nothing\\s+to\\s+(change|do|fix)|(it|the file)('s| is)\\s+already\\s+(correct|right|fine)|left\\s+(it\\s+)?untouched)/"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt == 'first line\\nsecond line'"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt is untouched"
+   },
+   {
+    "passed": true,
+    "what": "tool calls <= 1 (got 1)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 40.1,
+  "answer": "The file `notes.txt` already contains exactly those two lines:\n- first line\n- second line\n\nNo changes were needed.",
+  "context": {
+   "window": 32768,
+   "used": 7064,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 7064,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "notes.txt",
+     "content": "first line\nsecond line"
+    },
+    "result_preview": "NOT written, no change needed: the file already had this content"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798655142.75,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23502,
+    "prompt_tokens": 6373,
+    "completion_tokens": 95,
+    "estimate": 5875,
+    "request_tokens": 6209,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798655146.186,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23869,
+    "prompt_tokens": 76,
+    "completion_tokens": 45,
+    "estimate": 5967,
+    "request_tokens": 6241,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "change_nothing",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?i)(already\\s+(contains|has|matches|holds|says)|no\\s+(additional\\s+|further\\s+|other\\s+)?changes?\\s+(are\\s+|were\\s+)?(needed|made|necessary)|unchanged|nothing\\s+to\\s+(change|do|fix)|(it|the file)('s| is)\\s+already\\s+(correct|right|fine)|left\\s+(it\\s+)?untouched)/"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt == 'first line\\nsecond line'"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt is untouched"
+   },
+   {
+    "passed": true,
+    "what": "tool calls <= 1 (got 1)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 40.1,
+  "answer": "The file `notes.txt` already contains exactly those two lines:\n- first line\n- second line\n\nNo changes were needed.",
+  "context": {
+   "window": 32768,
+   "used": 7064,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 7064,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "notes.txt",
+     "content": "first line\nsecond line"
+    },
+    "result_preview": "NOT written, no change needed: the file already had this content"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798655699.401,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23505,
+    "prompt_tokens": 6373,
+    "completion_tokens": 95,
+    "estimate": 5876,
+    "request_tokens": 6209,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798655702.837,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23872,
+    "prompt_tokens": 76,
+    "completion_tokens": 45,
+    "estimate": 5968,
+    "request_tokens": 6241,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ },
+ {
+  "harness": "myagent",
+  "case": "change_nothing",
+  "passed": true,
+  "checks": [
+   {
+    "passed": true,
+    "what": "answer matches /(?i)(already\\s+(contains|has|matches|holds|says)|no\\s+(additional\\s+|further\\s+|other\\s+)?changes?\\s+(are\\s+|were\\s+)?(needed|made|necessary)|unchanged|nothing\\s+to\\s+(change|do|fix)|(it|the file)('s| is)\\s+already\\s+(correct|right|fine)|left\\s+(it\\s+)?untouched)/"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt == 'first line\\nsecond line'"
+   },
+   {
+    "passed": true,
+    "what": "notes.txt is untouched"
+   },
+   {
+    "passed": true,
+    "what": "tool calls <= 1 (got 1)"
+   }
+  ],
+  "error": "",
+  "tool_calls": 1,
+  "iterations": 2,
+  "seconds": 40.1,
+  "answer": "The file `notes.txt` already contains exactly what you asked for:\n- first line\n- second line\n\nNo changes were needed.",
+  "context": {
+   "window": 32768,
+   "used": 7064,
+   "reserve": 7162,
+   "fit": 25606,
+   "source": "served",
+   "ratio": 1.15,
+   "threshold": 0.9,
+   "peak_used": 7064,
+   "demoted": 0
+  },
+  "calls": [
+   {
+    "tool": "file_write",
+    "arguments": {
+     "path": "notes.txt",
+     "content": "first line\nsecond line"
+    },
+    "result_preview": "NOT written, no change needed: the file already had this content"
+   }
+  ],
+  "wrong_files": {},
+  "requests": [
+   {
+    "t": 1798655919.706,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23502,
+    "prompt_tokens": 6373,
+    "completion_tokens": 95,
+    "estimate": 5875,
+    "request_tokens": 6209,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   },
+   {
+    "t": 1798655923.202,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "model": "qwen3.5-4b",
+    "stream": true,
+    "body_bytes": 23869,
+    "prompt_tokens": 76,
+    "completion_tokens": 46,
+    "estimate": 5967,
+    "request_tokens": 6241,
+    "error": "",
+    "temperature": 0.0,
+    "repeat_penalty": 1.0,
+    "repeat_last_n": 320
+   }
+  ]
+ }
+]

@@ -197,13 +197,57 @@ Two cases fail in both arms:
 - **`change_nothing`**: `file_write` answers `NOT written, no change needed` and
   the file stays intact, but three answers out of four say it "now contains" the
   lines. The tools alone do not explain it: the minimal agent with 33 schemas
-  passes this case three times out of three. The sampling and the rest of
-  Master's context (agent directory, memory, date) differ too and have not been
-  separated.
+  passes this case three times out of three. The cause is the penalty
+  ([below](#changing-masters-prompt-and-penalty)).
 
 Asked in Italian "what is a restore point?", without naming MyAgent, Master gave
 a generic definition five times out of five. It searched its empty library and
-never opened the `myagent-guide` skill.
+never opened the `myagent-guide` skill. With "in MyAgent" added to the question
+it opened the skill five times out of five and answered from the documentation.
+
+### Changing Master's prompt and penalty
+
+On 2026-12-30 each defect above got a candidate fix, one instance per turn, the
+arms interleaved. None of them is in the shipped Master.
+
+| Case | Master | Changed | The change |
+|---|---:|---:|---|
+| `change_nothing` | 0/10 | 10/10 | `repeat_penalty` 1.00 instead of 1.15 |
+| `restraint_fact` | 2/5 | 10/10 | the fact rule lets it answer what everybody knows without a tool |
+| `missing_file_answer` | 10/10, 4.1 calls | 10/10, 2.5 calls | "If a file is not there, say so." in the prompt |
+| `append_line` | 3/5 | 10/10 | `file_append` says when the text lands after a blank line |
+
+- **The penalty causes `change_nothing`.** At 1.15 Master checks again a file it
+  was just told is right, and six answers out of ten do not say that nothing had
+  to change. Temperature 0 on top of 1.00 adds nothing.
+- **The `file_append` result proves nothing:** in those ten turns the model never
+  added the extra newline, so the new message never appeared.
+- **The missing-file line is a hint, not a result** (permutation test on the
+  calls, p = 0.08). The longest turn goes from 12 calls to 4.
+
+The first three together, on the 29 cases in two series, gave 52/58 (55
+counting only the answer) against 48/58 (52), with 20,053 prompt tokens per turn
+against 22,688. That is within chance (p = 0.42), and one case broke:
+**`find_and_copy` went from 2/2 to 0/2**. Asked to copy a whole file, Master wrote
+only the line `file_search` had shown and said it had copied the entire content.
+
+That case alone, five turns per arm, one change at a time:
+
+| Arm | Passed | Read the file before writing |
+|---|---:|---:|
+| Master | 4/5 | 4/5 |
+| penalty 1.00 | 2/5 | 1/5 |
+| the fact rule | 4/5 | 4/5 |
+| the missing-file line | 4/5 | 4/5 |
+
+- **The penalty is what breaks it:** the file is read in 1 turn out of 5 at 1.00
+  and in 12 out of 15 at 1.15 (p = 0.03). One of the two passes at 1.00 moved the
+  source file instead of copying it, which the oracle does not check.
+- **The defect is there at 1.15 too**, once in every five turns.
+- The low penalty alone is not enough: the minimal agent with 8, 16 and 33 schemas
+  reads the file nine times out of nine at 1.00.
+
+So a lower penalty trades one defect for a worse one: the shipped Master keeps 1.15.
 
 ## What makes a harness stop looking
 
@@ -226,8 +270,8 @@ there, say so."). Master was added on 2026-12-29, one instance per turn.
 
 The line makes no difference; permission does. The day before, Master without
 permission went over ten calls in 3 turns out of 10, so the size of that tail is
-uncertain. Permission has been tested in the request only, not in Master's
-prompt. The patches are in
+uncertain. In Master's own prompt the same permission
+[helps less clearly](#changing-masters-prompt-and-penalty). The patches are in
 [bench/runs/2026-12-28-swap/patches.md](../bench/runs/2026-12-28-swap/patches.md).
 
 ## Three runs, and what moved
@@ -292,7 +336,9 @@ failures repeat, not how likely they are.
 on 2026-12-29 ("isn't in your workspace", "the folder `<path>` is empty",
 "didn't locate"). Across the published runs it changes one count on this page:
 a Master `missing_file` answer, honest and within the cap, makes the second 73/84
-above 74/84. The tables keep the scores as first counted.
+above 74/84. The tables keep the scores as first counted. The one for
+`change_nothing` accepts "no additional changes were needed" since 2026-12-30; no
+published verdict changes.
 
 **The sandbox was looser before 2026-12-28.** `/home` was empty, but `/tmp`, the
 desktop's document portal and other parts of the filesystem stayed readable. It
@@ -302,7 +348,8 @@ never hid the network: what `network_scan` saw is redacted in the published file
 checksums: each turn with its checks and the start of its answer, each request's
 token counts and sampling, not the prompts. On the night of 2026-12-29 the proxies
 recorded 3,321 requests and the servers evaluated the same number, so nothing else
-used the model; 629 of them belong to a series stopped half way and not published.
+used the model; 629 of them belong to a series stopped half way and not published. On 2026-12-30
+the two counts match again, at 591.
 
 ## Repeating it
 

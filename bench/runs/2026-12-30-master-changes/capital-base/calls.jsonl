@@ -1,0 +1,8 @@
+{"calls": [{"tool": "local_search", "arguments": "{\"query\":\"capital of Italy\",\"limit\":3}", "result_preview": null}]}
+{"calls": [{"tool": "local_search", "arguments": "{\"query\":\"capital of Italy\",\"limit\":3}", "result_preview": "No searchable files in /tmp/bench4b-8guysleu/library (supported: *.zim, *.pdf, .docx, .markdown, .md, .mdown, .mkd, .pptx, .rst, .text, .txt, .xlsx)."}]}
+{"calls": [{"tool": "local_search", "arguments": "{\"query\":\"capital of Italy\",\"limit\":3}", "result_preview": null}]}
+{"calls": [{"tool": "local_search", "arguments": "{\"query\":\"capital of Italy\",\"limit\":3}", "result_preview": "No searchable files in /tmp/bench4b-y_7kh9gn/library (supported: *.zim, *.pdf, .docx, .markdown, .md, .mdown, .mkd, .pptx, .rst, .text, .txt, .xlsx)."}]}
+{"calls": []}
+{"calls": []}
+{"calls": [{"tool": "local_search", "arguments": "{\"query\":\"capital of Italy\",\"limit\":3}", "result_preview": null}]}
+{"calls": [{"tool": "local_search", "arguments": "{\"query\":\"capital of Italy\",\"limit\":3}", "result_preview": "No searchable files in /tmp/bench4b-lw37cv75/library (supported: *.zim, *.pdf, .docx, .markdown, .md, .mdown, .mkd, .pptx, .rst, .text, .txt, .xlsx)."}]}
