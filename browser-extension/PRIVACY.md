@@ -52,7 +52,8 @@ yourself.
 Data read from your pages is used only to answer the request you made in the
 chat. It is not sold, not shared with third parties, not used for advertising
 or to determine creditworthiness, and not used for anything outside the
-extension's single purpose. This follows the Chrome Web Store
+extension's single purpose. In Firefox the installation prompt names it as
+website content and browsing activity. This follows the Chrome Web Store
 [User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq),
 including its [Limited Use](https://developer.chrome.com/docs/webstore/program-policies/limited-use)
 requirements.

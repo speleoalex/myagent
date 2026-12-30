@@ -608,8 +608,9 @@ To add a tool to the chat page, add an entry to `DEVICE_TOOL_LIST` in
 ### The browser extension
 
 `browser-extension/` in the repository is an extension for Chromium-based
-browsers (Chrome, Chromium, Edge, Brave, version 116 or later). Its toolbar
-button opens MyAgent's chat in the browser's side panel, and that chat can use
+browsers (Chrome, Chromium, Edge, Brave, version 116 or later) and for Firefox
+on a computer (140 or later). Its toolbar button opens MyAgent's chat in the
+browser's side panel (Firefox's sidebar), and that chat can use
 the tab you opened it on: open an address, read the page, click links and
 buttons, fill in forms, take a picture of it. The agent works from your words
 until it is done.
@@ -618,14 +619,22 @@ The panel keeps a **chat of its own**: opening it never disturbs a conversation
 open in a MyAgent tab, and the two can be generating at the same time. It is an
 ordinary chat otherwise: the agent and the model picked there answer it. Each tab
 has its own, empty at first and kept until the tab is closed; after that it is in
-the history, where any tab can pick it up again. Under the hood it is that client's *slot* of the active chat
+the history, where any tab can pick it up again. In Firefox the sidebar stays
+open on every tab: one without a chat shows a button that starts it, and closing
+the sidebar takes the tools from every tab. Under the hood it is that client's *slot* of the active chat
 (`#/chat?slot=<name>`, `app/routers/chat_scope.py`); a plain `#/chat` stays the
 web UI's.
 
 To install it:
 
-1. Open `chrome://extensions`, switch on *Developer mode*, click *Load unpacked*
-   and choose the `browser-extension` folder of your MyAgent checkout.
+1. In your MyAgent checkout run `python3 browser-extension/build.py`, then:
+   - **Chrome and the like**: open `chrome://extensions`, switch on *Developer
+     mode*, click *Load unpacked* and choose `browser-extension/dist/chrome`.
+   - **Firefox**: open `about:debugging#/runtime/this-firefox`, click *Load
+     Temporary Add-on* and choose `browser-extension/dist/firefox/manifest.json`.
+     It lasts until Firefox closes: Firefox keeps only extensions signed by
+     Mozilla. The MyAgent server must be as recent as the extension: an older
+     one refuses to be shown in Firefox's sidebar.
 2. If MyAgent is not at `http://127.0.0.1:8888`, add its address in the
    extension's options (right click on its button → *Options*). From another
    computer it must be HTTPS ([INSTALL.md](INSTALL.md)). Several instances can

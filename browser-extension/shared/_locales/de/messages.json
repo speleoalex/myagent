@@ -34,5 +34,8 @@
   },
   "switchLabel": {
     "message": "Verwendete MyAgent-Instanz"
+  },
+  "allowSites": {
+    "message": "MyAgent auf Websites erlauben"
   }
 }

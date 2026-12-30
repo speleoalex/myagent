@@ -249,7 +249,7 @@ async def require_known_host(request: Request, call_next):
 # one that forgot it: scripts and styles only from this origin (nothing is
 # inlined in index.html), images also data:/blob: (favicon, previews), the API
 # of a "MyAgent server" hosted elsewhere (Settings) is http/https, and the
-# extension's side panel frames the UI from chrome-extension://.
+# extension's side panel frames the UI from chrome-extension:// or moz-extension://.
 _SHELL_CSP = "; ".join((
     "default-src 'self'",
     "script-src 'self'",
@@ -263,7 +263,7 @@ _SHELL_CSP = "; ".join((
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'self' chrome-extension:",
+    "frame-ancestors 'self' chrome-extension: moz-extension:",
 ))
 
 

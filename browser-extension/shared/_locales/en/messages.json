@@ -34,5 +34,8 @@
   },
   "switchLabel": {
     "message": "MyAgent instance in use"
+  },
+  "allowSites": {
+    "message": "Allow MyAgent on web sites"
   }
 }

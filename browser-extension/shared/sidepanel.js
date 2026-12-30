@@ -5,7 +5,8 @@
  * MessagePort handed over at the handshake and runs on the tab: chrome.tabs
  * opens and captures, page.js reads, clicks and writes.
  *
- * Each tab has a panel of its own (background.js), and the agent stays on it.
+ * Each tab has a panel of its own (chrome/background.js, firefox/sidebar.js),
+ * and the agent stays on it.
  *
  * The chat is the panel's OWN (`?slot=`, see server/app/routers/chat_scope.py):
  * opening the panel never takes the conversation open in a MyAgent tab with it.
@@ -58,13 +59,13 @@ const TOOLS = [
     },
 ];
 
-// chrome://, the extension stores, a PDF viewer: what Chrome keeps extensions
-// out of.
+// chrome:// and about:, the extension stores, a PDF viewer: what browsers keep
+// extensions out of.
 const CLOSED = 'the browser does not let extensions into this page';
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-// The tab this panel belongs to (background.js): the agent works there, also
+// The tab this panel belongs to: the agent works there, also
 // while the user looks at another one.
 const TAB_ID = Number(new URLSearchParams(location.search).get('tab'));
 const ownTab = () => chrome.tabs.get(TAB_ID).catch(() => null);
@@ -81,15 +82,16 @@ async function inPage(tab, action, args) {
         return result || { error: 'no answer from the page' };
     } catch (error) {
         console.warn('MyAgent: cannot run in', tab.url, error);
-        // Chrome's own text is the only sign of a page that did not load.
-        if (/error page/i.test(error.message)) return { error: 'the page did not load: ' + tab.url };
+        // The only signs of a page that did not load: Chrome's own text, and
+        // the icon of Firefox's error pages.
+        if (/error page/i.test(error.message) || tab.favIconUrl?.startsWith('chrome://global/')) return { error: 'the page did not load: ' + tab.url };
         return { error: CLOSED };
     }
 }
 
 /** The page after an action, once it has loaded: the agent reads what it
- *  did. */
-async function pageAfter() {
+ *  did. `before` is the address the tab showed until then. */
+async function pageAfter(before) {
     await sleep(500);
     let tab, page;
     // Twice: a redirect takes the page away while it is being read.
@@ -103,6 +105,10 @@ async function pageAfter() {
         // The address has not answered and the tab still shows the page
         // before: read as it was, that page came back as OK.
         if (now?.pendingUrl) return { error: `no answer from ${now.pendingUrl}: the tab still shows ${now.url}` };
+        // Firefox has no pendingUrl: still loading, on the address of before.
+        if (chrome.sidebarAction && now?.status === 'loading' && now.url === before) {
+            return { error: `no answer: the tab still shows ${now.url}` };
+        }
         page = await inPage(tab, 'read', {});
         const after = page.error && tab && await chrome.tabs.get(tab.id).catch(() => null);
         if (!after || (after.status === 'complete' && after.url === now?.url)) break;
@@ -152,7 +158,7 @@ const RUN = {
         const tab = await ownTab();
         if (!tab) return { error: 'no page is open' };
         await chrome.tabs.update(tab.id, { url: address });
-        return pageAfter();
+        return pageAfter(tab.url);
     },
     async go_back() {
         const tab = await ownTab();
@@ -162,7 +168,7 @@ const RUN = {
         } catch {
             return { error: 'no page before this one' };
         }
-        return pageAfter();
+        return pageAfter(tab.url);
     },
     read_page: async args => inPage(await ownTab(), 'read', args),
     async click(args) {
@@ -171,18 +177,19 @@ const RUN = {
         if (done.error || done.result) return done;
         // A link meant for a new tab: opened in this one, where the agent is.
         if (done.open) await chrome.tabs.update(tab.id, { url: done.open });
-        return pageAfter();
+        return pageAfter(tab.url);
     },
     async type_text(args) {
-        const done = await inPage(await ownTab(), 'type', args);
-        return done.error || !(args.submit === true || args.submit === 'true') ? done : pageAfter();
+        const tab = await ownTab();
+        const done = await inPage(tab, 'type', args);
+        return done.error || !(args.submit === true || args.submit === 'true') ? done : pageAfter(tab.url);
     },
     async look_at_page() {
         const tab = await ownTab();
         if (!tab) return { error: 'no page is open' };
         try {
             const picture = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 85 });
-            // Chrome takes the tab on show, whichever it is. Asked after the
+            // The browser takes the tab on show, whichever it is. Asked after the
             // picture: a tab changed in the meantime must not leave with it.
             if (!(await ownTab())?.active) return { error: 'the user is on another tab, no picture: use read_page' };
             return { image: await scaled(picture) };

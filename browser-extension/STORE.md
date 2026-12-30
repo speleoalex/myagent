@@ -1,20 +1,15 @@
-# Publishing in the Chrome Web Store
+# Publishing in the stores
 
 The texts to paste in the Chrome Web Store developer dashboard, field by
-field. The listing's name and short description come from the extension
+field; [Firefox's store](#firefox) takes the same ones, with the differences at
+the end. The listing's name and short description come from the extension
 itself (`_locales/*/messages.json`).
 
 ## Package
 
-Raise `version` in `manifest.json` first (every upload needs a new one),
-then, from this folder:
-
-```bash
-zip -r ../myagent-browser-extension-$(python3 -c "import json; print(json.load(open('manifest.json'))['version'])").zip \
-    manifest.json *.js *.html _locales icons
-```
-
-Only those files: README, PRIVACY, STORE, pictures and videos stay out.
+Raise `version` in `shared/manifest.json` first (every upload needs a new
+one), then run `python3 build.py` in this folder. The package is
+`dist/myagent-browser-extension-chrome-<version>.zip`.
 
 ## Store listing
 
@@ -121,3 +116,21 @@ The extension is the side panel of MyAgent, a self-hosted AI agent server, and n
 
 About the frame in the side panel: it shows the MyAgent server's own web page (the user's server, by default on 127.0.0.1) and has no access to extension APIs. The extension gives it a MessagePort, and only when the frame's origin is the address set in the options. Through that port the page can ask for one of six actions implemented in the package (sidepanel.js, page.js): open_page, go_back, read_page, click, type_text, look_at_page. No code is fetched or evaluated: the page only picks the action and its arguments (an address, an element number, a text).
 ```
+
+## Firefox
+
+On <https://addons.mozilla.org/developers/>, with
+`dist/myagent-browser-extension-firefox-<version>.zip`. The listing, the privacy
+policy and the test instructions are those above, with "sidebar" for "side
+panel". What differs:
+
+- **Platform:** Firefox for desktop only. Firefox for Android has no sidebar.
+- **Data:** the manifest declares *website content* and *browsing activity*
+  (`data_collection_permissions`), and Firefox shows them at installation: they
+  go to the user's own MyAgent server.
+- **Permissions:** there is no `sidePanel`. Firefox lets the user take the web
+  sites away; the sidebar then shows a button that asks for them again.
+- **Source code:** not to be uploaded. The package holds the files of the
+  repository as they are, neither minified nor bundled.
+- **The extension's ID** in `firefox/manifest.json` can never change once
+  published.
