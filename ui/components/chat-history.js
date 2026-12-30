@@ -21,7 +21,9 @@ const HISTORY_TABS = {
 
 /** A stored chat, as GET /sessions lists it.
  *  @typedef {{ id?: string, title?: string, agent_id?: string, message_count?: number, updated_at?: string,
- *              source?: string, channel?: string, unread?: boolean, running?: boolean, archived?: boolean }} SessionSummary */
+ *              source?: string, channel?: string, unread?: boolean, running?: boolean, archived?: boolean,
+ *              live?: boolean, open?: boolean }} SessionSummary
+ *  `live`: a channel goes on writing it; `open`: another browser tab holds it. */
 
 /** The tab a stored chat belongs to. A chat of this page has no provenance;
  *  one started by a script or from the command line (`cli`) is automatic.
@@ -57,7 +59,7 @@ function historyPeriod(iso) {
 
 /** @typedef {Object} ChatHistoryProps
  *  @property {SessionSummary[]} [sessions] the stored ones, newest first; undefined while loading
- *  @property {{ title: string, agent_id: string, count: number }} [current] the chat in use
+ *  @property {{ title: string, agent_id: string, count: number, running: boolean }} [current] the chat in use
  *  @property {string} active the id shown, '' for the current chat
  *  @property {(id: string) => string} name an agent's name
  *  @property {boolean} open the panel below 1200px
@@ -65,6 +67,15 @@ function historyPeriod(iso) {
  *  @property {(session: SessionSummary) => void} onDelete
  *  @property {(ids: string[], archived: boolean) => void} onArchive
  */
+
+/** Whether a chat is going on: turning while it is being answered, still when
+ *  it is only open somewhere (here, in a browser tab, on a channel).
+ *  @param {{ running?: boolean }} props */
+function ChatState({ running }) {
+    const label = i18n(running ? 'chat.running' : 'chat.active');
+    return html`<i class=${running ? 'spinner-border spinner-border-sm text-success' : 'bi bi-chat-dots-fill text-success'}
+        role="img" title=${label} aria-label=${label}></i>`;
+}
 
 /** @param {ChatHistoryProps} props */
 function ChatHistory({ sessions, current, active, name, open, onClose, onDelete, onArchive }) {
@@ -110,8 +121,8 @@ function ChatHistory({ sessions, current, active, name, open, onClose, onDelete,
                title=${`${title}\n${i18n('chat.messagesCount', { n: session.message_count || 0 })}`}>
                 <div class="hi-title">${title}</div>
                 <div class="hi-meta">
-                    ${session.running ? html`<span class="badge text-bg-success">${i18n('chat.running')}</span>`
-                        : session.unread && html`<span class="badge text-bg-primary">${i18n('chat.unread')}</span>`}
+                    ${(session.running || session.live || session.open) && html`<${ChatState} running=${session.running} />`}
+                    ${!session.running && session.unread && html`<span class="badge text-bg-primary">${i18n('chat.unread')}</span>`}
                     ${time && html`<span>${time}</span>`}
                     ${tab === 'channels' && html`<i class=${'bi ' + (SOURCE_ICONS[session.source] || 'bi-broadcast-pin')}
                         title=${session.channel || session.source}></i>`}
@@ -124,8 +135,10 @@ function ChatHistory({ sessions, current, active, name, open, onClose, onDelete,
                 { label: i18n('common.delete'), icon: 'bi-trash', danger: true, onClick: () => onDelete(session) }]} />`}
         </div>`;
     };
-    const unreadDot = (/** @type {SessionSummary[]} */ rows) => rows.some(session => session.unread)
-        && html` <span class="history-dot" role="img" aria-label=${i18n('chat.unread')}></span>`;
+    // What a closed group or another tab hides: an answer coming, or one to read.
+    const news = (/** @type {SessionSummary[]} */ rows) => rows.some(session => session.running)
+        ? html` <${ChatState} running />`
+        : rows.some(session => session.unread) && html` <span class="history-dot" role="img" aria-label=${i18n('chat.unread')}></span>`;
     const section = (group, index) => {
         // The first group is never folded: a tab with nothing recent would
         // look empty. Nor is a search's, or the one of the chat on screen.
@@ -136,7 +149,7 @@ function ChatHistory({ sessions, current, active, name, open, onClose, onDelete,
                 ? html`<button type="button" class="history-group" aria-expanded=${isOpen}
                         onClick=${() => setUnfolded({ ...unfolded, [group.id]: !isOpen })}>
                     <span class="hg-label">${group.label}</span> <span class="fw-normal">${group.rows.length}</span>
-                    ${!isOpen && unreadDot(group.rows)}
+                    ${!isOpen && news(group.rows)}
                     <i class=${'bi ms-auto ' + (isOpen ? 'bi-chevron-down' : 'bi-chevron-right')}></i></button>`
                 : html`<div class="history-group">${group.label}</div>`}
             ${isOpen && group.rows.map(session => row(session, '#/chat/session/' + encodeURIComponent(session.id), session.id === active, group.day))}
@@ -152,7 +165,7 @@ function ChatHistory({ sessions, current, active, name, open, onClose, onDelete,
                         const rows = found.filter(session => historyTab(session) === id);
                         return html`<button type="button" class="btn" aria-current=${id === tab ? 'page' : null} onClick=${() => setTab(id)}>
                             ${i18n(label)}${query.trim() ? html` <span class="fw-normal">${rows.length}</span>`
-                                : unreadDot(rows)}</button>`;
+                                : news(rows)}</button>`;
                     })}
                 </div>
                 <button type="button" class="btn btn-outline-secondary history-close" aria-label=${i18n('common.close')} onClick=${onClose}>
@@ -168,7 +181,7 @@ function ChatHistory({ sessions, current, active, name, open, onClose, onDelete,
             </div>
             <div class="history-list flex-grow-1 overflow-auto" key=${tab}>
                 ${showCurrent && html`<div class="history-group">${i18n('chat.currentChat')}</div>`}
-                ${showCurrent && row({ title: current.title, agent_id: current.agent_id, message_count: current.count }, '#/chat', !active, false)}
+                ${showCurrent && row({ title: current.title, agent_id: current.agent_id, message_count: current.count, open: true, running: current.running }, '#/chat', !active, false)}
                 ${sessions === undefined ? html`<${Spinner} />`
                     : groups.length ? groups.map(section)
                     : !archived.length && html`<div class="text-secondary text-center py-4">${i18n(inTab.length ? 'chat.noMatch' : HISTORY_TABS[tab][1])}</div>`}

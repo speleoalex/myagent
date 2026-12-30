@@ -596,6 +596,17 @@ class SessionStore:
         out.sort(key=lambda x: x.get("updated_at", ""), reverse=True)
         return out
 
+    def list_slots(self, but: str = "") -> list[dict]:
+        """Summaries of the chats clients with a slot hold active, except the
+        slot ``but``. A browser tab closed for good never archives its chat:
+        unlisted, it could not be found until another tab took that slot.
+        Empty and temporary chats are nobody else's business. ``open`` tells
+        them from the archived ones."""
+        skipped = {self.current_path(), self.current_path(but)}
+        held = (read_json(path) for path in self.current_paths() if path not in skipped)
+        return [{**session_summary(s), "open": True} for s in held
+                if s and s.get("messages") and not s.get("temporary")]
+
     def get(self, session_id: str) -> dict | None:
         if not is_valid_id(session_id):
             return None

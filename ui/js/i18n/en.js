@@ -254,6 +254,7 @@ I18n.translations.en = {
     'chat.jobStop': 'Stop this job',
     'chat.unread': 'New result',
     'chat.running': 'Answering',
+    'chat.active': 'Active chat',
     'chat.leave': 'Leave the chat',
     'chat.leaveTemporary': 'This temporary chat is still working: leaving it stops the work and deletes the chat.',
     'chat.leaveQueued': 'The messages waiting in the queue have not been sent and will be lost.',

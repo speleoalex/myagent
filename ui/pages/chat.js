@@ -4,7 +4,8 @@
 /* #/chat                 the current chat
  * #/chat?slot=<name>     the chat OF THAT CLIENT: the side panel of the browser
  *                        extension keeps one of its own, so opening it never
- *                        takes the conversation in a MyAgent tab with it
+ *                        takes the conversation in a MyAgent tab with it.
+ *                        `&fresh=1` starts it empty, once: a new browser tab
  * #/chat/<agent>         the chat with that agent: the current one when it is
  *                        theirs, a new one otherwise
  * #/chat/session/<id>    a stored chat, or a live one another channel writes
@@ -91,9 +92,9 @@ function Chat({ args, query }) {
             agents: undefined, models: [], sessions: undefined, current: null,
             agentId: 'auto', urlAgentApplied: null, modelOverride: null, reasoning: null, mask: null, caps: null,
             messages: [], sessionId: null, storedAgent: '', live: false, sending: false,
-            // The stored chat shown is being answered; until when the history is
-            // looked at again after leaving an answer; the page is gone.
-            running: false, leftUntil: 0, sessionsTimer: null, closed: false,
+            // The stored chat shown is being answered; the chats being
+            // answered anywhere; the page is gone.
+            running: false, busy: [], closed: false,
             attachments: [], pasted: 0, text: '', historyOpen: false, dragging: false, voice: null, handsFree: null,
             turn: null, watch: null, stick: true, view: null, loaded: false, offline: null,
             // The "+": the tools switched on for the chat, the skill picked
@@ -128,12 +129,6 @@ function Chat({ args, query }) {
         // Unreachable keeps the list shown: an empty one would say the chats are gone.
         chat.sessions = await api('GET', '/sessions').catch(() => chat.sessions || []);
         redraw();
-        // A chat left while it answers goes on: look until it has ended. One
-        // just left may not be running yet (auto mode picks the agent first).
-        clearTimeout(chat.sessionsTimer);
-        if (!chat.closed && (Date.now() < chat.leftUntil || chat.sessions.some(session => session.running))) {
-            chat.sessionsTimer = setTimeout(loadSessions, 4000);
-        }
     };
     const setCurrentMeta = session => {
         chat.current = { id: session.id, title: session.title, agent_id: session.agent_id, count: (session.messages || []).length,
@@ -425,7 +420,6 @@ function Chat({ args, query }) {
      *  was written for the old chat does not follow. A temporary chat is
      *  deleted instead of archived, by the server. */
     const startChat = async (agentId, temporary = false) => {
-        if (chat.sending) chat.leftUntil = Date.now() + 30000;
         const session = await api('POST', '/sessions/new', { agent_id: agentId, temporary }).catch(() => null);
         chat.attachments = [];
         chat.skill = null;
@@ -441,6 +435,13 @@ function Chat({ args, query }) {
         // Unreachable: what is shown stays until the page loads again.
         if (chat.view !== view || chat.offline) return;
         session ||= { messages: [] };
+        // Read from the address, not from `query`: it leaves the address here,
+        // so a reload cannot put away the chat that has begun since.
+        if (/[?&]fresh=1\b/.test(location.hash)) {
+            history.replaceState(null, '', '#/chat?slot=' + encodeURIComponent(slot));
+            if (session.messages?.length) session = await startChat(session.agent_auto ? 'auto' : session.agent_id) || session;
+            if (chat.view !== view) return;
+        }
         // An agent in the address asks for the chat with it, once per arrival:
         // afterwards the session's agent wins again, so a new chat or another
         // agent picked on the same address stays. A chat in auto mode is
@@ -532,7 +533,6 @@ function Chat({ args, query }) {
         loadPage();
         return () => {
             chat.closed = true;
-            clearTimeout(chat.sessionsTimer);
             mic.stopHandsFree();
             dropStreams();
             endOffline();
@@ -612,6 +612,18 @@ function Chat({ args, query }) {
             redraw();
         });
     }, [chat.agents, chat.agentId]);
+
+    // Answers start and end in other tabs and channels too. What is running is
+    // cheap to ask, the history is not: read again only when they disagree.
+    useInterval(async () => {
+        if (document.hidden || chat.offline) return;
+        const turns = await App.api('GET', '/system/activity').catch(() => null);
+        if (!turns || chat.closed) return;
+        const busy = turns.map(turn => turn.session_id).sort();
+        const changed = busy.join() !== chat.busy.join();
+        chat.busy = busy;
+        if (changed || (chat.sessions || []).some(session => session.running !== busy.includes(session.id))) loadSessions();
+    }, 4000);
 
     // Follow the bottom while the reader is there; leave them where they
     // scrolled to otherwise.
@@ -934,7 +946,8 @@ function Chat({ args, query }) {
     let userTurn = 0;
 
     return html`<div class="chat-layout mx-auto">
-        <${ChatHistory} sessions=${chat.sessions} current=${chat.current} active=${chat.sessionId || ''} name=${name}
+        <${ChatHistory} sessions=${chat.sessions} active=${chat.sessionId || ''} name=${name}
+                        current=${chat.current && { ...chat.current, running: (chat.sending && !viewing()) || chat.busy.includes(chat.current.id) }}
                         open=${chat.historyOpen} onClose=${() => { chat.historyOpen = false; redraw(); }} onDelete=${remove} onArchive=${archive} />
         <div class=${'d-flex flex-column w-100 chat-wrap' + (chat.dragging ? ' drop-target' : '')}
              onDragOver=${dragOver} onDragLeave=${event => { if (!event.currentTarget.contains(event.relatedTarget)) { chat.dragging = false; redraw(); } }} onDrop=${drop}>

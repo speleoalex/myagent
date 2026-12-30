@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from app.engine.turn.history import is_scaffolding_message
 from app.routers.chat_scope import chat_slot
+from app.routers.system import turns_in_flight
 from app.storage.attachments import remove_chat_files
 
 router = APIRouter()
@@ -80,14 +81,16 @@ def _truncate_conversation(conversation: list[dict], keep_turns: int) -> list[di
     return conversation
 
 
-def _listing(state) -> list[dict]:
-    """Every chat but the current ones, newest first."""
-    rows = state.sessions.list_history() + state.named_sessions.list_summaries()
+def _listing(state, slot: str) -> list[dict]:
+    """Every chat but the web UI's current one and this client's own, newest
+    first."""
+    rows = (state.sessions.list_history() + state.sessions.list_slots(but=slot)
+            + state.named_sessions.list_summaries())
     return sorted(rows, key=lambda row: row["updated_at"], reverse=True)
 
 
 @router.get("")
-async def list_sessions(request: Request):
+async def list_sessions(request: Request, slot: str = Depends(chat_slot)):
     """List archived chats (newest first), plus every LIVE channel session:
     autonomous wakes AND connector conversations (Telegram, satellite, ...).
     None of those pass through "new chat", so they only reach the history when
@@ -95,20 +98,22 @@ async def list_sessions(request: Request):
     an autonomous one was listed, for no reason beyond the prefix filter this
     used to pass (reported 2026-08-10). Their `channel`/`source` fields already
     feed the provenance badge, so no listing shape changes. ``running``: an answer
-    is being written there now (a chat left mid-turn goes on)."""
+    is being written there now, by a chat left mid-turn or by a channel."""
     state = request.app.state
-    rows = await asyncio.to_thread(lambda: state.archived_chats.mark(_listing(state)))
-    return [{**row, "running": state.live.is_active(row["id"])} for row in rows]
+    rows = await asyncio.to_thread(lambda: state.archived_chats.mark(_listing(state, slot)))
+    busy = {turn["session_id"] for turn in turns_in_flight(request.app)}
+    return [{**row, "running": row["id"] in busy} for row in rows]
 
 
 @router.post("/archive")
-async def archive_sessions(req: ArchiveReq, request: Request):
+async def archive_sessions(req: ArchiveReq, request: Request,
+                           slot: str = Depends(chat_slot)):
     """Put chats away from the list, or bring them back. They stay readable,
     searchable and resumable, and a new message brings one back by itself.
     Answers with the ids that changed; one that is not listed is skipped."""
     state = request.app.state
     changed = await asyncio.to_thread(
-        lambda: state.archived_chats.set(_listing(state), req.ids, req.archived))
+        lambda: state.archived_chats.set(_listing(state, slot), req.ids, req.archived))
     return {"changed": changed}
 
 
@@ -236,14 +241,17 @@ async def get_session(session_id: str, request: Request):
 
 
 @router.delete("/{session_id}")
-async def delete_session(session_id: str, request: Request):
+async def delete_session(session_id: str, request: Request,
+                         slot: str = Depends(chat_slot)):
     store, live = request.app.state.sessions, request.app.state.live
-    if store.exists(session_id) and not store.is_current(session_id):
+    # Listed, so deletable: another client's slot holds it (see list_slots).
+    in_slot = any(row["id"] == session_id for row in store.list_slots(but=slot))
+    if in_slot or (store.exists(session_id) and not store.is_current(session_id)):
         # Left mid-turn: the turn's last write would bring the chat back.
         run = live.get(session_id)
         await live.stop(session_id)
         await _ended(run)
-    if store.delete(session_id):
+    if (in_slot and store.discard_if_current(session_id)) or store.delete(session_id):
         return {"ok": True}
     named = request.app.state.named_sessions
     if named.exists(session_id):
