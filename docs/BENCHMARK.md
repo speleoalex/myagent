@@ -526,7 +526,8 @@ instance per turn, how many tool schemas a 4B can carry, the missing file's
 long tail — ran one after another on an idle machine, from 22:30 to 07:50. The
 router was stopped and a pinned `llama-server` stood in its place (the command
 is in [bench/README.md](../bench/README.md)); the abliterated model, the closed
-sandbox, thinking on. All 3,321 requests the proxies recorded match the
+sandbox, thinking on, checkout `6335b49` with `server/` unchanged. All 3,321
+requests the proxies recorded match the
 server's `prompt eval time` lines, so nothing else used the model. Two whole
 series for the 29 cases, three rounds of five arms for the schema sweep, one
 turn per case inside each.
