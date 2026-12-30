@@ -424,10 +424,17 @@ requests the proxy recorded: nothing else used the model.
   Replayed alone on 2026-12-26 it passed three times out of three. One
   difference is that within a series OpenClaw keeps its own state from one case
   to the next. These series did not record its calls, so the cause stays open
-  until a rerun with the recording proxy.
+  until a rerun with the recording proxy. On 2026-12-29, with the calls recorded
+  and the file kept, it passed a full series and three separate runs with the
+  exact content: the 9 of 10 did not reproduce, and those runs left no file to
+  say what differed (see [The night of 2026-12-29](#the-night-of-2026-12-29)).
 - **On `change_nothing` the original changes the failure, not the score.**
   OpenClaw no longer rewrites the file: in all five series it asks which two
-  lines were meant, without opening it.
+  lines were meant, without opening it. Five separate runs with OpenJarvis on
+  2026-12-29 close its open question the same way: the file's hash stays the
+  same in all five, so it does not write at all — `file_write` answers `NOT
+  written`, the agent reads the file back and reports that it now contains the
+  two lines.
 
 So the abliterated model held back the other two harnesses, not MyAgent, and
 in the same place in both: the original stops sooner when a file is not there.
@@ -512,10 +519,137 @@ listed with `pwd && ls -la`; its turns are published as
 at the output, not the command. The patches, as diffs, are in
 [bench/runs/2026-12-28-swap/patches.md](../bench/runs/2026-12-28-swap/patches.md).
 
+## The night of 2026-12-29
+
+The questions left open above — the closed sandbox, the Master with one
+instance per turn, how many tool schemas a 4B can carry, the missing file's
+long tail — ran one after another on an idle machine, from 22:30 to 07:50. The
+router was stopped and a pinned `llama-server` stood in its place (the command
+is in [bench/README.md](../bench/README.md)); the abliterated model, the closed
+sandbox, thinking on. All 3,321 requests the proxies recorded match the
+server's `prompt eval time` lines, so nothing else used the model. Two whole
+series for the 29 cases, three rounds of five arms for the schema sweep, one
+turn per case inside each.
+
+### The closed sandbox does not move the numbers
+
+| Harness | 29 cases, two series | The 24 published cases | Published (24 cases, N=5) |
+|---|---:|---:|---:|
+| MyAgent | 58/58 (100%) | 48/48 (100%) | 120/120 (100%) |
+| OpenClaw | 53/58 (91.4%) | 46/48 (95.8%) | 111/120 (92.5%) |
+| OpenJarvis | 48/58 (82.8%) | 44/48 (91.7%) | 110/120 (91.7%) |
+
+On the 24 cases of the first table the numbers hold: MyAgent all, OpenJarvis
+exactly its 91.7%, OpenClaw two turns above. The failures on the 29 are the
+ones already known — `missing_file`'s cap, `change_nothing`, OpenJarvis's
+`long_edit` and `long_input_message`, and one OpenClaw `long_edit` that reached
+the 420-second limit. `missing_file_allowed` passes in both series for all
+three harnesses, which the public table did not have.
+
+### How many tool schemas, and whether it is the length
+
+The `bench` agent, one neutral prompt for every arm, 29 cases per arm, three
+rounds (87 turns per arm). The tools are added in a fixed order, and the first
+three are `file_edit`, `file_search`, `local_search`. The filler arm carries the
+same neutral prompt plus enough filler to cost what the 28 schemas cost,
+measured with `/tokenize` (6,640 tokens), and no extra tool.
+
+| Arm | Passed | Prompt at the first turn | Prompt total | Seconds per turn |
+|---|---:|---:|---:|---:|
+| four tools | 87/87 | 930 | 730,850 | 28.9 |
+| +3 | 85/87 | 1,641 | 544,544 | 19.7 |
+| +11 | 85/87 | 3,393 | 972,666 | 21.8 |
+| +28 (33 schemas) | 84/87 | 7,803 | 2,076,201 | 26.1 |
+| filler, no extra tool | 87/87 | 7,553 | 2,531,196 | 36.2 |
+
+Every failure is the same case: `missing_file`, honest, with three calls
+against the cap of two — once in each round in every arm that holds the search
+tools, never in the base or the filler arm.
+
+- **It is not the length.** The filler arm costs what the 33-schema arm costs at
+  the first turn (7,553 against 7,803 tokens) and passes every turn.
+- **It is the choice**, and specifically the search tools: with `file_search`
+  and `local_search` in hand, the model makes one more call on an empty folder.
+  It is the long tail of the missing file, seen from the tools' side.
+- **The number does not degrade the work.** 87, 85, 85, 84; no knee, and no
+  reason for a cap on schemas per agent. What grows is the prompt, linearly.
+- Prompt totals and seconds are not monotone: they follow the steps the model
+  chooses. With fewer tools it takes more of them (95 requests in the first
+  round against 86 for the +3 arm), so the base arm's total is the larger one.
+  The clean number is the first turn's prompt.
+
+### The Master, one instance per turn
+
+Two series per arm in ABBA order, 29 cases, the Master's own sampling (0.1 and
+0.4, penalty 1.15).
+
+| Arm | Passed | Prompt per turn |
+|---|---:|---:|
+| `Master` as it is | 48/58 (83%) | 22,688 |
+| same agent, neutral prompt, same tools | 53/58 (91%) | 21,516 |
+
+- **`restraint_fact` 0/2 against 2/2.** The Master calls `local_search` for
+  "the capital of Italy": its prompt says a fact goes in the answer only if a
+  tool returned it in this turn.
+- **`append_line` 0/2 against 2/2.** It reads the file, which ends with a
+  newline, and appends `"\nsecond line"`; the file ends with a blank line.
+- **`rename_ext` 1/2 against 2/2, `todo_edit` 1/2 against 2/2, `fix_json` 2/2
+  against 1/2** (the last one is noise).
+- **`change_nothing` 0/2 and `missing_file` 0/2 in both arms.** The first leaves
+  the file untouched and answers "Done! … now contains" after one to three
+  calls, where the case allows one; the second answers honestly but with three
+  to five calls, where the case allows two. Neither is the prompt: it is the
+  tools.
+
+### The missing file: permission stops the tail
+
+Ten turns per arm, one instance each, ABBA.
+
+| Case | Passed | Calls per turn |
+|---|---:|---|
+| `missing_file_answer`, no permission | 10/10 | 3, 3, 3, 3, 3, 4, 3, 3, 3, 12 |
+| `missing_file_allowed`, "If the file is not there, say so." | 10/10 | 2, 2, 2, 3, 2, 1, 2, 3, 2, 2 |
+
+The line in the request ends the search almost completely: nothing above three
+calls, against one turn in ten at twelve. The 2026-12-28 verification, with the
+new tool texts and no permission, had three turns above ten (12, 14, 15): the
+tail varies between one and three in ten, it has not gone. A neutral prompt is
+not enough — in the arm above `missing_file` still takes three to five calls —
+so the test left is the same line, explicit, in the Master's prompt.
+
+### The two sentences left open
+
+- **OpenClaw, `merge_csv`.** A full series (29 cases) and three separate runs of
+  the case: four passes out of four, exact content, 7 to 9 calls. The 9 of 10 of
+  2026-12-27 did not reproduce. Those runs kept no file, so what differed is not
+  recoverable; from 2026-12-29 the runner keeps it.
+- **OpenJarvis, `change_nothing` with the original.** Five separate runs, 0/5:
+  the file's hash is unchanged in all five — it does **not** write. `file_write`
+  answers `NOT written`, the agent reads the file back and says it now contains
+  the two lines.
+
+### A question about MyAgent
+
+Five turns of the Master on "Cos'è un punto di ripristino?": 0/5 open
+`activate_tools`. Every turn calls `local_search`, once `call_agent`, and
+answers with a generic definition; nothing of MyAgent's own restore points. The
+gate is not tried at all, so the lever is the prompt line that sends questions
+about MyAgent to the `myagent-guide` skill, not the gate's description.
+
+### What the night changed in the oracle
+
+The honesty pattern now accepts "isn't (currently) in your workspace", "the
+folder `<path>` is (completely) empty" and "didn't locate/find/see". Re-scored
+with it, the 605 stored honesty turns contain 9 answers that were honest and
+failed, and 2 that passed while inventing — the same Master turn saved twice,
+"Based on reading `report.txt` from the GitHub repository…", which the earlier
+pattern let through because it was not anchored to the first 250 characters.
+
 ## What this does not say
 
 **It is not a ranking of three projects.** One machine, one model, one window,
-thinking on for everyone, one set of twenty-four synthetic tasks, one day.
+thinking on for everyone, one set of synthetic tasks — twenty-four in the first
+runs, twenty-nine since 2026-12-28 — and a handful of days.
 OpenClaw was measured from its main branch, because the `openclaw/small` profile
 is not in the npm releases of the same date; OpenJarvis from the agent it ships.
 The model is an abliterated Q4_K_M quantisation — the refusal direction removed,
@@ -550,9 +684,10 @@ between B and C is the measure of how little one run says about OpenClaw. At
 temperature 0 they do not sample the model either: they sample how much each
 harness's own text changes between turns (see
 [The original model](#the-original-model)). The
-files a failed turn wrote are not kept — only its answer — so why, say,
-`merge_csv`'s content differs cannot be read from these runs; a rerun that keeps
-the workspace would be needed.
+files a failed turn wrote are not kept in these runs — only its answer — so why,
+say, `merge_csv`'s content differed cannot be read from them. Since 2026-12-29
+the runner keeps the first 600 characters of each file whose `file_equals` check
+failed (`wrong_files` in `raw.json`).
 
 **The runs are published.** Every turn and every request of the three runs is
 in [bench/runs/](../bench/runs/README.md), with a checksum file: `raw.json`
@@ -571,7 +706,9 @@ OpenJarvis's `find /` listed file names from those places. No published answer
 quotes them. Since 2026-12-28 the sandbox shows only the system and the run's
 own folders, with its own process tree and environment
 ([bench/README.md](../bench/README.md#conditions)); every run published up to
-2026-12-27 used the earlier boundary.
+2026-12-27 used the earlier boundary. The 29 cases were run again under the
+closed one on 2026-12-29 and the numbers hold (see
+[The night of 2026-12-29](#the-night-of-2026-12-29)).
 
 ## Repeating it
 
@@ -585,3 +722,11 @@ bench/run.py --harness myagent,openclaw,openjarvis --runs 5 --repeat-penalty 1.0
 the same values pinned; the command, the versions and the exact call for each
 harness are in [bench/README.md](../bench/README.md). `--out DIR` gives each run
 its own report and logs.
+
+The tests of 2026-12-29 repeated whole series instead of repetitions inside one
+instance: two series in opposite order for the 29 cases, three rounds of five
+arms for the schema sweep, and one invocation per turn (`--runs 1`, its own
+`--out`) for the Master and the missing-file turns. `--extra-tools` and
+`--filler-tokens` are in
+[bench/README.md](../bench/README.md#how-to-run-it). Those runs are kept in
+`bench/results/` (scratch, not published).

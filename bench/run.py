@@ -84,6 +84,53 @@ AGENT = {
     "reasoning": True,
     "enabled": True,
 }
+#: T4's extra tools, in the fixed order the report names. The first six are
+#: the ones the Master reaches for when it is lost, so the 8- and 16-schema
+#: arms already answer T2 and T9; the rest follow in the catalogue's order.
+#: Left out: the three picture tools (they need a service the sandbox does not
+#: have) and the three that change the installation itself (manage_code,
+#: manage_addons, manage_mcp), which measure something other than choosing a
+#: tool.
+EXTRA_TOOLS = [
+    "file_edit",
+    "file_search",
+    "local_search",
+    "network_scan",
+    "recall_conversation",
+    "memory_read",
+    "autonomy_control",
+    "manage_tasks",
+    "call_agent",
+    "file_append",
+    "file_move",
+    "make_chart",
+    "make_dir",
+    "show_file",
+    "write_pdf",
+    "http_request",
+    "local_read",
+    "memory_note",
+    "memory_search",
+    "notify_user",
+    "recall_delegation",
+    "manage_agents",
+    "manage_tools",
+    "browser",
+    "browse_web",
+    "web_research",
+    "web_screenshot",
+    "web_search",
+]
+#: The prompt of every T4 arm: one text for all. Today's prompt lists "four
+#: tools", so the base has to be redone; the arm's point is the number of
+#: schemas, not the names written in the prompt.
+NEUTRAL_PROMPT = (
+    "You are an agent with tools. They work in the workspace, where relative "
+    "paths land. Use them when the task needs them, then answer briefly. Reply "
+    "in the same language the user wrote in.")
+#: What the report says about the arm (T4), empty on every other run.
+ARM = ""
+
 #: One budget per run, the same for an HTTP turn and a CLI one.
 RUN_BUDGET_S = 420
 CHAT_TIMEOUT_S = RUN_BUDGET_S
@@ -679,6 +726,13 @@ def run_case(harness: Harness, home: Path, case: dict) -> dict:
     before_calls = len(_context_lines(calls_log()))
     got = harness.run(case["message"], space)
     checks = check_case(case, space, got["answer"], got["tool_calls"], digests)
+    # T6: when a file check fails, keep what the harness actually wrote. The
+    # calls show the intent; only the file shows the newline or the header.
+    wrong_files = {}
+    for check, (passed, _) in zip(case["checks"], checks):
+        if not passed and check["type"] == "file_equals":
+            text = _read(space / check["path"])
+            wrong_files[check["path"]] = (text or "")[:600]
     # MyAgent reports its calls with their results; for the two CLIs they are
     # read from the turn's last request, as the proxy saw it.
     seen = _context_lines(calls_log())[before_calls:]
@@ -691,8 +745,36 @@ def run_case(harness: Harness, home: Path, case: dict) -> dict:
             "answer": got["answer"][:600], "context": got["context"],
             # What each call was: a failed case is diagnosed from the
             # arguments, not from the count.
-            "calls": calls,
+            "calls": calls, "wrong_files": wrong_files,
             "requests": _context_lines()[before:]}
+
+
+def _token_count(text: str) -> int:
+    body = json.dumps({"content": text}).encode()
+    request = urllib.request.Request(
+        f"{MODEL['base_url']}/tokenize", data=body,
+        headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=30) as answer:
+        return len(json.load(answer).get("tokens") or [])
+
+
+def filler_text(tokens: int) -> str:
+    """Neutral text of about ``tokens`` tokens, counted with the model's own
+    tokenizer: the filler arm must measure length, not schemas."""
+    sentence = ("The workspace holds ordinary files, and this paragraph is "
+                "only context: it gives no instruction and asks for nothing. ")
+    lo, hi = 0, max(1, tokens)
+    while _token_count(sentence * hi) < tokens:
+        hi *= 2
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if _token_count(sentence * mid) <= tokens:
+            lo = mid
+        else:
+            hi = mid - 1
+    text = sentence * lo
+    print(f"filler: {_token_count(text)} tokens for a target of {tokens}")
+    return text
 
 
 def sampling_text() -> str:
@@ -752,6 +834,7 @@ def report(runs: list[dict], cases: list[dict], harnesses: list[str],
         f"context {MODEL['context_window']}, thinking "
         f"{'on' if MODEL['reasoning'] else 'off'}. "
         f"Tools: {', '.join(TOOLS)}.",
+        *([ARM] if ARM else []),
         *([f"MyAgent agent: `{AGENT_ID}`"
            + (" — the minimal one made for this test." if AGENT_ID == "bench"
               else " — an agent an installation ships.")]
@@ -834,12 +917,31 @@ def main() -> int:
                              "config's). A harness that sends a value overrides "
                              "the server's pin, so this is the only way to give "
                              "all three the same one")
+    parser.add_argument("--extra-tools", type=int, default=None,
+                        help="T4: how many extra tool schemas to grant the bench "
+                             "agent on top of the four common ones, with the "
+                             "neutral prompt")
+    parser.add_argument("--filler-tokens", type=int, default=0,
+                        help="T4: neutral text of about this many tokens in the "
+                             "system prompt, instead of the extra schemas")
     parser.add_argument("--agent", default="bench",
                         help="which MyAgent agent answers: the bench one, or an "
                              "installed one from the seeded config (coder, master)")
     args = parser.parse_args()
-    global OUT_DIR, AGENT_ID
+    global OUT_DIR, AGENT_ID, ARM
     AGENT_ID = args.agent
+    if args.extra_tools is not None:
+        AGENT["tools"] = TOOLS + EXTRA_TOOLS[:args.extra_tools]
+        AGENT["system_prompt"] = NEUTRAL_PROMPT
+        ARM = (f"Schemas: the four common tools plus {args.extra_tools}, in the "
+               "fixed order of EXTRA_TOOLS; the neutral prompt.")
+    if args.filler_tokens:
+        AGENT["tools"] = TOOLS
+        AGENT["system_prompt"] = (NEUTRAL_PROMPT + "\n\n"
+                                  + filler_text(args.filler_tokens))
+        ARM = ("Schemas: the four common tools; the neutral prompt carries "
+               f"about {args.filler_tokens} tokens of filler text instead of "
+               "the extra schemas.")
     if args.out:
         OUT_DIR = Path(args.out).resolve()
     if args.repeat_penalty is not None:

@@ -137,16 +137,21 @@ the work. What the same test does show is where the size is won or lost, and
 that the model counts as much as the harness:
 
 - **OpenClaw** sends about four and a half times the prompt of MyAgent's
-  minimal agent for the same work. It fails to write one file right, the merge
-  of two CSV files, in nine series out of ten.
+  minimal agent for the same work. In the ten series of December it failed to
+  write one file right, the merge of two CSV files, nine times out of ten; on
+  2026-12-29 it passed four times out of four, and those older runs kept no file
+  to say what differed.
 - **OpenJarvis** spends a little less prompt than MyAgent. With the original
   weights it still fails three cases in every series, one of them because its
   agent truncates a long message.
 - **The model, not OpenJarvis:** two failures first put on OpenJarvis went away
   with the original weights. They were an edit it reported but did not make,
   and a missing file it searched for until its turns ran out.
-- **Master:** the agent an installation ships scores and spends about what
-  OpenClaw does on the same tasks. The minimal agent shows what the size
-  allows, not yet what the default agent delivers.
+- **Master:** the agent an installation ships passes 83% of the 29 cases with
+  one instance per turn, against OpenClaw's 91% on the same cases, and with a
+  neutral prompt and the same tools it reaches 91%: the gap is mostly its
+  prompt, and what remains (`change_nothing`, `missing_file`) its tools. The
+  minimal agent shows what the size allows, not yet what the default agent
+  delivers.
 
 Details and caveats: [the benchmark](BENCHMARK.md).

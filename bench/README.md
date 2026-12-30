@@ -181,11 +181,22 @@ request that carries no value gets the server's, and the defaults are
 temperature 0.80 and `repeat_penalty` 1.00.
 
 ```sh
-llama-server -m Qwen3.5-4B-abliterated.Q4_K_M.gguf --alias qwen3.5-4b \
-  -c 32768 -fa -ctk q8_0 -ctv q8_0 \
+llama-server \
+  -m ~/.local/share/llama-models/Qwen3.5-4B-abliterated/Qwen3.5-4B-abliterated.Q4_K_M.gguf \
+  --mmproj ~/.local/share/llama-models/Qwen3.5-4B-abliterated/mmproj-F16.gguf \
+  --chat-template-file ~/.local/share/llama-models/Qwen3.5-4B-abliterated/qwen35-tolerate-late-system.jinja \
+  --alias qwen3.5-4b -c 32768 -fa on -ctk q8_0 -ctv q8_0 \
+  -ub 1024 -np 1 --no-mmproj-offload -ngl 99 --device Vulkan1 \
   --temp 0 --repeat-penalty 1.00 --repeat-last-n 320 \
   --host 127.0.0.1 --port 8080
 ```
+
+Those flags are the installed unit's engine, which is what the published series
+ran: the template file, `-ub 1024` (on Vulkan this architecture gives garbage at
+the default 512 — llama.cpp issue 27237) and `--parallel 1`. On build 12934 `-fa`
+takes a value (`on`), so the shorter command written earlier fails. The router
+(`llama.service`) stays stopped for the whole run and is started again at the
+end; its log lines must equal the requests the proxy records.
 
 ```sh
 bench/run.py --validate
@@ -205,13 +216,31 @@ other's evidence.
 config instead of the minimal one, and the report says which agent answered.
 Those agents keep their own `max_iterations` and `max_tool_calls`.
 
+`--extra-tools N` gives the `bench` agent N more tool schemas, in the fixed
+order of `EXTRA_TOOLS` in `run.py` (`file_edit`, `file_search`, `local_search`,
+`network_scan`, `recall_conversation`, `memory_read`, then the catalogue),
+leaving out the three picture tools and the three that change an installation.
+It also swaps in the neutral prompt, because the current one names four tools:
+the arm has to differ in the number of schemas, not in the words.
+`--filler-tokens N` puts neutral text of about N tokens, counted with
+`/tokenize`, in the same neutral prompt and no extra schemas: that is the arm
+that tells length from choice. Neither option touches the product's seeds.
+
+A repetition inside one invocation shares the harness's state: MyAgent opens a
+new chat each time, the two CLIs keep `OPENCLAW_HOME` / `OPENJARVIS_HOME` from
+one case to the next. For turns that are independent call the runner once per
+turn (`--runs 1` and its own `--out`, as the Master tests of 2026-12-29 did); to
+repeat a whole series, run the series again and alternate their order (ABBA).
 Five is the number to publish: three show a failure that repeats, not a
 confidence interval.
 
 `results/report.md` is the table, `results/raw.json` the runs one by one,
 `results/context.jsonl` one line per model request, `results/server*.log` the
-servers. That folder is scratch — ignored by git — and a run writes into it
-unless `--out` says otherwise. The three runs quoted in
+servers. When a `file_equals` check fails, the turn also keeps in `raw.json`
+the first 600 characters of the file it wrote (`wrong_files`), because the
+calls show the intent and only the file shows the extra newline or header.
+That folder is scratch — ignored by git — and a run writes into it unless
+`--out` says otherwise. The three runs quoted in
 [../docs/BENCHMARK.md](../docs/BENCHMARK.md) are published in
 [`runs/`](runs/README.md): `raw.json`, `context.jsonl`, `report.md` and
 `SHA256SUMS` for each, checked for paths and content from the user's home.
