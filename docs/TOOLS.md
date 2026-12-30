@@ -610,16 +610,15 @@ To add a tool to the chat page, add an entry to `DEVICE_TOOL_LIST` in
 `browser-extension/` in the repository is an extension for Chromium-based
 browsers (Chrome, Chromium, Edge, Brave, version 116 or later). Its toolbar
 button opens MyAgent's chat in the browser's side panel, and that chat can use
-the tab you are looking at: open an address, read the page, click links and
+the tab you opened it on: open an address, read the page, click links and
 buttons, fill in forms, take a picture of it. The agent works from your words
 until it is done.
 
 The panel keeps a **chat of its own**: opening it never disturbs a conversation
 open in a MyAgent tab, and the two can be generating at the same time. It is an
-ordinary chat otherwise: it goes on between one opening of the panel and the
-next, it lands in the history when the panel starts a new one, and the agent and
-the model picked there answer it. Each browser that installs the extension has
-its own. Under the hood it is that client's *slot* of the active chat
+ordinary chat otherwise: the agent and the model picked there answer it. Each tab
+has its own, empty at first and kept until the tab is closed; after that it is in
+the history, where any tab can pick it up again. Under the hood it is that client's *slot* of the active chat
 (`#/chat?slot=<name>`, `app/routers/chat_scope.py`); a plain `#/chat` stays the
 web UI's.
 
@@ -660,8 +659,11 @@ What to know:
 - **It works in your browser, logged in as you.** Mail, bank and shops are open
   to the agent as they are to you: watch what it does, and stop the turn when
   it goes where it should not. See [SECURITY.md](SECURITY.md#device-tools).
-- **It works on the tab shown in the panel's window.** A link that opens a new
-  tab moves the agent there.
+- **The panel belongs to the tab you opened it on.** On another tab it is
+  hidden, and the agent goes on with its own while you do something else; click
+  the button there for a second panel. A link meant for a new tab opens in the
+  agent's. Only `look_at_page` needs its tab on show: Chrome takes pictures of
+  nothing else.
 - **Some pages are closed to extensions**: `chrome://` pages, the extension
   stores, the PDF viewer. The agent can open one for you, and is told it cannot
   read it.

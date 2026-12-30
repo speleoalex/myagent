@@ -248,7 +248,7 @@
         if (el.localName === 'select') throw new Error(`element ${element} is a list: type_text with the option to choose`);
         const link = el.closest('a[href]');
         // A click that opens a new tab is not a user's gesture: the popup
-        // blocker would eat it, so the panel opens the tab itself.
+        // blocker would eat it, so the panel opens the address itself.
         if (link && link.target && link.target !== '_self' && /^https?:/.test(link.href)) return { open: link.href };
         // Widgets that open on the press, not on the click, get both.
         for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {

@@ -5,6 +5,8 @@
  * MessagePort handed over at the handshake and runs on the tab: chrome.tabs
  * opens and captures, page.js reads, clicks and writes.
  *
+ * Each tab has a panel of its own (background.js), and the agent stays on it.
+ *
  * The chat is the panel's OWN (`?slot=`, see server/app/routers/chat_scope.py):
  * opening the panel never takes the conversation open in a MyAgent tab with it.
  *
@@ -62,16 +64,10 @@ const CLOSED = 'the browser does not let extensions into this page';
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-/** The tab the agent works on: the one shown in the panel's window. Opened
- *  as a tab of its own (a detached window), the panel works on the page the
- *  user looked at last. */
-async function targetTab() {
-    const own = tab => tab.url?.startsWith(location.origin);
-    const [shown] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (shown && !own(shown)) return shown;
-    const others = (await chrome.tabs.query({})).filter(tab => !own(tab));
-    return others.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
-}
+// The tab this panel belongs to (background.js): the agent works there, also
+// while the user looks at another one.
+const TAB_ID = Number(new URLSearchParams(location.search).get('tab'));
+const ownTab = () => chrome.tabs.get(TAB_ID).catch(() => null);
 
 /** Run one of page.js's actions in the tab. */
 async function inPage(tab, action, args) {
@@ -92,13 +88,13 @@ async function inPage(tab, action, args) {
 }
 
 /** The page after an action, once it has loaded: the agent reads what it
- *  did. The tab is asked again, since a click may have opened another. */
+ *  did. */
 async function pageAfter() {
     await sleep(500);
     let tab, page;
     // Twice: a redirect takes the page away while it is being read.
     for (let attempt = 0; attempt < 2; attempt++) {
-        tab = await targetTab();
+        tab = await ownTab();
         let now = tab;
         for (const end = Date.now() + LOAD_TIMEOUT; now && Date.now() < end; await sleep(250)) {
             now = await chrome.tabs.get(tab.id).catch(() => null);
@@ -153,12 +149,13 @@ const RUN = {
     async open_page({ url }) {
         const address = webAddress(url);
         if (!address) return { error: 'not a web address: ' + url };
-        const tab = await targetTab();
-        await (tab ? chrome.tabs.update(tab.id, { url: address }) : chrome.tabs.create({ url: address }));
+        const tab = await ownTab();
+        if (!tab) return { error: 'no page is open' };
+        await chrome.tabs.update(tab.id, { url: address });
         return pageAfter();
     },
     async go_back() {
-        const tab = await targetTab();
+        const tab = await ownTab();
         if (!tab) return { error: 'no page is open' };
         try {
             await chrome.tabs.goBack(tab.id);
@@ -167,23 +164,28 @@ const RUN = {
         }
         return pageAfter();
     },
-    read_page: async args => inPage(await targetTab(), 'read', args),
+    read_page: async args => inPage(await ownTab(), 'read', args),
     async click(args) {
-        const tab = await targetTab();
+        const tab = await ownTab();
         const done = await inPage(tab, 'click', args);
         if (done.error || done.result) return done;
-        if (done.open) await chrome.tabs.create({ url: done.open, openerTabId: tab.id });
+        // A link meant for a new tab: opened in this one, where the agent is.
+        if (done.open) await chrome.tabs.update(tab.id, { url: done.open });
         return pageAfter();
     },
     async type_text(args) {
-        const done = await inPage(await targetTab(), 'type', args);
+        const done = await inPage(await ownTab(), 'type', args);
         return done.error || !(args.submit === true || args.submit === 'true') ? done : pageAfter();
     },
     async look_at_page() {
-        const tab = await targetTab();
+        const tab = await ownTab();
         if (!tab) return { error: 'no page is open' };
         try {
-            return { image: await scaled(await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 85 })) };
+            const picture = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 85 });
+            // Chrome takes the tab on show, whichever it is. Asked after the
+            // picture: a tab changed in the meantime must not leave with it.
+            if (!(await ownTab())?.active) return { error: 'the user is on another tab, no picture: use read_page' };
+            return { image: await scaled(picture) };
         } catch (error) {
             // Chrome refuses the picture of a closed page with a sentence about
             // the activeTab permission, which a model read as lost access.
@@ -214,43 +216,61 @@ function lendTools() {
     frame.contentWindow.postMessage({ type: 'myagent-extension', tools: TOOLS }, serverOrigin, [channel.port2]);
 }
 
-// The chat says it is ready at every load of its page.
+// The chat says it is ready at every load of its page. Only then has it been
+// asked for an empty chat: with the server down, the next opening asks again.
 window.addEventListener('message', event => {
-    if (event.source === frame.contentWindow && event.origin === serverOrigin && event.data?.type === 'myagent-ready') lendTools();
+    if (event.source !== frame.contentWindow || event.origin !== serverOrigin || event.data?.type !== 'myagent-ready') return;
+    lendTools();
+    tabChat(shownServer, { fresh: false });
 });
 
 const picker = document.getElementById('servers');
 picker.setAttribute('aria-label', chrome.i18n.getMessage('switchLabel'));
 picker.addEventListener('change', () => chrome.storage.local.set({ server: picker.value }));
 
-/** The panel's own chat: the slot it names in the chat's address, so opening
- *  the panel never takes the conversation in a MyAgent tab with it. Generated
- *  once and kept, so the panel carries on where it left off between openings;
- *  two browsers are two chats. The charset is what the server accepts for a
- *  slot (app/ids.py). One promise, so two calls before the first write cannot
- *  mint two names and leave a chat behind. */
-let slotPending = null;
-function chatSlot() {
-    slotPending ??= (async () => {
-        const { slot } = await chrome.storage.local.get('slot');
-        if (slot) return slot;
-        const made = 'panel-' + [...crypto.getRandomValues(new Uint32Array(2))]
-            .map(part => part.toString(36)).join('');
-        await chrome.storage.local.set({ slot: made });
-        return made;
-    })();
-    return slotPending;
+// The server the frame shows.
+let shownServer = '';
+
+/** This tab's chat on that server: the slot named in the chat's address, and
+ *  whether it is still to be started. A tab starts on an empty chat and keeps
+ *  it. It takes over a slot no open tab holds, whose chat goes to the history:
+ *  a new name for every tab would leave the server an active chat for each tab
+ *  there ever was. The charset is what the server accepts (app/ids.py).
+ *  Locked: two panels opening together must not take the same slot. */
+function tabChat(server, change = {}) {
+    return navigator.locks.request('slots', async () => {
+        const { slots = [] } = await chrome.storage.local.get('slots');
+        // Tab ids last as long as the browser runs, and so does this.
+        const { chats = {} } = await chrome.storage.session.get('chats');
+        const open = new Set((await chrome.tabs.query({})).map(tab => String(tab.id)));
+        const held = Object.fromEntries(Object.entries(chats).filter(([key]) => open.has(key.split(' ')[0])));
+        const key = TAB_ID + ' ' + server;
+        let chat = held[key];
+        if (!chat) {
+            const taken = new Set(Object.values(held).map(each => each.slot));
+            let slot = slots.find(each => !taken.has(each));
+            if (!slot) {
+                slot = 'panel-' + [...crypto.getRandomValues(new Uint32Array(2))].map(part => part.toString(36)).join('');
+                await chrome.storage.local.set({ slots: [...slots, slot] });
+            }
+            chat = { slot, fresh: true };
+        }
+        held[key] = { ...chat, ...change };
+        await chrome.storage.session.set({ chats: held });
+        return held[key];
+    });
 }
 
 async function openChat() {
     const { server, servers } = await savedServers();
     picker.hidden = servers.length < 2;
     picker.replaceChildren(...servers.map(address => new Option(shortAddress(address), address, false, address === server)));
-    const chat = server.replace(/\/+$/, '') + '/#/chat?slot=' + encodeURIComponent(await chatSlot());
     // Only the list changed: the chat in the frame goes on.
-    if (frame.src === chat) return;
+    if (server === shownServer) return;
+    shownServer = server;
+    const { slot, fresh } = await tabChat(server);
     serverOrigin = new URL(server).origin;
-    frame.src = chat;
+    frame.src = server.replace(/\/+$/, '') + '/#/chat?slot=' + encodeURIComponent(slot) + (fresh ? '&fresh=1' : '');
 }
 
 chrome.storage.onChanged.addListener(changes => {

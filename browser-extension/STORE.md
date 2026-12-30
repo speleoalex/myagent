@@ -79,7 +79,7 @@ La pagina diventa righe di testo con link, pulsanti e campi numerati, e il model
 **Single purpose:**
 
 ```text
-Lets the user's own MyAgent assistant, chatting in Chrome's side panel, use the page in the current tab: open pages, read them, click links and buttons, fill in forms.
+Lets the user's own MyAgent assistant, chatting in Chrome's side panel, use the page in the tab the panel was opened on: open pages, read them, click links and buttons, fill in forms.
 ```
 
 **Permission justifications:**
@@ -87,9 +87,9 @@ Lets the user's own MyAgent assistant, chatting in Chrome's side panel, use the 
 | Permission | Justification |
 |---|---|
 | `sidePanel` | The extension's whole interface is MyAgent's chat in the side panel, next to the page the agent works on. |
-| `scripting` | When the agent calls a tool while answering a message the user sent, the extension injects its bundled page.js into the current tab, to read the page as text with numbered links, buttons and fields, and to click or type into the element the agent names. Nothing is injected otherwise. |
-| `storage` | Keeps the addresses of the user's MyAgent servers, which one is in use, and the name of the panel's own chat (a random token, so opening the panel never disturbs a chat open in a MyAgent tab). |
-| Host permission (`<all_urls>`) | The agent works on whatever page the user has open or asks it to open, so the extension must be able to run its page reader (scripting.executeScript) and take a picture of the visible tab (tabs.captureVisibleTab) on any site. It does so only on the current tab, and only when the agent calls a tool while answering a message the user sent. |
+| `scripting` | When the agent calls a tool while answering a message the user sent, the extension injects its bundled page.js into the tab the panel was opened on, to read the page as text with numbered links, buttons and fields, and to click or type into the element the agent names. Nothing is injected otherwise. |
+| `storage` | Keeps the addresses of the user's MyAgent servers, which one is in use, the names of the panel's own chats (random tokens, so opening the panel never disturbs a chat open in a MyAgent tab) and, until the browser closes, which tab has which. |
+| Host permission (`<all_urls>`) | The agent works on whatever page the user has open or asks it to open, so the extension must be able to run its page reader (scripting.executeScript) and take a picture of the visible tab (tabs.captureVisibleTab) on any site. It does so only on the tab the panel was opened on, and only when the agent calls a tool while answering a message the user sent. |
 
 **Remote code:** No. All the extension's code is in the package.
 

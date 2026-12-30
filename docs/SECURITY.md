@@ -189,8 +189,9 @@ and only while that is on. These tools run in your browser, so the
   reads, clicks and fills in pages in your logged-in browser, so a page can
   carry instructions that make it click or send. Only the chat in the
   panel gets these tools, only while its *Browser tab* label is on and only from
-  an extension page: a website that frames MyAgent gets nothing. Watch the
-  agent and the task you use it with.
+  an extension page: a website that frames MyAgent gets nothing. It works on
+  the tab the panel was opened on, and goes on there while you look at another:
+  watch the agent and the task you use it with.
 
 A satellite's tools differ in one way: they reach the agent from
 **any** turn, including scheduled tasks and Telegram, with nobody watching. Its

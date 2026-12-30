@@ -1,6 +1,6 @@
 # MyAgent browser extension: privacy policy
 
-Last updated: 26 December 2026
+Last updated: 30 December 2026
 
 The MyAgent extension shows a chat of your own MyAgent server in the
 browser's side panel, and lets the agent you chat with use the page in your
@@ -9,7 +9,8 @@ tab. This page says what it reads, where that goes and what it keeps.
 ## What the extension reads
 
 Only when the agent calls one of its tools, during the answer to a message
-you sent in the panel, the extension reads the tab you are looking at:
+you sent in the panel, the extension reads the tab you opened the panel on, also
+while you are looking at another one:
 
 - the page's address and title;
 - the page's visible text, with its links, buttons and form fields numbered
@@ -17,8 +18,7 @@ you sent in the panel, the extension reads the tab you are looking at:
   a password field's value never is (it reads `***`);
 - with `look_at_page`, a picture of the visible part of the page.
 
-It reads nothing in the background, nothing from other tabs, and nothing
-while no answer is running. The label **Browser tab** above the message box
+It reads nothing from other tabs, and nothing while no answer is running. The label **Browser tab** above the message box
 shows the tools are on; its **×** takes them away from the agent.
 
 ## Where it goes
@@ -37,9 +37,9 @@ where you can delete them.
 ## What it keeps
 
 In the browser's extension storage: the addresses of the MyAgent servers you
-added, which one is in use, and the random name of the panel's own chat.
-Nothing else. (The chat itself lives on your MyAgent server, with your other
-chats.)
+added, which one is in use, the random names of the panel's own chats and,
+until the browser closes, which tab has which. Nothing else. (The chats
+themselves live on your MyAgent server, with your other chats.)
 
 ## What it does on a page
 
