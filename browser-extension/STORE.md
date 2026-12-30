@@ -130,7 +130,9 @@ panel". What differs:
   go to the user's own MyAgent server.
 - **Permissions:** there is no `sidePanel`. Firefox lets the user take the web
   sites away; the sidebar then shows a button that asks for them again.
-- **Source code:** not to be uploaded. The package holds the files of the
-  repository as they are, neither minified nor bundled.
+- **Source code:** answer *Yes*, because `build.py` generates `manifest.json`
+  from two files; everything else is copied as it is. Upload what this makes,
+  from this folder, once the version is committed:
+  `git archive --format=zip -o dist/source.zip HEAD README.md PRIVACY.md build.py shared chrome firefox`
 - **The extension's ID** in `firefox/manifest.json` can never change once
   published.
