@@ -66,6 +66,24 @@ top-level folder you can delete, and `install.sh` draws the line at *content*:
 it offers to install a missing package, but the gigabytes of archives are only
 ever a command it prints, onto a disk only you can choose.
 
+## One instance, one system user
+
+MyAgent is meant to run on dedicated hardware that is always on: reminders,
+checks and messaging channels work only while the machine does.
+
+Each instance runs as one user of the operating system and uses that user's
+permissions as its own. What an agent's tools can read, write or execute is
+decided by file ownership, groups and `sudo` rules, which an administrator
+already knows how to set and inspect. A second permission system inside the app
+would have to be kept in step with that one, and could not stop a shell command
+anyway.
+
+In a home or a company with several people, each has their own system user and
+their own instance, and all of them can use the same model server. Within one
+instance there is one trusted user
+([setup](INSTALL.md#several-users-on-one-machine),
+[threat model](SECURITY.md#the-threat-model)).
+
 ## Deliberately not here
 
 - **No visual workflow builder.** An agent is a model, a prompt and a list of
@@ -81,11 +99,8 @@ ever a command it prints, onto a disk only you can choose.
   index builds it competes with that model for the same backend. The embedding
   model must be a **local** one: indexing sends the contents of your documents
   to the endpoint, not just your question.
-- **No accounts or RBAC inside the app.** One trusted user per instance;
-  several people means one instance per system user, separated by the
-  operating system: see
-  [INSTALL.md](INSTALL.md#several-users-on-one-machine) and
-  [SECURITY.md](SECURITY.md).
+- **No accounts or RBAC inside the app.** The operating system has them:
+  [one instance, one system user](#one-instance-one-system-user).
 - **No sandbox by default.** Tools run as the server user. That's what makes
   "a folder with a `run` script" powerful, and it's why the API binds to
   `127.0.0.1`. A sandbox exists as a switch on single agents, see

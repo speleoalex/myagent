@@ -28,6 +28,11 @@ work.
   move to a larger model, and each agent can use a different one: a small local
   model for everyday work, a large one for the hard tasks.
 
+MyAgent is meant for dedicated hardware that is always on. Each instance
+belongs to one user of the operating system, and its agents can do what that
+user is allowed to do, no more
+([why](docs/DESIGN.md#one-instance-one-system-user)).
+
 ## What it does
 
 - **Works offline, on modest hardware.** On a Jetson Orin Nano Super with 8 GB

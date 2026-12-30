@@ -31,6 +31,11 @@ affronta lavori più difficili.
   piccolo e locale per il lavoro di tutti i giorni, uno grande per i compiti
   difficili.
 
+MyAgent è pensato per hardware dedicato, sempre acceso. Ogni istanza appartiene
+a un utente del sistema operativo, e i suoi agenti possono fare ciò che quell'utente
+ha il permesso di fare, non di più
+([perché](docs/DESIGN.md#one-instance-one-system-user)).
+
 ## Cosa fa
 
 - **Funziona offline, su hardware modesto.** Su una Jetson Orin Nano Super con
