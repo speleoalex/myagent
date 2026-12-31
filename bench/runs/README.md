@@ -40,6 +40,7 @@ trusted. Each run folder holds:
 | `2026-12-29-night/openclaw-series`, `openclaw-merge` | 1.00, all 29 cases once; `merge_csv` three times alone | — | 27/29, 3/3 | — |
 | `2026-12-29-night/openjarvis-original` | 1.00, the original weights, `change_nothing` five times | — | — | 0/5 |
 | `2026-12-30-master-changes/<arm>` | MyAgent only, `--agent master`, one instance per turn, 1.15 unless the arm says 100 | see below | — | — |
+| `2026-12-31-tool-results/<arm>` | the same | see below | — | — |
 
 The three runs of the evening of 2026-12-26 follow the first fixes
 ([After the first fixes](../../docs/BENCHMARK.md#after-the-first-fixes)): from
@@ -106,7 +107,17 @@ The turns of an arm are joined in order, without the per-turn `report.md`;
 | `all-three-1`, `-2` | the 29 cases, penalty 1.00 with both prompt changes | 27, 25 of 29 |
 | `copy-base`, `copy-100`, `copy-fact`, `copy-perm` | `find_and_copy` | 4/5, 2/5, 4/5, 4/5 |
 
-The user name is replaced by `<user>`; no verdict changes with it.
+The `2026-12-31-tool-results` folders, laid out the same way, compare two tools
+before and after a change to their result
+([What a tool says around the text](../../docs/BENCHMARK.md#what-a-tool-says-around-the-text)).
+
+| Folder | Cases | Passed |
+|---|---|---:|
+| `search-old-115`, `search-new-115` | `find_and_copy` | 7/7, 7/7 |
+| `search-old-100`, `search-new-100` | `find_and_copy` | 3/7, 7/7 |
+| `read-old`, `read-new` | eight cases that read a file, four times each | 22/32, 27/32 |
+
+In both the user name is replaced by `<user>`; no verdict changes with it.
 
 `2026-12-27-master-everyday` holds `earlier.json` and `lean.json`: nine
 requests, in Italian, twice each on a temporary instance, for the two seeds,
@@ -159,7 +170,8 @@ whole point of keeping all three:
   quotes.
 
 Checked before publishing (2026-12-26, 2026-12-27 for the Master runs,
-2026-12-28 for the model series and the swap, 2026-12-30 for the night runs and the Master changes): no path or content from the user's home, no
+2026-12-28 for the model series and the swap, 2026-12-30 for the night runs and the Master changes,
+2026-12-31 for the tool results): no path or content from the user's home, no
 email address, no key-like string, no local address, no path from `/run/user`.
 Every run happened inside bubblewrap with `/home` an empty tmpfs. That hides the
 user's files, not the network — what Master's web and network tools brought in —

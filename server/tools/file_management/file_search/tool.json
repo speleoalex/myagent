@@ -28,7 +28,7 @@
       },
       "context": {
         "type": "integer",
-        "description": "Lines around each match, 0-3"
+        "description": "Lines around each match, marked '-', 0-3"
       }
     },
     "required": [

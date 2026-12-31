@@ -1,7 +1,7 @@
 # Reading files: the `file_read` tool and its readers
 
 One tool reads every file an agent meets: `file_read(path, more?)`. It returns the
-file as text, a part at a time, and ends with the calls that return the rest.
+file as text, a part at a time, under the calls that return the rest.
 What a format becomes is decided by a **reader**, a small folder with the code
 for that format. MyAgent ships readers for the common formats; a new one is a
 folder you add, that MyAgent Manager writes for you, or that an
@@ -10,28 +10,31 @@ folder you add, that MyAgent Manager writes for you, or that an
 ## What an agent sees
 
 ```text
-casi.xlsx — spreadsheet, 4 sheets.
+OK: spreadsheet, 4 sheets.
 Shown: sheet 1 "Dati" to sheet 4 "Lungo" (rows 1-1201, 2 columns) up to row 37.
-
+MORE: file_read(path="casi.xlsx", more="sheet 4 row 38")
+WHOLE TEXT: /home/me/myagent/workspace/.read/casi-3f2a9c01d4.txt = a file for other tools
+<content casi.xlsx>
 ## Sheet: Dati
 1: Report vendite dicembre
 2: Data | Ora | Importo | Note
 3: 2026-12-08 | 14:30 | 1234.5 | da creare [yellow]
 ...
-
-MORE: file_read(path="casi.xlsx", more="sheet 4 row 38")
-WHOLE TEXT: /home/me/myagent/workspace/.read/casi-3f2a9c01d4.txt = a file for other tools
+</content casi.xlsx>
 ```
 
-- The first line names the file and what it is; `Shown:` says which part
-  follows when it is not the whole file; notes from the reader come next
+- The file's text stands between two tags with the path as the call gave it.
+  Everything the tool says is above them: what is next to the text ends up in
+  the copy a small model makes of it.
+- The first line says what the file is, and `whole file` when nothing is left
+  out; `Shown:` says which part follows; notes from the reader come next
   (`Transcript:`, `No text found in the picture.`).
 - The part is sized to the room the model's context has left
   (`MYAGENT_RESULT_CHARS`, a quarter of the free room, a digit counting as four
   characters as it costs a small model a token; 18,000 characters when the
   window is unknown), so a 4B model on 16k and a large one on 200k both get
   as much as they can use, and neither a cut it cannot see. A file that fits
-  comes whole, with nothing else; a longer one comes as far as it fits.
+  comes whole; a longer one comes as far as it fits.
 - A section asked by its name (`more="Costi"`) is that section alone; one
   asked by number (`page 12`) reads on into the next ones.
 - `MORE:` is the exact next call. `OTHER SHEETS:` (pages, slides…) lists the
@@ -56,7 +59,7 @@ WHOLE TEXT: /home/me/myagent/workspace/.read/casi-3f2a9c01d4.txt = a file for ot
 - A file inside an archive is read by its path after the archive's,
   `file_read(path="backup.zip/docs/report.pdf")`: taken out once, read by its
   own reader, paged like any other file; an archive inside an archive the
-  same way. The archive's own result lists its files and ends with that call
+  same way. The archive's own result lists its files under that call
   for the first of them; a name it does not hold comes back with the names
   it does hold that are closest (`it has dati/clienti.csv`).
 - A file no reader knows is `NOT readable: no reader for .dat (binary, 2.9

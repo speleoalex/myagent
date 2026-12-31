@@ -8,6 +8,9 @@ cut at a block boundary, the calls that read the rest. A reader therefore
 cannot forget paging, which is what happened to a hand-written Excel reader
 that showed 117 rows of 675 and nothing to read the others with.
 
+All of it goes ABOVE the file's text, which stands between two tags that name
+the file: what is next to the text ends up in the copy a 4B makes of it.
+
 The size of a result is the room the model has (MYAGENT_RESULT_CHARS, set by
 the server from the free context window), not a fixed cap: a small model
 rarely makes the follow-up call (measured: it invents the rest instead), so
@@ -39,7 +42,7 @@ import readerkit  # noqa: E402
 DEFAULT_BUDGET = 18000
 MIN_BUDGET = 4000
 MAX_BUDGET = 180000
-# Room kept for the header and the closing lines.
+# Room kept for the lines around the file's text.
 FRAME = 1200
 SECTION_WORDS = ("sheet", "page", "slide", "tab", "section", "part", "foglio",
                  "fogli", "pagina", "pagine", "sezione", "p")
@@ -398,23 +401,23 @@ def main() -> None:
     except ValueError as e:
         fail(f"{e}. Valid for {path.name}: {valid_values(doc)}.")
 
-    header = f"{path.name} — {doc.summary}"
+    header = f"OK: {doc.summary}"
     if doc.unit and len(doc.sections) == 1 and doc.sections[0].title:
         section = doc.sections[0]
         header += f" \"{section.title}\"" + (f" ({section.size})" if section.size else "")
     shown = shown_text(doc, part)
-    out = [header + ".", *([shown] if shown else []), *doc.notes, ""]
-    out.append(part.body if part.body.strip() else "(no text)")
-    tail = []
+    if not (shown or doc.views or doc.inside):
+        header += ", whole file"
+    out = [header + ".", *([shown] if shown else []), *doc.notes]
     if part.next_more:
-        tail.append(f"MORE: {call(path_arg, part.next_more)}")
+        out.append(f"MORE: {call(path_arg, part.next_more)}")
     # Named once, by the call that says what the file is; a text file is its
     # own whole text.
     if (shown and not more and doc.kind != "text"
             and not any(section.slow for section in doc.sections)):
         saved = ctx.text_file(path, doc.text)
         if saved:
-            tail.append(f"WHOLE TEXT: {saved} = a file for other tools")
+            out.append(f"WHOLE TEXT: {saved} = a file for other tools")
     span = range(part.first[0], part.last[0] + 1) if part.first else ()
     others = [i for i, s in enumerate(doc.sections)
               if s.title and i not in part.whole and i not in span]
@@ -423,15 +426,15 @@ def main() -> None:
                            (f" ({doc.sections[i].size})" if doc.sections[i].size else "")
                            for i in others[:MAX_LISTED])
         extra = f", and {len(others) - MAX_LISTED} more" if len(others) > MAX_LISTED else ""
-        tail.append(f"OTHER {doc.unit.upper()}S: {listed}{extra}")
+        out.append(f"OTHER {doc.unit.upper()}S: {listed}{extra}")
     for name, view in doc.views.items():
-        tail.append(f"ALSO: {call(path_arg, name)} = {view.description}")
+        out.append(f"ALSO: {call(path_arg, name)} = {view.description}")
     if doc.inside:
         inside = json.dumps(f"{path_arg.rstrip('/')}/{doc.inside}", ensure_ascii=False)
-        tail.append(f"ALSO: file_read(path={inside}) = a file inside, read by its reader; "
+        out.append(f"ALSO: file_read(path={inside}) = a file inside, read by its reader; "
                     "the others the same way")
-    if tail:
-        out += [""] + tail
+    out += ([f"<content {path_arg}>", part.body, f"</content {path_arg}>"]
+            if part.body.strip() else ["(no text)"])
     print("\n".join(out))
 
 

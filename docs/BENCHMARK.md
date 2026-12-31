@@ -249,6 +249,38 @@ That case alone, five turns per arm, one change at a time:
 
 So a lower penalty trades one defect for a worse one: the shipped Master keeps 1.15.
 
+### What a tool says around the text
+
+Of the 1,240 writes recorded until then, unpublished runs included, 14 put a tool's own words in the
+user's file: ten the note `file_search` printed under its matches, four the header of
+`file_read`. On 2026-12-31 both results changed, and both changes are shipped:
+
+- `file_search` says above the matches that they are lines and not whole files, and
+  prints nothing under a complete list;
+- `file_read` puts the text between `<content path>` and `</content path>`, with
+  everything it says, the call for the next part included, above it.
+
+Each against the tool as it was, on Master, one instance per turn, arms interleaved:
+
+| Change | Cases | Penalty | Before | After |
+|---|---|---:|---:|---:|
+| `file_search` | `find_and_copy` | 1.15 | 7/7 | 7/7 |
+| `file_search` | `find_and_copy` | 1.00 | 3/7 | 7/7 |
+| `file_read` | eight cases, four times each | 1.15 | 22/32 | 27/32 |
+
+- **Neither gain is proved.** 22 against 27 is within chance (p = 0.24), and none of
+  the old arm's failures comes from the format of `file_read`. No case got worse; the
+  prompt grew from 32,297 to 34,895 tokens per turn, with 132 calls against 129.
+- **No new words ended up in a file**: no tag in 32 turns, neither in the files nor in
+  the answers. The old `file_search` note did, in two `find_and_copy` turns.
+- **`MORE:` above the text is still followed**: seven times in four `long_edit` turns,
+  four before.
+- **The 7/7 at 1.00 is not a fix.** In five of those turns Master moved the file with
+  `file_move` instead of copying it, and the original was gone, which the oracle does
+  not check. At 1.15 it never did.
+- The `file_search` runs were stopped at seven turns per arm out of ten, to start the
+  next comparison.
+
 ## What makes a harness stop looking
 
 On `missing_file_answer` MyAgent stops after two calls and OpenJarvis searches
@@ -348,8 +380,8 @@ never hid the network: what `network_scan` saw is redacted in the published file
 checksums: each turn with its checks and the start of its answer, each request's
 token counts and sampling, not the prompts. On the night of 2026-12-29 the proxies
 recorded 3,321 requests and the servers evaluated the same number, so nothing else
-used the model; 629 of them belong to a series stopped half way and not published. On 2026-12-30
-the two counts match again, at 591.
+used the model; 629 of them belong to a series stopped half way and not published. The two
+counts match again on 2026-12-30, at 591, and on 2026-12-31, at 450.
 
 ## Repeating it
 

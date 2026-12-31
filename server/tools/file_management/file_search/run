@@ -39,6 +39,11 @@ BINARY_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".tif",
 
 NAME_ROW = "  (the file name matches)"
 
+# Above the matches, never below: asked to copy a whole file, the 4B wrote the
+# matched line AND the explanation that followed it (bench, find_and_copy,
+# 2026-12-30, 3 turns of 15). What the rows are is in the tool's description.
+PARTIAL = "Only the matching lines, not the whole files: open a file with file_read."
+
 MAX_FILE_BYTES = 2_000_000
 MAX_FILES = 5_000
 MAX_PER_FILE = 5       # a constant, not a knob: one file with 400 matches must
@@ -328,10 +333,9 @@ def main():
     # has to come from the same place the footer's does. Only its LENGTH is
     # reserved up front, using the longest of the two wordings.
     def render_head(n):
-        return (f'OK: {total} match(es) for "{query}" in {where} ({searched})'
-                if n >= total else
-                f'OK: showing {n} of {approx}{total} match(es) for "{query}" '
-                f'in {where} ({searched})')
+        count = (f"{total} match(es)" if n >= total else
+                 f"showing {n} of {approx}{total} match(es)")
+        return f'OK: {count} for "{query}" in {where} ({searched})\n{PARTIAL}'
 
     # Grouped output: the path is printed ONCE per file, as a heading, instead
     # of on every line. Measured over server/app it is 32% of the whole result
@@ -360,9 +364,6 @@ def main():
     if printed < total:
         foot.append(f"{total - printed} more matches not shown — narrow with "
                     f'pattern="*.md" or a longer query, or raise limit (max {MAX_LIMIT}).')
-    foot.append("Each path heads the matches found in that file, newest file first; "
-                "the numbers are its 1-based line numbers (':' matched, '-' context). "
-                "Open one with file_read.")
     print("\n".join(out + foot + notes))
 
 

@@ -1,6 +1,6 @@
 {
   "name": "Read File",
-  "description": "Read any file as text: plain text and code, PDF, Word, Excel and other spreadsheets, presentations, web pages, images (the text in them), audio and video (the speech). The result ends with the calls that read the rest of the file.",
+  "description": "Read any file as text: plain text and code, PDF, Word, Excel and other spreadsheets, presentations, web pages, images (the text in them), audio and video (the speech). The file's text is between <content path> and </content path>; the calls that read the rest of the file are above it.",
   "parameters": {
     "type": "object",
     "properties": {
