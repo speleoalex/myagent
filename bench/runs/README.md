@@ -117,7 +117,9 @@ before and after a change to their result
 | `search-old-100`, `search-new-100` | `find_and_copy` | 3/7, 7/7 |
 | `read-old`, `read-new` | eight cases that read a file, four times each | 22/32, 27/32 |
 
-In both the user name is replaced by `<user>`; no verdict changes with it.
+In both the user name is replaced by `<user>`; no verdict changes with it. The
+`find_and_copy` counts predate the stricter oracle: see
+[What this does not say](../../docs/BENCHMARK.md#what-this-does-not-say).
 
 `2026-12-27-master-everyday` holds `earlier.json` and `lean.json`: nine
 requests, in Italian, twice each on a temporary instance, for the two seeds,

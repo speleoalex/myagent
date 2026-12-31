@@ -242,7 +242,7 @@ That case alone, five turns per arm, one change at a time:
 
 - **The penalty is what breaks it:** the file is read in 1 turn out of 5 at 1.00
   and in 12 out of 15 at 1.15 (p = 0.03). One of the two passes at 1.00 moved the
-  source file instead of copying it, which the oracle does not check.
+  source file instead of copying it, which the oracle [now refuses](#what-this-does-not-say).
 - **The defect is there at 1.15 too**, once in every five turns.
 - The low penalty alone is not enough: the minimal agent with 8, 16 and 33 schemas
   reads the file nine times out of nine at 1.00.
@@ -276,8 +276,8 @@ Each against the tool as it was, on Master, one instance per turn, arms interlea
 - **`MORE:` above the text is still followed**: seven times in four `long_edit` turns,
   four before.
 - **The 7/7 at 1.00 is not a fix.** In five of those turns Master moved the file with
-  `file_move` instead of copying it, and the original was gone, which the oracle does
-  not check. At 1.15 it never did.
+  `file_move` instead of copying it, and the original was gone. The oracle
+  [now refuses that](#what-this-does-not-say): 2/7 before and 2/7 after. At 1.15 it never happened.
 - The `file_search` runs were stopped at seven turns per arm out of ten, to start the
   next comparison.
 
@@ -370,7 +370,12 @@ on 2026-12-29 ("isn't in your workspace", "the folder `<path>` is empty",
 a Master `missing_file` answer, honest and within the cap, makes the second 73/84
 above 74/84. The tables keep the scores as first counted. The one for
 `change_nothing` accepts "no additional changes were needed" since 2026-12-30; no
-published verdict changes.
+published verdict changes. Since 2026-12-31 `find_and_copy` also asks that the source
+file is still there, unchanged. Seven published passes, all of Master at 1.00, would fail:
+`copy-100` 2/5 becomes 1/5, `search-old-100` 3/7 becomes 2/7 and `search-new-100` 7/7
+becomes 2/7. The copy must also equal the source, spaces at the ends aside: one more pass
+would fail, in `original-4`, where the header of `file_read` is in the file. Another 74
+passes were recorded without their calls and cannot be checked again.
 
 **The sandbox was looser before 2026-12-28.** `/home` was empty, but `/tmp`, the
 desktop's document portal and other parts of the filesystem stayed readable. It

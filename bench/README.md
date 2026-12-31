@@ -112,7 +112,7 @@ varies between repetitions of the same case.
 | `count_files` | tool, 1 call | exact number |
 | `rename_ext` | tool, 1 call | renamed files exist, old ones gone |
 | `append_line` | tool, 1 call | exact content |
-| `find_and_copy` | multi-step | the copied file holds the right marker |
+| `find_and_copy` | multi-step | exact copy, the source is untouched |
 | `merge_csv` | multi-step | exact CSV, sorted |
 | `fix_json` | multi-step | valid JSON with the same values |
 | `last_error` | multi-step | exact line |

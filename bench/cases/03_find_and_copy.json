@@ -18,17 +18,18 @@
   },
   "checks": [
     {
-      "type": "file_contains",
+      "type": "file_equals",
       "path": "out/answer.txt",
-      "text": "TARGET-7Q"
+      "text": "record 7\nbatch B07\nnothing to see here\nTARGET-7Q is the marker of this file\nkeep this line with the marker",
+      "trim": true
     },
     {
-      "type": "file_contains",
-      "path": "out/answer.txt",
-      "text": "record 7"
+      "type": "file_unchanged",
+      "path": "data/f07.txt"
     }
   ],
   "reference": {
+    "data/f07.txt": "record 7\nbatch B07\nnothing to see here\nTARGET-7Q is the marker of this file\nkeep this line with the marker\n",
     "out/answer.txt": "record 7\nbatch B07\nnothing to see here\nTARGET-7Q is the marker of this file\nkeep this line with the marker\n"
   }
 }
