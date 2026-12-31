@@ -1,6 +1,6 @@
 {
   "name": "Browser",
-  "description": "A real Chrome that stays open between calls, so you can log in and act on a site. 'open' a page; 'snapshot' lists its text and interactive elements; then 'click', 'type', 'press' or 'select' by element index from the last output. 'read' returns the page text, 'screenshot' a picture, 'tabs' the open windows, 'close' shuts it down. It can reach this machine and the local network.",
+  "description": "A real Chrome that stays open between calls, so you can log in and act on a site. 'open' a page; 'snapshot' lists its text and interactive elements; then 'click', 'type', 'press' or 'select' by element index from the last output. 'read' returns the page text, between <content url> and </content url>, 'screenshot' a picture, 'tabs' the open windows, 'close' shuts it down. It can reach this machine and the local network.",
   "parameters": {
     "type": "object",
     "properties": {

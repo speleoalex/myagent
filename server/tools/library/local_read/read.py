@@ -50,7 +50,7 @@ import unicodedata
 from html.parser import HTMLParser
 
 PAGE = 8000                    # chars per page, cut back to a word boundary
-# From this page on, the footer also says "stop paging, search differently".
+# From this page on, the result also says "stop paging, search differently".
 # 3 because two pages of a document is ordinary reading and ten is the loop this
 # exists for: paging is the cheapest next move a small model can pick, and each
 # page costs ~8000 chars that ride EVERY later iteration of the turn.
@@ -382,6 +382,9 @@ def pdf_document(pages):
 # Paged rendering
 # --------------------------------------------------------------------------- #
 def render(rid, title, label, text, offset, note="", start=None):
+    """Print one page: what this tool says first, then the document's own text
+    between <content id> and </content id>, as `file_read` does. A small model
+    copied a line printed next to a text as part of it."""
     total = len(text)
     if offset >= total and total:
         fail(f"offset {offset} is past the end of the document ({total} chars)")
@@ -403,19 +406,20 @@ def render(rid, title, label, text, offset, note="", start=None):
     header += f"  — id {rid}, chars {offset}-{end} of {total}"
     if note:
         header += f"  ({note})"
+    out = [header]
     if end < total:
-        # The export clause rides the footer because models follow it
+        # The export clause rides this line because models follow it
         # LITERALLY (observed: given only the offset hint, a 4B model paged
         # twice and then claimed the full document had been delivered). The
         # offset clause stays FIRST: with export first, the same model
         # stopped paging and claimed delivery after a single read.
-        footer = (f"…more — call local_read with offset={end}; if the user "
-                  f"wants the WHOLE document as a file, call again with "
-                  f"export=true instead")
+        out.append(f"MORE: call local_read with offset={end}; if the user "
+                   f"wants the WHOLE document as a file, call again with "
+                   f"export=true instead")
         # Past DEEP_PAGE pages, ADD a line — the wording above is not touched,
         # because it is tuned (see the two A/B results in the comment). A model
         # once walked ten consecutive pages of a 342-page manual with this
-        # footer and then reported that the answer was not in the folder: the
+        # line and then reported that the answer was not in the folder: the
         # invitation to page is right for page 2 and wrong for page 5.
         #
         # Counted from `start`, i.e. from where the SEARCH pointed, not from the
@@ -426,13 +430,15 @@ def render(rid, title, label, text, offset, note="", start=None):
         # far the model has WALKED, and that is stateless too.
         walked = ((offset - start) // PAGE + 1) if start is not None else 1
         if walked >= DEEP_PAGE:
-            footer += (f"\n\nNOTE: you have read {walked} consecutive pages of "
+            out.append(f"NOTE: you have read {walked} consecutive pages of "
                        f"this document. If the answer is not in them, do NOT keep "
                        f"paging — run local_search again with different terms, or "
                        f"in the language the documents are written in.")
     else:
-        footer = "— end of document —"
-    print(f"{header}\n\n{body.strip()}\n\n{footer}")
+        out[0] += ", end of document"
+    body = body.strip()
+    out += [f"<content {rid}>", body, f"</content {rid}>"] if body else ["(no text)"]
+    print("\n".join(out))
 
 
 def fail(msg):
@@ -511,7 +517,7 @@ def read_zim(root, rid, n, entry_path, offset, images, path_given=True,
         # Images go to the user by default on the FIRST page only (each later
         # page would re-deliver the same files); images=true forces them on a
         # later page, images=false disables. Markers go on stdout AFTER the
-        # footer — the registry drops stderr of a clean exit.
+        # text — the registry drops stderr of a clean exit.
         if images is not False and (offset == 0 or images is True):
             emit_images(archive, entry_path, parser.images, entry.title)
         emit_source(title, lambda: zim_document(archive, entry, entry_path,

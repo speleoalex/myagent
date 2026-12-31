@@ -414,6 +414,17 @@ function say(lines) {
     console.log(lines.join('\n'));
 }
 
+/** The page's own text between tags, as file_read gives a file's; what was cut
+ *  is said above it. A small model copies a line printed next to a text as part
+ *  of it. */
+function contentLines(url, text, cap) {
+    const label = url.length > 200 ? url.slice(0, 200) + '…' : url;
+    return [
+        ...(text.length > cap ? [`TEXT: first ${cap} of ${text.length} characters`] : []),
+        `<content ${label}>`, text.slice(0, cap), `</content ${label}>`,
+    ];
+}
+
 async function stateBlock(page, lead, options = {}) {
     const info = await pageInfo(page);
     const maxElements = options.elements ?? 25;
@@ -431,10 +442,7 @@ async function stateBlock(page, lead, options = {}) {
     }
     if (maxText > 0) {
         const text = (await pageText(page, '', 'text')).replace(/\n{3,}/g, '\n\n').trim();
-        if (text) {
-            lines.push('TEXT:');
-            lines.push(text.slice(0, maxText) + (text.length > maxText ? ' …' : ''));
-        }
+        if (text) lines.push(...contentLines(info.url, text, maxText));
     }
     say(lines);
 }
@@ -570,16 +578,13 @@ async function run(args) {
             const elements = await collectElements(page, 80);
             rememberElements(page, elements);
             const text = (await pageText(page, '', 'text'))
-                .replace(/\n{3,}/g, '\n\n').trim().slice(0, 5000);
+                .replace(/\n{3,}/g, '\n\n').trim();
             const lines = [`OK snapshot`, `URL: ${info.url}`];
             if (info.title) lines.push(`TITLE: ${info.title}`);
             lines.push('ELEMENTS (click/type by index):');
             for (const el of elements) lines.push(el.text);
             if (!elements.length) lines.push('none visible');
-            if (text) {
-                lines.push('TEXT:');
-                lines.push(text + (text.length >= 5000 ? ' …' : ''));
-            }
+            if (text) lines.push(...contentLines(info.url, text, 5000));
             return say(lines);
         }
 
@@ -587,10 +592,9 @@ async function run(args) {
             const text = (await pageText(page, args.selector, args.extract || 'text'))
                 .replace(/\n{3,}/g, '\n\n').trim();
             const info = await pageInfo(page);
-            const cap = 11000;
             const lines = ['OK read', `URL: ${info.url}`];
             if (!text) lines.push('NOT shown: the page has no text');
-            else lines.push(text.slice(0, cap) + (text.length > cap ? '\n…' : ''));
+            else lines.push(...contentLines(info.url, text, 11000));
             return say(lines);
         }
 

@@ -1,6 +1,6 @@
 {
   "name": "Browse Web",
-  "description": "Fetch a webpage with a real (headless) browser and return its text; renders JavaScript. To search, browse https://duckduckgo.com/?q=your+terms (Google blocks automation).",
+  "description": "Fetch a webpage with a real (headless) browser and return its text, between <content url> and </content url>; renders JavaScript. To search, browse https://duckduckgo.com/?q=your+terms (Google blocks automation).",
   "parameters": {
     "type": "object",
     "properties": {

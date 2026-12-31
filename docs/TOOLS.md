@@ -296,8 +296,26 @@ file is mtime-cached and hot-reloaded like `tool.json`.
   - `MYAGENT_RESULT_CHARS`: how many characters of result the calling turn
     has room for, a digit counting as four (the small models' tokenizers make a
     token of each), present when the context window is known. A tool that can
-    return part of a long result (`file_read`) sizes the part to it and ends
-    with the call that returns the rest.
+    return part of a long result (`file_read`) sizes the part to it and puts
+    the call that returns the rest above it.
+
+## Returning somebody else's text
+
+A tool that returns the text of a file, a document or a web page puts it between
+two tags that repeat what was asked for, and everything it says itself above them:
+
+```text
+OK: first 14000 of 52310 characters.
+<content https://example.org/page>
+The page's own text...
+</content https://example.org/page>
+```
+
+A small model asked to copy a text also copies a line printed next to it
+([measured](BENCHMARK.md#what-a-tool-says-around-the-text)). `file_read`,
+`local_read` (the document's id in the tags), `browse_web`, `web_research` and
+`browser` work this way, and their `description` names the tags. Keep the whole
+result under `max_output`: a cut there takes the closing tag with it.
 
 ## Returning files to the user (resources)
 

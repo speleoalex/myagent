@@ -1,6 +1,6 @@
 {
   "name": "Web Research",
-  "description": "Search the web AND read the top result pages in one step, returning their actual content (facts, numbers, prices, news) — not just links. Use for anything current or external.",
+  "description": "Search the web AND read the top result pages in one step, returning their actual content (facts, numbers, prices, news) — not just links. Each page's text is between <content url> and </content url>. Use for anything current or external.",
   "parameters": {
     "type": "object",
     "properties": {

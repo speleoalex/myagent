@@ -2,7 +2,7 @@
 /**
  * browse_web tool - Fetch webpage using Puppeteer (headless Chrome)
  * Input (JSON on stdin): { "url": "...", "extract": "text"|"html" }
- * Output: extracted text or HTML on stdout
+ * Output: an "OK" line, then the page between <content url> and </content url>
  */
 
 const puppeteer = require('puppeteer-core');
@@ -93,6 +93,21 @@ function findChromePath() {
         }
     }
     return null;
+}
+
+// Under max_output 15000: the registry's cut would take the closing tag.
+const MAX_CHARS = 14000;
+const MAX_LABEL = 200;
+
+/** What this tool says on the first line, the page's own text between tags, as
+ *  file_read does: a small model copies a line printed next to a text as part
+ *  of it. */
+function tagged(url, text) {
+    if (!text.trim()) return 'OK: the page has no text.';
+    const label = url.length > MAX_LABEL ? url.slice(0, MAX_LABEL) + '…' : url;
+    const size = text.length > MAX_CHARS
+        ? `first ${MAX_CHARS} of ${text.length} characters` : 'whole page';
+    return `OK: ${size}.\n<content ${label}>\n${text.slice(0, MAX_CHARS)}\n</content ${label}>`;
 }
 
 async function browseWeb(url, extract) {
@@ -198,7 +213,7 @@ async function browseWeb(url, extract) {
                         }
                     });
                     if (results.length > 0) {
-                        return 'Search results:\n\n' + results.join('\n\n');
+                        return results.join('\n\n');
                     }
                 }
 
@@ -237,7 +252,7 @@ process.stdin.on('end', async () => {
         }
 
         const result = await browseWeb(url, extract);
-        console.log(result);
+        console.log(tagged(url, result));
     } catch (err) {
         console.error('ERROR: ' + err.message);
         process.exit(1);

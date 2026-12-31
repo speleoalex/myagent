@@ -1,6 +1,6 @@
 {
   "name": "Local Read",
-  "description": "Read a document from the offline library by id, as returned by local_search. Long documents are paged: repeat the call with the offset printed at the end. Set export=true to deliver the full document to the user as a file instead.",
+  "description": "Read a document from the offline library by id, as returned by local_search. The document's text is between <content id> and </content id>. Long documents are paged: the call for the next page is above the text. Set export=true to deliver the full document to the user as a file instead.",
   "needs": "library",
   "parameters": {
     "type": "object",

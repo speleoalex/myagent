@@ -32,6 +32,12 @@ def run_tool(name: str, payload: dict, timeout: int) -> str:
         return ""
 
 
+def page_text(output: str) -> str:
+    """The page between browse_web's tags, without what the tool says above."""
+    match = re.search(r"^<content [^\n]*>\n(.*)\n</content [^\n]*>$", output, re.S | re.M)
+    return match.group(1) if match else ""
+
+
 def main() -> None:
     args = json.loads(sys.stdin.read())
     query = (args.get("query") or "").strip()
@@ -54,13 +60,13 @@ def main() -> None:
     for url in urls:
         if len(pages) >= MAX_PAGES:
             break
-        text = run_tool("browse_web", {"url": url}, SUBTOOL_TIMEOUT)
-        if text and not text.startswith("ERROR"):
-            pages.append(f"--- Content from {url} ---\n{text[:PER_PAGE_CHARS]}")
+        text = page_text(run_tool("browse_web", {"url": url}, SUBTOOL_TIMEOUT))
+        if text:
+            pages.append(f"<content {url}>\n{text[:PER_PAGE_CHARS]}\n</content {url}>")
 
     out = "SEARCH RESULTS:\n" + (search_out or "(no results)")
     if pages:
-        out += "\n\nPAGE CONTENT (read from the top results):\n\n" + "\n\n".join(pages)
+        out += "\n\nPAGE CONTENT (the start of the top results):\n\n" + "\n\n".join(pages)
     else:
         out += "\n\n(Could not read page content; answer from the snippets above.)"
     print(out)
