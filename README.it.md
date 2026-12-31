@@ -288,7 +288,8 @@ Il confronto, progetto per progetto, con ciò che a MyAgent manca:
 Issue e pull request sono benvenute. Un primo contributo può essere piccolo:
 un tool, una skill, un provider di modelli, una lingua della UI, o il log di
 un turno in cui un modello piccolo ha sbagliato. Dove va ciascuno:
-[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
+[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md). Cosa manca e dove serve aiuto:
+[ROADMAP.md](ROADMAP.md).
 
 ## Crediti
 

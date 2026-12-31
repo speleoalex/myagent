@@ -275,7 +275,8 @@ The comparison, project by project, with what MyAgent lacks:
 Issues and pull requests are welcome. A first contribution can be small: a
 tool, a skill, a model provider, a UI language, or the log of a turn where a
 small model went wrong. Where each one goes:
-[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
+[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md). What is missing and where help is
+wanted: [ROADMAP.md](ROADMAP.md).
 
 ## Credits
 
