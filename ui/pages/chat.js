@@ -28,8 +28,11 @@ const PASTE_AS_FILE = 4000;
 const NO_SKILLS = [];
 // Where a tab remembers the slot it was opened with: this page's address is
 // the only place a client is named, and the navbar's own "Chat" link in that
-// tab must land on the same chat (server side: routers/chat_scope.py).
-const SLOT_KEY = 'myagent_chat_slot';
+// tab must land on the same chat (server side: routers/chat_scope.py). Kept in
+// the frame's own name, which outlives a reload: two chats framed in one
+// window (the tabs of VS Code) share its sessionStorage.
+const SLOT_NAME = 'myagent-slot:';
+const rememberedSlot = () => (window.name.startsWith(SLOT_NAME) ? window.name.slice(SLOT_NAME.length) : '');
 
 /* Messages written while an answer is still coming: {key, text, attachments, transcribed, language},
  * sent one by one as each answer ends. Outside the component, so leaving the
@@ -89,8 +92,8 @@ function ContextGauge({ context }) {
  *  @param {{ args: string[], query: Record<string, string> }} props */
 function ChatPage({ args, query }) {
     const guest = !!(query.slot && query.guest);
-    if (query.slot && !guest) sessionStorage.setItem(SLOT_KEY, query.slot);
-    const own = query.slot || sessionStorage.getItem(SLOT_KEY) || '';
+    if (query.slot && !guest) window.name = SLOT_NAME + query.slot;
+    const own = query.slot || rememberedSlot();
     return html`<${Chat} key=${own + (guest ? ' guest' : '')} args=${args} query=${query} own=${own} guest=${guest} />`;
 }
 

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src {{origin}}; script-src 'nonce-{{nonce}}'; style-src 'nonce-{{nonce}}'">
+<style nonce="{{nonce}}">
+    html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
+    iframe { width: 100%; height: 100%; border: 0; display: block; }
+    #failed { max-width: 32rem; margin: 0 auto; padding: 3rem 1rem; text-align: center; }
+    button { min-height: 44px; margin: .5rem .25rem; padding: 0 1rem; border: 0; cursor: pointer;
+             font: inherit; color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+    button:hover { background: var(--vscode-button-hoverBackground); }
+    button:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: 2px; }
+    [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="failed" role="alert" hidden>
+    <p id="reason"></p>
+    <button id="retry">{{retry}}</button>
+    <button id="settings">{{settings}}</button>
+</div>
+<iframe id="chat" title="{{title}}" allow="clipboard-read; clipboard-write"></iframe>
+<script nonce="{{nonce}}">
+'use strict';
+const config = {{config}};
+const vscode = acquireVsCodeApi();
+const frame = document.getElementById('chat');
+const failed = document.getElementById('failed');
+// A page blocked or not found "loads" like any other: only the chat itself can
+// say it is there, and it does while its scripts run.
+const AFTER_LOAD = 3000;
+const AT_MOST = 20000;
+let timer;
+
+// VS Code loads this page again when the tab moves to another group or
+// window: what is kept here says the chat was already started.
+let chat = vscode.getState() || config.chat;
+vscode.setState(chat);
+
+function showFailure(on) {
+    clearTimeout(timer);
+    failed.hidden = !on;
+    frame.hidden = on;
+}
+
+function open() {
+    document.getElementById('reason').textContent = config.failed;
+    if (!config.page) return showFailure(true);
+    showFailure(false);
+    timer = setTimeout(showFailure, AT_MOST, true);
+    frame.src = config.page + '#/chat?slot=' + encodeURIComponent(chat.slot) + (chat.fresh ? '&fresh=1' : '');
+}
+
+frame.addEventListener('load', () => {
+    if (!timer) return;
+    clearTimeout(timer);
+    timer = setTimeout(showFailure, AFTER_LOAD, true);
+});
+window.addEventListener('message', event => {
+    if (event.source !== frame.contentWindow || event.origin !== config.origin) return;
+    // A shortcut pressed in the chat (ui/lib/vscode.js): VS Code listens here.
+    if (event.data?.type === 'myagent-key') {
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { ...event.data.key, bubbles: true, cancelable: true }));
+        return;
+    }
+    if (event.data?.type !== 'myagent-ready') return;
+    frame.contentWindow.postMessage({ type: 'myagent-vscode' }, config.origin);
+    showFailure(false);
+    timer = undefined;
+    chat = { ...chat, fresh: false };
+    vscode.setState(chat);
+    vscode.postMessage({ type: 'started' });
+});
+// The same address again would not load: the frame is emptied first.
+document.getElementById('retry').addEventListener('click', () => {
+    frame.removeAttribute('src');
+    setTimeout(open);
+});
+document.getElementById('settings').addEventListener('click', () => vscode.postMessage({ type: 'settings' }));
+open();
+</script>
+</body>
+</html>

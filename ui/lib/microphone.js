@@ -72,10 +72,16 @@ const LEVEL_WORKLET = `registerProcessor('level', class extends AudioWorkletProc
 
 /** @typedef {{ state: 'listening' | 'hearing', stop: () => void }} Listener */
 
+/** Whether the page that frames this one, if any, lets it use `feature`: VS Code
+ *  refuses its tabs the microphone, the camera, the screen and the position.
+ *  Only Chromium can say; elsewhere the browser's own refusal does.
+ *  @param {string} feature */
+const featureAllowed = feature => document.featurePolicy?.allowsFeature(feature) !== false;
+
 const Microphone = {
     /** Whether this page may record: the browser allows it on https or localhost only. */
     available() {
-        return window.isSecureContext && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
+        return window.isSecureContext && featureAllowed('microphone') && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
     },
 
     /** Whether it can also listen hands-free. */

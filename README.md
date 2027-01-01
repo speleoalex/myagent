@@ -115,6 +115,12 @@ https://github.com/user-attachments/assets/2a24b3a4-7a7a-48d0-8861-acf391e392d9
 
 *Qwen3.5 4B, on the laptop: the same search, and the height.*
 
+### In Visual Studio Code
+
+The [VS Code extension](vscode-extension/README.md) opens chats in editor tabs,
+several at a time. With `/project` an agent works on a project in a folder of the
+machine MyAgent runs on.
+
 ### On another computer's screen
 
 The [Desktop channel](docs/AGENTS.md#a-computers-desktop-over-vnc) gives an

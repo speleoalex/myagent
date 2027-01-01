@@ -119,6 +119,12 @@ https://github.com/user-attachments/assets/c081f925-e39e-4e5f-9b87-0c9f2ac07a9c
 
 *Qwen3.5 4B, sul portatile: la stessa ricerca, e l'altezza.*
 
+### In Visual Studio Code
+
+L'[estensione per VS Code](vscode-extension/README.md) apre le chat in schede
+dell'editor, anche più d'una insieme. Con `/project` un agente lavora su un
+progetto in una cartella della macchina dove gira MyAgent.
+
 ### Sullo schermo di un altro computer
 
 Il [canale Desktop](docs/AGENTS.md#a-computers-desktop-over-vnc) dà a un

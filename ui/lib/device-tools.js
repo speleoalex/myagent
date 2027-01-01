@@ -46,7 +46,7 @@ const OTHER_DEVICE = 'another device of the user, not the one they are writing f
 // The longer side of a picture sent to the model: what attached pictures get.
 const FRAME_SIDE = 1280;
 
-const secureMedia = method => window.isSecureContext && !!navigator.mediaDevices?.[method];
+const secureMedia = (method, feature) => window.isSecureContext && featureAllowed(feature) && !!navigator.mediaDevices?.[method];
 const stopStream = stream => stream?.getTracks().forEach(track => track.stop());
 
 /** One frame of a video stream, as a JPEG data: URI. */
@@ -84,7 +84,7 @@ const DEVICE_TOOL_LIST = [
         name: 'look_at_screen', icon: 'bi-display', label: 'chat.deviceScreen', returns: 'image', view: true,
         description: `The screen, right now, of ${THIS_DEVICE}.`,
         stream: null,
-        available: () => secureMedia('getDisplayMedia'),
+        available: () => secureMedia('getDisplayMedia', 'display-capture'),
         async enable(off) {
             this.stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
             // The browser's own "stop sharing" button ends it from outside.
@@ -101,7 +101,7 @@ const DEVICE_TOOL_LIST = [
     {
         name: 'get_location', icon: 'bi-geo-alt', label: 'chat.deviceLocation', remembered: true,
         description: `The position, right now, of ${THIS_DEVICE}: latitude,longitude and accuracy in metres.`,
-        available: () => window.isSecureContext && 'geolocation' in navigator,
+        available: () => window.isSecureContext && featureAllowed('geolocation') && 'geolocation' in navigator,
         enable: currentPosition,
         disable() {},
         async run() {
@@ -112,7 +112,7 @@ const DEVICE_TOOL_LIST = [
     {
         name: 'take_photo', icon: 'bi-camera', label: 'chat.deviceCamera', returns: 'image', remembered: true,
         description: `A photo taken right now with the camera of ${THIS_DEVICE}.`,
-        available: () => secureMedia('getUserMedia'),
+        available: () => secureMedia('getUserMedia', 'camera'),
         async enable() {
             stopStream(await openCamera());
         },

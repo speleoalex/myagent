@@ -1,0 +1,35 @@
+{
+  "name": "myagent",
+  "displayName": "MyAgent",
+  "description": "%description%",
+  "version": "0.1.0",
+  "publisher": "speleoalex",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/speleoalex/myagent", "directory": "vscode-extension" },
+  "icon": "icon.png",
+  "categories": ["AI", "Chat"],
+  "engines": { "vscode": "^1.90.0" },
+  "extensionKind": ["workspace"],
+  "main": "./extension.js",
+  "l10n": "./l10n",
+  "activationEvents": ["onStartupFinished", "onWebviewPanel:myagent.chat"],
+  "contributes": {
+    "commands": [
+      { "command": "myagent.newChat", "title": "%newChat%", "category": "MyAgent", "icon": "$(comment-discussion)" }
+    ],
+    "menus": {
+      "editor/title": [{ "command": "myagent.newChat", "group": "navigation" }]
+    },
+    "configuration": {
+      "title": "MyAgent",
+      "properties": {
+        "myagent.server": {
+          "type": "string",
+          "default": "http://127.0.0.1:8888",
+          "scope": "machine",
+          "markdownDescription": "%server%"
+        }
+      }
+    }
+  }
+}

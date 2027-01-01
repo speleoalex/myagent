@@ -299,7 +299,7 @@ append `?api_key=`; those URLs are built at render time and never persisted.
 The UI carries its own `Content-Security-Policy` (`main.py`, `_SHELL_CSP`):
 scripts and styles only from this server, images also `data:` and `blob:`, the
 API of a "MyAgent server" hosted elsewhere over http/https, and only this
-origin or the browser extension may frame it. `api_key=` is masked in the access
+origin, the browser extension or VS Code may frame it. `api_key=` is masked in the access
 log.
 
 ## Published web apps

@@ -247,7 +247,9 @@ async def require_known_host(request: Request, call_next):
 # one that forgot it: scripts and styles only from this origin (nothing is
 # inlined in index.html), images also data:/blob: (favicon, previews), the API
 # of a "MyAgent server" hosted elsewhere (Settings) is http/https and ws/wss, the
-# extension's side panel frames the UI from chrome-extension:// or moz-extension://.
+# extension's side panel frames the UI from chrome-extension:// or moz-extension://,
+# the VS Code extension from a webview. Every ancestor counts, so its window
+# (vscode-file://) is named too. No web page can have any of these schemes.
 _SHELL_CSP = "; ".join((
     "default-src 'self'",
     "script-src 'self'",
@@ -261,7 +263,7 @@ _SHELL_CSP = "; ".join((
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'self' chrome-extension: moz-extension:",
+    "frame-ancestors 'self' chrome-extension: moz-extension: vscode-webview: vscode-file:",
 ))
 
 

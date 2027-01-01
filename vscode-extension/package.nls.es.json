@@ -1,0 +1,5 @@
+{
+  "description": "Chatea con tus agentes de MyAgent en pestañas del editor, varias a la vez.",
+  "newChat": "Nuevo chat",
+  "server": "La dirección en la que abres MyAgent. En una ventana conectada a otro ordenador (Remote-SSH), `127.0.0.1` es ese ordenador."
+}

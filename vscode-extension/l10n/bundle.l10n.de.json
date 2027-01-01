@@ -1,0 +1,8 @@
+{
+  "MyAgent does not answer at {0}. It may be off, or too old to be shown in VS Code: update it.": "MyAgent antwortet nicht unter {0}. Es ist vielleicht ausgeschaltet oder zu alt für die Anzeige in VS Code: bitte aktualisieren.",
+  "The MyAgent address in the settings is not a web address (http:// or https://).": "Die MyAgent-Adresse in den Einstellungen ist keine Webadresse (http:// oder https://).",
+  "MyAgent chat": "MyAgent-Chat",
+  "Try again": "Erneut versuchen",
+  "Open the settings": "Einstellungen öffnen",
+  "New MyAgent chat": "Neuer MyAgent-Chat"
+}

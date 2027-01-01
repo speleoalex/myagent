@@ -693,6 +693,9 @@ user-facing side and the wire contract are in
   browser extension (`browser-extension/`, lent to the chat through a
   `MessagePort` when it runs in the extension's side panel), sets aside
   `browser` and `browse_web`.
+- The VS Code extension (`vscode-extension/`) frames the UI too, one slot per
+  tab, and lends no tools. `ui/lib/vscode.js` hands it the shortcuts pressed in
+  the chat, which a frame would keep from the editor.
 - `call_agent` hands the device to the called agent, whose own flag decides.
 - A picture comes back through the resource channel, so the user sees it, and
   reaches the model in a turn-control user message that is flattened to

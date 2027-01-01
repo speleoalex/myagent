@@ -48,3 +48,8 @@ interface Element {
 interface Navigator {
     standalone?: boolean;
 }
+
+/* Chromium's, and not in the DOM's own types. */
+interface Document {
+    featurePolicy?: { allowsFeature(feature: string): boolean };
+}
