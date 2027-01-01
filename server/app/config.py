@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import re
 import shutil
 import socket
 import sys
@@ -602,10 +603,10 @@ UPDATE_EXIT_FILE = UPDATE_LOG_FILE.with_name("update.exit")
 PLUGIN_LOG_FILE = HOME_DIR / "logs" / "plugins.log"
 
 # A trace file truncated every turn cannot answer "what did it do an hour ago",
-# which is most of what tracing is for. It APPENDS, and is bounded by rotation:
-# one previous generation is kept, the rest is dropped. A constant, not a knob:
-# nobody tunes this, and a trace is not an archive.
-DEBUG_MAX_BYTES = 20 * 1024 * 1024
+# which is most of what tracing is for. It APPENDS, and over this size keeps
+# its newest half. A constant, not a knob: nobody tunes this, and a trace is
+# not an archive.
+DEBUG_MAX_BYTES = 10 * 1024 * 1024
 
 
 def ensure_debug_dir() -> None:
@@ -617,16 +618,28 @@ def ensure_debug_dir() -> None:
         pass
 
 
-def rotate_debug_log(path: Path | None = None) -> None:
-    """Keep a trace bounded: over DEBUG_MAX_BYTES the file becomes `.1` and a
-    fresh one starts. One generation only — these hold full chat content nobody
-    should keep by accident."""
-    path = path or DEBUG_LOG_FILE
-    try:
-        if path.exists() and path.stat().st_size > DEBUG_MAX_BYTES:
-            os.replace(path, path.with_suffix(path.suffix + ".1"))
-    except OSError:
-        pass
+def trim_debug_log(path: Path) -> int:
+    """Keep a trace bounded: over DEBUG_MAX_BYTES only its newest half stays,
+    from the first whole entry. No older copy: these hold full chat content
+    nobody should keep by accident. Returns the size of the file now."""
+    size = path.stat().st_size if path.exists() else 0
+    if size <= DEBUG_MAX_BYTES:
+        return size
+    with open(path, "rb") as f:
+        f.seek(size - DEBUG_MAX_BYTES // 2)
+        tail = f.read()
+    # A turn of debug.log, a call of api.log.md; else the next whole line.
+    start = re.search(rb"\n(?=## |=== )", tail) or re.search(rb"\n", tail)
+    if start:
+        tail = tail[start.end():]
+    part = path.with_suffix(path.suffix + ".part")
+    fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(tail)
+    os.replace(part, path)
+    # The previous generation that versions before 2027-01 kept.
+    path.with_suffix(path.suffix + ".1").unlink(missing_ok=True)
+    return len(tail)
 
 
 def debug_files() -> dict[str, Path]:

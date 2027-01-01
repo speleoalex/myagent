@@ -370,7 +370,7 @@ def _debug_file(key: str):
 @router.get("/debug/log/{key}")
 async def debug_log(key: str, tail: int = 400):
     """The last *tail* lines, newest last. A tail and not the whole file: these
-    hold every prompt and every reply verbatim, and a 20 MB response would hang
+    hold every prompt and every reply verbatim, and a 10 MB response would hang
     the browser that asked for it."""
     try:
         with open(_debug_file(key), "r", errors="replace") as f:
@@ -384,15 +384,13 @@ async def debug_log(key: str, tail: int = 400):
 
 @router.delete("/debug/log/{key}")
 async def debug_clear(key: str):
-    """Empty one trace, rotated generation included. The point of the button is
+    """Empty one trace. The point of the button is
     that these files hold full conversations: having turned tracing on to look
     at something, you need one click to not keep it."""
-    path = _debug_file(key)
-    for p in (path, path.with_suffix(path.suffix + ".1")):
-        try:
-            p.unlink(missing_ok=True)
-        except OSError as e:
-            raise HTTPException(status_code=500, detail=f"Could not clear: {e}")
+    try:
+        _debug_file(key).unlink(missing_ok=True)
+    except OSError as e:
+        raise HTTPException(status_code=500, detail=f"Could not clear: {e}")
     return {"ok": True}
 
 

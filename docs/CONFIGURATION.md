@@ -188,8 +188,8 @@ classifier (`auto-route`: why it chose that agent). Each entry names its author.
   tail. A [temporary chat](PRIVACY.md#temporary-chat) is never written: its
   turns leave one line, `temporary chat: not traced`.
 - A [masked](PRIVACY.md) call is recorded as it left, placeholders included.
-- Both files **append**, rotate at 20 MB keeping one previous generation, and are
-  created `0600`.
+- Both files **append** and are created `0600`. Over 10 MB a file keeps only its
+  newest half, with no older copy.
 
 ## Restore points
 

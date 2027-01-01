@@ -37,22 +37,19 @@ def enabled() -> bool:
 
 #: Bytes written so far, per file. A stat() per line would be too much; the
 #: count is only re-read after a restart or a failed write. Only _append() ever
-#: rotates, so nothing can move the file behind this count.
+#: trims, so nothing can move the file behind this count.
 _sizes: dict = {}
 #: Files whose mode was already fixed in this process.
 _modes: set = set()
 
 
 def _append(path, msg: str) -> None:
-    """Append one line, rotating here and nowhere else. Never raises: a trace
+    """Append one line, trimming here and nowhere else. Never raises: a trace
     that can break a chat turn is worse than no trace."""
     try:
         size = _sizes.get(path)
-        if size is None:
-            size = path.stat().st_size if path.exists() else 0
-        if size > config.DEBUG_MAX_BYTES:
-            config.rotate_debug_log(path)
-            size = 0
+        if size is None or size > config.DEBUG_MAX_BYTES:
+            size = config.trim_debug_log(path)
         # Created 0600: these files carry whole conversations and tool results,
         # and the umask of a per-user install is 002 (world-readable).
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
