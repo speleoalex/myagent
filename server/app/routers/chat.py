@@ -5,6 +5,7 @@ import base64
 import json
 import logging
 import re
+from contextlib import contextmanager
 from functools import partial
 
 from app import config, skills, speech, voices
@@ -14,6 +15,7 @@ from app.engine.session_turn import make_web_drive, mark_foreign_if_auto
 from app.engine.device_tools import DeviceTools
 from app.engine.jobs import reply_address
 from app.engine.executor import AgentExecutor, Stores
+from app.engine.live import LiveRun
 from app.engine.turn.permissions import lendable
 from app.engine.llm_provider import LLMProvider
 from app.engine import model_probe, privacy
@@ -124,9 +126,29 @@ async def _route_auto(req: ChatRequest, request: Request, session: dict,
     return note
 
 
+@contextmanager
+def _one_turn(live, session_id: str):
+    """Hold the chat for the turn being started, or 409. Never attach to the
+    running one instead: the message would be lost with nobody told."""
+    if live.is_active(session_id):
+        raise HTTPException(409, "A generation is already running for this chat")
+    with live.hold(session_id):
+        yield
+
+
 @router.post("")
 async def chat(req: ChatRequest, request: Request,
                slot: str = Depends(chat_slot)) -> ChatResponse:
+    if req.session_id:
+        return await _answer(req, request, None)
+    session = request.app.state.sessions.get_current(slot)
+    with _one_turn(request.app.state.live, session["id"]):
+        return await _answer(req, request, session)
+
+
+async def _answer(req: ChatRequest, request: Request, session: dict | None) -> ChatResponse:
+    """The turn of ``chat``: on ``session``, the client's active chat, or on
+    the channel session the request names."""
     stores: Stores = request.app.state.stores
     tool_registry = request.app.state.tool_registry
     session_store = request.app.state.sessions
@@ -134,22 +156,15 @@ async def chat(req: ChatRequest, request: Request,
 
     # Auto-routing: the web chat owns the Auto flag on its current session; a
     # channel session (an external connector on this endpoint) resolves the
-    # same way against its own history, no flag. The live check moves up so a
-    # busy chat never pays a classification call.
-    session = None
+    # same way against its own history, no flag.
     routed_note = None
     invoked = None
-    if not req.session_id:
-        session = session_store.get_current(slot)
-        if live.is_active(session["id"]):
-            raise HTTPException(409, "A generation is already running for this chat")
+    if session is not None:
         # Before routing: the auto-router's call is a call of this turn too.
         _remember_chat_choices(session, req)
         privacy.from_session(session)
         invoked = skills.invocation(req.message)
         routed_note = await _route_auto(req, request, session, invoked=invoked)
-        if live.is_active(session["id"]):  # the classification took time
-            raise HTTPException(409, "A generation is already running for this chat")
     elif req.agent_id == AUTO:
         named_session = await asyncio.to_thread(
             request.app.state.named_sessions.get, req.session_id, req.agent_id)
@@ -214,19 +229,21 @@ async def chat(req: ChatRequest, request: Request,
 @router.post("/stream")
 async def chat_stream(req: ChatRequest, request: Request,
                       slot: str = Depends(chat_slot)):
+    """Start a turn on the client's active chat and stream it. 409 while one
+    is running there: ``/stream/attach`` is how to follow it."""
+    session = request.app.state.sessions.get_current(slot)
+    with _one_turn(request.app.state.live, session["id"]):
+        run = await _start_turn(req, request, session)
+    return _sse(run.subscribe())
+
+
+async def _start_turn(req: ChatRequest, request: Request, session: dict) -> LiveRun:
+    """Record the message and start the turn that answers it."""
     stores: Stores = request.app.state.stores
     tool_registry = request.app.state.tool_registry
     session_store = request.app.state.sessions
     live = request.app.state.live
-
-    session = session_store.get_current(slot)
     sid = session["id"]
-
-    # If a generation is already running for this chat, just attach to it
-    # (defensive: the UI shows Stop, not Send, while a run is active).
-    # Checked BEFORE auto-routing, so a re-attach never pays an LLM call.
-    if live.is_active(sid):
-        return _sse(live.get(sid).subscribe())
 
     # Before routing: the auto-router's call is a call of this turn too. The
     # run started below inherits the choice (live.start copies the context).
@@ -235,15 +252,10 @@ async def chat_stream(req: ChatRequest, request: Request,
     invoked = skills.invocation(req.message)
     requested = req.agent_id
     routed_note = await _route_auto(req, request, session, invoked=invoked)
-    # Re-checked: the classification above can take seconds, and live.start()
-    # overwrites silently — a second Send in that window must attach, not
-    # start a twin run on the same session.
-    if live.is_active(sid):
-        return _sse(live.get(sid).subscribe())
-    # A temporary chat closed in that window is gone, and there was no run yet
-    # for its end to stop.
+    # A temporary chat closed while the classification ran is gone, and there
+    # was no run yet for its end to stop. Not 409: the page sends that again.
     if session.get("temporary") and not session_store.is_current(sid):
-        raise HTTPException(409, "This temporary chat was closed")
+        raise HTTPException(410, "This temporary chat was closed")
     try:
         executor = await AgentExecutor.create_for_agent(
             req.agent_id, tool_registry, stores,
@@ -281,8 +293,7 @@ async def chat_stream(req: ChatRequest, request: Request,
                         announce_agent=(req.agent_id if req.agent_auto
                                         or req.agent_id != requested else None),
                         transcribed=req.transcribed, invoked=invoked)
-    run = live.start(sid, drive, agent_id=req.agent_id, kind="chat")
-    return _sse(run.subscribe())
+    return live.start(sid, drive, agent_id=req.agent_id, kind="chat")
 
 
 @router.post("/device-result/{call_id}")

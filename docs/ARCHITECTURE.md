@@ -218,7 +218,9 @@ files delivered to the chat (see *Resources* under
   store. When the connection drops, the chat waits for the server (the browser's
   `online` event, retries from 1 to 15 s), reloads in place and re-attaches; a
   message with no response goes back to the queue and is not sent again if the
-  server stored it (`lostConnection` in `ui/pages/chat.js`). A chat left
+  server stored it (`lostConnection` in `ui/pages/chat.js`). A chat runs one turn
+  at a time: a message sent while it is busy, from another window or device, gets
+  a 409 and waits in that page's queue (`chatBusy`). A chat left
   mid-answer (*New chat*, resuming another) goes on in the history:
   `GET /api/sessions` marks it `running`, `SessionStore.persist_finished` marks
   it `unread` at the end, and deleting it stops the run first. The page asks

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import contextmanager
 
 from app.storage.sessions import now_iso
 
@@ -73,13 +74,25 @@ class LiveRunManager:
 
     def __init__(self):
         self.runs: dict[str, LiveRun] = {}
+        self._held: set[str] = set()
 
     def get(self, session_id: str) -> LiveRun | None:
         return self.runs.get(session_id)
 
     def is_active(self, session_id: str) -> bool:
         r = self.runs.get(session_id)
-        return r is not None and not r.done
+        return session_id in self._held or (r is not None and not r.done)
+
+    @contextmanager
+    def hold(self, session_id: str):
+        """Keep the chat busy while its turn is prepared: routing and building
+        the executor await, and a second turn begun meanwhile would overwrite
+        the first. The caller checks ``is_active`` first, with no await between."""
+        self._held.add(session_id)
+        try:
+            yield
+        finally:
+            self._held.discard(session_id)
 
     def active(self) -> list[dict]:
         """The runs in flight, as the activity list reports them."""

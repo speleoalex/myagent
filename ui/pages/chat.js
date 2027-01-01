@@ -211,13 +211,16 @@ function Chat({ args, query }) {
         let response = null;
         try {
             response = await request.catch(App.markLost);
-            if (!response.ok) throw new Error(App.errorText(await response.text()) || `HTTP ${response.status}`);
+            if (!response.ok) {
+                throw Object.assign(new Error(App.errorText(await response.text()) || `HTTP ${response.status}`), { status: response.status });
+            }
             await readAnswerStream(response, answer, hooks(answer));
         } catch (error) {
             answer.waiting = false;
             if (!answerText(answer) && !answer.flow.length) answer.hidden = true;
             // No response at all: the message may never have reached the server.
             if (error.lost) lostConnection(response ? null : controller.draft);
+            else if (error.status === 409 && controller.draft) chatBusy(controller.draft);
             else if (error.name !== 'AbortError' && !controller.attach) hooks(answer).error(error.message);
             answer.rev++;
         }
@@ -341,6 +344,18 @@ function Chat({ args, query }) {
             redraw();
             if (!chat.live) markSeen(id);
         }
+    };
+
+    /** Another window or device has a turn running in this chat. The message
+     *  goes back to the queue and the page loads the chat again, to follow
+     *  that turn and send when it ends. After a moment: a turn still being
+     *  prepared cannot be attached to, and asking at once would spin. */
+    const chatBusy = draft => {
+        chat.messages = chat.messages.filter(message => message.key !== draft.key);
+        queue.unshift(draft);
+        chat.loaded = false;
+        const view = chat.view;
+        setTimeout(() => { if (chat.view === view && !chat.closed && !chat.offline) showCurrent(); }, 1000);
     };
 
     /* ---- connection ----------------------------------------------------
