@@ -38,6 +38,11 @@
 const DEVICE_ID_KEY = 'myagent_device_id';
 const DEVICE_TOOLS_KEY = 'myagent_device_tools';
 const DEVICE_SHARED_KEY = 'myagent_device_shared';
+// Whose the tools are, in the words the model reads. "The user's screen" was
+// not enough: asked for "the local PC" beside a satellite's shell, a model took
+// the satellite for it. lending() says the other one.
+const THIS_DEVICE = 'the device the user is writing from';
+const OTHER_DEVICE = 'another device of the user, not the one they are writing from';
 // The longer side of a picture sent to the model: what attached pictures get.
 const FRAME_SIDE = 1280;
 
@@ -77,7 +82,7 @@ const openCamera = () => navigator.mediaDevices.getUserMedia({ video: { facingMo
 const DEVICE_TOOL_LIST = [
     {
         name: 'look_at_screen', icon: 'bi-display', label: 'chat.deviceScreen', returns: 'image', view: true,
-        description: "A picture of the user's screen as it is right now.",
+        description: `The screen, right now, of ${THIS_DEVICE}.`,
         stream: null,
         available: () => secureMedia('getDisplayMedia'),
         async enable(off) {
@@ -95,7 +100,7 @@ const DEVICE_TOOL_LIST = [
     },
     {
         name: 'get_location', icon: 'bi-geo-alt', label: 'chat.deviceLocation', remembered: true,
-        description: "The user's position right now: latitude,longitude and accuracy in metres.",
+        description: `The position, right now, of ${THIS_DEVICE}: latitude,longitude and accuracy in metres.`,
         available: () => window.isSecureContext && 'geolocation' in navigator,
         enable: currentPosition,
         disable() {},
@@ -106,7 +111,7 @@ const DEVICE_TOOL_LIST = [
     },
     {
         name: 'take_photo', icon: 'bi-camera', label: 'chat.deviceCamera', returns: 'image', remembered: true,
-        description: "A photo taken right now with the camera of the user's device.",
+        description: `A photo taken right now with the camera of ${THIS_DEVICE}.`,
         available: () => secureMedia('getUserMedia'),
         async enable() {
             stopStream(await openCamera());
@@ -218,8 +223,8 @@ const DeviceTools = {
      *  not the user's when they write from the street: the model is told. */
     lending() {
         const own = this.shared && this.declaration();
-        return own ? { ...own, tools: own.tools.map(tool => DEVICE_TOOL_LIST.some(each => each.name === tool.name)
-            ? { ...tool, description: tool.description + ' This is another device of theirs, not the one they write from.' } : tool) } : null;
+        return own ? { ...own, tools: own.tools.map(tool => (
+            { ...tool, description: tool.description.replace(THIS_DEVICE, OTHER_DEVICE) })) } : null;
     },
     /** A call from the turn of another device. */
     answerLent(call) {
