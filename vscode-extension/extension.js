@@ -17,21 +17,25 @@ const VIEW_TYPE = 'myagent.chat';
 const SLOTS = 'slots';
 const OPEN = 'openSlots';
 
-/** The address in the settings, or null when it is not a web address. */
-function serverAddress() {
+/** An address in the settings, or null when it is not a web address.
+ *  @param {'server' | 'publicUrl'} setting */
+function savedAddress(setting) {
     try {
-        const url = new URL(vscode.workspace.getConfiguration('myagent').get('server').trim());
+        const url = new URL(vscode.workspace.getConfiguration('myagent').get(setting).trim());
         return url.protocol === 'http:' || url.protocol === 'https:' ? url : null;
     } catch {
         return null;
     }
 }
 
+const hostOf = address => address.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+const isLoopback = address => /^(localhost|::1|127\..*)$/.test(hostOf(address));
+
 /** Whether that address is this machine, the one the project's files are on. On
  *  another one the same path could be another project. */
 function isThisMachine(address) {
-    const host = address.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-    return host === 'localhost' || host === '::1' || host.startsWith('127.') || host === os.hostname().toLowerCase()
+    const host = hostOf(address);
+    return isLoopback(address) || host === os.hostname().toLowerCase()
         || Object.values(os.networkInterfaces()).flat().some(each => each.address === host);
 }
 
@@ -83,16 +87,51 @@ class Chats {
     async create(column) {
         const folder = await projectFolder();
         if (folder === null) return null;
-        const open = this.state.get(OPEN, []);
+        const slot = this.freeSlot();
+        const panel = vscode.window.createWebviewPanel(VIEW_TYPE, 'MyAgent', column, { retainContextWhenHidden: true });
+        await this.show(panel, { slot, fresh: true, folder });
+        return panel;
+    }
+
+    /** @param {string[]} [visited] those another device turned out to be on */
+    freeSlot(visited = []) {
+        const taken = [...this.state.get(OPEN, []), ...visited];
         const slots = this.state.get(SLOTS, []);
-        let slot = slots.find(each => !open.includes(each));
+        let slot = slots.find(each => !taken.includes(each));
         if (!slot) {
             slot = 'vscode-' + crypto.randomBytes(8).toString('hex');
             this.state.update(SLOTS, [...slots, slot]);
         }
-        const panel = vscode.window.createWebviewPanel(VIEW_TYPE, 'MyAgent', column, { retainContextWhenHidden: true });
-        await this.show(panel, { slot, fresh: true, folder });
-        return panel;
+        return slot;
+    }
+
+    /** The chat this tab was to take over is open on another device. */
+    changeSlot(panel, chat) {
+        const left = chat.slot;
+        chat.visited = [...chat.visited || [], left];
+        chat.slot = this.freeSlot(chat.visited);
+        chat.fresh = true;
+        this.state.update(OPEN, [...this.state.get(OPEN, []).filter(each => each !== left), chat.slot]);
+        panel.webview.postMessage({ type: 'slot', slot: chat.slot });
+    }
+
+    /** Copy the address that opens the chat used last on another device, as a
+     *  guest: both follow it, and the turn goes on with VS Code closed. */
+    async copyLink() {
+        const chat = this.panels.get(this.last);
+        if (!chat) return vscode.window.showInformationMessage(vscode.l10n.t('Open a MyAgent chat first.'));
+        // 127.0.0.1 on a phone is the phone.
+        const server = savedAddress('server');
+        const base = savedAddress('publicUrl') || (server && !isLoopback(server) ? server : null);
+        if (!base) {
+            const settings = vscode.l10n.t('Open the settings');
+            const chosen = await vscode.window.showWarningMessage(
+                vscode.l10n.t('Write in the settings the address another device opens MyAgent at: 127.0.0.1 is only this computer.'), settings);
+            if (chosen) vscode.commands.executeCommand('workbench.action.openSettings', 'myagent.publicUrl');
+            return;
+        }
+        await vscode.env.clipboard.writeText(`${base.href.replace(/\/*$/, '/')}#/chat?slot=${encodeURIComponent(chat.slot)}&guest=1`);
+        vscode.window.showInformationMessage(vscode.l10n.t('Link copied: open it on the other device to follow this chat there.'));
     }
 
     /** Write in the message box of the chat used last, or of a new one. */
@@ -111,8 +150,8 @@ class Chats {
     status(panel, chat, { title, busy }) {
         // Every tab is about this project: its name would hide what differs
         // (title_from, in server/app/storage/sessions.py, writes it so).
-        const project = `/project ${path.basename(chat.folder)} `;
-        panel.title = (title.startsWith(project) ? title.slice(project.length) : title) || 'MyAgent';
+        const project = `/project ${path.basename(chat.folder)}`;
+        panel.title = (title.startsWith(project) ? title.slice(project.length).trim() : title) || 'MyAgent';
         if (chat.busy && !busy && !panel.active) chat.unread = true;
         chat.busy = busy;
         this.drawIcon(panel, chat);
@@ -143,6 +182,7 @@ class Chats {
         });
         panel.webview.onDidReceiveMessage(async message => {
             if (message.type === 'myagent-status') this.status(panel, chat, message);
+            if (message.type === 'myagent-visited') this.changeSlot(panel, chat);
             if (message.type === 'myagent-save') {
                 // A file that cannot be saved: VS Code says so, the message goes.
                 await saveProject().catch(() => null);
@@ -156,7 +196,7 @@ class Chats {
 
     async render(panel) {
         const chat = this.panels.get(panel);
-        const address = serverAddress();
+        const address = savedAddress('server');
         // On a remote (SSH) this runs THERE, and 127.0.0.1 is that machine:
         // VS Code forwards the port and says where it is on this one.
         const reached = address && new URL((await vscode.env.asExternalUri(vscode.Uri.parse(address.href))).toString(true));
@@ -168,12 +208,12 @@ class Chats {
                 chat: { slot: chat.slot, fresh: chat.fresh, folder: chat.folder },
                 reachable: !!address && isThisMachine(address),
                 origin: reached?.origin,
+                title: vscode.l10n.t('MyAgent chat'),
                 page: reached && reached.href.replace(/\/*$/, '/'),
                 failed: address
                     ? vscode.l10n.t('MyAgent does not answer at {0}. It may be off, or too old to be shown in VS Code: update it.', address.href)
                     : vscode.l10n.t('The MyAgent address in the settings is not a web address (http:// or https://).'),
             }).replace(/</g, '\\u003c'),
-            title: vscode.l10n.t('MyAgent chat'),
             retry: vscode.l10n.t('Try again'),
             settings: vscode.l10n.t('Open the settings'),
         };
@@ -196,6 +236,7 @@ function activate(context) {
     context.subscriptions.push(
         button,
         vscode.commands.registerCommand('myagent.newChat', () => chats.create(vscode.ViewColumn.Active)),
+        vscode.commands.registerCommand('myagent.copyLink', () => chats.copyLink()),
         // From the file list it comes with the file, from the editor the
         // selection counts.
         vscode.commands.registerCommand('myagent.addToChat', uri => {

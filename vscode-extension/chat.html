@@ -20,12 +20,11 @@
     <button id="retry">{{retry}}</button>
     <button id="settings">{{settings}}</button>
 </div>
-<iframe id="chat" title="{{title}}" allow="clipboard-read; clipboard-write"></iframe>
 <script nonce="{{nonce}}">
 'use strict';
 const config = {{config}};
 const vscode = acquireVsCodeApi();
-const frame = document.getElementById('chat');
+let frame;
 const failed = document.getElementById('failed');
 // A page blocked or not found "loads" like any other: only the chat itself can
 // say it is there, and it does while its scripts run.
@@ -50,7 +49,7 @@ vscode.setState(chat);
 function showFailure(on) {
     clearTimeout(timer);
     failed.hidden = !on;
-    frame.hidden = on;
+    if (frame) frame.hidden = on;
 }
 
 function open() {
@@ -59,23 +58,39 @@ function open() {
     showFailure(false);
     ready = false;
     timer = setTimeout(showFailure, AT_MOST, true);
+    // A new frame each time: in the old one an address that differs only after
+    // the # loads nothing, and a page that failed would stay.
+    frame?.remove();
+    frame = document.createElement('iframe');
+    frame.title = config.title;
+    frame.allow = 'clipboard-read; clipboard-write';
+    frame.addEventListener('load', loaded);
     frame.src = config.page + '#/chat?slot=' + encodeURIComponent(chat.slot) + (chat.fresh ? '&fresh=1' : '');
+    document.body.append(frame);
 }
 
-frame.addEventListener('load', () => {
+function loaded() {
     if (!timer) return;
     clearTimeout(timer);
     timer = setTimeout(showFailure, AFTER_LOAD, true);
-});
+}
 window.addEventListener('message', event => {
-    if (event.source !== frame.contentWindow) {
+    if (!frame || event.source !== frame.contentWindow) {
         // The extension; nobody else can write to this page.
         if (event.data?.type === 'insert') insert(event.data.text);
         if (event.data?.type === 'saved') tell({ type: 'myagent-saved' });
+        if (event.data?.type === 'slot') {
+            vscode.setState(chat = { ...chat, slot: event.data.slot, fresh: true });
+            open();
+        }
         return;
     }
     if (event.origin !== config.origin) return;
-    if (event.data?.type === 'myagent-status' || event.data?.type === 'myagent-save') return vscode.postMessage(event.data);
+    if (event.data?.type === 'myagent-visited') {
+        ready = false;
+        waiting.push(...event.data.inserts);
+    }
+    if (['myagent-status', 'myagent-save', 'myagent-visited'].includes(event.data?.type)) return vscode.postMessage(event.data);
     // A shortcut pressed in the chat (ui/lib/vscode.js): VS Code listens here.
     if (event.data?.type === 'myagent-key') {
         document.body.dispatchEvent(new KeyboardEvent('keydown', { ...event.data.key, bubbles: true, cancelable: true }));
@@ -91,11 +106,7 @@ window.addEventListener('message', event => {
     vscode.setState(chat);
     vscode.postMessage({ type: 'started' });
 });
-// The same address again would not load: the frame is emptied first.
-document.getElementById('retry').addEventListener('click', () => {
-    frame.removeAttribute('src');
-    setTimeout(open);
-});
+document.getElementById('retry').addEventListener('click', open);
 document.getElementById('settings').addEventListener('click', () => vscode.postMessage({ type: 'settings' }));
 open();
 </script>

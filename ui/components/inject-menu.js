@@ -16,7 +16,7 @@
 /** The rows of GET /chat/inject, and a tool of this device as the page
  *  gives it.
  *  @typedef {{ id: string, description: string, argument_hint?: string, argument_path?: PathKind | '',
- *              agent?: string, runs_on?: string, lend: string[], missing: string[] }} InjectSkill
+ *              runs_on?: string, lend: string[], missing: string[] }} InjectSkill
  *  @typedef {{ id: string, name: string, description: string, group: string, tokens: number,
  *              state: 'on' | 'gate' | 'lend' | 'locked' | null }} InjectTool
  *  @typedef {{ name: string, icon: string, label: string, on: boolean }} DeviceToggle */

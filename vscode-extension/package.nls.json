@@ -2,5 +2,7 @@
   "description": "Chat with your MyAgent agents in editor tabs, several at a time.",
   "newChat": "New chat",
   "server": "The address you open MyAgent at. In a window connected to another computer (Remote-SSH), `127.0.0.1` is that computer.",
-  "addToChat": "Add to the chat"
+  "addToChat": "Add to the chat",
+  "copyLink": "Copy the link for another device",
+  "publicUrl": "The address your phone or another computer opens MyAgent at, for *Copy the link for another device*. Empty: the address above, unless it is `127.0.0.1`."
 }

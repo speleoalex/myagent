@@ -2,7 +2,7 @@
   "name": "myagent",
   "displayName": "MyAgent",
   "description": "%description%",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "speleoalex",
   "license": "MIT",
   "repository": {
@@ -39,6 +39,12 @@
         "command": "myagent.addToChat",
         "title": "%addToChat%",
         "category": "MyAgent"
+      },
+      {
+        "command": "myagent.copyLink",
+        "title": "%copyLink%",
+        "category": "MyAgent",
+        "icon": "$(device-mobile)"
       }
     ],
     "menus": {
@@ -46,6 +52,11 @@
         {
           "command": "myagent.newChat",
           "group": "navigation"
+        },
+        {
+          "command": "myagent.copyLink",
+          "group": "navigation",
+          "when": "activeWebviewPanelId == myagent.chat"
         }
       ],
       "editor/context": [
@@ -77,6 +88,12 @@
           "default": "http://127.0.0.1:8888",
           "scope": "machine",
           "markdownDescription": "%server%"
+        },
+        "myagent.publicUrl": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "%publicUrl%"
         }
       }
     },

@@ -33,6 +33,11 @@ const VSCode = {
     status(status) {
         this._tell({ type: 'myagent-status', ...status });
     },
+    /** This slot's chat is open on another device: the tab opens on another,
+     *  and what was for the box goes there. */
+    leaveSlot() {
+        this._tell({ type: 'myagent-visited', inserts: this.inserts.splice(0) });
+    },
     /** The project's files saved: the agents read the disk, not the editor. An
      *  editor that does not answer does not hold the message back.
      *  @returns {Promise<void>} */

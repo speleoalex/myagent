@@ -14,7 +14,7 @@ From a MyAgent checkout, with Node.js 22 or later:
 ```bash
 cd vscode-extension
 npx @vscode/vsce package
-code --install-extension myagent-0.2.0.vsix
+code --install-extension myagent-0.3.0.vsix
 ```
 
 If MyAgent is not at `http://127.0.0.1:8888`, write its address in the setting
@@ -26,11 +26,19 @@ Click **MyAgent** in the status bar, the chat icon at the top right of an
 editor, or run *MyAgent: New chat* from the command palette.
 
 - A closed tab's chat is in MyAgent's history. An answer still coming goes on.
-- The chat can be followed and written from your phone: open MyAgent there and
-  pick it in the history.
-- A new chat starts on the **folder open in VS Code**: the label `/project` is
-  above the box, and the agent follows the project's own rules (`AGENTS.md`,
-  `CLAUDE.md`). Its **×** makes it an ordinary chat.
+- **From your phone** or another computer: open MyAgent there and pick the chat in
+  the history, or use *MyAgent: Copy the link for another device* (the phone icon
+  at the top right of the chat), after writing in `myagent.publicUrl` the address
+  that device opens MyAgent at. Both sides follow the chat, and the link works
+  with VS Code closed too. The server must be reachable from there, with an API
+  key ([INSTALL.md](https://github.com/speleoalex/myagent/blob/main/docs/INSTALL.md)).
+- A new chat **opens the folder open in VS Code** by itself: it sends `/project`
+  with that folder, and the agent reads the project's own rules (`AGENTS.md`,
+  `CLAUDE.md`), says what it is and waits for what to do. It changes nothing
+  until you ask. This is one answer of the model for each new chat; what you
+  write meanwhile goes after it.
+- The agent is **Coder**, or Master where Coder was deleted; you can choose
+  another for the next messages.
 - The agents work with the tools of the **server**, so the folder must be on the
   machine MyAgent runs on. When `myagent.server` is another machine, the chat
   says so and starts without the project.

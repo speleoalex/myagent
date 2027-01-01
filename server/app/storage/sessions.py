@@ -137,6 +137,12 @@ def record_user_turn(session: dict, message: str, attachments: list[dict],
     session["agent_id"] = agent_id
     if not session.get("title"):
         session["title"] = title_from(message, attachments)
+    elif message and len(asked := [m for m in session["messages"] if m["role"] == "user"]) == 2 \
+            and _SKILL_PATH_RE.fullmatch(asked[0]["text"].strip()) \
+            and session["title"] == title_from(asked[0]["text"]):
+        # Opened on a project with nothing asked: the title is the same for
+        # every chat about it until the user says what this one is for.
+        session["title"] = title_from(f"{asked[0]['text'].strip()} {message}")
 
 
 def tool_message_from_step(step: dict) -> dict:

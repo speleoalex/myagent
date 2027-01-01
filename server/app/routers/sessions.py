@@ -22,6 +22,9 @@ class NewChatReq(BaseModel):
     # A temporary chat: when it ends it leaves nothing (no history, no memory,
     # no trace, no files made for it). Only a new, empty chat can be one.
     temporary: bool = False
+    # Refused (409) while another device has this slot's chat open: a client
+    # that takes a slot left by a closed tab must not pull it from under it.
+    if_unvisited: bool = False
 
 
 async def _ended(run) -> None:
@@ -202,6 +205,8 @@ async def new_chat(req: NewChatReq, request: Request,
     """Archive the current chat and start a fresh one. A temporary chat is
     deleted instead of archived: this is also its "Close and delete"."""
     store = request.app.state.sessions
+    if req.if_unvisited and request.app.state.presence.visited(slot, page):
+        raise HTTPException(409, "This chat is open on another device")
     session = await _replace_current(
         request,
         lambda: store.new_chat(req.agent_id, temporary=req.temporary, slot=slot),

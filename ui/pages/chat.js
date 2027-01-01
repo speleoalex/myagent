@@ -121,8 +121,9 @@ function Chat({ args, query, own, guest }) {
             // for the next message, GET /chat/inject, which panel is open,
             // and the `/` list's highlighted row and the text it was closed at.
             tools: [], skill: null, skillPath: '', inject: null, menu: null, slashActive: 0, slashClosed: null,
-            // The chat that was offered the project open in VS Code.
-            projectFor: null,
+            // In VS Code: the chat begun by this page, the one that was given
+            // the editor's project, and the agent `inject` is about.
+            begun: null, projectFor: null, injectFor: null,
         };
         // One function for the page's life: the messages are memoized, and a
         // new one each render would redraw every message on every token.
@@ -522,6 +523,7 @@ function Chat({ args, query, own, guest }) {
         chat.attachments = [];
         chat.skill = null;
         queue.length = 0;
+        chat.begun = session?.id;
         loadSessions();
         return session;
     };
@@ -540,7 +542,16 @@ function Chat({ args, query, own, guest }) {
             const named = /[?&]slot=/.test(location.hash);
             const temporary = /[?&]temporary=1\b/.test(location.hash);
             history.replaceState(null, '', '#/chat' + (named ? '?slot=' + encodeURIComponent(slot) : ''));
-            if (session.messages?.length || temporary) {
+            // A tab of VS Code takes a slot an earlier one left: with that chat
+            // open on the phone, it is given another.
+            if (named && VSCode.origin) {
+                const left = await api('POST', '/sessions/new', { agent_id: session.agent_auto ? 'auto' : session.agent_id || '', if_unvisited: true })
+                    .catch(error => (error.status === 409 ? 'visited' : null));
+                if (chat.view !== view) return;
+                if (left === 'visited') return VSCode.leaveSlot();
+                session = left || session;
+                chat.begun = left?.id;
+            } else if (session.messages?.length || temporary) {
                 setCurrentMeta(session);
                 const leave = named || await mayLeave();
                 if (chat.view !== view) return;
@@ -596,7 +607,8 @@ function Chat({ args, query, own, guest }) {
         if (chat.view !== view) return;
         // The answer may have ended while the page was away: then what was
         // queued goes now, otherwise when the attached answer ends.
-        if (live?.active) attach();
+        // Not the turn this page has begun itself in the meantime.
+        if (live?.active && !chat.sending) attach();
         else sendQueued();
         watchJobs();
     };
@@ -728,6 +740,7 @@ function Chat({ args, query, own, guest }) {
         api('GET', '/chat/inject?agent_id=' + encodeURIComponent(agentId)).catch(() => null).then(data => {
             if (chat.agentId !== agentId) return;
             chat.inject = data;
+            chat.injectFor = agentId;
             redraw();
         });
     }, [chat.agents, chat.agentId]);
@@ -1011,19 +1024,36 @@ function Chat({ args, query, own, guest }) {
         const before = chat.text.slice(0, at);
         showPath(before + (/\S$/.test(before) ? ' ' : '') + path + ' ' + chat.text.slice(at).trimStart());
     };
-    /** In VS Code: an empty chat starts on the project open there, once (the
-     *  user may take it off), and what they send from the editor goes in the
-     *  box. Auto would route each message: the skill's agent keeps the chat. */
+    /** In VS Code: a chat begun here opens the editor's project by itself, with
+     *  the agent that writes code, or the main one where that is gone. What the
+     *  user sends from the editor, or has typed already, waits in the box. */
     const takeFromEditor = () => {
         if (!chat.loaded || viewing()) return;
-        if (VSCode.folder && chat.inject && !chat.messages.length && chat.projectFor !== chat.current?.id) {
-            chat.projectFor = chat.current?.id;
-            const skill = chat.inject.skills.find(each => each.id === 'project');
-            if (skill && !skill.missing.length && !chat.skill) {
-                pickSkill(chat.agentId === 'auto' ? { ...skill, runs_on: skill.agent } : skill, VSCode.folder);
+        if (VSCode.folder && !chat.messages.length && chat.projectFor !== chat.current?.id) {
+            const agent = ['coder', 'master'].find(id => chat.agents.some(each => each.id === id));
+            if (agent && chat.agentId !== agent) {
+                chat.agentId = agent;
+                chat.reasoning = null;
+                return redraw();
             }
+            // What the skill needs is known per agent.
+            if (chat.injectFor !== chat.agentId) return;
+            chat.projectFor = chat.current?.id;
+            const skill = chat.inject?.skills.find(each => each.id === 'project');
+            if (skill && !skill.missing.length) openProject(skill);
         }
         for (const text of VSCode.inserts.splice(0)) insertAt(chat.text.length, text);
+    };
+    const openProject = skill => {
+        // Emptied by another device, or brought back with the tab: whoever is
+        // there writes the first message.
+        if (chat.begun !== chat.current?.id) return pickSkill(skill, VSCode.folder);
+        const typed = chat.text;
+        chat.text = '';
+        pickSkill(skill, VSCode.folder);
+        submit();
+        chat.text = typed;
+        redraw();
     };
     useEffect(takeFromEditor);
     useEffect(() => {

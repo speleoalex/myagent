@@ -4,5 +4,8 @@
   "MyAgent chat": "Chat de MyAgent",
   "Try again": "Reintentar",
   "Open the settings": "Abrir la configuración",
-  "New MyAgent chat": "Nuevo chat de MyAgent"
+  "New MyAgent chat": "Nuevo chat de MyAgent",
+  "Open a MyAgent chat first.": "Abre primero un chat de MyAgent.",
+  "Write in the settings the address another device opens MyAgent at: 127.0.0.1 is only this computer.": "Escribe en la configuración la dirección en la que otro dispositivo abre MyAgent: 127.0.0.1 es solo este ordenador.",
+  "Link copied: open it on the other device to follow this chat there.": "Enlace copiado: ábrelo en el otro dispositivo para seguir allí este chat."
 }

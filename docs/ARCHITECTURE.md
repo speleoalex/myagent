@@ -697,7 +697,9 @@ user-facing side and the wire contract are in
   tab, and lends no tools. `ui/lib/vscode.js` is the page's side: it takes the
   project's folder and the selection, asks for the files to be saved before a
   message, says the chat's title and whether it is being answered, and hands over
-  the shortcuts, which a frame would keep from the editor.
+  the shortcuts, which a frame would keep from the editor. A new tab takes the
+  slot a closed one left, unless another device is on it (`if_unvisited` of
+  `POST /api/sessions/new`, 409): then the extension gives it another.
 - `call_agent` hands the device to the called agent, whose own flag decides.
 - A picture comes back through the resource channel, so the user sees it, and
   reaches the model in a turn-control user message that is flattened to

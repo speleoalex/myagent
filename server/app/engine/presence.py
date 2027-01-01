@@ -54,6 +54,10 @@ class Presence:
         """The slots with a page open on them."""
         return {page.slot for page in self._pages}
 
+    def visited(self, slot: str, by: str) -> bool:
+        """Whether a page other than ``by`` is open on that slot."""
+        return any(page.slot == slot and page.id != by for page in self._pages)
+
     def join(self, page: Page) -> None:
         new = page.slot not in self.slots()
         self._pages.add(page)
