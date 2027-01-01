@@ -12,6 +12,8 @@
     --font-reading: var(--font-ui);
     --font-mono: var(--vscode-editor-font-family, monospace);
     --radius-surface: 0.375rem;
+    /* What is asked, what is answered and the box, in one column. */
+    --column: 70rem;
     --bs-border-radius: 0.25rem;
     --bs-border-radius-sm: 0.25rem;
     --bs-border-radius-lg: 0.375rem;
@@ -30,6 +32,8 @@
     --accent-link: var(--vscode-textLink-foreground, var(--accent));
     --field: var(--vscode-input-background, var(--surface));
     --field-border: var(--vscode-input-border, var(--bs-border-color));
+    /* The high contrast themes have no such color: there the border tells. */
+    --asked: var(--vscode-list-inactiveSelectionBackground, var(--surface));
 }
 
 /* The tab's buttons do what the navbar does. */
@@ -58,8 +62,17 @@
     height: 100%;
     padding: 0 0.75rem 0.6rem;
 }
-:root[data-vscode] .chat-messages {
-    padding: 0.75rem 0.25rem;
+:root[data-vscode] .chat-wrap > * {
+    width: 100%;
+    max-width: var(--column);
+    margin-inline: auto;
+}
+/* As wide as the tab, so that its scrollbar is at the edge: the padding makes
+   the column. */
+:root[data-vscode] .chat-wrap > .chat-messages {
+    max-width: none;
+    padding: 0.75rem max(0.25rem, (100% - var(--column)) / 2);
+    scrollbar-gutter: stable both-edges;
 }
 :root[data-vscode] .history-side {
     --bs-body-bg: var(--vscode-sideBar-background, var(--surface));
@@ -79,13 +92,17 @@
 
 :root[data-vscode] .msg-user,
 :root[data-vscode] .chat-asked > .msg-user {
-    border: 1px solid var(--field-border);
+    border: 1px solid var(--vscode-contrastBorder, transparent);
     border-radius: var(--radius-surface);
-    background: var(--field);
+    /* On the page's color: in some themes it is see-through, and the question
+       kept in sight has text running under it. */
+    background: linear-gradient(var(--asked), var(--asked)), var(--surface);
+}
+:root[data-vscode] .chat-asked > .msg-user {
+    right: 1rem;    /* the scrollbar's room, which the messages keep too */
 }
 :root[data-vscode] .msg-assistant .msg-content {
-    /* A line that reads, on a tab as wide as the screen. */
-    max-width: 110ch;
+    max-width: none;
     font-size: 1rem;
     line-height: 1.5;
 }
@@ -149,6 +166,13 @@
     background-color: transparent;
     font-size: 0.9rem;
     text-overflow: ellipsis;
+}
+/* A model picked by hand: its name says so, not a frame. !important: as
+   Bootstrap's .border-primary. */
+:root[data-vscode] .chat-composer > .form-select.border-primary {
+    border-color: transparent !important;
+    color: var(--bs-link-color);
+    font-weight: 600;
 }
 :root[data-vscode] .chat-composer > .form-select:hover {
     background-color: var(--bs-secondary-bg);

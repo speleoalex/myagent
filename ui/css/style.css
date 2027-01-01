@@ -1951,9 +1951,6 @@ details.page-section[open] > summary::before {
     word-break: break-word;
 }
 
-.msg-assistant p:last-child {
-    margin-bottom: 0;
-}
 
 .msg-assistant h1, .msg-assistant h2, .msg-assistant h3,
 .msg-assistant h4, .msg-assistant h5, .msg-assistant h6 {
@@ -1969,8 +1966,18 @@ details.page-section[open] > summary::before {
 .msg-assistant h4, .msg-assistant h5, .msg-assistant h6 { font-size: 1.125rem; }
 
 .msg-assistant ul, .msg-assistant ol {
-    margin: 0.3rem 0;
+    margin: 0 0 1rem;
     padding-left: 1.5rem;
+}
+:is(.msg-content, .sub-agent-reply) li + li {
+    margin-top: 0.35rem;
+}
+/* What introduces a list stays with it: often it is its title, in bold. */
+.msg-assistant p:has(+ :is(ul, ol)) {
+    margin-bottom: 0.35rem;
+}
+.msg-assistant :is(p, ul, ol):last-child {
+    margin-bottom: 0;
 }
 
 .msg-assistant pre {
