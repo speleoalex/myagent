@@ -8,8 +8,8 @@ the whole filesystem through the agents' shell and file tools, and the point
 is exploring the machine the server runs on. What is NOT given is writing:
 the page is read-only, and the only methods here are GET.
 
-One listing endpoint for the whole UI: the Files page and the folder picker
-of Settings (``App.pickFolder``) both read ``/browse``. The picker's old
+One listing endpoint for the whole UI: the Files page and the path picker
+(``ui/components/path-picker.js``) both read ``/browse``. The picker's old
 ``GET /api/system/browse`` is gone rather than kept as a second way.
 """
 

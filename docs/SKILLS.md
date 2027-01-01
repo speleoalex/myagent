@@ -35,9 +35,9 @@ Folders are read at every turn, so changes need no restart.
 - The editor changes `SKILL.md` only; other files, such as a template, are
   listed and written with the file tools or an editor.
 - Above the text, *Who starts it* (the agent and you, only the agent, only
-  you) and *What to write after /id* set `user-invocable`,
-  `disable-model-invocation` and `argument-hint` in the front matter; the text
-  stays what is saved.
+  you), *What to write after /id* and *Path after /id* set `user-invocable`,
+  `disable-model-invocation`, `argument-hint` and `myagent/argument-path` in
+  the front matter; the text stays what is saved.
 - The badges *only the user starts it* and *only agents load it* mark skills
   not started both ways.
 - A skill marked *not valid* has no `SKILL.md`, or no `description`: agents do
@@ -71,8 +71,10 @@ tools: file_write, make_dir, show_file
 | `disable-model-invocation` | no | `true`: only you start it. The agent does not see it in `activate_tools` and it cannot be pinned. Default `false` |
 | `agent` | no | the agent the skill runs on when you start it, see [Starting a skill yourself](#starting-a-skill-yourself). An id that names no agent on this install is ignored |
 | `argument-hint` | no | what to write after the id, shown next to it in the chat's **+** menu, e.g. `[subnet]` |
+| `myagent/argument-path` | no | `folder`, `file` or `any`, under `metadata:`: the first argument is a path on the server, see [A skill that needs a path](#a-skill-that-needs-a-path) |
 
-The last four keys are Claude Code's, with its defaults; quotes are stripped.
+The four before the last are Claude Code's, with its defaults; quotes are
+stripped.
 
 To switch off a shipped skill on one install, give it a folder in
 `~/myagent/skills/` with only this:
@@ -158,6 +160,36 @@ In the web chat:
 - A sent message opening with a skill shows the same label; editing keeps it,
   and the box holds only the arguments. Removing the label sends the text
   alone.
+
+### A skill that needs a path
+
+A skill that works on a file or a folder of the server can say so:
+
+```markdown
+---
+description: Summarize the documents in a folder.
+argument-hint: [folder] [what to look for]
+metadata:
+  myagent/argument-path: folder
+---
+```
+
+Picking it in the web chat, or in a task's prompt, opens the server's files;
+the path chosen goes first after the id, in quotes when it holds spaces, and
+stays text you can edit. `file` takes only a file, `any` either. Cancel and
+write the path by hand, or open the files again from the skill's label. In the
+skill's text, `$0` is the path. From a messaging channel it is written by hand.
+
+Other programs have no such key: it sits under `metadata`, where the
+[Agent Skills](https://agentskills.io/specification) format puts them, and
+there the path is typed.
+
+**+ → File or folder on the server** writes a path in any message. Nothing is
+copied, unlike an attachment: the agent works on the original. One with the
+[sandbox](SECURITY.md) on reads files outside the workspace and its own folder,
+and cannot change them.
+
+### From a messaging channel, and limits
 
 A Telegram bot's `/` menu lists, after its own commands, the skills its agent
 can run from a channel: not another agent's, nor one needing a tool the agent

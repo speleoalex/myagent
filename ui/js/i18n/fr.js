@@ -185,6 +185,12 @@ I18n.translations.fr = {
     'skills.whoHint': 'Écrit user-invocable et disable-model-invocation dans le texte ci-dessous.',
     'skills.argumentHint': 'Quoi écrire après /{id}',
     'skills.argumentHintHelp': 'Affiché à côté du nom dans le menu + du chat. Écrit argument-hint dans le texte ci-dessous.',
+    'skills.argumentPath': 'Chemin après /{id}',
+    'skills.argumentPathHelp': 'Choisir le skill ouvre les fichiers du serveur, et le chemin se place en premier après le nom. Écrit myagent/argument-path dans le texte ci-dessous.',
+    'skills.argumentPath_none': 'Aucun',
+    'skills.argumentPath_folder': 'Un dossier',
+    'skills.argumentPath_file': 'Un fichier',
+    'skills.argumentPath_any': 'Un fichier ou un dossier',
     'agents.lazyTools': 'Activer automatiquement seulement si nécessaire',
     'agents.lazyToolsHelp': 'L\'agent garde tous les outils sélectionnés ci-dessous. Simplement, il ne reçoit leurs instructions que lorsqu\'il les demande : le tour s\'ouvre sur la liste des catégories qu\'il peut activer, et les outils arrivent à la première demande. Cela libère beaucoup de contexte sur les petits modèles, au prix d\'un cycle de plus quand un outil est nécessaire.',
     'agents.sandbox': 'Exécuter ses outils dans une sandbox',
@@ -1226,6 +1232,7 @@ I18n.translations.fr = {
     'chat.backToCurrent': 'Retour au chat actuel',
     'chat.resume': 'Reprendre ce chat',
     'chat.attachTitle': 'Joindre des fichiers',
+    'chat.injectPath': 'Fichier ou dossier du serveur',
     'chat.injectTitle': 'Ajouter des fichiers, une skill, des outils',
     'chat.injectSearch': 'Rechercher des skills et des outils',
     'chat.injectSkills': 'Skills · pour ce message',
@@ -1624,14 +1631,12 @@ I18n.translations.fr = {
     'files.share.sambaConnect': 'Puis ouvrez {win} sous Windows, ou {smb} sous macOS et Linux.',
     'files.share.sambaMac': 'Sur un serveur macOS utilisez Réglages Système → Partage → Partage de fichiers au lieu des commandes apt.',
 
-    'folderPicker.title': 'Choisir un dossier',
-    'folderPicker.up': 'Remonter',
-    'folderPicker.home': 'Dossier personnel',
-    'folderPicker.choose': 'Utiliser ce dossier',
-    'folderPicker.cancel': 'Annuler',
-    'folderPicker.loading': 'Chargement…',
-    'folderPicker.empty': 'Aucun sous-dossier.',
-    'folderPicker.unreadable': 'Le serveur ne peut pas lire ce dossier.'
+    'pathPicker.title_folder': 'Choisir un dossier',
+    'pathPicker.title_file': 'Choisir un fichier',
+    'pathPicker.title_any': 'Choisir un fichier ou un dossier',
+    'pathPicker.sandboxed': '{agent} travaille dans le bac à sable : hors de l’espace de travail et de son dossier, il peut lire les fichiers, pas les modifier.',
+    'pathPicker.choose': 'Utiliser ce dossier',
+    'pathPicker.noFolders': 'Aucun sous-dossier.',
 };
 
 /**

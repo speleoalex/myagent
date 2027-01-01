@@ -118,6 +118,12 @@ def is_skill_id(name: str) -> bool:
     return bool(_ID_RE.match(name))
 
 
+# Ours, so it goes under `metadata:`, where the Agent Skills format puts what
+# one client adds. The front matter reader ignores the indentation.
+ARGUMENT_PATH_KEY = "myagent/argument-path"
+ARGUMENT_PATHS = ("folder", "file", "any")
+
+
 @dataclass(frozen=True)
 class Skill:
     id: str
@@ -129,6 +135,9 @@ class Skill:
     agent: str = ""
     # Shown after the id in the chat's "+" menu, e.g. "[subnet]".
     argument_hint: str = ""
+    # The first argument is a path on this server, one of ARGUMENT_PATHS: the
+    # web UI opens its picker when the skill is chosen. "" = it is not.
+    argument_path: str = ""
 
     @property
     def file(self) -> Path:
@@ -217,11 +226,13 @@ def _load_layer(root: Path, into: dict[str, Skill | None]) -> None:
             _skip(folder, "front matter has no description")
             continue
         tools = tuple(t for t in re.split(r"[,\s]+", meta.get("tools", "")) if t)
+        path_kind = meta.get(ARGUMENT_PATH_KEY, "").lower()
         into[folder.name] = Skill(
             folder.name, description, tools, folder,
             user_invocable=_flag(meta, "user-invocable", True),
             model_invocable=not _flag(meta, "disable-model-invocation", False),
-            agent=meta.get("agent", ""), argument_hint=meta.get("argument-hint", ""))
+            agent=meta.get("agent", ""), argument_hint=meta.get("argument-hint", ""),
+            argument_path=path_kind if path_kind in ARGUMENT_PATHS else "")
 
 
 def load_skills() -> dict[str, Skill]:

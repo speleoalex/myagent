@@ -1,8 +1,8 @@
 /* #/tools/skills/edit/<id> edits a skill; #/tools/skills/edit creates one.
  *
  * The whole SKILL.md in one box: it is the file people copy between
- * installs, and a form would hide it. The two controls above it (who starts
- * the skill, the argument hint) edit that same text, which stays the only
+ * installs, and a form would hide it. The controls above it (who starts
+ * the skill, the argument hint, the path it asks for) edit that same text, which stays the only
  * thing saved. Other files of the skill are only listed.
  */
 'use strict';   // keeps the functions below local to this block
@@ -11,6 +11,8 @@ const NEW_SKILL = { id: '', content: '---\ndescription: \ntools: \n---\n\n# Titl
 // A pinned skill rides in the agent's prompt every turn; the server refuses
 // to pin one larger than this.
 const PIN_LIMIT = 8 * 1024;
+// ARGUMENT_PATH_KEY in server/app/skills.py.
+const ARGUMENT_PATH = 'myagent/argument-path';
 
 // The front matter as server/app/skills.py reads and writes it
 // (split_front_matter, set_front_matter_key, _flag): `key: value` lines in
@@ -50,6 +52,25 @@ function withFrontValue(text, key, value) {
     const head = lines.slice(1, end).filter(line => line.split(':')[0].trim().toLowerCase() !== key);
     if (value !== null) head.push(`${key}: ${value}`);
     return ['---', ...head, ...lines.slice(end)].join('\n');
+}
+
+/** `text` with `key` set under `metadata:`, where keys of MyAgent's own go, or
+ *  removed when `value` is ''. frontValue reads it like any other. */
+function withMetadata(text, key, value) {
+    const lines = withFrontValue(text, key, null).split('\n');
+    const end = lines[0].trim() === '---' ? lines.findIndex((line, index) => index > 0 && line.trim() === '---') : -1;
+    const at = lines.findIndex((line, index) => index > 0 && index < end && line.trim() === 'metadata:');
+    const indent = at > 0 ? /^\s*/.exec(lines[at + 1])[0] : '';
+    if (!value) {
+        if (at > 0 && !indent) lines.splice(at, 1);
+    } else if (at > 0) {
+        lines.splice(at + 1, 0, `${indent || '  '}${key}: ${value}`);
+    } else {
+        const block = ['metadata:', `  ${key}: ${value}`];
+        if (end > 0) lines.splice(end, 0, ...block);
+        else lines.unshift('---', ...block, '---');
+    }
+    return lines.join('\n');
 }
 
 /** Who starts a skill, from its two keys: both by default, or one of them.
@@ -123,6 +144,12 @@ function SkillEdit({ args }) {
                     <input type="text" class="form-control" value=${frontValue(skill.content, 'argument-hint')}
                            autocomplete="off" placeholder="[subnet]"
                            onInput=${e => edit({ 'argument-hint': e.target.value.trim() ? e.target.value : null })} />
+                <//>
+                <${Field} label=${i18n('skills.argumentPath', { id: name })} hint=${i18n('skills.argumentPathHelp')}>
+                    <select class="form-select" value=${frontValue(skill.content, ARGUMENT_PATH).trim().toLowerCase()}
+                            onChange=${e => setSkill({ ...skill, content: withMetadata(skill.content, ARGUMENT_PATH, e.target.value) })}>
+                        ${['', 'folder', 'file', 'any'].map(kind => html`<option value=${kind}>${i18n('skills.argumentPath_' + (kind || 'none'))}</option>`)}
+                    </select>
                 <//>`}
                 <${Field} label="SKILL.md" hint=${i18n('skills.contentHint')}>
                     <${CodeField} rows="22" language="markdown" value=${skill.content}

@@ -236,8 +236,10 @@ function TaskEdit({ args, query }) {
     const named = !selfCheck && !offered.length && /^\/(\S+)/.exec(task.prompt);
     const blocked = named && (inject?.skills || []).find(skill => skill.id === named[1].toLowerCase().replace(/_/g, '-')
         && (skill.runs_on || skill.missing.length));
-    const pickSkill = skill => {
+    const pickSkill = async skill => {
         set({ prompt: `/${skill.id} `, ...(skill.runs_on && { agent_id: skill.runs_on }) });
+        const path = skill.argument_path ? await pickPathText(skill.argument_path) : null;
+        if (path !== null) set({ prompt: `/${skill.id} ${path} ` });
         promptField.current?.focus();
     };
     return html`<${FormPage} title=${selfCheck ? i18n('tasks.selfCheck') : i18n(id ? 'tasks.editTitle' : 'tasks.newTitle')} back="#/tasks"

@@ -948,6 +948,7 @@ function Chat({ args, query, own, guest }) {
      *  that runs it, or lend the chat the tools it lacks. */
     const pickSkill = skill => {
         chat.skill = skill;
+        chat.skillPath = '';
         if (/^\/\S*$/.test(chat.text)) chat.text = '';
         if (skill.runs_on) {
             chat.agentId = skill.runs_on;
@@ -957,6 +958,36 @@ function Chat({ args, query, own, guest }) {
         chat.menu = null;
         redraw();
         input.current?.focus();
+        if (skill.argument_path) pickSkillPath();
+    };
+    /** Text with a path in it, in the box. A sandboxed agent reads the whole
+     *  disk and writes in two folders: said now, not by a failed turn. */
+    const showPath = text => {
+        chat.text = text;
+        redraw();
+        input.current?.focus();
+        const agent = chat.agents.find(each => each.id === chat.agentId);
+        if (agent?.sandbox) App.toast(i18n('pathPicker.sandboxed', { agent: name(agent.id) }), 'warning');
+    };
+    /** The path the picked skill asks for, first in the message: its first
+     *  argument. Chosen again, it replaces the one before. */
+    const pickSkillPath = async () => {
+        const skill = chat.skill;
+        const path = await pickPathText(skill.argument_path);
+        if (path === null || chat.skill !== skill) return;
+        const rest = chat.skillPath && chat.text.startsWith(chat.skillPath) ? chat.text.slice(chat.skillPath.length) : chat.text;
+        chat.skillPath = path;
+        showPath(path + ' ' + rest.trimStart());
+    };
+    /** From the "+": a path where the cursor is. */
+    const insertPath = async () => {
+        chat.menu = null;
+        redraw();
+        const at = input.current?.selectionStart ?? chat.text.length;
+        const path = await pickPathText('any');
+        if (path === null) return;
+        const before = chat.text.slice(0, at);
+        showPath(before + (/\S$/.test(before) ? ' ' : '') + path + ' ' + chat.text.slice(at).trimStart());
     };
     /** The skills the `/` at the start of the message lists, while the first
      *  word is still being typed. */
@@ -1178,7 +1209,7 @@ function Chat({ args, query, own, guest }) {
             </div>`}
             ${!readOnly && (chat.attachments.length > 0 || chat.skill || chat.tools.length > 0 || deviceOn.length > 0 || lent.length > 0) && html`<div class="d-flex flex-wrap gap-2 mb-2">
                 ${chat.skill && html`<${SkillChip} skill=${chat.skill} agent=${chat.skill.runs_on && name(chat.skill.runs_on)}
-                    onRemove=${() => { chat.skill = null; redraw(); }} />`}
+                    onPath=${pickSkillPath} onRemove=${() => { chat.skill = null; redraw(); }} />`}
                 ${chat.tools.map(id => {
                     const lent = toolRow(id)?.state === 'lend';
                     return html`<${AttachChip} key=${'tool-' + id} icon="bi-tools" tone=${lent ? 'warning' : 'light'}
@@ -1220,7 +1251,7 @@ function Chat({ args, query, own, guest }) {
                         toggle: () => { chat.menu = chat.menu ? null : 'menu'; redraw(); },
                         close: () => { chat.menu = null; if (slash.length) chat.slashClosed = chat.text; redraw(); },
                         attach: () => { chat.menu = null; redraw(); fileInput.current.click(); },
-                        pickSkill, toggleTool, toggleDevice,
+                        pickPath: insertPath, pickSkill, toggleTool, toggleDevice,
                     }} />
                 ${showMic && Microphone.canListen() && html`<button type="button"
                         class=${'btn ' + (hands ? 'btn-outline-primary active' : 'btn-outline-secondary')} aria-pressed=${!!hands} disabled=${!!voice}

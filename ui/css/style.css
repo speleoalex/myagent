@@ -639,6 +639,13 @@ details.page-section[open] > summary::before {
     overflow: auto;
 }
 
+/* components/path-picker.js: one height, so moving between folders does not
+   move the buttons, and what is left by the rest of the window on a phone. */
+.path-picker-list {
+    height: clamp(8rem, 100dvh - 25rem, 50dvh);
+    overflow-y: auto;
+}
+
 /* ---- Home dashboard ------------------------------------------------------ */
 
 /* Three items in one row on every width, no hamburger: on a phone Chat and

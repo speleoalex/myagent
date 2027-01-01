@@ -1,7 +1,7 @@
 'use strict';
-/* The chat's "+": what can be added to a message or to the chat. Files; a
- * skill, for the message (it is sent as `/id arguments`); tools, for the chat
- * (switched on past the activate_tools gate, or lent to an agent that lacks
+/* The chat's "+": what can be added to a message or to the chat. Files; the
+ * path of a file or folder on the server, as text; a skill, for the message (it
+ * is sent as `/id arguments`); tools, for the chat (switched on past the activate_tools gate, or lent to an agent that lacks
  * them); this device's own tools.
  *
  * The rows come from GET /chat/inject, which applies the rules of the turn:
@@ -15,8 +15,8 @@
 
 /** The rows of GET /chat/inject, and a tool of this device as the page
  *  gives it.
- *  @typedef {{ id: string, description: string, argument_hint?: string, runs_on?: string, lend: string[],
- *              missing: string[] }} InjectSkill
+ *  @typedef {{ id: string, description: string, argument_hint?: string, argument_path?: PathKind | '',
+ *              runs_on?: string, lend: string[], missing: string[] }} InjectSkill
  *  @typedef {{ id: string, name: string, description: string, group: string, tokens: number,
  *              state: 'on' | 'gate' | 'lend' | 'locked' | null }} InjectTool
  *  @typedef {{ name: string, icon: string, label: string, on: boolean }} DeviceToggle */
@@ -57,11 +57,14 @@ function skillOf(text, skills) {
 const withSkill = (skill, text) => skill ? `/${skill.id}${text ? ' ' + text : ''}` : text;
 
 /** A skill as a label: above the box (`agent` = the agent it moves the chat
- *  to, `onRemove` drops it) and in a sent message.
- *  @param {{ skill: InjectSkill, agent?: string, onRemove?: () => void }} props */
-function SkillChip({ skill, agent, onRemove }) {
+ *  to, `onPath` chooses the path the skill asks for, `onRemove` drops it)
+ *  and in a sent message.
+ *  @param {{ skill: InjectSkill, agent?: string, onPath?: () => void, onRemove?: () => void }} props */
+function SkillChip({ skill, agent, onPath, onRemove }) {
     return html`<${AttachChip} icon="bi-lightning-charge" tone="primary" title=${skill.description}
-        label=${'/' + skill.id + (agent ? ' → ' + agent : '')} onRemove=${onRemove} />`;
+        label=${'/' + skill.id + (agent ? ' → ' + agent : '')}
+        action=${onPath && skill.argument_path ? { icon: 'bi-folder2-open', label: i18n('pathPicker.title_' + skill.argument_path), onClick: onPath } : undefined}
+        onRemove=${onRemove} />`;
 }
 
 /** One button per skill: `/id [hint]`, what it does, and what picking it
@@ -138,7 +141,7 @@ function NavItem({ icon, label, count, on = 0, back, onClick }) {
  *  @property {boolean} [cloud] the answering model is remote: say so beside the device's tools
  *  @property {boolean} [disabled]
  *  @property {(id: string) => string} name an agent's name
- *  @property {{ toggle: () => void, close: () => void, attach: () => void, pickSkill: (skill: InjectSkill) => void,
+ *  @property {{ toggle: () => void, close: () => void, attach: () => void, pickPath: () => void, pickSkill: (skill: InjectSkill) => void,
  *               toggleTool: (id: string) => void, toggleDevice: (tool: DeviceToggle) => void }} on the page's actions
  */
 
@@ -235,6 +238,8 @@ function InjectMenu({ open, data, query = '', active = 0, chatTools, device, clo
         body = html`
             <button type="button" class="dropdown-item inject-item d-flex align-items-center gap-2" onClick=${on.attach}>
                 <i class="bi bi-paperclip"></i>${i18n('chat.attachTitle')}</button>
+            <button type="button" class="dropdown-item inject-item d-flex align-items-center gap-2" onClick=${on.pickPath}>
+                <i class="bi bi-folder2-open"></i>${i18n('chat.injectPath')}</button>
             <${NavItem} icon="bi-lightning-charge" label=${i18n('chat.injectSkills')} count=${skills.length} onClick=${() => go('skills')} />
             <${NavItem} icon="bi-tools" label=${i18n('chat.injectTools')} count=${tools.length} on=${switchedOn(tools)}
                 onClick=${() => go('tools')} />

@@ -425,7 +425,8 @@ async def chat_inject(request: Request, agent_id: str = "", lend: bool = True) -
         if not skill.user_invocable or (owner and not owner.get("enabled", True)):
             continue
         row = {"id": skill.id, "description": skill.description,
-               "argument_hint": skill.argument_hint, "user_only": not skill.model_invocable,
+               "argument_hint": skill.argument_hint, "argument_path": skill.argument_path,
+               "user_only": not skill.model_invocable,
                "runs_on": "", "lend": [], "missing": []}
         if held is not None:
             target = invocation_agent((skill,), stores, registry, agent_id,

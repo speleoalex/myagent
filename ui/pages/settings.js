@@ -99,7 +99,7 @@ function ThisServer({ s, info }) {
     // Pinned by MYAGENT_WORKSPACE: read-only, like the API key.
     const pinned = !!info?.workspace_pinned;
     const browse = async () => {
-        const path = await App.pickFolder(settings.workspace_dir || '');
+        const path = await pickPath({ start: settings.workspace_dir || '' });
         if (path !== null) s.set('workspace_dir', path);
     };
 

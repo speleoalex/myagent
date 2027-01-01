@@ -184,6 +184,12 @@ I18n.translations.it = {
     'skills.whoHint': "Scrive user-invocable e disable-model-invocation nel testo qui sotto.",
     'skills.argumentHint': "Cosa scrivere dopo /{id}",
     'skills.argumentHintHelp': "Si vede accanto al nome nel menu + della chat. Scrive argument-hint nel testo qui sotto.",
+    'skills.argumentPath': 'Percorso dopo /{id}',
+    'skills.argumentPathHelp': 'Scegliendo la skill si aprono i file del server, e il percorso va per primo dopo il nome. Scrive myagent/argument-path nel testo qui sotto.',
+    'skills.argumentPath_none': 'Nessuno',
+    'skills.argumentPath_folder': 'Una cartella',
+    'skills.argumentPath_file': 'Un file',
+    'skills.argumentPath_any': 'Un file o una cartella',
     'agents.lazyTools': 'Attiva automaticamente solo se necessari',
     'agents.lazyToolsHelp': 'L\'agente conserva tutti gli strumenti selezionati qui sotto. Semplicemente non ne riceve le istruzioni finché non le chiede: il turno si apre con l\'elenco delle categorie che può accendere, e gli strumenti arrivano alla prima richiesta. Libera molto contesto sui modelli piccoli, al prezzo di un giro in più quando serve uno strumento.',
     'agents.sandbox': 'Esegui i suoi strumenti in un sandbox',
@@ -1225,6 +1231,7 @@ I18n.translations.it = {
     'chat.backToCurrent': 'Torna alla chat corrente',
     'chat.resume': 'Riprendi questa chat',
     'chat.attachTitle': 'Allega file',
+    'chat.injectPath': 'File o cartella del server',
     'chat.injectTitle': 'Aggiungi file, una skill, dei tool',
     'chat.injectSearch': 'Cerca skill e tool',
     'chat.injectSkills': 'Skill · per questo messaggio',
@@ -1623,14 +1630,12 @@ I18n.translations.it = {
     'files.share.sambaConnect': 'Poi apri {win} su Windows, oppure {smb} su macOS e Linux.',
     'files.share.sambaMac': 'Su un server macOS usa Impostazioni di Sistema → Condivisione → Condivisione file al posto dei comandi apt.',
 
-    'folderPicker.title': 'Scegli una cartella',
-    'folderPicker.up': 'Su',
-    'folderPicker.home': 'Home',
-    'folderPicker.choose': 'Usa questa cartella',
-    'folderPicker.cancel': 'Annulla',
-    'folderPicker.loading': 'Caricamento\u2026',
-    'folderPicker.empty': 'Nessuna sottocartella.',
-    'folderPicker.unreadable': 'Cartella non leggibile dal server.'
+    'pathPicker.title_folder': 'Scegli una cartella',
+    'pathPicker.title_file': 'Scegli un file',
+    'pathPicker.title_any': 'Scegli un file o una cartella',
+    'pathPicker.sandboxed': '{agent} lavora nella sandbox: fuori dalla cartella di lavoro e dalla sua cartella può leggere i file, non modificarli.',
+    'pathPicker.choose': 'Usa questa cartella',
+    'pathPicker.noFolders': 'Nessuna sottocartella.',
 };
 
 /**

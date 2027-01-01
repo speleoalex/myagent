@@ -318,7 +318,7 @@ function AgentEdit({ args, query }) {
                     <input type="text" class="form-control" value=${form.folderPath} placeholder=${i18n('agents.folderPlaceholder')}
                            aria-label=${i18n('agents.folder')} onInput=${e => set({ folderPath: e.target.value })} />
                     <button type="button" class="btn btn-outline-secondary" onClick=${async () => {
-                            const path = await App.pickFolder(form.folderPath.trim());
+                            const path = await pickPath({ start: form.folderPath.trim() });
                             if (path !== null) set({ folderPath: path });
                         }}><i class="bi bi-folder2-open"></i> ${i18n('settings.workspaceBrowse')}</button>
                 </div>
