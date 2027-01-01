@@ -1100,7 +1100,7 @@ content alone): the shell is about 340 KB on the wire instead of 1.2 MB, and
 `text/event-stream` is left alone, so the chat's stream is never buffered. No
 build step; Bootstrap is vendored under `ui/vendor/`, and so are the three fonts
 (`ui/vendor/fonts/`, precached by `sw.js`): Atkinson Hyperlegible Next for the
-interface, its mono for tool calls and code, Literata for agents' answers. The
+interface, its mono for tool calls and code, Source Sans 3 for agents' answers. The
 greys are `hsl()` of the instance color's hue (`--tint-h`, `--tint-s`, set by
 `App._applyAccent`) in the design tokens at the top of `ui/css/style.css`.
 

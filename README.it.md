@@ -289,5 +289,5 @@ finché il modello ufficiale non ne avrà una
 ## Licenza
 
 [MIT](LICENSE). La UI include [Bootstrap](https://getbootstrap.com) e Bootstrap
-Icons (MIT), e i font Atkinson Hyperlegible Next e Mono e Literata (SIL Open
+Icons (MIT), e i font Atkinson Hyperlegible Next e Mono e Source Sans 3 (SIL Open
 Font License 1.1, licenza accanto a ogni font in `ui/vendor/fonts/`).

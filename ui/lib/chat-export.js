@@ -23,7 +23,7 @@ article, article.note { margin: 0 0 1.75rem; }
 .mine { margin-left: 15%; padding: .75rem 1rem; border-radius: .75rem; background: var(--mine); }
 .who strong { color: var(--text); }
 .said { white-space: pre-wrap; }
-.answer { font-family: Literata, Georgia, serif; font-size: 1.0625rem; }
+.answer { font-family: "Source Sans 3", system-ui, sans-serif; font-size: 1.125rem; }
 .answer h1, .answer h2, .answer h3, .answer h4 { margin: 1.5em 0 .5em; font-size: 1.2em; line-height: 1.3; }
 .answer h1 { font-size: 1.4em; }
 pre { overflow-x: auto; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--box); font-size: .875rem; overflow-wrap: normal; }

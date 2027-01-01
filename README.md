@@ -275,5 +275,5 @@ until the official model has one ([details](docs/PRIVACY.md#what-to-recognize)).
 
 [MIT](LICENSE). The UI bundles [Bootstrap](https://getbootstrap.com) and
 Bootstrap Icons (MIT), and the fonts Atkinson Hyperlegible Next and Mono and
-Literata (SIL Open Font License 1.1, license next to each font in
+Source Sans 3 (SIL Open Font License 1.1, license next to each font in
 `ui/vendor/fonts/`).

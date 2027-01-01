@@ -3,8 +3,8 @@
 /* Three faces, one per voice. The interface speaks in Atkinson Hyperlegible
    Next, drawn for legibility at the small sizes a dense admin page lives on
    (0 and O, 1 and l never look alike). What the machine did (tool names,
-   arguments, code) is in its mono. What the agent says is in Literata, a face
-   made for long reading on screens: the answers are what the chat is for.
+   arguments, code) is in its mono. What the agent says is in Source Sans 3, a
+   light sans for long reading, set larger: the answers are what the chat is for.
    Vendored and precached (sw.js): the UI must work offline. */
 @font-face {
     font-family: "Atkinson Hyperlegible Next";
@@ -26,14 +26,14 @@
     font-display: swap;
 }
 @font-face {
-    font-family: "Literata";
-    src: url(../vendor/fonts/literata/literata-latin-wght-normal.woff2) format("woff2");
+    font-family: "Source Sans 3";
+    src: url(../vendor/fonts/source-sans-3/source-sans-3-latin-wght-normal.woff2) format("woff2");
     font-weight: 200 900;
     font-display: swap;
 }
 @font-face {
-    font-family: "Literata";
-    src: url(../vendor/fonts/literata/literata-latin-wght-italic.woff2) format("woff2");
+    font-family: "Source Sans 3";
+    src: url(../vendor/fonts/source-sans-3/source-sans-3-latin-wght-italic.woff2) format("woff2");
     font-weight: 200 900;
     font-style: italic;
     font-display: swap;
@@ -48,7 +48,7 @@
     --tint-s: 0.5;
     --font-ui: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    --font-reading: "Literata", Georgia, "Times New Roman", serif;
+    --font-reading: "Source Sans 3", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --bs-body-font-family: var(--font-ui);
     --bs-font-monospace: var(--font-mono);
     --page-width: 60rem;
@@ -545,7 +545,7 @@ details.page-section[open] > summary::before {
     white-space: pre-line;
     overflow-wrap: anywhere;
     font-family: var(--font-reading);
-    font-size: 0.9375rem;
+    font-size: 1rem;
     line-height: 1.55;
 }
 .task-run-error {
@@ -1109,7 +1109,7 @@ details.page-section[open] > summary::before {
 .msg-assistant .msg-content {
     max-width: 68ch;
     font-family: var(--font-reading);
-    font-size: 1.0625rem;
+    font-size: 1.125rem;
     line-height: 1.6;
 }
 
@@ -1206,7 +1206,7 @@ details.page-section[open] > summary::before {
     word-break: break-word;
     font-family: var(--font-reading);
     font-style: italic;
-    font-size: 0.85rem;
+    font-size: 0.9rem;
     max-height: 300px;
     overflow: auto;
 }
@@ -1342,7 +1342,7 @@ details.page-section[open] > summary::before {
 /* A sub-agent's answer is an agent speaking: the reading face, smaller. */
 .sub-agent-reply {
     font-family: var(--font-reading);
-    font-size: 0.875rem;
+    font-size: 0.9375rem;
     color: var(--bs-body-color);
 }
 .sub-agent-reply > :last-child {
@@ -1967,8 +1967,8 @@ details.page-section[open] > summary::before {
 
 .msg-assistant h1 { font-size: 1.4rem; }
 .msg-assistant h2 { font-size: 1.25rem; }
-.msg-assistant h3 { font-size: 1.1rem; }
-.msg-assistant h4, .msg-assistant h5, .msg-assistant h6 { font-size: 1rem; }
+.msg-assistant h3 { font-size: 1.2rem; }
+.msg-assistant h4, .msg-assistant h5, .msg-assistant h6 { font-size: 1.125rem; }
 
 .msg-assistant ul, .msg-assistant ol {
     margin: 0.3rem 0;
