@@ -21,7 +21,7 @@ First run seeds nine, each on the model chosen in **Settings**:
 | **Illustrator** | draws pictures from a description, edits existing ones in the workspace, cuts the subject of a photo out onto a new background, and shows them in the chat | only if the image model chosen in Settings is remote |
 | **Home Automation** | drives IoT devices over their local HTTP APIs: ships **disabled**, enable it after listing your devices | no |
 | **System Administrator** | shell and file operations on the machine; converts PDFs, images and audio to text | no |
-| **Coder** | writes scripts and programs in the workspace, runs them, and fixes what fails; builds HTML pages and reports for the chat and publishes web pages, following the `html-page` [skill](SKILLS.md) | no |
+| **Coder** | writes scripts and programs in the workspace, runs them, and fixes what fails; builds HTML pages and reports for the chat and publishes web pages, following the `html-page` [skill](SKILLS.md); opens an existing project and follows its `AGENTS.md` and `CLAUDE.md` with `/project` | no |
 | **Conversation** | plain chat, no tools | no |
 | **MyAgent Manager** | changes MyAgent itself: agents, tools, [add-ons](ADDONS.md), [MCP servers](MCP.md), [checks that alert you](AUTONOMY.md#checks-wake-the-agent-only-when-there-is-something-to-do), its own [code](CONFIGURATION.md#changes-to-the-code-by-an-agent); it loads the instructions of each job as a [skill](SKILLS.md) | no |
 | **Web Researcher** | searches and reads web pages | yes |
