@@ -29,5 +29,6 @@
   "memory_threshold": 4000,
   "schedule_others": true,
   "background_jobs": true,
+  "device_tools": true,
   "autonomous": null
 }
