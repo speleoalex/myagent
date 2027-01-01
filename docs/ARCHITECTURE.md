@@ -6,10 +6,8 @@ Bootstrap 5 frontend with no build step (`ui/`), plain-JSON storage. An optional
 messaging plugin lives in `connectors/`, installed separately
 (`docs/PLUGINS.md`).
 
-It runs **without internet**: a local model serves inference, `local_search` /
-`local_read` answer from the offline library (`~/myagent/library`), and
-`http_request` reaches IoT devices on the LAN. Web tools are an optional online
-extra.
+It runs **without internet**: web tools are an optional online extra. Why it is
+built this way: [DESIGN.md](DESIGN.md).
 
 ## Repository layout
 
@@ -28,9 +26,9 @@ server/
 │   ├── storage/       # JSON stores, sessions
 │   └── tools/         # tool registry + internal tool handlers
 ├── config/            # bundled seed: default agents, models, settings.json
-└── tools/             # bundled seed: default tool folders
+└── tools/             # bundled tools, read in place
 ui/                    # static SPA (index.html, js/, css/, vendor/)
-connectors/            # optional Telegram plugin: source only, NOT deployed
+connectors/            # optional messaging plugin: source only, NOT deployed
                        # with the core (installed to ~/myagent/plugins/)
 ```
 
@@ -64,14 +62,12 @@ SSE events: `token`, `reasoning`, `tool_start`, `tool_result`, `clear_tokens`,
 so the UI labels the bubble at once), `error`, `done`, `stopped` (from the
 live-run manager) and `agent_event`, a delegated sub-agent's live activity
 wrapped as `{"path": ["agent", "ids"], "calls": [0, 2], "event": {inner event}}`.
-The `path` is the delegation chain from the top level, *flattened*: each
-delegation level prepends its sub-agent's id to an inner `agent_event` instead
-of re-wrapping it: one envelope shape at any depth. `calls`
-holds, for each agent of the path, the number of the call that started it;
-`tool_start` and `tool_result` carry the same number as `call`, and consumers
-pair events by it, not by arrival order. A `tool_result` may carry `resources`,
-files delivered to the chat (see *Resources* under
-[Tool system](#tool-system)); `GET /api/files/{path}` serves them.
+The `path` is the delegation chain from the top level, *flattened*: one envelope
+shape at any depth. `calls` holds, for each agent of the path, the number of the
+call that started it; `tool_start` and `tool_result` carry the same number as
+`call`, and consumers pair events by it, not by arrival order. A `tool_result` may
+carry `resources`, files delivered to the chat (see *Resources* under
+[Tool system](#tool-system)).
 
 ## Executor details (`server/app/engine/executor.py`, `server/app/engine/turn/`)
 
@@ -99,25 +95,22 @@ files delivered to the chat (see *Resources* under
   protocol, `true` = skip the probe); the form exposes *Tool calling: Auto /
   Native / Text*.
 - **Text protocol (fallback)**: ONLY without function calling is the tool schema
-  injected into the system prompt; in native mode the `tools` payload is the
-  documentation, and injecting both made models emit JSON as prose. Textual calls
-  are parsed by `server/app/engine/toolcall_parser.py` (JSON and Python-style
-  calls in plain text, Claude's `<invoke>` markup and Qwen's
-  `<function=…><parameter=…>`). Results come back as a `TOOL RESULTS:` user turn, and the
-  assistant turn replays the call the model just made, marker line plus canonical
-  JSON: a bare `(used tool: X)` marker was copied as the next reply and ended the chain. A
-  reply that meant to be a call but does not parse (one stray quote is enough) is
-  not accepted as the final answer: the model sees the problem and is asked to
-  resend it, at most twice per turn. An answer that merely *mentions* a tool is
-  never a call: in native mode the parser engages only on an explicit JSON call
-  shape or Qwen's call markup, which llama.cpp sometimes leaves in the text
-  instead of returning a structured call, and a Python-style `tool("...")` with
-  no key=value arguments is prose, not a call with empty arguments. Agent system prompts should not re-document
-  their tools with JSON examples: the platform documents them in the active
-  protocol. A text call is recognised only once the reply is complete, then taken
-  back with `clear_tokens`; while it streams the chat folds it under
-  *Generating...* from its first line (`AnswerText` in
-  `ui/components/chat-message.js`).
+  injected into the system prompt. Textual calls are parsed by
+  `server/app/engine/toolcall_parser.py` (JSON and Python-style calls in plain
+  text, Claude's `<invoke>` markup and Qwen's `<function=…><parameter=…>`).
+  - Results come back as a `TOOL RESULTS:` user turn, and the assistant turn
+    replays the call the model just made, marker line plus canonical JSON: a bare
+    `(used tool: X)` marker was copied as the next reply and ended the chain.
+  - A reply that meant to be a call but does not parse is sent back to the model,
+    at most twice per turn.
+  - An answer that merely *mentions* a tool is never a call: in native mode the
+    parser engages only on an explicit JSON call shape or Qwen's call markup, which
+    llama.cpp sometimes leaves in the text, and a Python-style `tool("...")` with no
+    key=value arguments is prose.
+  - A text call is recognised only once the reply is complete, then taken back with
+    `clear_tokens`; while it streams the chat folds it under *Generating...*
+    (`AnswerText` in `ui/components/chat-message.js`).
+  - Agent system prompts should not re-document their tools with JSON examples.
 - **Agent chaining**: `call_agent` delegates a message to another agent (max
   depth 5), gated per agent: `callable` says whether an agent may be called at
   all, `callable_agents` who it may call (empty = nobody, missing = everybody).
@@ -127,16 +120,13 @@ files delivered to the chat (see *Resources* under
   `agent_id` is an `enum` of those ids. Both derive from the `agent_can_call()`
   gate that enforces the call.
   Between agents only `message` in and `reply` out travel, never the parent's
-  history. One addition: when the sub-agent delivered files (an image it drew, a
-  document it wrote), a closing note names them, because the trace goes to the UI
-  and not to the calling model. The sub-agent's activity
-  streams live: `call_agent_handler` passes an `event_sink` to the sub-executor's
-  `run()`, which forwards tokens and tool events as `agent_event` envelopes onto
-  the parent's queue (`push_sub_event`), drained by the parent's tool loop
-  *while* the tool task runs (`_follow`). They land between the parent's
-  `tool_start` and `tool_result` for the step, where the UI nests them in a
-  collapsible sub-agent block, and the forwarded `tool_result` events are the
-  real `step_summary` projections.
+  history; when the sub-agent delivered files, a closing note names them. The
+  sub-agent's activity streams live: `call_agent_handler` passes an `event_sink` to
+  the sub-executor's `run()`, which forwards tokens and tool events as
+  `agent_event` envelopes onto the parent's queue (`push_sub_event`), drained by
+  the parent's tool loop *while* the tool task runs (`_follow`). They land between
+  the parent's `tool_start` and `tool_result`, and the UI nests them in a
+  collapsible sub-agent block.
 - **Delegations that follow one another run together.** Several consecutive
   `call_agent` calls start at once (`_started_together`, four at a time), each
   awaited at its own turn, in call order. Only
@@ -193,14 +183,14 @@ files delivered to the chat (see *Resources* under
   `conversation[]`. Ids (`d1`, `d2`, …) number from the oldest. Sub-agents receive none of this.
 - **Thinking is a separate channel** (`server/app/engine/reasoning.py`): a
   reasoning model's chain-of-thought arrives in a dedicated delta field
-  (`reasoning_content`, `reasoning`) or inline as ` thinking…</think>` in the
+  (`reasoning_content`, `reasoning`) or inline as `<think>…</think>` in the
   content (Gemma 3 / MedGemma: `<unused94>…<unused95>`, special tokens reaching
   the text only with llama-server `--special -r '<end_of_turn>'`).
   `ReasoningSplitter` peels it off *while it streams* (a stateful scan across chunk boundaries). It leaves as `reasoning` SSE events and
   `ChatResponse.reasoning`, never as `token` text: the answer alone reaches
   `conversation[]` (and the next prompt), the channels, and a voice satellite's
   speaker. The chat shows it collapsed above the answer; the session stores it on
-  the display message. Qwen3/DeepSeek templates **prefill** ` thinking`, so the
+  the display message. Qwen3/DeepSeek templates **prefill** `<think>`, so the
   model emits only the closing tag, and streamed answer text is then reclaimed
   with `clear_tokens`; an unterminated block (token cap mid-thought) stays
   reasoning. Whether a turn thinks is decided in this order:
@@ -312,64 +302,47 @@ What the user sees, and what each feature does not cover, is in
 - **The user's rules** (`rules` in `config/privacy.json`) are rows of the same
   table: `pii_formats.user_rule` compiles the pattern once per settings change and
   resolves its check against `CHECKS` (`none`, `digits`, `luhn`, `mod97`,
-  `taxcode`, `vat`). The file carries data, never code. A pattern matching the
-  empty string would cover every character, so it is refused when saved, as is one
-  that does not compile or exceeds 500 characters; a row stops at 200 matches in
-  one text. They run with `Recognizer.formats`, the *Rules and dictionary* box,
-  and reach the pictures line by line.
+  `taxcode`, `vat`). The limits are in [PRIVACY.md](PRIVACY.md#what-to-recognize).
+  They run with `Recognizer.formats`, the *Rules and dictionary* box.
 - **A picture is covered too**, in the same place and by the same table of
-  placeholders: `privacy.mask_call` reads the payload's pictures first
+  placeholders. `privacy.mask_call` reads the payload's pictures first
   (`engine/picture_privacy.py`: `data:` URI decoded, tesseract through
   `engine/ocr.py`, words cached by hash of the bytes in `cache/pictures/`), the
   same sources look for their values in what it read, and `masking.mask` gets
   `pictures={url: prepared}`: each `image_url` part is replaced by
-  `prepared.render(masker.tag)`, which paints the boxes with this payload's
-  Masker placeholder. A value on screen and in the text are one `[NAME_1]`, and
-  the answer comes back restored. Reading is several ways at once (the grey
-  picture, the same larger, two binarizations, a smoothed page read as one block,
-  `--psm 6`), joined under a confidence floor. A reading with mean confidence
-  under 50 is read again at the three quarter turns, and the boxes of a turned
-  page map back onto the picture as it came. Two picture-only additions: a
-  tolerant match against the dictionary and the address book (`difflib` over runs
-  of words, the value kept is the dictionary's spelling), and a token shaped like
-  an identifier (12 characters with letters and digits, 16 digits) covered whole,
-  against a misread character splitting a real IBAN. A picture that cannot be read
-  is not sent: the part becomes `masking.NOT_SHOWN`, and `mask_call` returns how
-  many were withheld, which the turn carries as `context.pictures_withheld`.
-  `privacy.load()["pictures"]` is the settings switch: off, `mask_call` reads no
-  picture, and the call goes out with its text masked and its pixels untouched.
-  `engine/ocr.py` also reads the screen for the Desktop channel, so `PLUGIN_API`
-  is 2. The same copy can be seen without sending anything:
-  `POST /api/system/privacy/file` (`privacy.file_preview`) takes a `data:` URI and
-  answers the covered picture (`picture_preview`, read once with `store=False`,
-  so no words are cached) or, for any other file, its text masked, through
-  `readerkit.py --text` in a process of its own (`privacy._document_text`: a
-  reader is code, never imported by the server). A picture is recognized by type
-  or bytes (`picture_privacy.looks_like_picture`): a JPEG labelled
-  `application/octet-stream` is covered, never read as a document. **Faces** are
-  covered when the settings say so (`privacy.load()["faces"]`, off by default):
-  `engine/face_detect.py` runs YuNet (OpenCV, `server/models/yunet.onnx`, MIT)
-  through `cv2.FaceDetectorYN` on the picture as it came, and `covers()` turns
-  each box into a `Cover` labelled `[PERSON]`, not a Masker placeholder. `find`
-  answers None, never `[]`, when OpenCV or the model is missing ("cannot tell"),
-  and `mask_call` withholds the picture, as for one that cannot be read. OpenCV
-  is an optional capability in `engine/libraries.py`. The UI shows it in a
-  window, from the Try box (*Try a file*) and from the button in the corner of
-  every picture in a chat.
+  `prepared.render(masker.tag)`, which paints the boxes.
+  - Reading is several ways at once (the grey picture, the same larger, two
+    binarizations, a smoothed page read as one block, `--psm 6`), joined under a
+    confidence floor. A mean confidence under 50 is read again at the three quarter
+    turns, the boxes mapped back onto the picture as it came.
+  - Two picture-only additions: a tolerant match against the dictionary and the
+    address book (`difflib` over runs of words), and a token shaped like an
+    identifier covered whole.
+  - A picture that cannot be read becomes `masking.NOT_SHOWN`, and the count travels
+    as `context.pictures_withheld`. With `privacy.load()["pictures"]` off no picture
+    is read and the pixels go out untouched.
+  - `POST /api/system/privacy/file` (`privacy.file_preview`) shows the covered copy
+    without sending anything: `picture_preview` with `store=False`, or, for any other
+    file, its text masked through `readerkit.py --text` in a process of its own (a
+    reader is code, never imported by the server). A picture is recognized by type or
+    bytes (`picture_privacy.looks_like_picture`).
+  - **Faces** (`privacy.load()["faces"]`, off by default): `engine/face_detect.py`
+    runs YuNet through `cv2.FaceDetectorYN`, and `covers()` turns each box into a
+    `Cover` labelled `[PERSON]`. `find` answers None, never `[]`, when OpenCV or the
+    model is missing, and `mask_call` withholds the picture.
+  - `engine/ocr.py` also reads the screen for the Desktop channel, so `PLUGIN_API`
+    is 2.
 - **The detectors** (`app/engine/pii_detect.py`), the boxes ticked in
   `privacy.json` (`detectors`; `rules` is masking's own sources 0-2, which
   `privacy.recognizer` leaves empty and without formats when unticked), run
   inside `privacy.mask_call` before masking: the payload in paragraphs
   (`pieces`), each read once per detector and cached by hash, by any of the NER
   models in-process (`pii_ner.py`, onnxruntime + tokenizers; catalog `MODELS`:
-  our fine-tune with a `SECRET` tag, the original, and three multilingual models
-  (Tamarillo's two, bardsai's), each with its label-to-kind map, config, tokenizer
-  and int8 model pinned by sha256 into its own folder of `config.PII_MODELS_DIR`,
-  kept while `verified.json` matches the pin, fetched from the page's Download
-  button or on tick, removed by its Delete one (`pii_ner.remove`, refused while
-  ticked or downloading), and `pii_ner.unload` from its Free-memory one (instance
-  dropped, files kept); the catalog's `loaded` says when one is in memory; a
-  piece is read whole, in overlapping windows of the length the tokenizer
+  our fine-tune with a `SECRET` tag, the original, and three multilingual models,
+  each with its label-to-kind map, pinned by sha256 into its own folder of
+  `config.PII_MODELS_DIR`, kept while `verified.json` matches the pin; `remove` and
+  `unload` serve the page's buttons, and the catalog's `loaded` says when one is in
+  memory; a piece is read whole, in overlapping windows of the length the tokenizer
   truncated at, never truncated; a `SECRET` span is cut by `_secret_bounds`) and/or
   a local chat model (`_ask`: a `ContextVar` keeps `masks()` false,
   `LLMProvider.response_format` holds a JSON schema on local servers, and `parse`
@@ -391,7 +364,6 @@ What the user sees, and what each feature does not cover, is in
   stops the chat's run and jobs before replacing it and deletes its `tmp-<id>/`
   folders after. `storage/attachments.py` puts files under those folders while the
   choice names a temporary chat; `trace.enabled()`, `memory_note` and the
-  compactor read the same choice.
   compactor read the same choice.
 
 ## Context window (probed, not typed)
@@ -494,72 +466,30 @@ sees only the resolved id. One resolver, three entry points: the web chat router
 
 ## Tool system
 
-Tools are an **overlay of two layers**, with no install step:
+What a tool is, the two layers, groups, `group.json` and the `run` contract are in
+[TOOLS.md](TOOLS.md). How it is built:
 
-- the bundled catalog `server/tools/` (`config.DEFAULT_TOOLS_DIR`) is the
-  read-only *native* layer, always visible and updated in place;
-- `~/myagent/tools/` (override: `MYAGENT_TOOLS`) is the *user* layer: tools the
-  user or the AI created, plus copy-on-write copies of edited native tools. It is outside the install dir.
-
-The user layer wins each id collision. Editing a native tool calls
-`registry.ensure_override()`, which copies the folder (group layout and vendored
-deps included) into the user layer before writing; the bundled original is never
-modified. **Reset** (`POST /api/tools/{id}/reset`) deletes that copy so the
-bundled version shows again, with no import or re-download, and native tools
-cannot be deleted (`DELETE` only removes user-created ones). Nothing is seeded:
-`config.ensure_tools_dir()` just creates the empty user dir.
-
-`GET /api/tools` annotates every folder tool with `origin` (`native` | `custom`),
-`has_override` (a user copy shadows a bundled tool) and `modified` (that copy
-differs; a byte-identical leftover copy is not a modification). For native tools
-the *bundled* layout owns the `category`, so a legacy flat copy of a grouped tool
-keeps its group and stays covered by a `<group>/*` grant. `language` comes from
-the `run` shebang (through a shell launcher to the script it execs) and is
-`Python` for internal tools; like `category` it is derived, never read from
-tool.json.
-
-The UI groups the list by what can be done: your own tools (edit, delete),
-built-in ones (edit → local copy, reset) and system (internal) tools, reference
-material in a collapsed section.
-
-Each tool is a folder with two files:
-
-- `tool.json` - metadata (name, description, parameters as OpenAI JSON Schema,
-  timeout, max_output, enabled)
-- `run` - executable script in any language (`chmod +x`); arguments as JSON on
-  stdin, result to stdout
-
-**Groups (categories)**: a subfolder of the tools dir *without* its own
-`tool.json` is a group, its subfolders scanned as ordinary tools one level deep
-(e.g. the bundled `file_management/` holds `file_read`, `file_write`,
-`file_edit`, `list_dir`, `file_search`, `file_append`, `make_dir`, `file_move`,
-`show_file`, `write_pdf`; `library/` holds `local_search` and `local_read`;
-`images/` holds `generate_image`, `edit_image` and `remove_background`; `web/`
-holds `web_search`, `browse_web`, `web_research` and `browser`;
-`self_management/` holds `manage_agents`, `manage_tools`, `manage_code`,
-`manage_addons` and `manage_mcp`). The group name becomes the tools' `category`;
-ids stay global (the leaf folder name). An agent's `tools` list can grant a whole group with
-`<group>/*` (e.g. `file_management/*`), the folder analogue of `mcp:<server>/*`,
-expanded per turn by the registry. The UI
-shows a group as one block: a master checkbox for the wildcard, or per-tool
-checkboxes.
-
-`self_management/` is granted per tool and **never** by wildcard: the wildcard
-re-expands against the folder every turn, so a member added later would silently
-widen an agent's power over MyAgent. The agent form enforces it by moving the
-group out of the picker into its own box (`BOXED` in `ui/lib/agent-form.js`),
-which only emits explicit ids.
-
-An optional `group.json` (`{name, description}`) gives a group the one line the
-lazy-activation catalogue shows; see `docs/TOOLS.md`.
-
-Internal tools (`"internal": true`) are async Python handlers registered via
-`registry.register_internal()`: `call_agent`, `recall_delegation` (the other half
-of delegation: what an agent reported earlier), the memory tools
-(`memory_search`/`memory_read`/`memory_note`), `notify_user`, `manage_tasks` (the
-agent lists, schedules, edits and cancels its OWN tasks) and `autonomy_control`
-(it switches its self-check on and off and reports whether it runs tasks on its
-own).
+- **Overlay**: the bundled catalog `server/tools/` (`config.DEFAULT_TOOLS_DIR`) is
+  read in place under `~/myagent/tools/` (`MYAGENT_TOOLS`), and the user layer wins
+  each id collision. Editing a native tool calls `registry.ensure_override()`, which
+  copies the folder (group layout and vendored deps included) before writing;
+  `POST /api/tools/{id}/reset` deletes that copy. Nothing is seeded:
+  `config.ensure_tools_dir()` just creates the empty user dir.
+- **Hot reload**: the registry re-scans the folders with mtime caching on every
+  access.
+- **`GET /api/tools`** annotates every folder tool with `origin` (`native` |
+  `custom`), `has_override` (a user copy shadows a bundled tool) and `modified` (that
+  copy differs). For native tools the *bundled* layout owns the `category`, so a
+  legacy flat copy of a grouped tool stays covered by a `<group>/*` grant. `language`
+  comes from the `run` shebang, through a shell launcher to the script it execs, and
+  is `Python` for internal tools.
+- **Wildcards** (`<group>/*`) are expanded per turn by the registry.
+  `self_management/` is never granted that way: the agent form moves the group into
+  its own box (`BOXED` in `ui/lib/agent-form.js`), which only emits explicit ids.
+- **Internal tools** (`"internal": true`) are async Python handlers registered via
+  `registry.register_internal()`: `call_agent`, `recall_delegation`, the memory tools
+  (`memory_search`/`memory_read`/`memory_note`), `recall_conversation`, `notify_user`,
+  `manage_tasks` (the agent's OWN tasks) and `autonomy_control`.
 
 **`recall_conversation`** (`server/app/tools/conversation_tools.py`, in the
 `memory` category, not gated on `memory_enabled`) reads earlier conversations in
@@ -586,60 +516,29 @@ Two rules:
   call that lists it. One chat is shown in full, room permitting: best match, else
   newest.
 
-**Hot reload**: the registry re-scans the folder with mtime caching on every
-access; adding or editing a tool needs no restart.
+**Resources, views and sources**: a tool prints a one-line marker on stdout to
+deliver a file (`[[resource:…]]`), the current state of something (`[[view:…]]`) or a
+document it read (`[[source:…]]`). The formats and what each surface does with them are
+in [TOOLS.md](TOOLS.md#returning-files-to-the-user-resources); the single definition
+is `server/app/tools/resources.py`.
 
-**Resources (files delivered to the chat)**: a tool that wants the user to SEE a
-file (image, generated HTML, any binary) writes it under the workspace and prints
-a one-line marker on stdout:
-`[[resource:<workspace-relative-path>|<mime>|<title>]]` (single definition:
-`server/app/tools/resources.py`, MCP's `resource_link` applied to folder tools).
-Output truncation preserves marker lines; the executor extracts them right after
-`execute()`: the model sees a one-line "shown to the user: <path>" note (bytes
-never enter the conversation), while the UI receives `{path, mime, title, size}`
-on the trace step, which rides the existing pipeline (SSE `tool_result`, the
-`done` trace, the persisted tool message). `GET /api/files/{path}` serves the
-bytes (read-only, traversal-guarded, `Content-Security-Policy: sandbox` so
-generated HTML runs in an opaque origin). The chat renders a resource strip per
-message: images inline, HTML as a live sandboxed preview (collapsible iframe fed
-by an authenticated fetch, `ui/viewer.html` for a full tab; the API key never
-enters a URL either way), the rest as download cards. The model may embed a
-delivered image with `![alt](_resources/<name>)`, the only image syntax the
-Markdown renderer accepts. Connectors deliver resources through their transport:
-`CoreClient.chat` returns them next to the reply, `BaseConnector` re-checks
-workspace containment and calls the per-channel `send_file`; Telegram sends
-photos/documents, a voice satellite keeps "not supported" and the files stay
-visible in the channel session from the web UI. Files under
-`workspace/_resources/` are never auto-pruned (sessions reference them
-indefinitely), unlike `_attachments/`, swept after 24h; MCP image/blob content
-lands there too and shows the same way. Bundled `show_file` (`file_management/`)
-flags an existing file (one outside the workspace is first copied into
-`_resources/`), `write_pdf` renders Markdown to PDF and flags it, and
-`library/local_read` delivers a ZIM article's images through the same channel. See
-[TOOLS.md](TOOLS.md), "Returning files to the user".
-
-**Views (a picture of the current state)**: a third keyword,
-`[[view:<path>|<mime>|<slot>]]`, for a frame showing what something looks like
-NOW (a desktop's screen, a satellite's screenshot), not a result. It lands in the
-same `resources` list with the slot (`{"view": slot}`), so every consumer keeps
-working; the next frame of the same slot supersedes it. `collapse_views()`
-(called once from `AgentExecutor._build_trace`) keeps only the newest frame per
-slot for the `done` trace and the session file, dropping older ones from disk
-(moved to `_resources/views/` while debug is on, swept after two days). A device
-tool declares `"view": true` in its `tool.json`; `take_photo` does not: a photo
-taken on request is a result. See [TOOLS.md](TOOLS.md), "Declaring a view".
-
-**Sources (documents read to answer)**: a second marker of the same shape,
-`[[source:<path or URL>|<mime>|<title>]]`, parsed by the same regex in
-`resources.py`. `extract()` returns it in a third list riding the step as
-`sources` next to `resources` (SSE summary, trace, stored tool message), and
-replaces it with nothing in the model-facing text: tools and UI build the list. A separate key keeps it
-out of every consumer that sends files (connectors, `call_agent`'s note,
-`notify_user`) without a filter. `collectDelivered` in `ui/lib/chat-turn.js` walks
-the steps (sub-agent traces included), keeps one entry per document and moves the images of the step that
-read a source under it; the chat draws them under the reply as "Sources
-consulted". `local_read` declares every document it reads, linking the same file
-`export=true` writes.
+- The executor extracts the markers right after `execute()`: the model sees a one-line
+  note (nothing for a source), the UI receives `{path, mime, title, size}` on the trace
+  step, which rides the existing pipeline (SSE `tool_result`, the `done` trace, the
+  persisted tool message).
+- A view lands in the same `resources` list with its slot (`{"view": slot}`).
+  `collapse_views()`, called once from `AgentExecutor._build_trace`, keeps only the
+  newest frame per slot.
+- Sources travel in a separate key, `sources`, which keeps them out of every consumer
+  that sends files without a filter. `collectDelivered` in `ui/lib/chat-turn.js` walks
+  the steps, keeps one entry per document and moves the images of the step that read a
+  source under it.
+- The model may embed a delivered image with `![alt](_resources/<name>)`, the only
+  image syntax the Markdown renderer accepts.
+- Connectors deliver resources through their transport: `CoreClient.chat` returns them
+  next to the reply, `BaseConnector` re-checks workspace containment and calls the
+  per-channel `send_file`. MCP image/blob content lands in `_resources/` and shows the
+  same way.
 
 **Native agent catalog**: agents follow an older model: the bundled
 `server/config/agents/` seeds `~/myagent/config/agents/` on first run, and
@@ -656,8 +555,6 @@ up in a dictionary keyed by the English original, at the end of each language's
 file in `ui/js/i18n/`. An edited text has no entry and shows as written. When a
 shipped text changes, add an entry for the new one and keep the old: every install
 keeps the copy it was seeded with.
-
-See [TOOLS.md](TOOLS.md) for the full contract and a worked example.
 
 ## MCP servers (second tool source)
 
@@ -717,18 +614,13 @@ tools alongside the folders. One JSON file per server under
   gateways reject the full JSON Schema surface; descriptions are truncated as
   third-party text that lands in the prompt.
 - **Results**: content blocks are flattened to text; images, audio and blob
-  resources go into `~/myagent/workspace/_attachments/` and are referenced by a
-  note, never inlined as base64. A text block that is JSON of a listing (a list
-  of records, or a `{"items": [...], "nextPageToken": ...}` wrapper) is shown as
-  `key: value` records instead, nested records included with indentation:
-  2882 -> 2178 tokens on a 20-record payload, 3117 -> 2107 on one whose records
-  carry headers, body and parts. It is used only when it is shorter; a
-  standalone nested document is merely compacted (still valid JSON, so a
-  payload the model has to pass on survives); text that is not JSON is
-  untouched. How much of a result may reach the model is not a constant: the
-  turn hands each call the same share of its free room the file tools read from
-  `MYAGENT_RESULT_CHARS` (`result_budget` in `app/mcp/manager.py`), and a
-  server's own *Maximum output* caps it when it is set.
+  resources go into `~/myagent/workspace/_resources/` and are referenced, never
+  inlined as base64. A JSON listing becomes `key: value` records when that is shorter
+  ([MCP.md](MCP.md#notes-and-limits)): 2882 -> 2178 tokens on a 20-record payload,
+  3117 -> 2107 on one whose records carry headers, body and parts. Each call gets the
+  same share of the turn's free room the file tools read from `MYAGENT_RESULT_CHARS`
+  (`result_budget` in `app/mcp/manager.py`), capped by the server's own *Maximum
+  output* when set.
 - **Teardown**: stdio servers are child processes, so `server/main.py` has a
   FastAPI `lifespan` whose shutdown closes every connection (bounded by
   `MYAGENT_MCP_SHUTDOWN_TIMEOUT`, default 10s).
@@ -741,11 +633,8 @@ returns `{"ok": false, "error": ...}` with HTTP 200 on failure),
 `GET /api/mcp/presets/{id}/icon`, `POST /api/mcp/{id}/auth/start`,
 `GET /api/mcp/oauth/callback`, `GET`/`DELETE /api/mcp/{id}/auth`. The tool
 catalogue reaches the UI through the unified `GET /api/tools` (each MCP entry
-marked `source: "mcp"`). Secrets (`bearer`, `oauth.client_secret`, `env` and
-`headers` values, and the OAuth tokens from `GET …/auth`) are returned as they
-are, like every secret of the app (see SECURITY.md, *Where the secrets are*). Configuring a stdio server means running a
-local command, the same capability `POST /api/tools` grants by writing an
-executable `run` script.
+marked `source: "mcp"`). Secrets are returned as they are
+([SECURITY.md](SECURITY.md#where-the-secrets-are)).
 
 ## Device tools (third tool source)
 
@@ -813,17 +702,11 @@ it when `external` is set.
   agent: a skill whose missing tool was lent keeps the chat where it is.
 
 The chat's **+** (`ui/components/inject-menu.js`) reads
-`GET /api/chat/inject?agent_id=`: the skills the user may start and the tools
-they may switch on, each with what picking it does. The answer comes from the
-same rules the turn applies (`invocation_agent`, `lendable`), so the menu
-never offers what the turn refuses. A picked skill is sent as the text
-`/id arguments`: the request has no field for it, and the server recognises
-it as if typed. The menu is made for a phone: a first page with the file, the
-device's tools and one row each for skills and tools, which open their own
-page (the tools by category past `FLAT_TOOLS`), and one search over all
-three. The task form asks the same endpoint with `lend=false`: a task lends
-nothing, so a tool its agent lacks moves the skill to an agent that has it,
-or makes it missing.
+`GET /api/chat/inject?agent_id=`: the skills the user may start and the tools they
+may switch on, each with what picking it does, from the same rules the turn applies
+(`invocation_agent`, `lendable`). A picked skill is sent as the text
+`/id arguments`, and the server recognises it as if typed. The task form asks the same
+endpoint with `lend=false`.
 
 ## Long-term memory (per-agent)
 
@@ -903,15 +786,12 @@ remembers but cannot explore or annotate).
 
 ## Autonomous (live) agents
 
-An agent is **live** when enabled and holding at least one enabled task
-(``TaskStore.is_live``), computed and never stored: there is no switch. Disabling a task stops it, disabling the agent
-stops all, a restart changes nothing because tasks are files. The optional
-``autonomous`` block only customizes the safety rails (rate limit, error
-tolerance, wake timeout, notify target).
-
-Its **task list** says WHEN it acts and to do what; a routine is a task with a cron expression. An install with the old
-``live`` key is migrated at start (``migrate_live_switch``): tasks of an agent
-that was off are disabled.
+What it does for the user is in [AUTONOMY.md](AUTONOMY.md). An agent is **live** when
+enabled and holding at least one enabled task (``TaskStore.is_live``), computed and
+never stored. The optional ``autonomous`` block only customizes the safety rails (rate
+limit, error tolerance, wake timeout, notify target). An install with the old ``live``
+key is migrated at start (``migrate_live_switch``): tasks of an agent that was off are
+disabled.
 
 **Autonomous** is a task of its own kind, the self-check
 (``Task.kind == "introspection"``, at most one per agent), created hourly by the
@@ -986,16 +866,11 @@ task's ``last_run``. ``GET /api/system/problems`` serves the first two to
   the schema must not mention it (a documented parameter reads as an invitation),
   and the handlers refuse it against the same list. Omitted (or "self") means the
   caller, the whole behaviour when the flag is off. Every message naming a target
-  says so ("Task t-3 created for agent 'sysadmin'"):
-- **Safety rails**: per-hour rate limit (rolling count of wakes, one per run); a
-  growing retry delay after a failure (1 min doubling to 30 min, kept as
-  ``retry_at``) that never gives up, because disabling the task or the agent is
-  the user's decision. ``max_consecutive_errors`` decides when the SERVICE tells
-  the user, through the agent's notify target, and again on recovery: an agent
-  whose wakes fail cannot report it, having no turn. Plus the ``wake_timeout_s``
-  wall and per-turn ``max_iterations`` / ``max_tool_calls``. A failed wake records
-  the outcome WITHOUT advancing ``next_at``: it stays due and is retried, and the
-  Tasks page shows the error instead of the last success.
+  says so ("Task t-3 created for agent 'sysadmin'").
+- **Safety rails** ([the limits](AUTONOMY.md#guard-rails)): the retry delay is kept as
+  ``retry_at``; a failed wake records the outcome WITHOUT advancing ``next_at``. The
+  SERVICE tells the user after ``max_consecutive_errors``: an agent whose wakes fail
+  has no turn to report it.
 
 Endpoints: `GET /api/autonomy/status`, `POST /api/autonomy/{id}/wake` (manual trigger), `POST /api/autonomy/{id}/stop`,
 `POST /api/autonomy/{id}/resume`. Tasks are a resource of their own:
@@ -1078,22 +953,17 @@ credential. Without the plugin they do not exist, the fetches fail and the form
 falls back to a text input, the right control there since the id must still be
 typeable.
 
-**The `satellite` channel** is a voice device (PC/Raspberry) running the
-standalone client in the repo's `satellite/` folder, installed by its own
-`install.sh` on the device, not inside myagent. The transport is inverted: the
-device calls us. Speech (or text) arrives on
-`POST /api/connectors/inbound/{binding_id}`, audio is transcribed server-side by
-the same Whisper path Telegram voice notes use, and the reply travels back **in
-the same HTTP response**; the device's
-`/say` endpoint stays for unsolicited messages, what `notify_user` delivers, and
-`/health` answers the UI's test button. One shared key works both ways: the
-binding's token. That inbound route authenticates itself: the plugin registers
-its prefix in `app.state.self_authenticated_prefixes` and the global
-MYAGENT_API_KEY middleware steps aside, a handoff and never an exemption, since
-the route enforces the per-binding key with a constant-time compare and an
-unknown id answers exactly like a bad key. A satellite has one conversation (chat
-id ≡ binding id), and an address-book contact whose `satellite` handle is the
-binding id lets agents notify it by name, in the same session as spoken turns.
+**The `satellite` channel** is a voice device running the standalone client in the
+repo's `satellite/` folder ([README](../satellite/README.md)). The transport is
+inverted: the device calls us. Speech or text arrives on
+`POST /api/connectors/inbound/{binding_id}`, audio is transcribed server-side, and the
+reply travels back **in the same HTTP response**; the device's `/say` endpoint is for
+unsolicited messages (`notify_user`), and `/health` answers the UI's test button. One
+shared key works both ways: the binding's token. That route authenticates itself: the
+plugin registers its prefix in `app.state.self_authenticated_prefixes` and the global
+MYAGENT_API_KEY middleware steps aside; the route compares the per-binding key in
+constant time, and an unknown id answers exactly like a bad key. A satellite has one
+conversation (chat id ≡ binding id).
 
 **A device can be configured back.** A voice device holds settings only it can know are wrong: language, voice, the silence threshold against that room's noise floor. A channel whose manifest declares
 `"device": {"config": true, "voices": true}` gets three generic routes:
@@ -1104,53 +974,27 @@ route answers 501), and the UI renders **whatever the device answered**, so a
 device that grows a knob grows a control and one without a microphone shows no
 thresholds. Three properties hold this together:
 
-- **The device's own file stays the source of truth.** `PUT /device` writes that
-  same `config.json`, still hand-editable; a device whose server is unreachable
-  keeps running on what it reads there. The remote form is a second door, not a
-  replacement.
-- **Tuning is remote, identity is local.** The device enforces its own writable
-  list: name, language, voice, timeouts, audio thresholds. The shared key,
-  `binding_id`, `myagent_url` and the listen host/port are pairing, set once by
-  the device's installer; a remote call able to repoint a device at another
-  server, or move the port it is reached on, would cut the only wire it could be
-  fixed over.
+- **The device's own file stays the source of truth.** `PUT /device` writes that same
+  `config.json`, still hand-editable.
+- **Tuning is remote, identity is local.** The device enforces its own writable list:
+  name, language, voice, timeouts, audio thresholds. Pairing (shared key,
+  `binding_id`, `myagent_url`, listen host/port) is set by the device's installer.
 - **The language is sent per request, not stored twice.** The device puts its
-  `language` in each inbound payload and the plugin passes it to
-  `CoreClient.transcribe` → `app.speech` → the Audio reader → Whisper. Mirroring it onto the binding
-  would create a second copy free to disagree with the one the microphone uses.
+  `language` in each inbound payload, and the plugin passes it down to Whisper.
 
-**The device serves its own page**, at `http://<device>:8899/`
-(`satellite/ui.html`, one dependency-free file: a CDN stylesheet would break it
-exactly where the device has no internet). It holds a text box that types to the
-agent, a Listen button that opens the device's microphone, and the same settings
-the MyAgent form writes.  Terminal Enter, the page's
-button and its text box converge on one `run_turn()`, so a typed turn and a
-spoken one cannot drift. Capture is serialized by a lock, and a second attempt is
-told "already listening" rather than queued behind a recording whose speaker has
-finished. The page is public (it is markup) while every action carries the shared
-key: baking the key in would hand out the credential that also opens myagent's
-inbound route. The reply is shown formatted (`reply_html` in the `/ask` and
-`/listen` answer): the device escapes it, then turns into tags the markup its
-voice strips, found by the same patterns as `speakable()`, so screen and voice
-cannot disagree. Emphasis, inline code, http(s) links and bullet lists are
-rendered; headings, quotes, code blocks and tables stay as typed. On the kiosk
-screen links stay plain text, since a followed one would leave the panel with no
-way back.
+**The device serves its own page** (`satellite/ui.html`, one dependency-free file).
+Terminal Enter, the page's button and its text box converge on one `run_turn()`, so a
+typed turn and a spoken one cannot drift; capture is serialized by a lock. The page is
+public markup while every action carries the shared key. The reply is shown formatted
+(`reply_html` in the `/ask` and `/listen` answer): the device escapes it, then turns
+into tags the markup its voice strips, found by the same patterns as `speakable()`.
+Emphasis, inline code, http(s) links and bullet lists are rendered; on the kiosk screen
+links stay plain text, since a followed one would leave the panel with no way back.
+Volume is an ALSA mixer setting (`aplay` has no per-stream gain), found by control name
+and re-applied at every start.
 
-The page is laid out for its screen (a small touch panel, typically 800x480), so
-it is **two screens**: one action (Talk) plus the conversation, and the settings
-on their own. Reset sends the connector's
-built-in `/reset` rather than clearing the log, because the conversation is
-server-side and a cleared screen would leave the agent answering from a history
-the user believes gone. The page follows the DEVICE's `language`, since the kiosk
-screen has no browser locale to set. Volume is an ALSA mixer setting (`aplay` has
-no per-stream gain), found by control name and re-applied at every start.
-**`kiosk.sh`** opens Chromium fullscreen on `127.0.0.1/?key=…` at graphical login,
-reading the key from `config.json`, so a device with a display comes up showing
-the agent.
-
-Voices download **in the background on the device** (tens of MB). `POST .../device/voices` returns as soon as
-it starts, and the device publishes `voice_install: {name, state, error}` in
+Voices download **in the background on the device**. `POST .../device/voices` returns as
+soon as it starts, and the device publishes `voice_install: {name, state, error}` in
 `GET /device` for the form to poll.
 
 **A failure to reach the far end is not a credentials failure.** Channels raise
@@ -1165,74 +1009,48 @@ broadcast word); the core reads it through a late-bound
 `ToolRegistry.notify_targets` callable and the executor pins `notify_user`'s `to`
 and `channel` to those values per turn (`_with_notify_targets`, deep-copying the
 cached definition exactly as `_with_delegation_targets` does for `call_agent`).
-Names only, never handles: a model shown an id pastes it into `chat_id` and
-skips the lookup that makes the recipient verifiable. The schema costs less
-than a separate "list the contacts" tool, which would carry its own definition
-in every payload, more tokens than the enum it replaces, plus an iteration; a
-prompt section costs more for the same names and constrains nothing. Above 20
-contacts the enum is dropped rather than truncated, because the text protocol
-would cut it silently. `to: "all"` broadcasts to every contact reachable on
-that channel, and names the ones it could not reach in the result.
+Names only, never handles: a model shown an id pastes it into `chat_id` and skips the
+lookup that makes the recipient verifiable. The enum costs fewer tokens than a separate
+"list the contacts" tool or a prompt section. Above 20 contacts it is dropped rather
+than truncated, because the text protocol would cut it silently. `to: "all"` broadcasts
+to every contact reachable on that channel, and names the ones it could not reach.
 
 ## Plugins
 
 `~/myagent/plugins/<id>/plugin.py` exposing `register(app)` (plus optional
 `startup`/`shutdown` lifespan hooks), loaded by `app/plugins.py` between the core
 routers and the static catch-all mount, because Starlette matches routes in
-registration order. Every step is guarded: a broken plugin logs a warning and is
-reported by `GET /api/plugins` with `loaded: false`, but never stops the server
-from starting. Nothing in the core names a specific plugin, and there is no
-bundled plugin layer, since shipping one would put optional online code inside
-an install meant to work offline. Full contract and isolation rules:
-`docs/PLUGINS.md`.
+registration order. A broken plugin is reported by `GET /api/plugins` with
+`loaded: false` and never stops the server. Nothing in the core names a specific plugin.
+Full contract and isolation rules: [PLUGINS.md](PLUGINS.md).
 
 ## Data storage
 
-Everything is plain JSON under `~/myagent/` (see `server/app/config.py`, the
-only place these paths are computed). Every default below hangs off
-`MYAGENT_HOME`, so the whole layout moves with one variable; the per-directory
-override in the second column still wins when set. The resolved
-library/cache/workspace paths are handed to every tool subprocess, so a tool
-never re-derives them from `$HOME`:
+Everything is plain JSON under `~/myagent/`, its paths computed only in
+`server/app/config.py`. The folders are described in
+[CONFIGURATION.md](CONFIGURATION.md#runtime-layout), the variables that move them in
+[Where things are stored](CONFIGURATION.md#where-things-are-stored). What matters to the
+code:
 
-| Path | Env override | Contents |
-|---|---|---|
-| `~/myagent/config/agents/` | `MYAGENT_CONFIG` | one JSON per agent |
-| `~/myagent/config/models/` | `MYAGENT_CONFIG` | LLM configs; an `api_key` is stored 0600 and returned as it is (the form covers it) |
-| `~/myagent/config/settings.json` | `MYAGENT_CONFIG` | default model, provider base URLs |
-| `~/myagent/config/api_key` | `MYAGENT_CONFIG` | the API key when managed at runtime (Settings → API key), 0600; absent = no auth. `MYAGENT_API_KEY` overrides it and makes it read-only |
-| `~/myagent/config/mcp/` | `MYAGENT_CONFIG` | one JSON per MCP server (0600: `env`/`headers` may hold secrets) + `cache/` with the discovered tool catalogue |
-| `~/myagent/config/privacy.json` | `MYAGENT_CONFIG` | the masking dictionary and the address-book switch, 0600 ([PRIVACY.md](PRIVACY.md)) |
-| `~/myagent/config/tasks/` | `MYAGENT_CONFIG` | one JSON per scheduled task (agent + prompt + cron/`at`); user intent, hence config and not runtime state |
-| `~/myagent/tools/` | `MYAGENT_TOOLS` | tool folders |
-| `~/myagent/library/` | `MYAGENT_LIBRARY` | offline knowledge for the `library/*` tools (ZIM archives, notes); user-placed, never written by the app; `library/fetch.py` in the repo fills it on demand |
-| `~/myagent/workspace/` | `MYAGENT_WORKSPACE` | working dir for agents' file operations; relative paths in file/shell tools resolve here. `_attachments/` = 24h scratch for uploads/MCP text blobs; `_resources/` = files delivered to the chat (never auto-pruned, served by `GET /api/files/`); a temporary chat's files go in a `tmp-<id>/` folder of each, deleted with the chat |
-| `~/myagent/sessions/` | `MYAGENT_SESSIONS` | `current.json` (the web UI's active chat) and `current-<slot>.json` (one per other client: the browser extension's panel keeps its own, `#/chat?slot=`), `history/`, `channels/` (connector chats), `archived.json` (the chats put away from the list: id and the `updated_at` they had then, so a new message brings one back by itself; `POST /api/sessions/archive`) |
-| `~/myagent/memory/` | `MYAGENT_MEMORY` | per-agent long-term memory: `<agent_id>/memory.md` + `chunks/*.md` |
-| `~/myagent/autonomy/` | `MYAGENT_AUTONOMY` | live agents' runtime state: `<agent_id>/state.json` (the schedule itself lives in `config/tasks/`) |
-| `~/myagent/connectors/` | `MYAGENT_CONNECTORS_DIR` | connectors *plugin* state: bot bindings (0600), grants, contacts, kill switch |
-| `~/myagent/plugins/` | `MYAGENT_PLUGINS` | installed plugins (code, replaceable; state never lives here) |
-| `~/myagent/logs/` | `MYAGENT_DEBUG_FILE` | `debug.log` (turn narrative) + `api.log.md` (every model call, Markdown), when the debug trace is on in Settings |
+| Path | Contents |
+|---|---|
+| `config/agents/`, `config/models/`, `config/mcp/`, `config/tasks/` | one JSON per agent, model, MCP server (+ `cache/` with the discovered tool catalogue, `tokens/`), scheduled task |
+| `config/settings.json`, `config/privacy.json`, `config/api_key` | settings, masking, the runtime API key (absent = no auth) |
+| `workspace/_attachments/` | 24h scratch for uploads |
+| `workspace/_resources/` | files delivered to the chat, never auto-pruned. A temporary chat's files go in a `tmp-<id>/` folder of each, deleted with the chat |
+| `sessions/` | `current.json` (the web UI's active chat) and `current-<slot>.json` (one per other client: the browser extension's panel keeps its own, `#/chat?slot=`), `history/`, `channels/` (connector chats), `archived.json` (the chats put away from the list: id and the `updated_at` they had then, so a new message brings one back; `POST /api/sessions/archive`) |
+| `memory/<agent_id>/` | `memory.md` + `chunks/*.md` |
+| `autonomy/<agent_id>/` | `state.json`, `runs.json` |
 
-On first run, if `~/myagent/config` (or `~/myagent/tools`) doesn't exist,
-it is seeded by copying the bundled defaults; existing data is never
-overwritten. On later runs, bundled tools missing from `~/myagent/tools` are
-seeded individually (so upgrades deliver newly shipped tools), while existing
-tool folders are never touched.
+On first run, if `~/myagent/config` doesn't exist, it is seeded by copying the bundled
+defaults; existing data is never overwritten.
 
-**The API key has two sources, and the env one wins.** `MYAGENT_API_KEY` is the
-deployment-level pin (systemd drop-in, container, read-only install);
-`config/api_key` is the runtime one, created/rotated/removed from Settings via
-`GET|PUT|DELETE /api/system/api-key`. Consequences, all deliberate: the gate
-middleware in `server/main.py` is registered **unconditionally** and resolves the
-key per request (`config.get_api_key()`, mtime-cached); middleware cannot be
-added to a running app, and requiring a restart to enable auth would kill
-in-flight turns; the env var makes `api_key_status()["editable"]` false so the
-router answers 409 and the UI renders the field read-only, because an API call
-must not overwrite the decision of whoever launched the process; and the key is
-returned **in clear** by that GET, unlike every other stored secret (see
-`routers/secrets.py`): it is this server's own credential, which the caller just
-presented, and hiding it would only prevent copying it to another device.
+**The API key has two sources, and the env one wins**
+([SECURITY.md](SECURITY.md#api-key)). The gate middleware in `server/main.py` is
+registered **unconditionally** and resolves the key per request (`config.get_api_key()`,
+mtime-cached), because middleware cannot be added to a running app and a restart would
+kill in-flight turns. With the env var set, `api_key_status()["editable"]` is false and
+the router (`GET|PUT|DELETE /api/system/api-key`) answers 409 to a write.
 
 Sessions store the full recursive execution trace (tool calls and responses
 of sub-agents included), so a chat can be archived, listed and resumed with
@@ -1296,18 +1114,14 @@ inline math and kept only if KaTeX parses all of it, so a Windows path or half a
 formula stays text. Rendered formulas are memoized because `Markdown.render`
 re-runs on every streamed token.
 
-The UI need not be served by MyAgent: it is plain static HTML with relative asset
-paths, so any web server can host it, and `App.serverBase` (Settings →
-*Appearance* → *Advanced* → *MyAgent server*, or a one-shot `?server=` parameter;
-stored in `localStorage`, empty = same origin) points it at the API. Same origin
-means the folder the page came from (`App.pageBase()`), so it also works behind a
-reverse proxy under a path such as `/myagent/`. Every request, the two streaming
-`fetch`es in `chat.js` included, is built through `App.apiUrl(path)`; a literal
-`/api/...` URL would talk to the host serving the static files. The server side is
-`MYAGENT_CORS_ORIGINS` (comma-separated origins; unset = no CORS layer,
-same-origin only). The CORS middleware is added AFTER the API-key middleware,
-making it the outer layer: a preflight carries no `Authorization` header, so the
-key check must not see it first.
+The UI can be [hosted elsewhere](INSTALL.md#hosting-the-ui-elsewhere): `App.serverBase`
+(kept in `localStorage`, empty = same origin) points it at the API. Same origin means
+the folder the page came from (`App.pageBase()`), so it also works behind a reverse
+proxy under a path such as `/myagent/`. Every request, the two streaming `fetch`es in
+`chat.js` included, is built through `App.apiUrl(path)`. The CORS middleware
+(`MYAGENT_CORS_ORIGINS`) is added AFTER the API-key middleware, making it the outer
+layer: a preflight carries no `Authorization` header, so the key check must not see it
+first.
 
 ### Voice messages
 
@@ -1322,10 +1136,8 @@ Audio reader's transcription (`server/readers/readerkit.py --serve`, see
 on (without it, silence comes back as a stock subtitle line). One request at a
 time, one JSON line each way; a crash, a timeout (300 s) or a cancelled request
 kills the worker and the next request starts another, and 10 minutes unused
-(`WHISPER_IDLE_S`) drop it, for the Orin's memory. Starting the process and
-loading the model were about 2.5 s of every message; whisper also gets every
-core, where ctranslate2 takes 4 by default. On an i7-1360P a 3 s sentence went
-from 8.2 s to 4.9 s, 5.5 s for the first one after a pause. The caller sends the
+(`WHISPER_IDLE_S`) drop it, for the Orin's memory. Whisper gets every core, where ctranslate2 takes 4 by default: with the worker kept
+loaded, a 3 s sentence went from 8.2 s to 4.9 s on an i7-1360P. The caller sends the
 language the speaker most likely uses (the chat its UI language, Telegram the
 sender's app language, the satellite its configured one) as a hint, not a
 command: whisper forced into the wrong language translates instead of
@@ -1359,26 +1171,19 @@ reads with Piper (`piper-tts`, installed by `install.sh`) and a voice from
 when the turn was a voice message (`POST /api/chat/transcribe` returns the
 language whisper heard), else in the UI's: an Italian UI answered in English
 must not be read by an Italian voice. Without a server voice for that language,
-the page uses the browser's `speechSynthesis`, but only if the browser has a
-voice). `capabilities.speak` lists the languages the
-server reads.
+the page uses the browser's `speechSynthesis`, if the browser has a voice for it.
+`capabilities.speak` lists the languages the server reads.
 
-Settings -> General -> Voice manages the voices (`app/voices.py`, routes under
-`/api/system/voices`). It lists the installed voices, plays a sample sentence
-(`/api/chat/speak` with `voice`) and deletes a voice. It also sets which voice
-reads each language, the `voices` setting saved with the page: without a choice,
-or when the chosen voice was deleted, the first voice by name reads, and the
-setting is not rewritten. *Add a voice* asks Hugging Face for the catalog
-(`rhasspy/piper-voices`, `voices.json`), only when the button is pressed: it is
-a request to a third party, so it never runs at startup or on a timer. The page
-filters the catalog by language and plays each voice's sample from Hugging
-Face, again only on a click. One voice downloads at a time, in the background,
-and the page polls the progress: a voice is 20-140 MB. Each voice downloads its
-`.onnx.json` first, then its `.onnx` through a `.part` file, so an interrupted
-download never leaves a voice that seems installed. `install.sh` offers the
-first voice through the same code (`python -m app.voices download <name>`). The
-voice satellite keeps its own copy, because a standalone client cannot import
-the app.
+Settings → General → Voice manages the voices (`app/voices.py`, routes under
+`/api/system/voices`): installed ones, a sample sentence (`/api/chat/speak` with
+`voice`), deletion, and which voice reads each language (the `voices` setting; without a
+choice, or when the chosen voice was deleted, the first by name, and the setting is not
+rewritten). *Add a voice* asks Hugging Face for the catalog (`rhasspy/piper-voices`,
+`voices.json`) only when the button is pressed: it is a request to a third party. One
+voice (20-140 MB) downloads at a time, in the background, its `.onnx.json` first, then
+its `.onnx` through a `.part` file, so an interrupted download never leaves a voice that
+seems installed. `install.sh` uses the same code
+(`python -m app.voices download <name>`); the voice satellite keeps its own copy.
 
 Piper runs inside the server process, unlike whisper: loading a voice costs
 0.9 s and reading a sentence 0.07-0.3 s. The voice is dropped after 10 minutes
@@ -1388,10 +1193,9 @@ started with the switch
 on sends `spoken: true`, and the executor adds `SECTION_SPOKEN`: the user
 hears this reply, you are already speaking, never use a tool for it, plain
 sentences without tables, lists, links or code. The page strips the markup
-either way, so a model that ignores the note still sounds right; what the note
-adds is the shape, and the fact itself. Without "already" and "no tool" a
-model asked for "an audio reply" went looking for a way to make one: a cloud
-model ran espeak from the shell in 3 runs of 3, none with the current wording. A voice satellite turn sets it too. `call_agent` does not pass
+either way. Without "already" and "no tool" in the note, a cloud model asked for "an
+audio reply" ran espeak from the shell in 3 runs of 3, none with the current wording.
+A voice satellite turn sets it too. `call_agent` does not pass
 it on: a sub-agent's reply goes to its caller, not to a speaker. `clear_tokens`
 can only silence what is still queued; a sentence already heard stays heard.
 
@@ -1456,18 +1260,13 @@ Three properties of the service worker are load-bearing:
   it is cached on first use, so an install works offline with the language and
   features it actually used.
 
-The installed app is also a **share target**: `share_target` in the manifest puts
-it in Android's share sheet (and any browser implementing it), so a file or link
-shared from another app opens MyAgent on the chat with it attached to the box,
-*not sent*. A worker cannot hand a response body to a page, so `sw.js` parks the
-files in a cache of its own (`myagent-share`, kept across upgrades, emptied when
-the page takes them) and answers the share with a 303 to `#/chat?share=<id>`;
-`ui/lib/share-target.js` reads them back and the chat drops the id from the
-address before asking, so a reload cannot attach the same share twice. One share
-at a time: anything still parked when the next arrives is a share nobody opened.
-A link arrives as its text plus the URL, and both go in the box. Only the
-installed app appears in the sheet, so this needs the secure context below;
-Safari implements none of it.
+The installed app is also a **share target** ([what the user
+sees](INSTALL.md#sharing-into-the-app-android)). A worker cannot hand a response body to
+a page, so `sw.js` parks the files in a cache of its own (`myagent-share`, kept across
+upgrades, emptied when the page takes them) and answers the share with a 303 to
+`#/chat?share=<id>`; `ui/lib/share-target.js` reads them back and the chat drops the id
+from the address before asking, so a reload cannot attach the same share twice. One
+share at a time.
 
 The worker takes over as soon as it installs, so an open page keeps running the
 old scripts under the new worker; `pwa.js` watches the hand-over and shows a toast
@@ -1475,17 +1274,12 @@ asking to reload, never reloading by itself (a turn may be streaming). The
 browser installs a new worker only when `sw.js` changed, which is why every
 release bumps its `CACHE` constant, even when only `?v=` stamps moved.
 
-Install and worker both require a **secure context**: `localhost` qualifies, a
-plain-http LAN address does not, and browsers offer neither without saying why.
-Settings → *Install app* reports that case in place of the install button;
-Settings → *Diagnostics* has a "clear cache and reload" escape hatch. For the
-LAN/VPN case, `MYAGENT_SSL_CERTFILE` / `MYAGENT_SSL_KEYFILE` (`_tls_files()` in
-`server/main.py`) hand a certificate to uvicorn, so HTTPS needs no reverse proxy.
-The key is optional (`ssl.load_cert_chain` reads it out of a combined PEM) but the
-paths are validated up front, because uvicorn surfaces a typo as a bare
-`FileNotFoundError` from the `ssl` module. The certificate must be *trusted*: on
-an origin with a certificate error Chrome still refuses a service worker, so
-clicking through a self-signed warning buys nothing.
+Install and worker both require a **secure context** with a *trusted* certificate
+([INSTALL.md](INSTALL.md#installing-from-another-device)); Settings → *Install app*
+reports a missing one in place of the button. `_tls_files()` in `server/main.py` hands
+`MYAGENT_SSL_CERTFILE` / `MYAGENT_SSL_KEYFILE` to uvicorn and validates the paths up
+front, because uvicorn surfaces a typo as a bare `FileNotFoundError` from the `ssl`
+module.
 
 Icons in `ui/icons/` are the bootstrap-icons `bi-robot` glyph (U+F6B1, the one the
 navbar shows) rendered white on a blue gradient.

@@ -1,8 +1,7 @@
 # Jetson Orin Nano Super 8 GB: chat model and image tools
 
-Kept apart from `server/` on purpose: nothing in here is part of the app.
-`install.sh` at the repo root skips `contrib/`, so a deployment never ships it
-and `update.sh` never touches what this folder installs.
+Nothing in here is part of the app: `install.sh` at the repo root skips `contrib/`, and
+`update.sh` never touches what this folder installs.
 
 Two parts. [The chat model](#the-chat-model-llamacpp) is how the reference
 board runs llama.cpp: build, model, unit and the settings that make it fit in

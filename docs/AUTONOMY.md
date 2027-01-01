@@ -4,9 +4,9 @@ Any agent can run unattended: give it a **task**. An agent with at least one
 enabled task is **live**, and its card says so. A routine is a task with a
 recurring schedule. To stop an agent, disable its tasks or the agent.
 
-An agent can also be **autonomous**: it looks at its own situation every hour
-and acts when something needs it, without being told. That is one more task,
-the *self-check*, below.
+An agent can also be **autonomous**: every hour it looks at its own situation and
+acts when something needs it. That is one more task, the
+[self-check](#autonomous-the-self-check).
 
 ## Tasks
 
@@ -26,10 +26,9 @@ A task's prompt can start a skill: `/name arguments`, as in the chat
 skill's text in place of the prompt. A task an agent scheduled cannot start a
 user-only skill.
 
-In the task form, `/` at the start of the prompt lists skills. A task
-lends no tools, so the list says when a skill runs on another agent: picking
-it makes that agent the task's. A prompt naming a skill the task's agent
-cannot run gets a warning under the field, before it fails at its first run.
+In the task form, `/` at the start of the prompt lists skills. A task lends no
+tools: picking a skill that runs on another agent makes that agent the task's,
+and a skill the task's agent cannot run gets a warning under the field.
 
 Tasks are stored in `~/myagent/config/tasks/`, one JSON file each:
 configuration, not runtime state, and it belongs in your backup.
@@ -61,17 +60,14 @@ At every self-check the agent is shown its state, built by the server:
 - the background jobs it started still running;
 - its long-term memory, if memory is on (as in every turn).
 
-and is asked to act: find out why a task failed and fix it or tell you, say
-what you should know, schedule missing work. Most rounds have
-nothing to do and end with `NOOP`; those are not in the run log, or an hourly check
-would push the real tasks' runs out within two days.
+and is asked to act: find out why a task failed and fix it or tell you, say what
+you should know, schedule missing work. Most rounds end with `NOOP` and are not
+in the run log.
 
-The self-check is an ordinary task otherwise: listed on the Tasks page, it can
-be run now, given another schedule or deleted. Its prompt is empty, and an
-empty prompt means the default one, written in the code and read at every
-round, so an improved default reaches every agent; the form shows it in grey;
-write your own prompt to replace it. When a task and the self-check are due
-together, the task runs first, so the check sees its outcome.
+The self-check is an ordinary task otherwise: listed on the Tasks page, it can be
+run now, given another schedule or deleted. An empty prompt means the default one,
+shown in grey, which improves with MyAgent; write your own to replace it. When a
+task and the self-check are due together, the task runs first.
 
 In a chat, an agent with `autonomy_control` switches itself: *"be autonomous"*,
 *"stop"*, *"are you active?"*. The switch is also
@@ -88,11 +84,10 @@ A wake runs one task. Tasks due together run one after another, soonest first,
 each in its own turn: own outcome, reply, retries. The agent gets the whole
 task text, however long.
 
-By default a wake gets **no chat history**. A recurring task's history is
-dozens of near-identical copies, and a small local model reading its own last
-output reproduces it: we watched one report the same stale failure for three
-wakes after the fix. Continuity comes from long-term memory; add
-`memory_search` to the task text if the agent needs more.
+By default a wake gets **no chat history**
+([why](DESIGN.md#small-local-models-are-the-target-not-a-compatibility-mode)).
+Continuity comes from long-term memory; add `memory_search` to the task text if
+the agent needs more.
 
 A task that must build on its last run ("report only what is new since
 yesterday") can ask for it: **Remember previous runs** (`history_runs`, 0 to 10)
@@ -125,12 +120,11 @@ tool runs as in a turn, with its permissions, environment and sandbox. A check
 does not count toward `max_wakes_per_hour`, and rounds that find nothing are not
 in the run log; the wake after a finding counts as usual.
 
-A tool written for this keeps its own rule and state: it remembers in
-`MYAGENT_STATE_DIR` what it already reported and prints only what is new. The
-`thermostat` add-on's `watch` action is an example
-([contrib/tuya-thermostat](../contrib/tuya-thermostat/README.md)), and so is
-`network_scan` with `{"new_only": true}`: it prints only hosts no earlier scan saw,
-and a task with no order tells you when a new device joins
+A tool written for this remembers in `MYAGENT_STATE_DIR` what it already reported
+and prints only what is new ([example](TOOLS.md#tools-for-a-recurring-source)).
+Ready-made ones: the `watch` action of the `thermostat` add-on
+([contrib/tuya-thermostat](../contrib/tuya-thermostat/README.md)), and
+`network_scan` with `{"new_only": true}`, which tells you when a new device joins
 ([AGENTS.md](AGENTS.md#finding-what-to-integrate)).
 
 ## Useful pieces to give an agent with tasks
@@ -140,20 +134,14 @@ and a task with no order tells you when a new device joins
 - **`autonomy_control`**: switches its own self-check on and off from the
   chat, and says whether it is active.
 - **`notify_user`** reaches you through the
-  [connectors plugin](../connectors/README.md): a Telegram message, an email,
-  a sentence from a voice satellite. Recipients are contacts addressed by
-  **name**; the default is set beside the tool (Messaging tab), and an agent in
-  chat can send a message too, so it is not tied to autonomy. With several
-  possible bots, the agent's own come first, then the one the person last
-  talked to; the agent form shows, per contact, that bot and which agent
-  answers a reply. Besides the text it takes an optional
-  **subject** and **attachments** (workspace files, such as a report just
-  written): on email, the Subject header and real attachments; on Telegram,
-  the first line and one upload per file; on a voice device it speaks the text,
-  and the result names the files that could not be delivered (max 5 files,
-  15 MB each). During a wake this is the ONLY way out: a picture drawn or a
-  page written is saved in the workspace, shown to nobody until attached here,
-  and the result says "NOT shown", not the "shown to the user" of a live chat.
+  [connectors plugin](../connectors/README.md#what-it-does): a Telegram message,
+  an email, a sentence from a voice satellite, with an optional **subject** and
+  **attachments** (max 5 files, 15 MB each). Recipients are contacts addressed by
+  **name**; the default is set beside the tool (Messaging tab). With several
+  possible bots, the agent's own come first, then the one the person last talked
+  to; the agent form shows, per contact, that bot and which agent answers a
+  reply. During a wake this is the ONLY way out: a picture drawn or a page
+  written stays in the workspace, shown to nobody until attached here.
 - **Memory** (`memory_enabled`): so it remembers across wakes.
 - **`POST /api/tasks`**: trigger one from a script or webhook. A task with no
   schedule is due immediately and runs once, a clean external poke.
@@ -171,30 +159,24 @@ optional:
 | `max_consecutive_errors` | 5 | failures in a row of one task after which you are **notified** |
 | `wake_timeout_s` | 600 | a stuck turn is cancelled |
 
-A failed wake does **not** advance the schedule (the task stays due and is
-retried), but the failure is recorded, so the Tasks page shows red instead of
-the last success. A wake whose every `notify_user` was refused is marked
-`undelivered` (yellow), not `acted`: the work was done, so it is not retried,
-but nobody received it. A task's page lists its last runs (start, duration,
-tool calls, outcome) and flags a run cut short by `max_tool_calls` or
-`max_iterations`, since it may have skipped part. An agent with tasks and
-fewer than 10 tool calls per turn gets a warning on the form: the chat default
-(5) is often too few. If the working folder is unreachable (an unmounted
-disk), the wake fails before the model starts and is retried like any error.
+A failed wake does **not** advance the schedule: the task stays due, and the Tasks
+page shows red. A wake whose every `notify_user` was refused is `undelivered`
+(yellow): the work was done, so it is not retried, but nobody received it. A
+task's page lists its last runs (start, duration, tool calls, outcome) and flags
+one cut short by `max_tool_calls` or `max_iterations`; an agent with tasks and
+fewer than 10 tool calls per turn gets a warning on the form. If the working
+folder is unreachable (an unmounted disk), the wake fails before the model starts
+and is retried like any error.
 
 **A failing task is never abandoned.** Each failure waits longer than the last
-(1 minute, then 2, 4, 8, … capped at 30), and it is tried indefinitely. The
-wait belongs to the task: the agent's other tasks run on time meanwhile. Only
-disabling the task or the agent stops it: most failures are transient (the
-network is not up yet, Ollama not started, a remote API returns 429), and even
-a permanent one (expired API key, exhausted credit) is usually fixed *outside*
-MyAgent, so the task must come back on its own.
+(1 minute, then 2, 4, 8, … capped at 30), and it is tried indefinitely: most
+causes pass by themselves or are fixed *outside* MyAgent, so the task must come
+back on its own. The agent's other tasks run on time meanwhile. Only disabling the
+task or the agent stops it.
 
-`max_consecutive_errors` is therefore about **being told**, not giving up: when
-one task fails that many times in a row you get one message through the
-agent's notify target, naming the agent, the task and the actual error, and one
-more when it works again. The scheduler sends it, not the agent, which
-cannot report a turn it could not complete. Set it to `0` never to be notified.
+`max_consecutive_errors` decides when you are **told**: one message through the
+agent's notify target, naming the agent, the task and the error, and one more when
+it works again. The scheduler sends it, not the agent. `0` = never.
 
 **What a wake changed in MyAgent is told too.** When an agent that can change
 MyAgent (holding `manage_agents`, `manage_tools`, `manage_code`,

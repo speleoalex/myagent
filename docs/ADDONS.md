@@ -1,16 +1,15 @@
 # Add-ons
 
 An add-on is a package of [tools](TOOLS.md), [skills](SKILLS.md) and
-[readers](READERS.md) that is not part of the app: something tied to a device you may not have, or to one
-kind of machine. The ones kept in this repository live in `contrib/`, one
-folder each; `install.sh` leaves that folder out of the install, so nothing in
-it reaches a machine until you ask for it.
+[readers](READERS.md) that is not part of the app: something tied to a device you may
+not have, or to one kind of machine. This repository's own live in `contrib/`, one
+folder each, which `install.sh` leaves out of the install.
 
 Install them from **Tools → Add-ons**: the catalog lists what is published,
 **Install** copies the add-on's tools, skills and readers into your own layer
-(`~/myagent/tools`, `~/myagent/skills`, `~/myagent/readers`). No restart: they
-show up in Tools, Skills and Readers like the ones you wrote, and that is where a tool's settings are filled
-in and where it is given to an agent.
+(`~/myagent/tools`, `~/myagent/skills`, `~/myagent/readers`). No restart: they show up
+in Tools, Skills and Readers, where you fill in a tool's settings and give it to an
+agent.
 
 ## Layout
 
@@ -60,14 +59,11 @@ the system one: see [Python dependencies](TOOLS.md#python-dependencies).
 | a terminal | `cd ~/myagent/bin/server && .venv/bin/python -m app.addons install --path /path/to/the/addon` (or `--repo owner/name [--ref main] [--subdir path]`) |
 | an agent | `manage_addons` (MyAgent Manager): `list`, and `install` of a catalog entry by id |
 
-The terminal form runs from the `server/` folder of the install, with its
-Python: `~/myagent/bin/server` for a per-user install, the checkout's `server/`
-for `install.sh --dev`. `--path` is the way in for an add-on that is not on
-GitHub. Both run the
-installer plugins use ([PLUGINS.md](PLUGINS.md#installing)): a tarball over
-HTTPS, only regular files extracted, the commit recorded in each installed
-folder's `.installed.json`, the folder it replaces kept for **Previous
-version**.
+The terminal form runs from the `server/` folder of the install, with its Python (the
+checkout's `server/` for `install.sh --dev`); `--path` is the way in for an add-on that
+is not on GitHub. All run the installer plugins use
+([PLUGINS.md](PLUGINS.md#installing)), which keeps the folder it replaces for
+**Previous version**.
 
 What to know before installing over something:
 
@@ -122,9 +118,7 @@ agent can be given). So the rules are the ones of a plugin: installing requires
 the API key whenever the server listens beyond loopback, and the page asks for
 confirmation naming the repository for anything outside the catalog.
 
-An agent installs only from the catalog, with `manage_addons`: an agent can be
-steered by text it reads (a device's web page, a mail), and the catalog is
-the list of packages someone chose to trust. The tool is marked
-`restore_point`, so a [restore point](CONFIGURATION.md#restore-points) is
-taken before the agent's first call, a turn from a messaging channel cannot
+An agent installs only from the catalog, with `manage_addons`: an agent can be steered
+by text it reads (a device's web page, a mail). The tool is marked `restore_point`
+([what that means](TOOLS.md#tooljson)), so a turn from a messaging channel cannot
 run it and a web chat cannot lend it. Plugins have no such tool.

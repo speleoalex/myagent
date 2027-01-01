@@ -3,61 +3,53 @@
 ***English** · [Italiano](README.it.md)*
 
 MyAgent is a personal AI assistant that lives on a small computer of your own
-(a Jetson Orin, a mini PC, a Mac) instead of in someone else's cloud. It is
-built for a small AI model, 4 billion parameters, running on that same
-computer, so it keeps working with no internet connection. Connect it to a
-larger model, local or in the cloud, and the same assistant takes on harder
-work.
+(a Jetson Orin, a mini PC, a Mac), not in someone else's cloud. It is built for
+a small AI model, 4 billion parameters, running on that same computer, so it
+works with no internet connection. With a larger model, local or in the cloud,
+the same assistant takes on harder work.
 
 ![MyAgent — a local AI agent in a rugged, silent, reliable box](docs/images/myagent-case.jpg)
 
 ## Who it is for
 
-- **Your home.** A small model on a small computer is enough to talk to the
-  devices on your network, run checks and reminders, and write to you when
-  something happens ([devices](docs/AGENTS.md#local-devices--home-automation)).
-- **Your company.** Once installed, MyAgent can work entirely on your premises
-  with no internet connection: model, documents and conversations stay on your
-  own machines. The model can run on a dedicated server, such as a Mac mini,
-  shared by several people, each with their own instance
-  ([several users](docs/INSTALL.md#several-users-on-one-machine)). If you
-  choose a cloud model instead, masking replaces the personal data it
-  recognizes before the text leaves
+- **Your home.** It talks to the devices on your network, runs checks and
+  reminders, and writes to you when something happens
+  ([devices](docs/AGENTS.md#local-devices--home-automation)).
+- **Your company.** Model, documents and conversations stay on your own
+  machines, with no internet connection needed once installed. One model server,
+  such as a Mac mini, can serve several people, each with their own instance
+  ([several users](docs/INSTALL.md#several-users-on-one-machine)). With a cloud
+  model, masking replaces the personal data it recognizes before the text leaves
   ([what it does not protect](docs/PRIVACY.md#what-masking-does-not-protect)).
 - **From a 4B model up.** Agents, tools and documents stay the same when you
-  move to a larger model, and each agent can use a different one: a small local
-  model for everyday work, a large one for the hard tasks.
+  change model, and each agent can use its own: a small local one for everyday
+  work, a large one for the hard tasks.
 
 MyAgent is meant for dedicated hardware that is always on. Each instance
 belongs to one user of the operating system, and its agents can do what that
-user is allowed to do, no more
-([why](docs/DESIGN.md#one-instance-one-system-user)).
+user may do, no more ([why](docs/DESIGN.md#one-instance-one-system-user)).
 
 ## What it does
 
 - **Works offline, on modest hardware.** On a Jetson Orin Nano Super with 8 GB
-  of memory, or on a laptop GPU with 4 GB of video memory, the assistant writes
-  18 to 20 tokens per second, faster than most people read
-  ([hardware](docs/INSTALL.md#hardware)).
+  of memory, or a laptop GPU with 4 GB, it writes 18 to 20 tokens per second,
+  faster than most people read ([hardware](docs/INSTALL.md#hardware)).
 - **Answers from a library on your disk.** A full Wikipedia, manuals on
   medicine, first aid, repair and agriculture, and your own documents, quoted
   with their source ([the library](library/README.md)).
 - **Several agents, each with its own job.** A librarian, a coder, a system
   administrator, an illustrator and the ones you create, each with its own
-  instructions, tools and model. They answer in the chat, on Telegram and by
-  email, and can hand long work to one another in the background while you
-  keep talking ([agents](docs/AGENTS.md)).
-- **Cloud models when you need them, with personal data masked.** Each agent
-  can use its own model: llama.cpp, Ollama, an OpenAI-compatible service,
-  Claude. Switch masking on and names, addresses, phone numbers, tax codes,
-  IBANs and stored secrets reach a cloud model as placeholders, found on your
-  own machine (for Italian text also by
-  [rizzo-pii](https://github.com/Rizzo-AI-Academy/rizzo-pii)); the answer
-  comes back with the real values
+  instructions, tools and model. They can hand long work to one another in the
+  background while you keep talking ([agents](docs/AGENTS.md)).
+- **Cloud models when you need them, with personal data masked.** llama.cpp,
+  Ollama, an OpenAI-compatible service or Claude. With masking on, names,
+  addresses, phone numbers, tax codes, IBANs and stored secrets reach the model
+  as placeholders, and the answer comes back with the real values. They are
+  found on your own machine, for Italian text also by
+  [rizzo-pii](https://github.com/Rizzo-AI-Academy/rizzo-pii)
   ([privacy](docs/PRIVACY.md#masking-personal-data-for-a-model)).
 - **Works while you are away.** Reminders, recurring jobs and checks that
-  write to you on Telegram, by email or from a speaker when something happens
-  ([autonomous agents](docs/AUTONOMY.md)).
+  write to you when something happens ([autonomous agents](docs/AUTONOMY.md)).
 - **Knows your network.** It scans it, tells you what it could connect to, and
   talks to your smart-home devices: Home Assistant, Shelly, Tasmota, a
   thermostat, a sensor
@@ -66,17 +58,15 @@ user is allowed to do, no more
   Telegram, by email, or by voice through a small box with a microphone and a
   speaker ([connectors](connectors/README.md),
   [voice satellite](satellite/README.md)).
-- **Shows its files.** The **Files** page (Configuration → Files) browses the server's
-  disk read-only, with a preview and a download for every file, and the same
-  folders mount on your PC as a read-only WebDAV volume, over sshfs or as a
-  Samba share
+- **Shows its files.** The **Files** page browses the server's disk read-only,
+  with previews and downloads, and folders mount on your PC
   ([files](docs/CONFIGURATION.md#files-page-and-mounting-a-folder)).
 - **Draws.** With an image model on the same machine it creates and edits
   pictures in the chat
   ([image generation](docs/CONFIGURATION.md#image-generation-optional)).
 - **Grows.** A new ability is a small program in any language, called a tool.
-  The assistant can write tools itself, and can change its own code: every
-  change can be undone ([tools](docs/TOOLS.md),
+  The assistant can write tools and change its own code, and every change can be
+  undone ([tools](docs/TOOLS.md),
   [restore points](docs/CONFIGURATION.md#restore-points)).
 
 The whole list is in [docs/FEATURES.md](docs/FEATURES.md).
@@ -113,8 +103,7 @@ The band at the top names the model and how much each stretch is sped up.
 
 The [browser extension](browser-extension/README.md) puts the chat in the
 browser's side panel and lends it the open tab: the agent searches, reads,
-types and clicks there. The panel keeps a chat of its own, so opening it leaves
-a conversation open in a MyAgent tab alone.
+types and clicks there. The panel has a chat of its own.
 
 https://github.com/user-attachments/assets/f30b1892-9642-491e-b674-3ac41051afc7
 
@@ -157,9 +146,8 @@ curl -fsSL https://raw.githubusercontent.com/speleoalex/myagent/main/install.sh 
 
 That line downloads MyAgent into `./myagent` and installs it. Open the address
 it prints (**<http://127.0.0.1:8888>** unless the port was taken), pick an
-agent and write. No administrator rights are needed: it installs in your home,
-runs as you and starts at login. The first message works before you have
-configured anything.
+agent and write: nothing to configure first. It needs no administrator rights,
+installs in your home, runs as you and starts at login.
 
 Then fill the library, which is what makes it useful offline:
 
@@ -173,17 +161,16 @@ troubleshooting: **[docs/INSTALL.md](docs/INSTALL.md)**.
 
 ## Privacy
 
-There is no account and no telemetry. Conversations, documents and device
-commands stay on your machine. Something goes out only when you use a feature
-that needs the network: a cloud model, the web search agent, Telegram or
-email ([the full list](docs/SECURITY.md#what-leaves-the-machine)). That is
-what makes MyAgent usable where a connection is missing or not allowed: a
-boat, a mountain hut, a lab cut off from the network, a practice whose
-documents must not leave the building.
+No account, no telemetry. Conversations, documents and device commands stay on
+your machine; something goes out only when you use a feature that needs the
+network, such as a cloud model, web search, Telegram or email
+([the full list](docs/SECURITY.md#what-leaves-the-machine)). So MyAgent is
+usable where a connection is missing or not allowed: a boat, a mountain hut, a
+lab cut off from the network, a practice whose documents must not leave the
+building.
 
-When you do use a cloud model, the masking described above can keep personal
-data out of it, and a temporary chat leaves nothing behind when it ends
-([details](docs/PRIVACY.md)).
+With a cloud model, masking can keep personal data out of it. A temporary chat
+leaves nothing behind on your machine when it ends ([details](docs/PRIVACY.md)).
 
 ## Security
 
@@ -229,28 +216,22 @@ OpenJarvis, Agent Zero, Project NOMAD and Khoj are larger, and each is stronger
 at what it is built for: more messaging channels, phone apps, registries of
 ready-made skills, a community. What MyAgent puts together is a tested minimum
 (a 4B model, on an 8 GB board or a 4 GB GPU), an offline path that includes the
-library and the pictures, and very little to install. Naming a size is no
-longer unusual: OpenClaw states a Qwen3.5 4B on 8 GiB, and Hermes Agent refuses
-a context below 64,000 tokens. What is still rare is putting the harnesses side
-by side on the same small model, with the runs published.
+library and the pictures, and very little to install.
 
-**Measured on a 4B.** 28 simple file tasks, in ten separate series, with the same
-model and the same sampling for all three harnesses: five series on an
-abliterated Qwen3.5-4B, five on the original.
+**Measured on a 4B:** 28 simple file tasks in ten series, five on an abliterated
+Qwen3.5-4B and five on the original, same sampling for all.
 
-- A minimal MyAgent agent passed 140 of 140 turns with both models.
-- OpenClaw passed 122 and 127, OpenJarvis 115 and 125: the abliterated model
-  held those two back.
-- The minimal agent spends about a fifth of OpenClaw's prompt; OpenJarvis
-  spends a little less than MyAgent.
+| Harness | Abliterated | Original |
+|---|---:|---:|
+| MyAgent, minimal agent | 140/140 | 140/140 |
+| OpenClaw | 122/140 | 127/140 |
+| OpenJarvis | 115/140 | 125/140 |
 
-A perfect score mostly says that the tasks are easy for that agent. `Master`, the
-agent an installation ships, does not keep that lead yet: at its own sampling it
-passed 48 of 58 turns, with about 22,700 prompt tokens per task. This shows that
-a 4B can do this work; it is not a ranking.
-[Method and limits](docs/BENCHMARK.md).
+It is not a ranking: a perfect score mostly says that the tasks are easy for
+that agent. `Master`, the agent an installation ships, passed 48 of 58 turns at
+its own sampling. [Method and limits](docs/BENCHMARK.md).
 
-The comparison, project by project, with what MyAgent lacks:
+Project by project, with what MyAgent lacks:
 [docs/DESIGN.md](docs/DESIGN.md#next-to-similar-projects).
 
 ## Documentation
@@ -285,11 +266,10 @@ Created by **Alessandro Vernassa**
 
 Thanks to **Simone Rizzo** ([Rizzo AI Academy](https://www.rizzoaiacademy.com/))
 for [rizzo-pii](https://github.com/Rizzo-AI-Academy/rizzo-pii), the open model
-for Italian personal data that the privacy masking can run on the CPU
-([details](docs/PRIVACY.md)). Settings offers the original and, ticked by
-default, a version with a tag for passwords and keys added by us,
+for Italian personal data that the privacy masking can run on the CPU. MyAgent
+offers the original and a version with a tag for passwords and keys added by us,
 [rizzo-pii-0.3B-secret](https://huggingface.co/speleoalex/rizzo-pii-0.3B-secret),
-until the official model has one.
+until the official model has one ([details](docs/PRIVACY.md#what-to-recognize)).
 
 ## License
 

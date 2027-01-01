@@ -18,37 +18,29 @@ To teach agents *how* to do a job with tools they have, write a
 
 Tools come from two layers, with **no install step**:
 
-- the **native catalog** shipped with the app (`server/tools/` in the repo) is
-  read-only and always visible: every native tool works out of the box;
-- `~/myagent/tools/` is your layer: the tools you (or the AI) create, plus
+- the **native catalog** shipped with the app (`server/tools/` in the repo),
+  read-only and always visible;
+- `~/myagent/tools/`, your layer: the tools you (or the AI) create, plus
   **local copies of native tools you edited**.
 
-Saving a change to a native tool copies its folder into `~/myagent/tools/`
-first (copy-on-write); the original is never modified. Your copy then wins and
-is flagged *modified*. **Reset** deletes it, so the shipped version returns,
-with nothing re-downloaded. Your layer lives outside the install dir: your
-edits survive a redeploy, and untouched native tools follow the app when it is
-upgraded.
-
-Native tools cannot be deleted: reset discards local changes, and
-`enabled: false` hides a tool from the agents.
+Saving a change to a native tool copies its folder into your layer first; your
+copy then wins and is flagged *modified*. **Reset** deletes it, so the shipped
+version returns. Your edits survive a redeploy, and untouched native tools follow
+the app when it is upgraded. Native tools cannot be deleted: `enabled: false`
+hides one from the agents.
 
 ## Tools for one chat (the **+**)
 
 The **+** left of the message box lists, under *Tools*, what you can add to
 this chat. A tool the agent holds behind its tool catalogue (lazy tools) is
-*switched on*: the agent sees it from the first turn. A tool it does not hold
-is *lent*: the agent may call it as if it held it. The label stays above the box
-and the choice with the chat until you remove it.
+*switched on*: the agent sees it from the first turn. A tool it does not hold is
+*lent*: the agent may call it as if it held it. The label stays above the box and
+the choice with the chat until you remove it.
 
-The menu opens on a short page: the file to attach, *Skills*, *Tools* and the
-device tools, the last by category when there are more than a few. The search
-field looks through all three.
-
-Nothing else lends: not a messaging channel, a scheduled task, a background job
-or an agent called from the chat. The tools that change MyAgent (marked
+Only the web chat lends: not a messaging channel, a scheduled task, a background
+job or an agent called from the chat. Tools that change MyAgent (marked
 `restore_point`, below) are never lent: grant them on the agent's page. What
-lending reaches is in [SECURITY.md](SECURITY.md).
+lending reaches is in [SECURITY.md](SECURITY.md#what-a-tool-grant-guarantees).
 
 ## `tool.json`
 
@@ -183,19 +175,12 @@ offers the group as a master checkbox (the wildcard) or tool by tool.
 
 > **`self_management/` is the exception: never grant it as a wildcard.** A tool
 > added to that group later would widen, on its own, what an agent may do to
-> MyAgent itself, and these tools write agents, executable tool scripts and the
-> server's own code. The agent form takes them out of the picker and offers
-> them one by one, in their own box under the tool list; grant them by hand
-> (`"tools": ["manage_tools"]`), never `"self_management/*"`.
+> MyAgent itself. The agent form offers these one by one, in their own box; by hand
+> write `"tools": ["manage_tools"]`, never `"self_management/*"`.
 
-One grant carries a second tool: `call_agent` always brings
-`recall_delegation`, which reads back in full what an agent replied earlier in
-the same chat and is useless alone. The registry applies the pair when it
-expands an agent's grants, so a `tools` list holding only `call_agent` (by
-hand, by `manage_agents`, or from before the two were joined) still delegates
-with a findings block readable to the end. That is the only implied grant;
-another needs a companion useless on its own that does not extend what the
-agent can reach. Anything that widens reach is always written out.
+One grant carries a second tool: `call_agent` always brings `recall_delegation`,
+which reads back in full what an agent replied earlier in the same chat and is
+useless alone. It is the only implied grant.
 
 ### `group.json`: describing a group
 
@@ -221,19 +206,11 @@ the flag on, the turn opens with the list of categories the agent may switch
 on instead of the tool schemas, and this `description` is the line the model
 reads to choose one: write it as a purpose, not an inventory.
 
-Without a `group.json` the category still appears, described by its
-**members**: each tool id followed by the first sentence of its `tool.json`. A
-malformed file is ignored with a warning and falls back to the same members.
-
-The same fallback applies when the agent holds only **part** of the group: the
-`description` describes the group entire, so an agent granted just `list_dir`
-would read it, switch the category on and get a directory listing. Only what
-the agent actually holds may describe it.
-
-A **flat** tool (outside any group) is its own catalogue entry, described by
-the **first sentence** of its `tool.json` description. Every sentence the
-catalogue prints is capped at 100 characters on a word boundary: enough to
-choose by.
+Without a `group.json`, or with a malformed one, the category is described by its
+**members**: each tool id followed by the first sentence of its `tool.json`. So it
+is when the agent holds only **part** of the group, because the `description` would
+promise tools it does not have. A **flat** tool (outside any group) is its own
+catalogue entry. Every sentence the catalogue prints is capped at 100 characters.
 
 The user layer wins a group described in both layers, like the tools, and the
 file is mtime-cached and hot-reloaded like `tool.json`.
@@ -271,18 +248,11 @@ file is mtime-cached and hot-reloaded like `tool.json`.
     may be wiped.
   - `TOOL_<KEY>`: the tool's settings, one per key declared in `config`.
   - `MYAGENT_AGENT_DIR`: the **calling agent's** working folder, when it has
-    one (the *Working folder* field on the agent form). It varies per call and
-    is absent for most agents. It is the default ROOT of a search
-    (`local_search` and `local_read` use it in place of the shared library when
-    no `path` is passed) and nothing more: not a second root for relative paths,
-    where a `file_read` and a `file_write` of the same name would end in two
-    different files with nothing to tell the model apart, and it does not move
-    the working directory.
-
-    A tool that honours it must fail loudly when the folder is missing, never
-    fall back: an agent pointed at an unmounted drive has to say so. The server
-    agrees: the list marks the folder (`folder_missing`), and a scheduled run of
-    that agent fails before the model starts, to be retried.
+    one (the *Working folder* field on the agent form). It is the default ROOT of a
+    search (`local_search` and `local_read` use it when no `path` is passed) and
+    nothing more: not a second root for relative paths, and it does not move the
+    working directory. A tool that honours it must fail loudly when the folder is
+    missing, never fall back: an agent pointed at an unmounted drive has to say so.
   - `MYAGENT_INDEX_OCR`: `1` when the agent asked for scanned PDFs and images to
     be OCR'd while indexing.
   - `MYAGENT_EMBED_URL` / `MYAGENT_EMBED_MODEL`: an OpenAI-compatible
@@ -370,14 +340,10 @@ How the user receives it depends on where they are:
   images as photos, everything else as documents (max 5 per reply);
 - **voice satellite**: nothing is sent (it's a speaker); the spoken reply
   names the file, and the conversation in the web UI shows it;
-- **an autonomous wake**: nobody receives it. The reply of a wake is logged,
-  not sent, so a file reaches somebody only as an attachment of `notify_user`.
-  The note the model reads says exactly that instead of "delivered to the
-  user"; a tool that phrases its own delivery line can do the same, since
-  `MYAGENT_UNATTENDED=1` is in the environment of every tool call of such a
-  turn (the three `images/` tools use it). Without it an agent draws the
-  picture it was asked to send and then sends a caption alone, which is what
-  happened on 2026-09-17.
+- **an autonomous wake**: nobody receives it. A file reaches somebody only as an
+  attachment of `notify_user`, and the note the model reads says so. A tool that
+  phrases its own delivery line can do the same: `MYAGENT_UNATTENDED=1` is in the
+  environment of every tool call of such a turn.
 
 ### Declaring a view (the current state of something)
 
@@ -633,15 +599,12 @@ the tab you opened it on: open an address, read the page, click links and
 buttons, fill in forms, take a picture of it. The agent works from your words
 until it is done.
 
-The panel keeps a **chat of its own**: opening it never disturbs a conversation
-open in a MyAgent tab, and the two can be generating at the same time. It is an
-ordinary chat otherwise: the agent and the model picked there answer it. Each tab
-has its own, empty at first and kept until the tab is closed; after that it is in
-the history, where any tab can pick it up again. In Firefox the sidebar stays
-open on every tab: one without a chat shows a button that starts it, and closing
-the sidebar takes the tools from every tab. Under the hood it is that client's *slot* of the active chat
-(`#/chat?slot=<name>`, `app/routers/chat_scope.py`); a plain `#/chat` stays the
-web UI's.
+The panel keeps a **chat of its own**, an ordinary one: opening it never disturbs a
+conversation open in a MyAgent tab, and the two can be generating at the same time.
+Each tab has its own, empty at first and kept until the tab is closed; after that
+it is in the history. In Firefox the sidebar stays open on every tab: one without a
+chat shows a button that starts it, and closing the sidebar takes the tools from
+every tab.
 
 To install it:
 
@@ -676,10 +639,9 @@ tools:
 | `look_at_page` | a picture of the visible part of the page (vision models only) |
 
 While the label is on, the agent's own browsers on the server (`browser`,
-`browse_web`) are set aside for that turn, so a small model is never offered two
-browsers with two sets of element numbers. The agent points at elements by
-number, never by position: a 4B model fills a form this way. The element it acts
-on is outlined in orange for a moment, so you can follow what it does.
+`browse_web`) are set aside for that turn. The agent points at elements by number,
+never by position, so a 4B model can fill a form; the element it acts on is
+outlined in orange for a moment.
 
 What to know:
 
@@ -724,12 +686,10 @@ On the device a tool is a folder in `satellite/tools/` with the server's
 and a non-zero exit status reaches the model as `ERROR: exit status N` plus the
 output. To add one, create the folder and switch it on.
 
-The server asks the device for `GET /tools` at most once a minute and calls
-`POST /tool` with `{name, arguments}`; both carry the binding's token. A
-satellite that is off offers nothing, and costs a turn three seconds once a
-minute at most. Any device can answer these requests and offer its own tools
-through a *Device* channel, which names the agents that get them: see
-[AGENTS.md](AGENTS.md#devices-that-offer-their-own-tools).
+The server calls the device with the requests of any
+[device that offers its own tools](AGENTS.md#devices-that-offer-their-own-tools)
+(`GET /tools`, `POST /tool`), carrying the binding's token. A satellite that is off
+offers nothing, and costs a turn three seconds once a minute at most.
 
 ## Shipping a tool with the app
 

@@ -21,7 +21,7 @@ first contribution does not need the whole codebase.
 Tools, skills and readers also work from your own `~/myagent`, without touching
 the repository: write one there, use it, and send it when it is good.
 
-A report is a contribution too. See [reporting a problem](#reporting-a-problem).
+[Reporting a problem](#reporting-a-problem) is a contribution too.
 
 ## Running your copy
 

@@ -1,9 +1,8 @@
 # Publishing web apps
 
-Ask an agent for "a web page with the dates of my next appointments" and it can
-write it where a browser reaches it from a public URL. MyAgent writes the files;
-the web server you already run serves them. This page is for whoever runs that
-web server.
+Ask an agent for "a web page with the dates of my next appointments" and it can write
+it where a browser reaches it from a public URL. MyAgent writes the files; the web
+server you already run serves them. This page is for whoever runs it.
 
 ## How it works
 
@@ -16,18 +15,15 @@ directory of the account the server runs as.
 | service account (`sudo ./install.sh`) | `/home/myagent/public_html` |
 | as root | `/root/public_html`, not recommended |
 
-The instructions the agent follows are in the `html-page` skill
-([SKILLS.md](SKILLS.md)), offered to agents that hold `file_write` and
-`make_dir` and `show_file`: a page the user wants online goes to
-`~/public_html/<page>/index.html`, and the agent shows its link. MyAgent itself never serves `public_html`:
-how the folder is exposed (URL, HTTPS, PHP) is entirely the web server's
-business.
+The agent follows the `html-page` skill ([SKILLS.md](SKILLS.md)), offered to agents
+that hold `file_write`, `make_dir` and `show_file`: a page the user wants online goes to
+`~/public_html/<page>/index.html`, and the agent shows its link. MyAgent itself never
+serves `public_html`: URL, HTTPS and PHP are the web server's business.
 
 ## Turning it on
 
-The agent creates `~/public_html` the first time it publishes, but nothing is
-reachable until the web server serves the folder. Create it yourself to set
-its permissions:
+Nothing is reachable until the web server serves the folder. The agent creates it the
+first time it publishes; create it yourself to set its permissions:
 
 ```bash
 mkdir -m 755 ~/public_html

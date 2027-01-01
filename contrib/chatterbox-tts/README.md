@@ -1,8 +1,7 @@
 # Chatterbox Multilingual on a laptop whose GPU is already taken
 
-Kept apart from `server/` on purpose: nothing in here is part of the app.
-`install.sh` at the repo root skips `contrib/`, so a deployment never ships it
-and `update.sh` never touches what this folder installs.
+Nothing in here is part of the app: `install.sh` at the repo root skips `contrib/`, and
+`update.sh` never touches what this folder installs.
 
 **What it is.** [Chatterbox](https://github.com/resemble-ai/chatterbox) by
 Resemble AI: zero-shot voice cloning TTS, 23 languages, Italian included. Give

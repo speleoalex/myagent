@@ -1,12 +1,8 @@
 # Filling the offline library
 
-`~/myagent/library/` is where MyAgent keeps the knowledge it can reach with no
-network: ZIM archives and your own notes. This folder holds a **curated
-catalog** of archives worth having and a **downloader** that puts them on a
-disk of your choosing.
-
-Nothing here is part of the running server. It is a one-off tool you use while
-you still have a connection, so that later you don't need one.
+`~/myagent/library/` is where MyAgent keeps the knowledge it can reach with no network:
+ZIM archives and your own notes. This folder holds a **curated catalog** of archives and a
+**downloader**, a one-off tool to use while you still have a connection.
 
 ```bash
 library/fetch.py --list                              # what's on offer, with sizes
@@ -26,9 +22,8 @@ cd ~/myagent/library && sha256sum -c *.sha256
 ```
 
 `--dest` defaults to `$MYAGENT_LIBRARY`, else `$MYAGENT_HOME/library`, else
-`~/myagent/library`. The library is
-just a folder: copy it to a second disk, move it, split it across drives —
-the tools rescan on every search, subfolders included.
+`~/myagent/library`. The library is just a folder: copy it, move it, split it across
+drives. The tools rescan on every search, subfolders included.
 
 ## How agents use it
 
@@ -42,29 +37,15 @@ file live side by side:
 | **PDFs** | keyword scorer over the text layer, one result per page |
 | **Word, Excel, PowerPoint** (`.docx`, `.xlsx`, `.pptx`) | keyword scorer over the text, one result per section / sheet / slide |
 
-With an **embedding model** chosen in Settings, all of these except the ZIM
-archives are also matched by MEANING — which is what makes an Italian question find an answer in
-an English manual. Measured on a folder of Mitsubishi service manuals: the
-query *"pressione olio motore"* returns, in second place, the English page
-titled `INSTALLATION OF OIL PRESSURE SWITCH`; keyword search alone puts *tyre*
-pressure from an unrelated magazine article there instead.
+With an **embedding model** chosen in Settings, all of these except the ZIM archives are
+also matched by MEANING, so an Italian question finds an answer in an English manual. On a
+folder of Mitsubishi service manuals the query *"pressione olio motore"* returns, in second
+place, the English page titled `INSTALLATION OF OIL PRESSURE SWITCH`; keyword search alone
+puts *tyre* pressure from an unrelated magazine article there. It is opt-in and adds to the
+keyword results; how to switch it on is in
+[CONFIGURATION.md](../docs/CONFIGURATION.md#semantic-search-optional).
 
-It is opt-in and additive: the keyword results are exactly what they were, with
-the semantic ones merged in beside them, and the ZIM archives are left alone
-(they already have a full-text index; embedding millions of encyclopedia
-articles buys nothing). The index builds in the background the first time you
-search a folder, and Settings shows its progress.
-
-The simplest way to switch it on needs no model server and nothing registered —
-install the optional in-process embedder and pick it:
-
-```bash
-server/.venv/bin/pip install fastembed     # 8 packages, no torch
-# then: Settings -> Embedding model -> "In this process"
-```
-
-To check the quality yourself on your own folder (this is the manual test the
-automated ones deliberately skip, because it needs the 241 MB model):
+To check the quality on your own folder (it needs the 241 MB model):
 
 ```bash
 S=server/tools/library/local_search/semindex.py
@@ -72,23 +53,18 @@ server/.venv/bin/python $S --root ~/myagent/library --index  --embed-local
 server/.venv/bin/python $S --root ~/myagent/library --query "your question" --embed-local
 ```
 
-Searching happens in **two steps**, so an agent pays only for the text it
-actually wants: `local_search` returns a compact list (`id | title | snippet`),
-and `local_read` opens one of those ids at length, a page at a time. A single
-tool that returned full article bodies used to blow a small model's context
-inside one turn — tool results are never truncated, so that text was re-sent on
-every following iteration.
+Searching happens in **two steps**, so an agent pays only for the text it wants:
+`local_search` returns a compact list (`id | title | snippet`), and `local_read` opens one
+of those ids at length, a page at a time.
 
-The **Librarian** agent is wired to both out of the box: ask it a question and
-it searches, reads the best hit and answers from what it finds — citing the
-article or file — or tells you the library doesn't cover it. The **Master**
-agent routes general-knowledge questions to it before touching the web.
+The **Librarian** agent holds both out of the box: it searches, reads the best hit and
+answers citing the article or file, or tells you the library doesn't cover it. **Master**
+does the same before touching the web.
 
 Ask for the **whole document** ("give me the full article") and the Librarian
 delivers it into the chat as a file: `local_read`'s `export` flag writes a ZIM
-article as a self-contained HTML page (readable inline, images included) and a
-PDF or note as the original file. The text goes to *you*, never through the
-model's context.
+article as a self-contained HTML page (images included) and a PDF or note as the original
+file. The text never goes through the model's context.
 
 Several archives can coexist (English + Italian, say); an agent can restrict a
 search to one edition with the tools' `lang` parameter, and each agent can have
@@ -101,39 +77,30 @@ Copy Markdown or plain-text files — manuals, procedures, notes, wiki exports �
 straight in; subfolders are scanned recursively, and there is no import step and
 no restart.
 
-**PDFs are searched too**, one page at a time, as long as they carry a text
-layer (`pdftotext` from poppler-utils does the reading). A result looks like
-`p/manuals/clutch.pdf#5` and `local_read` opens the document at that page, so
-an agent can cite the page it quotes. The extracted text is cached under
-`~/myagent/cache/pdftext` and re-extracted by itself when the file changes:
-the first search over a fresh folder pays for it once (measured: 7.7s for 108
-manuals, 0.01s afterwards).
+**PDFs are searched too**, one page at a time, as long as they carry a text layer (read
+with `pdftotext` from poppler-utils). A result looks like `p/manuals/clutch.pdf#5` and
+`local_read` opens the document at that page. The extracted text is cached under
+`~/myagent/cache/pdftext` and refreshed when the file changes: 7.7s for 108 manuals the
+first time, 0.01s afterwards.
 
 A **scanned** PDF has no text layer, so nothing in it is searchable — OCR it
 first (`ocrmypdf`, or the `file_read` tool, which OCRs a scan page by page).
-`local_search` names the PDFs it had to skip for this reason when it finds
-nothing, rather than letting them look like covered ground.
+`local_search` names the PDFs it had to skip for this reason when it finds nothing.
 
-**Office documents are searched too** — `.docx`, `.xlsx` and `.pptx`, with no
-extra package to install: they are ZIP archives of XML, so MyAgent unzips them
-itself. A Word heading becomes the title of the section it heads, a spreadsheet
-is cited by sheet (`## Sheet: Costi 2026`) and a presentation by slide
-(`## Slide 7`), so an agent can tell you where it read something. Table rows
-stay on one line, or a table of torque figures stops saying which value belongs
-to which bolt. Dates in a spreadsheet come out as real dates rather than the
-five-digit numbers Excel stores, which is what makes *"when is the
-appointment"* answerable.
+**Office documents are searched too** (`.docx`, `.xlsx`, `.pptx`), with no extra package. A
+Word heading becomes the title of the section it heads, a spreadsheet is cited by sheet
+(`## Sheet: Costi 2026`) and a presentation by slide (`## Slide 7`). Table rows stay on one
+line, and dates in a spreadsheet come out as real dates.
 
-The older `.doc`, `.xls` and `.ppt` (pre-2007) are a different, non-ZIP format
-and are **not** searched. Convert them once — `libreoffice --headless
---convert-to docx *.doc` — and drop the results in.
+The older `.doc`, `.xls` and `.ppt` (pre-2007) are **not** searched. Convert them once
+(`libreoffice --headless --convert-to docx *.doc`) and drop the results in.
 
 The `file_read` tool reads them all, for a file you name by path instead of
 searching for: the pre-2007 formats too, through LibreOffice, and the pictures
 embedded in a document (see [docs/READERS.md](../docs/READERS.md)).
 
-Images and audio are still not searched: have an agent `file_read` the file and
-write the text into the library, then it behaves like any other note.
+Images and audio are not searched: have an agent `file_read` the file and write the text
+into the library.
 
 ## Choosing what to take
 
@@ -158,7 +125,7 @@ language the reader is not translating under stress. See below.
 
 | Preset | Size | + `--lang it` | What it is |
 |---|---|---|---|
-| `base` | 1.4 GB | 1.7 GB | Emergency medicine, water, food, knots, appropriate technology, drugs A-Z. The floor. |
+| `base` | 1.4 GB | 1.6 GB | Emergency medicine, water, food, knots, appropriate technology, drugs A-Z. The floor. |
 | `health` | 4.8 GB | 5.1 GB | WikEM, WikiMed, MDWiki, military medicine, veterinary. |
 | `survival` | 3.1 GB | 3.1 GB | Post-disaster procedures, preparedness, outdoors. |
 | `practical` | 11.2 GB | 12.9 GB | Repair, growing, building, energy, radio, Q&A archives. |
@@ -253,10 +220,8 @@ them here would be a list of 404s, so: the source, and what to look for.
 - **Manuals for the equipment you actually own** — pump, generator, inverter,
   vehicle, radio. No generic catalog can contain these.
 
-Drop PDFs in as they are — they are searched page by page — but make sure they
-carry a text layer: a scan without one is invisible to every search, and a bad
-OCR layer is worse than no file, because it looks like coverage. Word, Excel and
-PowerPoint files need nothing at all.
+A scanned PDF needs a text layer, and a bad OCR layer is worse than no file, because it
+looks like coverage.
 
 ## Beyond documents
 

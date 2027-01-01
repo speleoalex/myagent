@@ -31,10 +31,8 @@ WHOLE TEXT: /home/me/myagent/workspace/.read/casi-3f2a9c01d4.txt = a file for ot
   (`Transcript:`, `No text found in the picture.`).
 - The part is sized to the room the model's context has left
   (`MYAGENT_RESULT_CHARS`, a quarter of the free room, a digit counting as four
-  characters as it costs a small model a token; 18,000 characters when the
-  window is unknown), so a 4B model on 16k and a large one on 200k both get
-  as much as they can use, and neither a cut it cannot see. A file that fits
-  comes whole; a longer one comes as far as it fits.
+  characters as it costs a small model a token; 18,000 characters when the window is
+  unknown). A file that fits comes whole; a longer one comes as far as it fits.
 - A section asked by its name (`more="Costi"`) is that section alone; one
   asked by number (`page 12`) reads on into the next ones.
 - `MORE:` is the exact next call. `OTHER SHEETS:` (pages, slides…) lists the
@@ -52,10 +50,8 @@ WHOLE TEXT: /home/me/myagent/workspace/.read/casi-3f2a9c01d4.txt = a file for ot
   what `more` takes.
 - `more` is one free-text parameter, read leniently: `sheet 2`, `sheet Costi`,
   `page 12-14`, `row 200`, `line 1500`, `char 30000`, `frames 1:20`, the
-  words to find, in English or Italian. One parameter because a small model
-  fills one field reliably and a dozen optional ones badly; a large one loses
-  nothing, since every value it may want is spelled out in the result it just
-  read.
+  words to find, in English or Italian. A small model fills one field reliably and a
+  dozen optional ones badly.
 - A file inside an archive is read by its path after the archive's,
   `file_read(path="backup.zip/docs/report.pdf")`: taken out once, read by its
   own reader, paged like any other file; an archive inside an archive the

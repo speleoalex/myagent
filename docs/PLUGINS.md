@@ -4,9 +4,6 @@ A plugin extends a running myagent: it can mount API routes, publish services on
 `app.state` and run background tasks. It is **not** in the core: it is
 installed separately under the user's home and discovered at startup.
 
-myagent standalone works offline and carries no code for optional online
-services; adding one is explicit, removing it is deleting a directory.
-
 The `connectors` plugin (messaging channels) is the reference:
 `connectors/plugin/`, installed from **Settings → Updates and plugins** or with
 `connectors/install.sh`.
@@ -100,13 +97,10 @@ turns *"message Alessandro on Telegram"* into a chat id with the connectors
 plugin's `resolve_recipients(name, channel, binding_id, agent_id)`, called when
 it is given a name. Keep such a seam a plain method returning `(results, error)`;
 an error the caller can read beats an exception, because the caller is a
-language model. The same tool calls `notify(chat_id, text, subject, files)`, optional, found
-with `getattr` so older plugins work through `send`; the return names the files
-the transport could not carry. For several
-recipients on one bot it first tries
-`notify_group(chat_ids, text, subject, files)`, with the same return: ONE
-message to all (mail puts every address in `To:`); without it, one `notify` per
-recipient, right for a chat transport.
+language model. The same tool calls `notify(chat_id, text, subject, files)`, optional (without it,
+`send`); the return names the files the transport could not carry. For several
+recipients on one bot it first tries `notify_group(chat_ids, text, subject, files)`,
+with the same return: ONE message to all (mail puts every address in `To:`).
 
 Every turn asks the plugin's `devices(agent)` for the devices that offer their
 tools to that agent (`remote_devices` in `app/engine/device_tools.py`), as a
@@ -120,10 +114,8 @@ Keep the list short and stated, so a refactoring knows what it may break.
 
 **Under `~/myagent/<plugin>/`, never inside `~/myagent/plugins/`.**
 
-`plugins/` holds code: a reinstall replaces that plugin's own folder and keeps
-the previous one as `.<id>.prev` for a rollback, leaving the other plugins
-alone. State, such as the connectors plugin's bot tokens, must survive that and
-an uninstall. Follow the core's pattern:
+`plugins/` holds code: a reinstall replaces that plugin's folder. State, such as the
+connectors plugin's bot tokens, must survive that and an uninstall:
 
 ```python
 STATE_DIR = Path(
@@ -137,17 +129,14 @@ the data disappears on the next deploy.
 
 ## Isolation: a plugin shares the process
 
-The rules exist because the failure modes of a shared process were measured.
-
 - **Every background task catches its own exceptions.** A task that raises does
   not stop the server, but it stops that task with no explanation unless it
   records why.
 - **Every retry loop has a counter and an auto-pause.** An unbounded backoff
   loop fills the *agent's* journal forever, and a status that flips back to
   "running" after each failure hides an outage of hours.
-- **Nothing blocking on the event loop.** It serves the UI and every SSE
-  stream; Base64-encoding a 15 MB upload, or any CPU work, goes in
-  `asyncio.to_thread`.
+- **Nothing blocking on the event loop.** It serves the UI and every SSE stream;
+  CPU work, such as Base64-encoding a 15 MB upload, goes in `asyncio.to_thread`.
 - **Bound your concurrency.** Inbound work shares the process and the local
   model with the web UI; an unbounded burst makes the UI unusable.
 - **Heavy native dependencies belong in a subprocess.** A segfault in a native

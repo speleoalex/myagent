@@ -21,11 +21,10 @@ do with it, not on what this repository contains.
 | Sell it, sell hardware with it, or sell support for it | **provider** | Art. 50 in full, art. 5, plus Chapter III if the intended purpose is high-risk |
 | Configure it for a use in Annex III | **provider of a high-risk system** | The whole of Chapter III: risk management, data governance, technical documentation, logging, human oversight, accuracy and robustness, conformity assessment, registration |
 
-The last row is the one to watch, and it is not hypothetical: MyAgent is a
-*factory* for AI systems. Art. 25 says that whoever puts their name on a system,
-substantially modifies it, or changes its intended purpose so that it becomes
-high-risk, **becomes its provider**. Writing an agent that screens CVs is not
-"using MyAgent": it is building a new system and shipping it.
+The last row is the one to watch: MyAgent is a *factory* for AI systems. Art. 25 says
+that whoever puts their name on a system, substantially modifies it, or changes its
+intended purpose so that it becomes high-risk, **becomes its provider**. Writing an
+agent that screens CVs is not "using MyAgent": it is building a new system.
 
 ### The open-source exemption, and its hole
 
@@ -34,8 +33,8 @@ systems released under a free and open-source licence, **unless** they are put
 on the market as high-risk, or as systems falling under **art. 5 or art. 50**.
 
 A conversational assistant that generates text and speech falls under art. 50 by
-definition. So the licence removes the heavy chapter and leaves exactly the two
-that touch this project. Do not treat it as a general shield.
+definition. So the licence removes the heavy chapter and leaves exactly the two that
+touch this project.
 
 ## Intended purpose
 
@@ -44,20 +43,16 @@ The authoritative statement is in the README ([EN](../README.md#what-it-is-for-a
 general-purpose personal assistant that searches documents you own, runs tools
 on your machine and talks to your devices.
 
-This is not decoration. Under the Medical Device Regulation (EU) 2017/745 it is
-the **manufacturer's stated intended purpose** that decides whether software is
-a medical device, and Rule 11 would put software that provides information used
-for diagnostic or therapeutic decisions in Class IIa or above. MyAgent's
-offline library holds medical and first-aid archives, and the point of having
-them is that they still answer when nothing else does. The distinction that
-keeps this a documentation tool is that MyAgent **retrieves and quotes sources**;
-it does not assess a patient and does not advise. Keep any wording you add on
-the right side of that line.
+Under the Medical Device Regulation (EU) 2017/745 the **manufacturer's stated intended
+purpose** decides whether software is a medical device, and Rule 11 would put software
+that provides information used for diagnostic or therapeutic decisions in Class IIa or
+above. MyAgent's offline library holds medical and first-aid archives. What keeps it a
+documentation tool is that MyAgent **retrieves and quotes sources**; it does not assess
+a patient and does not advise. Keep any wording you add on the right side of that line.
 
-The same logic explains why the emergency use case is described as consulting
-references. Annex III(5)(d) makes *emergency call triage and dispatch* high-risk;
-reading a first-aid manual is not that, and should never be presented as if it
-were.
+For the same reason the emergency use case is described as consulting references: Annex
+III(5)(d) makes *emergency call triage and dispatch* high-risk, and reading a first-aid
+manual is not that.
 
 ## Transparency (art. 50): applicable since 2 August 2026
 

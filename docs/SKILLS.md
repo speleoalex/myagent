@@ -28,9 +28,8 @@ Folders are read at every turn, so changes need no restart.
 **Tools → Skills** (`#/tools/skills`):
 
 - **Your skills** can be edited, switched off and deleted.
-- **Built-in skills** can be edited: saving copies the folder into
-  `~/myagent/skills/` first, so the shipped file never changes. *Reset to
-  original* deletes the copy; they cannot be deleted, only switched off.
+- **Built-in skills** can be edited (saving makes a copy in your layer, *Reset to
+  original* deletes it) and switched off, not deleted.
 - *Switch off* writes `enabled: false` into the front matter (into a copy, for
   a built-in). *Switch on* removes it, and drops a copy matching the original.
 - The editor changes `SKILL.md` only; other files, such as a template, are
@@ -99,16 +98,11 @@ id and description; asked for one, it returns `SKILL.md` without front matter
 and the tools now ready. Nothing about skills is in the system prompt, and a
 long skill costs nothing until used.
 
-- With lazy tools, loading a skill switches on only the tools named in its
-  `tools` line, not whole categories: for a web page, three file tools instead
-  of all ten.
+- With lazy tools, loading a skill switches on only the tools named in its `tools`
+  line, not whole categories.
 - An agent without lazy tools gets `activate_tools` too when offered a skill,
   listing only the skills.
 - `activate_tools` is added by the server, not in the agent form's tool list.
-
-A separate `use_skill` tool existed once; its description asked the model to
-call it first, and Qwen3.5-4B loaded the web-page skill even for a Python
-script.
 
 When the skill's folder holds other files, the reply ends with the folder and
 their names; the agent needs `file_read` to open them.

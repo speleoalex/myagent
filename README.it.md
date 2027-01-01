@@ -3,64 +3,55 @@
 *[English](README.md) · **Italiano***
 
 MyAgent è un assistente AI personale che vive su un piccolo computer tuo (una
-Jetson Orin, un mini PC, un Mac) invece che nel cloud di qualcun altro. È
-costruito per un modello AI piccolo, da 4 miliardi di parametri, che gira su
-quello stesso computer, quindi continua a funzionare senza connessione a
-internet.
-Collegalo a un modello più grande, locale o nel cloud, e lo stesso assistente
-affronta lavori più difficili.
+Jetson Orin, un mini PC, un Mac), non nel cloud di qualcun altro. È costruito
+per un modello AI piccolo, da 4 miliardi di parametri, che gira su quello stesso
+computer, quindi funziona senza connessione a internet. Con un modello più
+grande, locale o nel cloud, lo stesso assistente affronta lavori più difficili.
 
 ![MyAgent — un agente AI locale in un case rugged, silenzioso e affidabile](docs/images/myagent-case.jpg)
 
 ## A chi serve
 
-- **A casa.** Un modello piccolo su un piccolo computer basta per parlare con i
-  dispositivi della tua rete, fare controlli e promemoria e scriverti quando
-  succede qualcosa
+- **A casa.** Parla con i dispositivi della tua rete, fa controlli e promemoria
+  e ti scrive quando succede qualcosa
   ([dispositivi](docs/AGENTS.md#local-devices--home-automation)).
-- **In azienda.** Una volta installato, MyAgent può lavorare del tutto in
-  locale, senza connessione a internet: modello, documenti e conversazioni
-  restano sulle vostre macchine. Il modello può girare su un server dedicato,
-  per esempio un Mac mini, condiviso da più persone, ognuna con la sua istanza
-  ([più utenti](docs/INSTALL.md#several-users-on-one-machine)). Se invece
-  scegliete un modello nel cloud, l'offuscamento sostituisce i dati personali
-  che riconosce prima che il testo esca
+- **In azienda.** Modello, documenti e conversazioni restano sulle tue macchine,
+  senza bisogno di internet una volta installato. Un solo server per il modello,
+  per esempio un Mac mini, può servire più persone, ognuna con la sua istanza
+  ([più utenti](docs/INSTALL.md#several-users-on-one-machine)). Con un modello
+  nel cloud, l'offuscamento sostituisce i dati personali che riconosce prima che
+  il testo esca
   ([cosa non protegge](docs/PRIVACY.md#what-masking-does-not-protect)).
 - **Da un modello 4B in su.** Agenti, tool e documenti restano gli stessi quando
-  passi a un modello più grande, e ogni agente può usarne uno diverso: uno
-  piccolo e locale per il lavoro di tutti i giorni, uno grande per i compiti
-  difficili.
+  cambi modello, e ogni agente può usare il suo: uno piccolo e locale per il
+  lavoro di tutti i giorni, uno grande per i compiti difficili.
 
 MyAgent è pensato per hardware dedicato, sempre acceso. Ogni istanza appartiene
-a un utente del sistema operativo, e i suoi agenti possono fare ciò che quell'utente
-ha il permesso di fare, non di più
-([perché](docs/DESIGN.md#one-instance-one-system-user)).
+a un utente del sistema operativo, e i suoi agenti possono fare ciò che può fare
+quell'utente, non di più ([perché](docs/DESIGN.md#one-instance-one-system-user)).
 
 ## Cosa fa
 
 - **Funziona offline, su hardware modesto.** Su una Jetson Orin Nano Super con
-  8 GB di memoria, o su un portatile con una GPU da 4 GB di memoria video,
-  l'assistente scrive da 18 a 20 token al secondo, più in fretta di quanto la
-  maggior parte delle persone legga ([hardware](docs/INSTALL.md#hardware)).
+  8 GB di memoria, o sulla GPU da 4 GB di un portatile, scrive da 18 a 20 token
+  al secondo, più in fretta di quanto la maggior parte delle persone legga
+  ([hardware](docs/INSTALL.md#hardware)).
 - **Risponde da una biblioteca sul tuo disco.** Wikipedia completa, manuali di
   medicina, primo soccorso, riparazione e agricoltura, e i tuoi documenti,
   citati con la fonte ([la biblioteca](library/README.md)).
 - **Più agenti, ognuno col suo lavoro.** Un bibliotecario, un programmatore,
   un amministratore di sistema, un illustratore e quelli che crei tu, ognuno
-  con le sue istruzioni, i suoi tool e il suo modello. Rispondono in chat, su
-  Telegram e per email, e possono passarsi i lavori lunghi in background
-  mentre tu continui a parlare ([agenti](docs/AGENTS.md)).
-- **Modelli nel cloud quando servono, con i dati personali offuscati.** Ogni
-  agente può usare il suo modello: llama.cpp, Ollama, un servizio compatibile
-  OpenAI, Claude. Con l'offuscamento acceso nomi, indirizzi, telefoni, codici
-  fiscali, IBAN e segreti salvati arrivano al modello nel cloud come
-  segnaposto, trovati sulla tua macchina (per l'italiano anche da
-  [rizzo-pii](https://github.com/Rizzo-AI-Academy/rizzo-pii)); la risposta
-  torna con i valori veri
+  con le sue istruzioni, i suoi tool e il suo modello. Possono passarsi i lavori
+  lunghi in background mentre tu continui a parlare ([agenti](docs/AGENTS.md)).
+- **Modelli nel cloud quando servono, con i dati personali offuscati.**
+  llama.cpp, Ollama, un servizio compatibile OpenAI o Claude. Con l'offuscamento
+  acceso nomi, indirizzi, telefoni, codici fiscali, IBAN e segreti salvati
+  arrivano al modello come segnaposto, e la risposta torna con i valori veri.
+  Vengono trovati sulla tua macchina, per l'italiano anche da
+  [rizzo-pii](https://github.com/Rizzo-AI-Academy/rizzo-pii)
   ([privacy](docs/PRIVACY.md#masking-personal-data-for-a-model)).
 - **Lavora mentre non ci sei.** Promemoria, lavori ricorrenti e controlli che
-  ti scrivono su Telegram, per email o da un altoparlante quando succede
-  qualcosa ([agenti autonomi](docs/AUTONOMY.md)).
+  ti scrivono quando succede qualcosa ([agenti autonomi](docs/AUTONOMY.md)).
 - **Conosce la tua rete.** La esplora, ti dice a cosa potrebbe collegarsi e
   parla con i dispositivi di casa: Home Assistant, Shelly, Tasmota, un
   termostato, un sensore
@@ -69,18 +60,15 @@ ha il permesso di fare, non di più
   email, o a voce attraverso una scatoletta con microfono e altoparlante
   ([connettori](connectors/README.md),
   [satellite vocale](satellite/README.md)).
-- **Mostra i suoi file.** La pagina **File** (Configurazione → File) esplora il
-  disco del server in sola lettura, con anteprima e download di ogni file; le
-  stesse cartelle si montano sul PC come volume WebDAV in sola lettura, via
-  sshfs o come condivisione Samba
+- **Mostra i suoi file.** La pagina **File** esplora il disco del server in sola
+  lettura, con anteprime e download, e le cartelle si montano sul tuo PC
   ([file](docs/CONFIGURATION.md#files-page-and-mounting-a-folder)).
 - **Disegna.** Con un modello di immagini sulla stessa macchina crea e
   modifica immagini nella chat
   ([generazione di immagini](docs/CONFIGURATION.md#image-generation-optional)).
 - **Cresce.** Una nuova capacità è un piccolo programma in qualsiasi
-  linguaggio, chiamato tool. L'assistente i tool se li può scrivere da solo, e
-  può modificare il proprio codice: ogni modifica si può annullare
-  ([tool](docs/TOOLS.md),
+  linguaggio, chiamato tool. L'assistente può scrivere tool e modificare il
+  proprio codice, e ogni modifica si può annullare ([tool](docs/TOOLS.md),
   [punti di ripristino](docs/CONFIGURATION.md#restore-points)).
 
 L'elenco completo è in [docs/FEATURES.md](docs/FEATURES.md).
@@ -119,8 +107,7 @@ accelerato ogni tratto.
 
 L'[estensione del browser](browser-extension/README.md) mette la chat nel
 pannello laterale del browser e le presta la scheda aperta: lì l'agente cerca,
-legge, scrive e clicca. Il pannello ha una chat sua, così aprirlo lascia stare
-una conversazione aperta in una scheda di MyAgent.
+legge, scrive e clicca. Il pannello ha una chat sua.
 
 https://github.com/user-attachments/assets/650eeb7b-5734-4ced-88ee-e16e92bfedff
 
@@ -163,9 +150,9 @@ curl -fsSL https://raw.githubusercontent.com/speleoalex/myagent/main/install.sh 
 
 Quella riga scarica MyAgent in `./myagent` e lo installa. Apri l'indirizzo che
 stampa (**<http://127.0.0.1:8888>** se la porta era libera), scegli un agente
-e scrivi. Non servono diritti di amministratore: si installa nella tua home,
-gira con il tuo utente e parte al login. Il primo messaggio funziona prima
-ancora che tu abbia configurato qualcosa.
+e scrivi: prima non c'è niente da configurare. Non servono diritti di
+amministratore: si installa nella tua home, gira con il tuo utente e parte al
+login.
 
 Poi riempi la biblioteca, che è ciò che lo rende utile offline:
 
@@ -179,18 +166,18 @@ risoluzione dei problemi: **[docs/INSTALL.md](docs/INSTALL.md)**.
 
 ## Privacy
 
-Non c'è alcun account e nessuna telemetria. Conversazioni, documenti e comandi
-ai dispositivi restano sulla tua macchina. Qualcosa esce solo quando usi una
-funzione che ha bisogno della rete: un modello nel cloud, l'agente di ricerca
-web, Telegram o l'email
-([l'elenco completo](docs/SECURITY.md#what-leaves-the-machine)). È questo che
-rende MyAgent usabile dove la connessione manca o non è permessa: una barca,
-un rifugio in montagna, un laboratorio isolato dalla rete, uno studio i cui
-documenti non devono uscire dall'edificio.
+Nessun account, nessuna telemetria. Conversazioni, documenti e comandi ai
+dispositivi restano sulla tua macchina; qualcosa esce solo quando usi una
+funzione che ha bisogno della rete, come un modello nel cloud, la ricerca web,
+Telegram o l'email
+([l'elenco completo](docs/SECURITY.md#what-leaves-the-machine)). Così MyAgent si
+può usare dove la connessione manca o non è permessa: una barca, un rifugio in
+montagna, un laboratorio isolato dalla rete, uno studio i cui documenti non
+devono uscire dall'edificio.
 
-Quando usi un modello nel cloud, l'offuscamento descritto sopra può tenergli
-lontani i dati personali, e una chat temporanea non lascia niente quando si
-chiude ([dettagli](docs/PRIVACY.md)).
+Con un modello nel cloud, l'offuscamento può tenergli lontani i dati personali.
+Una chat temporanea non lascia niente sulla tua macchina quando si chiude
+([dettagli](docs/PRIVACY.md)).
 
 ## Sicurezza
 
@@ -237,31 +224,25 @@ MyAgent è un progetto piccolo, con un solo manutentore. OpenClaw, Hermes
 Agent, OpenJarvis, Agent Zero, Project NOMAD e Khoj sono più grandi, e ognuno è
 più forte in ciò per cui è costruito: più canali di messaggistica, app per
 telefono, registri di skill già pronte, una comunità. Quello che MyAgent mette
-insieme è un minimo dichiarato e provato (un modello 4B, su una scheda da 8 GB o
-una GPU da 4 GB), un percorso offline che comprende la biblioteca e le immagini,
-e pochissimo da installare. Dichiarare una taglia non è più insolito: OpenClaw
-dichiara un Qwen3.5 4B su 8 GiB, e Hermes Agent rifiuta un contesto sotto i
-64.000 token. Ciò che resta raro è mettere gli harness affiancati sullo stesso
-modello piccolo, con i dati pubblicati.
+insieme è un minimo provato (un modello 4B, su una scheda da 8 GB o una GPU da
+4 GB), un percorso offline che comprende la biblioteca e le immagini, e
+pochissimo da installare.
 
-**Misurato con un 4B.** 28 semplici compiti su file, in dieci serie separate, con
-lo stesso modello e lo stesso campionamento per tutti e tre gli harness: cinque
-serie su un Qwen3.5-4B abliterated, cinque sull'originale.
+**Misurato con un 4B:** 28 semplici compiti su file in dieci serie, cinque su un
+Qwen3.5-4B abliterated e cinque sull'originale, stesso campionamento per tutti.
 
-- Un agente MyAgent minimale ha superato 140 prove su 140 con entrambi i
-  modelli.
-- OpenClaw ne ha superate 122 e 127, OpenJarvis 115 e 125: l'abliterated
-  frenava quei due.
-- L'agente minimale consuma circa un quinto del prompt di OpenClaw; OpenJarvis
-  un po' meno di MyAgent.
+| Harness | Abliterated | Originale |
+|---|---:|---:|
+| MyAgent, agente minimale | 140/140 | 140/140 |
+| OpenClaw | 122/140 | 127/140 |
+| OpenJarvis | 115/140 | 125/140 |
 
-Un punteggio pieno dice soprattutto che i compiti sono facili per quell'agente.
-`Master`, l'agente che un'installazione porta con sé, non tiene ancora quel
-vantaggio: con il proprio campionamento ha superato 48 prove su 58, con circa
-22.700 token di prompt per compito. Il test mostra che un 4B può fare questo
-lavoro; non è una classifica. [Metodo e limiti](docs/BENCHMARK.md).
+Non è una classifica: un punteggio pieno dice soprattutto che i compiti sono
+facili per quell'agente. `Master`, l'agente che un'installazione porta con sé,
+ha superato 48 prove su 58 con il proprio campionamento.
+[Metodo e limiti](docs/BENCHMARK.md).
 
-Il confronto, progetto per progetto, con ciò che a MyAgent manca:
+Progetto per progetto, con ciò che a MyAgent manca:
 [docs/DESIGN.md](docs/DESIGN.md#next-to-similar-projects).
 
 ## Documentazione
@@ -298,12 +279,12 @@ Ideato e realizzato da **Alessandro Vernassa**
 
 Grazie a **Simone Rizzo** ([Rizzo AI Academy](https://www.rizzoaiacademy.com/))
 per [rizzo-pii](https://github.com/Rizzo-AI-Academy/rizzo-pii), il modello
-aperto per i dati personali in italiano che l'offuscamento può far girare
-sulla CPU ([dettagli](docs/PRIVACY.md)). Le Impostazioni offrono l'originale
-e, scelta di serie, una versione con un'etichetta per password e chiavi
-aggiunta da noi,
+aperto per i dati personali in italiano che l'offuscamento può far girare sulla
+CPU. MyAgent offre l'originale e una versione con un'etichetta per password e
+chiavi aggiunta da noi,
 [rizzo-pii-0.3B-secret](https://huggingface.co/speleoalex/rizzo-pii-0.3B-secret),
-finché il modello ufficiale non ne avrà una.
+finché il modello ufficiale non ne avrà una
+([dettagli](docs/PRIVACY.md#what-to-recognize)).
 
 ## Licenza
 

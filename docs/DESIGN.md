@@ -5,8 +5,7 @@ MyAgent assumes neither, and that assumption is the whole design.
 
 ## Small local models are the target, not a compatibility mode
 
-This is the part a feature list can't show. Everything below exists because it
-broke with a real 8B model, not because it seemed prudent:
+Everything below exists because it broke with a real small model:
 
 - **Tool calls are parsed from plain model text** when the model has no native
   function calling, so a model without tool support is still an agent, not a
@@ -17,8 +16,7 @@ broke with a real 8B model, not because it seemed prudent:
 - **Identical consecutive calls are dropped**, so a small model can't loop.
 - **Textual tool documentation is injected only when the model has no native
   tool support.** Serving both protocols at once makes models write JSON as
-  prose: we watched an agent answer `{"error": ...}` instead of calling the
-  tool.
+  prose.
 - **Deciding and answering use separate temperatures**, and the switch happens
   only when no further tool call is possible: after a tool result the model is
   still deciding.
@@ -31,7 +29,6 @@ broke with a real 8B model, not because it seemed prudent:
   asks for a number of its own runs, request and reply only.
 - **Reasoning is a separate channel.** A thinking model's chain-of-thought
   never reaches the conversation, the next prompt, or a voice device's speaker.
-
 - **Tool schemas and skills cost one line each until the model asks for
   them**, so they do not fill a small context.
 - **As the context fills, old tool results are shortened first.** A turn's
@@ -48,9 +45,8 @@ broke with a real 8B model, not because it seemed prudent:
 
 A tool is a folder with a `tool.json` and an executable `run` in any language,
 reading JSON on stdin and writing to stdout. You version it with git, edit it
-with your editor, and it hot-reloads, with no admin UI, no database row, no
-build step. The AI writes new ones in exactly that format, so there is nothing
-to register and nothing to migrate.
+with your editor, and it hot-reloads: no admin UI, no database row, no build step.
+The AI writes new ones in exactly that format.
 
 See [TOOLS.md](TOOLS.md) for the contract.
 
@@ -61,10 +57,9 @@ asking the Web Researcher, and the web tools are quarantined in one agent you ca
 delete. Nothing in the core path needs a socket to the internet; the online
 extras are optional and marked as such.
 
-The same principle decides smaller things: the library downloader is a separate
-top-level folder you can delete, and `install.sh` draws the line at *content*:
-it offers to install a missing package, but the gigabytes of archives are only
-ever a command it prints, onto a disk only you can choose.
+`install.sh` draws the line at *content*: it offers to install a missing package,
+but the gigabytes of archives are only ever a command it prints, onto a disk only
+you can choose.
 
 ## One instance, one system user
 
@@ -90,20 +85,15 @@ instance there is one trusted user
   tools. If you want to draw a graph, [Dify](https://dify.ai),
   [Flowise](https://flowiseai.com) and [n8n](https://n8n.io) do it well.
 - **Semantic search is optional, and off by default.** The library is searched
-  with the ZIM full-text index and a keyword scorer; choosing an embedding
-  model in Settings adds vector search on top of that, over your own documents
-  only (an encyclopedia already has a full-text index, so there is no reason to
-  embed millions of articles). The original reason for leaving it out has not
-  gone away, which is why it stays opt-in: on a disconnected box a second
-  resident model costs exactly the VRAM your chat model needs, and while the
-  index builds it competes with that model for the same backend. The embedding
-  model must be a **local** one: indexing sends the contents of your documents
-  to the endpoint, not just your question.
+  with the ZIM full-text index and a keyword scorer; an embedding model chosen in
+  Settings adds vector search over your own documents. It stays opt-in because on a
+  disconnected box a second resident model costs exactly the VRAM your chat model
+  needs. It must be a **local** one: indexing sends the contents of your documents
+  to it.
 - **No accounts or RBAC inside the app.** The operating system has them:
   [one instance, one system user](#one-instance-one-system-user).
-- **No sandbox by default.** Tools run as the server user. That's what makes
-  "a folder with a `run` script" powerful, and it's why the API binds to
-  `127.0.0.1`. A sandbox exists as a switch on single agents, see
+- **No sandbox by default.** Tools run as the server user, which is why the API
+  binds to `127.0.0.1`. A sandbox exists as a switch on single agents, see
   [SECURITY.md](SECURITY.md#sandboxed-agents).
 - **Nothing to compile.** Python standard library + FastAPI on the backend,
   Preact + htm and Bootstrap on the frontend, loaded as plain files; four
@@ -124,14 +114,12 @@ built for:
 | [Project NOMAD](https://github.com/Crosstalk-Solutions/project-nomad) | an offline knowledge server: Kiwix, school courses, maps, chat over documents | the same kind of library (ZIM archives), with agents that act on it: tools, schedules, devices. No maps, no courses |
 | [Khoj](https://github.com/khoj-ai/khoj) (maintenance mode since 2.0.0, December 2026) | a second brain over your notes, with clients for Obsidian, Emacs and WhatsApp | about acting on a machine and its network more than about retrieving notes |
 
-OpenJarvis is the closest to this document's thesis, and the only one above
-that measures the cost of the swap: the drop it reports is small in its own
-stack and large in frameworks built around a cloud model, because prompts, tool
-descriptions and runtime settings there were co-designed for the model being
-replaced. That is the same claim as "small local models are the target, not a
-compatibility mode", measured from the other side: what a local model can do is
-mostly a property of the software around it. MyAgent makes that bet by hand,
-for one size; OpenJarvis searches for it.
+OpenJarvis is the closest to this document's thesis, and the only one above that
+measures the cost of swapping a cloud model for a local one: small in its own
+stack, large where prompts, tool descriptions and settings were designed for the
+model being replaced. What a local model can do is mostly a property of the
+software around it. MyAgent makes that bet by hand, for one size; OpenJarvis
+searches for it.
 
 What MyAgent does not have: a community (it has one maintainer), a skill
 registry, more than two messaging channels, mobile apps (the UI installs as a
@@ -144,23 +132,9 @@ on an 8 GB board or a 4 GB GPU), an offline path that includes the library and
 the pictures, tools that are plain folders in any language, no Docker, Node or
 database needed by the core, and changes to its own code that can be undone.
 
-Naming a size is no longer unusual, as the table above shows. The test of
-December 2026 that OpenClaw and other harnesses were not usable with a 4B model
-predates `openclaw/small`, the profile a 4B is meant to run under. Redone
-against that profile, the sentence no longer holds: OpenClaw completes most of
-the work. What the same test does show is where the size is won or lost, and
-that the model counts as much as the harness:
-
-- **OpenClaw** sends about four and a half times the prompt of MyAgent's
-  minimal agent for the same work.
-- **OpenJarvis** spends a little less prompt than MyAgent. With the original
-  weights it still fails three cases in every series, one of them because its
-  agent truncates a long message.
-- **The model, not OpenJarvis:** two failures first put on OpenJarvis went away
-  with the original weights. They were an edit it reported but did not make,
-  and a missing file it searched for until its turns ran out.
-- **Master:** the agent an installation ships passes 48 turns of 58, at its own
-  sampling. The minimal agent shows what the size allows, not yet what the
-  default agent delivers.
-
-Details and caveats: [the benchmark](BENCHMARK.md).
+On the same 4B model the three harnesses were measured side by side, with the runs
+published. OpenClaw, under its profile for small models, completes most of the work
+with about four and a half times the prompt of MyAgent's minimal agent; OpenJarvis
+spends a little less prompt than MyAgent. The default agent, Master, does not yet
+deliver what the minimal one shows is possible. Numbers, method and limits:
+[the benchmark](BENCHMARK.md).

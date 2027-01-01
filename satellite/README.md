@@ -7,9 +7,8 @@ bound agent answers, and the reply is spoken back with
 endpoint (`/say`) so agents can *send* it messages: add it to the address book
 and `notify_user` can make the kitchen speaker announce a reminder.
 
-It serves **its own page** at `http://<device>:8899/` — type to the agent, press
-**Talk** to open the microphone, tune the settings. No app, no terminal: that
-page is how a headless device is actually used.
+It serves **its own page** at `http://<device>:8899/`, which is how a headless device is
+used: no app, no terminal.
 
 ![The satellite's page: a Talk button, the conversation, a text box](../docs/images/satellite.png)
 
@@ -59,33 +58,25 @@ endpoint, MyAgent presents it to the device's `/say`.
 http://<device-ip>:8899/
 ```
 
-Two screens, one action each — it is designed for a small touch panel with no
-keyboard in the room (800x480 on a Pi), not for a desktop window:
+Two screens, made for a small touch panel with no keyboard (800x480 on a Pi):
 
-- **Talk** — the big button — opens the microphone ON THE DEVICE (not the
-  browser's), records until you stop speaking, and speaks the answer. This is
-  the replacement for pressing Enter in a terminal, and it works from a phone.
-- The **text box** sends a typed message through the same path — useful in a
-  quiet room, or to answer something the device just announced.
-- **Reset** clears the conversation. It sends the connector's built-in
-  `/reset`, the same command a Telegram user types, so the history the agent
-  answers from is really gone and not just wiped off the screen. It asks twice:
-  a panel at elbow height gets touched by accident.
-- The **gear** opens the settings on their own screen: **volume** (with a
-  *Test* button, because volume is tuned by ear), spoken language, voice, voice
-  install and the microphone thresholds — the same values as the MyAgent form,
-  since both write this device's `config.json`. Two more cards, *Agent
-  access* and *Position*, are editable only when the page is opened on the
-  device itself (see [Letting agents use this device](#letting-agents-use-this-device)).
+- **Talk** opens the microphone ON THE DEVICE (not the browser's), records until you stop
+  speaking, and speaks the answer. It works from a phone too.
+- The **text box** sends a typed message through the same path.
+- **Reset** clears the conversation with the connector's built-in `/reset`, so the
+  history the agent answers from is gone too. It asks twice.
+- The **gear** opens the settings: **volume** (with a *Test* button), spoken language,
+  voice, voice install and the microphone thresholds, written to this device's
+  `config.json`. Two more cards, *Agent access* and *Position*, are editable only when the
+  page is opened on the device itself (see
+  [Letting agents use this device](#letting-agents-use-this-device)).
 
-The page is shown in the device's own `language`, not the browser's: on the
-kiosk screen there is no browser locale anyone can set.
+The page is shown in the device's own `language`, not the browser's.
 
-The page itself is public (it is only markup); every action carries the shared
-key, which you paste once and the browser keeps. `install.sh` prints a
-`?key=…` link that fills it in for you — the page then strips it from the
-address bar. Do not hand that link to anyone you would not give the key to: it
-also opens MyAgent's inbound endpoint for this binding.
+The page itself is only markup; every action carries the shared key, which you paste once
+and the browser keeps. `install.sh` prints a `?key=…` link that fills it in for you. Do
+not hand that link to anyone you would not give the key to: it also opens MyAgent's
+inbound endpoint for this binding.
 
 One capture at a time: if the terminal loop is recording, the button answers
 "already listening", and the other way round.
@@ -115,16 +106,13 @@ read at startup, so restart after editing by hand.
 ### From MyAgent, without ssh
 
 The tuning fields are also editable from the binding's page in MyAgent
-(**Channels → the device → *Device settings***), which reads and writes this
-same file — a second door onto it, not a replacement. Language, voice and the
-audio thresholds apply **immediately**, without a restart. Installing a voice
-from that box downloads it here into `voices/` and starts using it.
+(**Channels → the device → *Device settings***), which reads and writes this same file.
+Language, voice and the audio thresholds apply **immediately**. Installing a voice from
+there downloads it here into `voices/` and starts using it.
 
-What MyAgent may NOT write is the pairing: `key`, `binding_id`, `myagent_url`,
-`listen_host`, `listen_port`. Those are set on the device, once, by
-`install.sh` — a remote call able to repoint the device at another server, or
-move the port it is reached on, would cut the only wire it could be fixed over.
-Nor `tools` and `location`: those are the device's consent, given at the device.
+MyAgent may NOT write the pairing (`key`, `binding_id`, `myagent_url`, `listen_host`,
+`listen_port`): a remote call able to change it would cut the only wire it could be fixed
+over. Nor `tools` and `location`: those are the device's consent, given at the device.
 
 ## Letting agents use this device
 
@@ -172,9 +160,8 @@ systemctl --user enable --now myagent-satellite      # page + speaker + micropho
 sudo loginctl enable-linger $USER                    # keep it up after logout (headless Pi)
 ```
 
-Without a terminal there is no Enter to press, but the microphone is **not**
-lost: use **Talk** on the device's page. That is why running it as a service is
-the normal setup, headless Pi included.
+As a service there is no Enter to press: use **Talk** on the device's page. That is the
+normal setup, headless Pi included.
 
 ### Kiosk: the page on the device's own screen
 
@@ -186,50 +173,32 @@ bash kiosk.sh               # try it now (from inside the graphical session)
 bash kiosk.sh --uninstall   # remove the autostart entry
 ```
 
-`kiosk.sh` waits for `/health`, stops the screen from blanking and opens
-Chromium fullscreen on `http://127.0.0.1:<port>/?key=…`, so the page comes up
-already unlocked with nothing to type. The key is read from `config.json` at
-launch — never copied into the script — and the browser keeps its own profile
-(`~/.config/myagent-kiosk`), so clearing it does not touch your normal
-browsing. It ends up in that browser's argv, visible to `ps` on the device:
-the same trust boundary as `config.json` itself, and it never leaves localhost.
+`kiosk.sh` waits for `/health`, stops the screen from blanking and opens Chromium
+fullscreen on `http://127.0.0.1:<port>/?key=…`, already unlocked. The key is read from
+`config.json` at launch and ends up in that browser's argv, visible to `ps` on the device.
+The browser keeps its own profile (`~/.config/myagent-kiosk`).
 
 Requires a desktop session (Raspberry Pi OS with desktop, autologin on) and
 Chromium — or Chrome, which is the same engine and the same flags.
 
-`--install` also switches the screen lock and blanking off **for that user**:
-a panel with no keyboard in the room cannot be unlocked, and the desktop's own
-locker is not something `xset` can reach. Undo it in System Settings → Screen
-Locking, or with `xset s on +dpms` for the X side, if you would rather the
-panel blanks.
+`--install` also switches the screen lock and blanking off **for that user**: a panel with
+no keyboard cannot be unlocked. Undo it in System Settings → Screen Locking, or with
+`xset s on +dpms` for the X side.
 
-The script **pins the browser's display backend** rather than inheriting it,
-and that is not a detail: a graphical login exports `WAYLAND_DISPLAY`, so an
-autostarted Chromium takes the Wayland backend, while the same script run by
-hand over ssh takes X11. On a machine whose Wayland backend cannot get a
-usable DRM render node the window comes up fullscreen, titled, and *completely
-unpainted* — the page is loaded and working, the screen is blank, and nothing
-anywhere says why. `kiosk.sh` therefore asks for X11 wherever an X server
-answers (native, or the Xwayland a Wayland desktop runs anyway) and for
-Wayland only when there is none.
+The script **pins the browser's display backend**: X11 wherever an X server answers (native
+or Xwayland), Wayland only when there is none. On a machine whose Wayland backend cannot
+get a usable DRM render node the window comes up fullscreen and *completely unpainted*,
+with no error anywhere.
 
-The autostart entry belongs to the user who runs `--install`, so on a PC that
-is also somebody's desktop the clean split is a **login of its own**: create a
-user, install the satellite under it (`install.sh` builds its venv and user
-unit there) and run `kiosk.sh --install` as that user. Logging in as them gives
-the agent fullscreen; logging in as yourself gives you your desktop, untouched.
-The satellite must live in the same session as the kiosk, because the
-microphone and the speaker belong to whoever is logged in.
+The autostart entry belongs to the user who runs `--install`. On a PC that is also
+somebody's desktop, give the kiosk a **login of its own**: create a user, install the
+satellite under it and run `kiosk.sh --install` as that user. The satellite must live in
+the same session as the kiosk, because the microphone and the speaker belong to whoever is
+logged in.
 
-**Back to the desktop.** Fullscreen with no keyboard in the room also means no
-way out, and the desktop of the machine is where you join a WiFi or read a log.
-The settings screen therefore has **Close the browser**, which appears only when
-a kiosk browser is actually running here. It asks twice (this is the panel's
-only interface), then the device sends its own Chromium a `SIGTERM` — a page
-cannot close a window it did not open, so `POST /kiosk/close` does it. Only the
-browser started with the kiosk profile is closed; a normal Chromium of yours on
-another workspace is left alone. To bring the page back, run `kiosk.sh` again or
-reboot.
+**Back to the desktop.** While a kiosk browser runs, the settings screen has **Close the
+browser**. It asks twice, then closes only the browser started with the kiosk profile
+(`POST /kiosk/close`). To bring the page back, run `kiosk.sh` again or reboot.
 
 ## Check it works
 
@@ -259,9 +228,9 @@ to the device's contact makes it speak. From a browser, open
   `amixer -c <card> sget PCM`. When a card advertises a useless hardware range
   (a USB speaker bar declaring its whole `PCM Playback Volume` as 0.00–0.39 dB)
   PulseAudio takes the volume into software and parks that element at its
-  minimum — which on such a card is not a whisper, it is silence. The satellite
-  lifts it back on every volume change and at startup, and says so in the
-  journal (`mixer 1:PCM was parked at 0% — restoring`).
+  minimum, which on such a card is silence. The satellite lifts it back on every volume
+  change and at startup, and says so in the journal
+  (`mixer 1:PCM was parked at 0% — restoring`).
 - **Talk does nothing / "nothing was heard"** — `silence_threshold` is above
   what this microphone gives. Read the actual levels before guessing:
 

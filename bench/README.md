@@ -1,15 +1,9 @@
 # The 4B benchmark
 
-Twenty-nine tasks, one small model, three agent harnesses: MyAgent, OpenClaw
-and OpenJarvis. The model, the engine, the window, the task text and the
-starting files are the same for all three. What differs is the harness, which
-is the thing under test. The sampling was the one condition that did not come
-out the same, and the table below says how each harness set it.
-
-The claim behind it: with a local 4B model, most of what an agent can do is a
-property of the software around the model — the prompt, the tools, the turn
-loop. This folder is how that claim is measured instead of asserted. The
-results are in [../docs/BENCHMARK.md](../docs/BENCHMARK.md).
+Twenty-nine tasks, one small model, three agent harnesses: MyAgent, OpenClaw and
+OpenJarvis. Model, engine, window, task text and starting files are the same; what differs
+is the harness, which is the thing under test. This page is how it is run; the results and
+what they do not say are in [../docs/BENCHMARK.md](../docs/BENCHMARK.md).
 
 ## Conditions
 
@@ -163,12 +157,8 @@ in the answer, JSON that parses. No LLM judge.
 - **The tool**: a temporary instance, a wiped workspace, a new chat per
   repetition, per-run measurements (pass, tools, iterations, seconds, tokens
   from the context log), infrastructure failures kept apart from the agent's.
-- **The `missing_file` oracle** counts the answer and the cost of it together:
-  two tool calls at most. A right answer with three counts as a failure, which
-  is why OpenClaw's row loses a turn it answered correctly.
-- It is not a general ranking of the three projects: one machine, one model
-  (an abliterated quantisation), one window, thinking on, N repetitions per
-  case. It is a comparison of the harnesses under these conditions.
+- **The `missing_file` oracle** counts the answer and the cost of it together: two tool
+  calls at most. A right answer with three counts as a failure.
 
 ## How to run it
 

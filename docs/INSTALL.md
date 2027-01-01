@@ -23,26 +23,25 @@ without one it asks nothing, so a scripted or container install answers no.
 
 ## Requirements
 
-- **Python 3.10+** (3.12 recommended). `./install.sh` refuses anything older
-  before installing a thing: on 3.9 the failure would otherwise arrive later,
-  as a pydantic traceback. It also checks two prerequisites a bare machine
-  lacks, `python3-venv` (Debian and openSUSE cannot bootstrap pip in the venv
-  without it) and `rsync`, printing one command that installs both:
+- **Python 3.10+** (3.12 recommended); `./install.sh` refuses anything older. It
+  also checks `python3-venv` (Debian and openSUSE cannot bootstrap pip in the
+  venv without it) and `rsync`, printing one command that installs both:
 
   ```text
   Missing prerequisites: python3-venv (pip inside the virtualenv), rsync (copies the code into /home/you/myagent/bin)
     Command: sudo apt-get install -y python3-venv rsync
     Install them now? [y/N]
   ```
-- **At least one LLM backend.** Fully offline, a local one:
+- **At least one LLM backend.** Offline:
   - llama.cpp server (`http://localhost:8080`), or
-  - Ollama (`http://localhost:11434`), or
-  - any remote OpenAI-compatible API with a key: OpenAI, OpenRouter, Groq,
-    Mistral, a vLLM box on the LAN … *(needs internet)*, or
-  - the Anthropic API (Claude), spoken natively *(needs internet)*, or
-  - the Claude Code CLI, installed and logged in for the user the server
-    runs as: it answers with that Claude subscription, no API key
-    *(needs internet)*
+  - Ollama (`http://localhost:11434`).
+
+  Over the internet:
+  - any OpenAI-compatible API with a key: OpenAI, OpenRouter, Groq, Mistral …
+    (a vLLM box on the LAN speaks it too, with no internet), or
+  - the Anthropic API (Claude), spoken natively, or
+  - the Claude Code CLI, installed and logged in for the user the server runs
+    as: it answers with that Claude subscription, no API key.
 - **`libzim`**: searches offline Wikipedia archives. `install.sh` installs it
   into its own virtualenv.
 - **Node.js + Chrome/Chromium** *(optional)*: for the online web tools; Chrome
@@ -88,8 +87,7 @@ Both measured in December 2026. The writing speed is after a short prompt;
 after 4,000 tokens both write at about 17.5 tokens/s.
 
 A Raspberry Pi is tested as a [voice satellite](../satellite/README.md); as the
-server it needs its model elsewhere. On macOS `install.sh` registers a
-LaunchAgent; we have no measurements there yet.
+server it needs its model elsewhere. There are no measurements on macOS yet.
 
 ## Optional features
 
@@ -101,7 +99,7 @@ dependencies are present:
 | Web search & browsing | `web_search`, `browse_web`, `web_research`, `browser` | Node.js + Chrome/Chromium (`PUPPETEER_EXECUTABLE_PATH` honored). `browser` keeps its profile in `~/myagent/state/browser` |
 | Reading files of every format ([readers](READERS.md)) | `file_read` | `poppler-utils` (PDF), `tesseract` (scans, text in pictures), `pandoc` (web pages), `libreoffice` (.doc, .xls, .ppt, OpenDocument), `imagemagick` (picture size); each optional, a reader without its program says so |
 | Clicking on-screen text by name in a [Desktop channel](AGENTS.md#a-computers-desktop-over-vnc) | the channel's `<id>_desktop`, argument `target` | `tesseract` on the MyAgent host; without it the model points with x, y |
-| Covering names written in a picture before a masked call sends it ([masking](PRIVACY.md#pictures)) | every model call whose *Privacy masking* is on | `tesseract` + `pillow` (both installed by `install.sh`, `pillow` with `onnxruntime`), and `pillow-heif` for the HEIC photos of an iPhone (also installed by `install.sh`). Without them a masked chat sends no picture, not an uncovered one, and says so under the reply |
+| Covering names written in a picture before a masked call sends it ([masking](PRIVACY.md#pictures)) | every model call whose *Privacy masking* is on | `tesseract` + `pillow`, and `pillow-heif` for the HEIC photos of an iPhone, installed by `install.sh`. Without them a masked chat sends no picture and says so |
 | Sandbox for an agent's tools (*Run its tools in a sandbox*) | every tool the agent calls | Linux: `bubblewrap`. macOS: nothing, `sandbox-exec` is built in. See [SECURITY.md](SECURITY.md#sandboxed-agents) |
 | Offline Wikipedia archives | `local_search`, `local_read` | `libzim`, installed by `install.sh` (`.zim` files only; Markdown/text notes need nothing). To repair it by hand: `server/.venv/bin/pip install libzim` |
 | Speech to text (audio files, the chat's microphone, Telegram voice notes, voice satellites) | `file_read` (the Audio reader) | `ffmpeg` + `faster-whisper` (installed with the connectors plugin). The microphone button appears only when both are there, and only on `https://` or `localhost`: browsers open the microphone in a secure context only. |
@@ -112,16 +110,12 @@ dependencies are present:
 Missing dependencies never block startup: the tool fails when called, and
 `./install.sh` tells you which ones are dark.
 
-Once the server runs, **Settings → Diagnostics → Libraries** shows the same
-list: a green tick or red cross per feature, what is missing, the fix. A Python
-package (`pillow`, `faster-whisper`, `libzim`, `onnxruntime`, `numpy`,
-`fastembed`, `opencv-python-headless` for faces in a picture) is installed by
-the server's own python: the button, then a restart. A system program is a
-distribution package; the page gives the sudo command under that
-distribution's name (`poppler-utils`, `poppler` or `poppler-tools`, `tesseract`
-or `tesseract-ocr`), picked from the platform it recognizes (`apt`, `dnf`,
-`pacman`, `zypper`, Homebrew), or the names alone when it recognizes none. A
-browser is named, never installed.
+**Settings → Diagnostics → Libraries** shows the same list on a running server.
+A Python package (`pillow`, `faster-whisper`, `libzim`, `onnxruntime`, `numpy`,
+`fastembed`, `opencv-python-headless` for faces in a picture) is installed from
+there with a button, then a restart. For a system program the page gives the sudo
+command for `apt`, `dnf`, `pacman`, `zypper` or Homebrew, or the names alone on a
+platform it does not recognize. A browser is named, never installed.
 
 ## First run
 
@@ -176,9 +170,9 @@ login; secrets stay `0600`. Anything that must run *as the service user*
 (plugins, `library/fetch.py`) goes through `sudo -u myagent …`; the installer
 prints the commands.
 
-**Root (sudo, `--as-root`).** For a box that is MyAgent's alone. The service
-has every power on the machine, and so does every agent holding `shell_exec`
-or a file tool: keep `MYAGENT_HOST=127.0.0.1`.
+**Root (sudo, `--as-root`).** For a box that is MyAgent's alone: every agent
+holding `shell_exec` or a file tool has every power on the machine. Keep
+`MYAGENT_HOST=127.0.0.1`.
 
 **Configuring the service.** The unit file is rewritten on every install (and
 `./update.sh` reinstalls automatically), so never edit it. Environment
@@ -194,19 +188,6 @@ sudo systemctl edit myagent          # service account or root
 systemctl --user restart myagent     # or: sudo systemctl restart myagent
 ```
 
-`MYAGENT_ALLOWED_HOSTS` lists the names the server answers to: already
-`localhost`, `127.0.0.1`, `::1` and this machine's own name, plus anything you
-add, including **always** the name a reverse proxy forwards (the browser's
-`Host` reaches the server unchanged). This stops a web page from reaching a
-server on `127.0.0.1` through DNS rebinding; see [Security](SECURITY.md), and
-a `403 Unknown Host` in the browser is this check.
-
-An instance reachable under many names (several proxies, a LAN address, a VPN
-address) writes `MYAGENT_ALLOWED_HOSTS=*`: the check is off and the API key is
-the boundary, as for an install on `0.0.0.0` with no list. A server bound to
-ONE address (`MYAGENT_HOST=` an IP) answers to that address and to the names
-above, so a domain proxied to it belongs in the list.
-
 On macOS the LaunchAgent is `~/Library/LaunchAgents/com.myagent.agent.plist`
 (logs in `~/Library/Logs/myagent.log`), rewritten on every install: set
 overrides by re-running `install.sh` with the environment you want.
@@ -215,6 +196,15 @@ The connectors plugin and the voice satellite have their own installers and are
 not shipped by `install.sh`: see
 [connectors/README.md](../connectors/README.md) and
 [satellite/README.md](../satellite/README.md).
+
+### Allowed hosts
+
+`MYAGENT_ALLOWED_HOSTS` adds names the server answers to, besides `localhost`,
+`127.0.0.1`, `::1` and this machine's own name. The name a reverse proxy forwards
+must **always** be in it, also when `MYAGENT_HOST` is one IP address. `*` switches
+the check off, for an instance reachable under many names; then the API key is
+the boundary, as on `0.0.0.0` with no list. A `403 Unknown Host` in the browser
+is this check ([why it exists](SECURITY.md#the-threat-model)).
 
 ## Several users on one machine
 
@@ -261,11 +251,9 @@ people must not see each other's chats, use per-user installs.
 
 ## Docker
 
-The native install stays the reference: a dedicated account whose home is all
-the agents can touch, or your own user, the agents then changing whatever you
-can. The container is an alternative, for trying MyAgent without installing
-anything, or where nothing may be installed, a host with no supported service
-manager, a tighter box around the shell tools.
+The container is an alternative to the native install: for trying MyAgent without
+installing anything, or where nothing may be installed, a host with no supported
+service manager, a tighter box around the shell tools.
 
 ```bash
 git clone https://github.com/speleoalex/myagent.git
@@ -310,15 +298,13 @@ What differs from a native install:
 ## Updating
 
 From the git checkout, `./update.sh` fetches GitHub and compares by git
-ancestry, never by date: only when GitHub is strictly ahead does it
-fast-forward the checkout and re-run `install.sh` against the installed
-service it finds (your user unit, or the system-wide one, with sudo and in the
-mode it was installed). With local commits GitHub lacks, or uncommitted edits
-to tracked files, **nothing is overwritten**: the script explains why and exits
-with code 2. `--check` reports what would happen without changing anything;
-`--no-deploy` updates the checkout only. When the checkout is up to date but
-the installed copy is older (an install step that stopped, or `--no-deploy`),
-it reinstalls. A reinstall also refreshes the connectors plugin under your own
+ancestry, never by date. Only when GitHub is strictly ahead does it fast-forward
+the checkout and re-run `install.sh`, in the mode of the installed service it
+finds (with sudo for a system-wide one). With local commits GitHub lacks, or
+uncommitted edits to tracked files, **nothing is overwritten**: it says why and
+exits with code 2. `--check` changes nothing; `--no-deploy` updates the checkout
+only. When the checkout is up to date but the installed copy is older, it
+reinstalls. A reinstall also refreshes the connectors plugin under your own
 `~/myagent`, or, with sudo, the service account's.
 
 Run it as the checkout's owner, or with sudo: `sudo ./update.sh` is the way for
@@ -327,15 +313,13 @@ the owner, so `.git` never gets root-owned files. Only the reinstall runs as
 root.
 
 The same is in the UI, under *Settings → Updates and plugins*: *Check for
-updates* runs `update.sh --check`, and *Install the update* runs `update.sh`
-and reloads the page once the service is back. With *Check for updates at
-startup* on (*Settings → General → This server*, off by default: a `git fetch`
-to GitHub), the server runs the same check on start, and a newer version shows
-as a red dot on the *Configuration* menu, with an entry leading to the page.
-The installed copy knows its checkout because `install.sh` records it in the
-unit (`MYAGENT_SOURCE_DIR`): re-run `install.sh` once on an older install. The
-install button needs the checkout owned by the user the service runs as, and
-one of:
+updates* and *Install the update*, which reloads the page once the service is
+back. With *Check for updates at startup* on (*Settings → General → This
+server*, off by default: a `git fetch` to GitHub), a newer version shows as a red
+dot on the *Configuration* menu. The installed copy knows its checkout because
+`install.sh` records it in the unit (`MYAGENT_SOURCE_DIR`): re-run `install.sh`
+once on an older install. The install button needs the checkout owned by the user
+the service runs as, and one of:
 
 - a per-user install (`systemctl --user`): the update runs as a
   `systemd-run --user` unit of its own, so it outlives the restart it causes and
@@ -358,41 +342,33 @@ macOS install, `sudo ./uninstall.sh` for the service-account or root install.
 `--dry-run` prints the plan and changes nothing; `--yes` skips the confirmation.
 
 It reads the installed unit (or LaunchAgent) to find what to remove (the unit
-with its drop-ins, and the code directory it points at: venv, `node_modules`,
-copied sources) and refuses to delete any directory that holds runtime data
-(`config/`, `sessions/`, …), whatever the unit says. What stays: `~/myagent`
-of the service user (agents, models, API key, sessions, memory, library,
-workspace, connector state, plugins), the `myagent` service account and the LLM
-backend's models. It prints the exact commands for the two things left to you
-(`rm -rf` the data, `userdel -r myagent`). Reinstalling later with
-`./install.sh` picks everything up as it was.
+with its drop-ins, and the code directory it points at) and refuses to delete any
+directory that holds runtime data (`config/`, `sessions/`, …). What stays: the
+service user's `~/myagent`, the `myagent` service account and the LLM backend's
+models. It prints the commands for the two things left to you (`rm -rf` the data,
+`userdel -r myagent`). Reinstalling with `./install.sh` picks everything up as it
+was.
 
 ## Install it as an app
 
-Open *Settings*: *Install app* is the first thing on the page, and MyAgent
-installs like a native application: its own window, an icon in the launcher or
-home screen, no address bar. The interface is cached, so it opens with the
-network down; the agents still need the server.
+*Settings → Install app* installs MyAgent like a native application: its own
+window, an icon in the launcher or home screen, no address bar. The interface is
+cached, so it opens with the network down; the agents still need the server.
 
 On iPhone and iPad, Safari has no install button: use *Share → Add to Home
 Screen*.
 
-The installed app carries the server's name: *orin*, *Workshop*, whatever is
-set as instance name under Settings → *General* → *This server*, or the host
-name when nothing is. Two MyAgent servers on the same phone thus get two icons
-with two names and the instance color as title bar, not two identical *MyAgent*
-icons. The name is read at install time: after renaming a server, reinstall its
+The installed app carries the instance name and color set under Settings →
+*General* → *This server*, or the host name, so two servers on one phone are told
+apart. The name is read at install time: after renaming a server, reinstall its
 app.
 
 ### Sharing into the app (Android)
 
-Once installed, MyAgent appears in the phone's share sheet: a file or link
-shared from another app opens the chat with the file attached, or the link's
-text and address in the box. Nothing is sent: what the file is for is yours to
-say. Only an installed app appears in the sheet, so this needs the secure
-connection below; iOS has no equivalent. An app installed earlier needs
-removing and reinstalling: like the name, the share target is read from the
-manifest at install time.
+Once installed, MyAgent appears in the phone's share sheet: a shared file or link
+opens the chat with the file attached, or the link's text and address in the box.
+Nothing is sent by itself. It needs the secure connection below; iOS has no
+equivalent. An app installed earlier needs removing and reinstalling.
 
 ### Installing from another device
 
@@ -430,10 +406,9 @@ Safari has no such flag, so an iPhone needs a real certificate.
 
 ## Hosting the UI elsewhere
 
-By default MyAgent serves its own UI, and the UI talks to the origin it was
-loaded from; nothing to configure. The UI is plain static HTML (`ui/`), so any
-web server can host it, at any path (asset references are relative): copy the
-`ui/` folder to an Apache/nginx document root and tell it where the API lives.
+The UI is plain static HTML (`ui/`) with relative paths, so any web server can
+host it: copy the `ui/` folder to an Apache/nginx document root and tell it where
+the API lives.
 
 1. **Point the UI at the server**: in *Settings → General → Appearance → Advanced → MyAgent server*, or by
    opening the UI once as
@@ -457,14 +432,12 @@ Remember that the server must also be reachable from the browser's machine
   **Models**, or the base URLs under **Settings**.
 - **`Address already in use`**: something else has 8888:
   `MYAGENT_PORT=8899 server/.venv/bin/python server/main.py`.
-- **`Unknown Host` (403) in the browser**: the name is not in
-  `MYAGENT_ALLOWED_HOSTS` (a LAN name, or the public name a reverse proxy
-  forwards). Add it, comma-separated, in the drop-in.
-- **"Installed, but the service is NOT answering"**: `install.sh` does not
-  claim success on a service it cannot reach: after starting the unit it polls
-  the port for 20 seconds, and when nothing replies prints the last 20 log
-  lines instead of the usual report. The usual causes are a port taken by
-  another process and a tool dependency that fails at import. The full log is
+- **`Unknown Host` (403) in the browser**: add the name to
+  [`MYAGENT_ALLOWED_HOSTS`](#allowed-hosts) in the drop-in.
+- **"Installed, but the service is NOT answering"**: after starting the unit
+  `install.sh` polls the port for 20 seconds, and when nothing replies prints the
+  last 20 log lines. The usual causes are a port taken by another process and a
+  tool dependency that fails at import. The full log is
   `journalctl --user -u myagent -e` (`sudo journalctl -u myagent -e` for a
   system-wide install).
 - **A tool "works" in a terminal but not from an agent**: check its `run` is

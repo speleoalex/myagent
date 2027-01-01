@@ -33,12 +33,10 @@ skipped. An entry using the deprecated `sse` transport is skipped rather than
 imported as something that would only fail later.
 
 **From an agent**: MyAgent Manager holds `manage_mcp` (`list`, `save`, `test`,
-`delete`), used by `/init` to add a database it found. It never takes nor
-shows a secret: bearer tokens, header and environment values are entered here,
-and a password written inside a URL is shown as `***`. A server that holds a
-secret keeps it when the agent changes something else, and cannot be moved by
-the agent to another address, since that would send the secret there. Like the
-other tools that change MyAgent it is marked `restore_point`.
+`delete`), used by `/init` to add a database it found. It never takes nor shows a
+secret: you enter bearer tokens, header and environment values here, and a password
+inside a URL is shown as `***`. The agent cannot move a server that holds a secret to
+another address, since that would send the secret there.
 
 ## Authorization (OAuth)
 
@@ -66,10 +64,10 @@ In the agent editor each server appears as a group with an *all tools from this
 server* entry: pick that and tools added on the server later are picked up
 automatically, or select them one by one.
 
-**Selecting fewer is often better.** Every tool description ends up in the
-model's prompt, which matters a lot with a small local model: a server that
-exposes forty tools can cost more context than the conversation. Each server
-also has *allowed / excluded tools* fields for the same reason.
+**Selecting fewer is often better.** Every tool description ends up in the model's
+prompt: a server that exposes forty tools can cost a small local model more context
+than the conversation. Each server also has *allowed / excluded tools* fields for
+this.
 
 ## Lifecycle
 
@@ -79,9 +77,7 @@ turn. All of them are shut down with MyAgent.
 
 If a server becomes unreachable the agent keeps working with its other tools:
 the failure is reported to the model as a tool error and shown in the servers
-list, and its previously discovered tools stay on offer until a refresh
-succeeds. Rebuilding an agent's tool list from a temporarily dead server would
-silently lose those grants.
+list, and its previously discovered tools stay on offer until a refresh succeeds.
 
 ## Notes and limits
 
@@ -91,22 +87,15 @@ silently lose those grants.
 - The first connection to an `npx -y` server can take tens of seconds while it
   downloads. Use *Test connection* first; the turn that triggers it does not
   wait forever, it just runs without that server.
-- Authentication is OAuth (above), a static bearer token, or custom headers.
-- Tokens in `env`/`headers` are stored under `~/myagent/config/mcp/` with
-  `0600` permissions; the form shows them, the bearer covered until its eye is
-  pressed.
-- *Maximum output* is in characters. 0, the default, means automatic: a share
-  of the room left in the model's context, the same share a file read gets, so
-  a search result fits a large window and does not eat a third of a small one.
-  A positive value is a cap for that server, for when you want its answers
-  short whatever the model.
-- A tool result that is JSON of a listing (a list of records, or a list inside
-  an object with a cursor or a count) reaches the model as `key: value`
-  records, with nested objects indented under their field: about a third fewer
-  tokens, and a small model reads it better than nested JSON. It is applied
-  only when the result is shorter. A single flat record becomes records too; a
-  nested JSON document is only compacted, so one an agent has to pass on is
-  unchanged in meaning.
+- Besides OAuth, authentication is a static bearer token or custom headers, stored
+  under `~/myagent/config/mcp/` with `0600` permissions.
+- *Maximum output* is in characters. 0, the default, means a share of the room left
+  in the model's context, the same a file read gets. A positive value is a cap for
+  that server.
+- A tool result that is JSON of a listing (a list of records, or a list inside an
+  object with a cursor or a count) reaches the model as `key: value` records, when
+  that is shorter: about a third fewer tokens, and easier for a small model. Another
+  nested JSON document is only compacted, its meaning unchanged.
 
 ## Security
 

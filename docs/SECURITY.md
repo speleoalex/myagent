@@ -1,9 +1,8 @@
 # Security
 
 > **MyAgent includes tools that execute shell commands as the server user, and
-> by default nothing confines them.** That is what makes "a tool is a folder
-> with a `run` script" powerful, and why the API binds to `127.0.0.1` by
-> default. Treat the API as a shell on the machine. A
+> by default nothing confines them.** That is why the API binds to `127.0.0.1`
+> by default: treat the API as a shell on the machine. A
 > [sandbox](#sandboxed-agents) can be switched on per agent: it limits that
 > agent's tools, not what someone who reaches the API can do.
 
@@ -26,25 +25,21 @@ The only real boundary is **who can reach the port** and, on a shared machine,
 a dedicated `myagent` account whose home is all the agents can touch
 ([INSTALL.md](INSTALL.md#install-modes)).
 
-A web page you visit can point a name it controls at `127.0.0.1`; the browser
-then sends requests the page can read as its own. That is DNS rebinding, which
-only the `Host` header tells apart. So the server answers only the names it was
-installed under: `localhost`, `127.0.0.1`, `::1`, this machine's own name, and
-whatever you list in `MYAGENT_ALLOWED_HOSTS`; anything else gets a `403`
-(`config.host_allowed`, `main.py`). A server bound to every interface
-(`MYAGENT_HOST=0.0.0.0`) with no list accepts any name: no sensible default
-exists, and rebinding adds nothing an attacker could not reach directly, so
-the API key is the boundary. `MYAGENT_ALLOWED_HOSTS=*` says so explicitly, for
-an instance reachable under many names (several proxies, a LAN address, a VPN
-address), where a list would only track DNS.
+**DNS rebinding.** A web page you visit can point a name it controls at
+`127.0.0.1`, and the browser then sends it requests the page can read as its
+own. Only the `Host` header tells them apart, so the server answers only to
+`localhost`, `127.0.0.1`, `::1`, this machine's own name and the names in
+`MYAGENT_ALLOWED_HOSTS`; anything else gets a `403`. A server bound to every
+interface (`MYAGENT_HOST=0.0.0.0`) with no list, or with
+`MYAGENT_ALLOWED_HOSTS=*`, accepts any name: there the API key is the boundary.
+How to set the list: [INSTALL.md](INSTALL.md#allowed-hosts).
 
 Two bundled agents hold `shell_exec` and are reachable by delegation, **System
-Administrator** and **Coder**, and Coder is where an everyday "write me a
-script" request lands. That adds no capability, but makes shell execution routine. Anything
-that reaches Master can steer a delegation: a web page a research agent
-fetched, a message from a connector, a document you handed it. To stop that,
-set `callable: false` on either agent (its **Delegation** tab, under
-*Advanced*); you can still select it yourself in the chat.
+Administrator** and **Coder**, where an everyday "write me a script" lands.
+Anything that reaches Master can steer a delegation: a web page a research agent
+fetched, a message from a connector, a document you handed it. To stop that, set
+`callable: false` on either agent (its **Delegation** tab, under *Advanced*); you
+can still select it yourself in the chat.
 
 ## What a tool grant guarantees
 
@@ -69,16 +64,13 @@ each is full control of the instance:
 | `call_agent` | Toward an agent that holds any of the above. The caller writes the message, the called agent's tools do the work. |
 | An MCP server | Whatever its tools can do. |
 
-- **Privilege follows delegation.** Master holds no shell and no web tools (but does
-  hold the file tools above), yet may delegate to Coder, System Administrator
-  and Web Researcher, which do. An agent reaches its own tools plus those of every
-  agent it may call, and so does one allowed to schedule tasks for others.
+- **Privilege follows delegation.** An agent reaches its own tools plus those of
+  every agent it may call or schedule tasks for. Master holds no shell and no web
+  tools, yet may delegate to Coder, System Administrator and Web Researcher.
 - **Reading is not confined either.** `file_read` reads every file the server
   user can read, `~/myagent/config/api_key` and tool settings included.
-  `browse_web` loads pages served by this machine, `http` and `https` only, so
-  the key file is not one of them: a page that talks the model into "visiting"
-  `file:///…/config/api_key` gets an error. (`browser` opens `file:`
-  addresses, deliberately: see the table.)
+  `browse_web` opens `http` and `https` only, so a page cannot talk the model
+  into "visiting" `file:///…/config/api_key`.
 
 `http_request` is the enforced exception: it refuses to talk to this server's
 own API, under any name and through redirects, so an agent holding only that
@@ -91,29 +83,23 @@ of its table, on private addresses only, at most a /22 per call. That is a port
 scan, and a network you do not run (an office, a VPN shared with others) may
 treat it as an attack: keep it off the agents there and do not lend it.
 
-**From a messaging channel MyAgent cannot be changed.** A turn from Telegram,
-mail or a satellite is not offered `manage_agents`, `manage_tools`,
-`manage_code`, `manage_addons` or `manage_mcp`, nor are the agents it calls and
-jobs it launches, and any call to one is refused: whoever writes to the bot is not
-necessarily you, and a channel has no *Keep* button. Ask for those changes in
-the web chat. A scheduled task may still use them, behind a restore point, and
-you are told what changed
-([Autonomy](AUTONOMY.md#guard-rails)). This holds for those tools only:
-`shell_exec` and the file tools reach the same files, so an agent reachable
-from a channel should not hold them either if that matters.
+**From a messaging channel MyAgent cannot be changed.** In a turn from Telegram,
+mail or a satellite, `manage_agents`, `manage_tools`, `manage_code`,
+`manage_addons` and `manage_mcp` are neither offered nor run, for the agents it
+calls and the jobs it launches too: whoever writes to the bot is not necessarily
+you, and a channel has no *Keep* button. Ask in the web chat. A scheduled task
+may use them, behind a restore point, and you are told what changed
+([Autonomy](AUTONOMY.md#guard-rails)). `shell_exec` and the file tools reach the
+same files: an agent reachable from a channel should not hold them either, if
+that matters.
 
-**Tools lent to a web chat.** A web chat can switch on, for that chat only, a
-tool its agent lacks (**+** left of the message box, or the `tools`
-field of the chat request), and the menu marks it *lent*; the agent may call it
-there as if it held it. Only the web chat lends, reached only with the
-API key: a channel, a task or a background job never does, and an agent called
-from the chat does not inherit it. Tools that change MyAgent are never lent:
-grant them on the agent's page, where the grant shows. The agent's sandbox and
-the tool's own checks still apply. Lending `shell_exec` or a file tool gives
-that chat everything above.
+**Tools lent to a web chat.** A web chat can switch on, for itself only, a tool
+its agent lacks ([how](TOOLS.md#tools-for-one-chat-the-)). Tools that change
+MyAgent are never lent. The agent's sandbox and the tool's own checks still
+apply. Lending `shell_exec` or a file tool gives that chat everything above.
 
-None of this is a sandbox; the switch comes separately. If two people need
-different levels of trust, each gets their own instance under their own user.
+If two people need different levels of trust, each gets their own instance under
+their own user.
 
 ## Sandboxed agents
 
@@ -187,11 +173,10 @@ and only while that is on. These tools run in your browser, so the
   definitions; the same key can already create tools on the server.
 - **The browser extension acts as you.** In its side panel the agent opens,
   reads, clicks and fills in pages in your logged-in browser, so a page can
-  carry instructions that make it click or send. Only the chat in the
-  panel gets these tools, only while its *Browser tab* label is on and only from
-  an extension page: a website that frames MyAgent gets nothing. It works on
-  the tab the panel was opened on, and goes on there while you look at another:
-  watch the agent and the task you use it with.
+  carry instructions that make it click or send. Only the chat in the panel gets
+  these tools, only while its *Browser tab* label is on: a website that frames
+  MyAgent gets nothing. It goes on in its tab while you look at another: watch
+  it, and choose the task you use it for.
 
 A satellite's tools differ in one way: they reach the agent from
 **any** turn, including scheduled tasks and Telegram, with nobody watching. Its
@@ -207,26 +192,21 @@ for a second.
   the shell on in a trusted network, or reach it over a VPN (ZeroTier,
   WireGuard).
 - **Hidden instructions** weigh more here: an agent that reads web pages or
-  mail and holds the shell can be told to run a command. Give the switch to
-  agents that do not read what strangers wrote.
+  mail and holds the shell can be told to run a command.
 
 The tools of a [Device channel](AGENTS.md#devices-that-offer-their-own-tools)
-also reach their agents from any turn, and only the agents the channel names.
-What a tool does is the device's business: MyAgent passes on the arguments the
-model wrote. A tool that acts (opens a valve, unlocks a door)
-deserves a satellite shell's care, and its shared key travels in clear the same
-way.
+also reach, from any turn, the agents the channel names. MyAgent passes on the
+arguments the model wrote: a tool that acts (opens a valve, unlocks a door)
+deserves a satellite shell's care. Its shared key travels in clear too.
 
-A [Desktop channel](AGENTS.md#a-computers-desktop-over-vnc) gives its agents
-a computer's screen, mouse and keyboard over VNC: its agent can do on that
-computer whatever the logged-in user can. The VNC server answers anyone
-with the password, not only MyAgent; VNC encrypts neither the password (of
-which it reads 8 characters) nor the screen. Open its port in a firewall to the
-MyAgent host only, never to the internet. The tool is declared `attended`: no
-scheduled task or autonomous wake is offered it, nor the agents and jobs they
-start, so it acts only while somebody watches. A password prompt is not the
-brake: whatever that session may do without one (on KDE neon, updating Flatpak
-applications and scheduling system updates), the agent may too.
+A [Desktop channel](AGENTS.md#a-computers-desktop-over-vnc) lets its agents do
+on a computer whatever the logged-in user can, without a password prompt where
+that session needs none (on KDE neon, updating Flatpak applications and
+scheduling system updates). VNC encrypts neither the password, of which it reads
+8 characters, nor the screen, and answers anyone who has the password: open its
+port in a firewall to the MyAgent host only. The tool works only in turns somebody
+watches: no scheduled task or autonomous wake gets it, nor the agents and jobs
+they start.
 
 ## API key
 
@@ -274,8 +254,7 @@ click through is not enough for the browser).
 
 ## Exposing it on the network
 
-If you set `MYAGENT_HOST=0.0.0.0`, set an API key in the same change; the systemd
-unit written by `install.sh` says so above the line.
+If you set `MYAGENT_HOST=0.0.0.0`, set an API key in the same change.
 
 ## MCP servers
 
@@ -293,40 +272,27 @@ disk and `GET /api/browse/raw` serves one file: that is the **Files page**
 reaches it through the agents' file and shell tools. Both are read-only and
 behind the API key like the rest of `/api/`.
 
-`/api/webdav` mounts a **subset** of that disk as a read-only WebDAV volume:
-the working folder, the account's home and the agents' folders, and nothing
-else. It is **off by default** (`webdav_enabled` in `settings.json`, switched
-from the Files page): a mount is a persistent credential and an enumerable
-tree for every program on the PC, opened when it is needed; while it is off,
-the whole route answers `404`. It does not get the page's whole-disk reach;
-the page prints an sshfs command for a folder outside those roots. No write
-method exists (`PUT`, `MKCOL`, `DELETE`, `LOCK` answer `405`), paths are
-confined to their root after `realpath`, and a symlink that leaves the root is
-neither served nor listed. The credential is the same API key, as HTTP Basic's
-password, and a `401` carries the `WWW-Authenticate` challenge the clients
-need. Basic is not encryption: over plain HTTP the key is readable on the
-wire, so use `MYAGENT_SSL_CERTFILE` or a trusted network. With no key set the
-mount is open like the rest of the API — the Files page warns before offering
-it.
+`/api/webdav` mounts the working folder, the account's home and the agents'
+folders, and nothing else, as a read-only WebDAV volume. It is **off by default**
+(`webdav_enabled` in `settings.json`, switched from the Files page), and answers
+`404` while off: a mount is a persistent credential and an enumerable tree for
+every program on the PC. Write methods answer `405`, paths are confined to their
+root after `realpath`, and a symlink that leaves the root is neither served nor
+listed. The credential is the API key as HTTP Basic's password, readable on the
+wire over plain HTTP; with no key set the mount is open, like the rest of the API.
 
-Every served file carries `Content-Security-Policy: sandbox allow-scripts`,
-so a generated HTML page opened from there runs in an **opaque origin**:
-scripts work, but it cannot read the UI's localStorage (where the API key
-lives) or make authenticated calls. That header lives in one place,
-`app/file_serving.py`, for all three routes. The chat opens HTML resources
-through `viewer.html`, which fetches with the key in a header and renders in a
-sandboxed iframe: the key never enters a URL. Image tags do append
-`?api_key=` (an image cannot read its own URL); those URLs are built at render
-time and never persisted.
+Every served file carries `Content-Security-Policy: sandbox allow-scripts`
+(`app/file_serving.py`), so a generated HTML page runs in an **opaque origin**:
+scripts work, but it cannot read the UI's localStorage, where the API key lives,
+or make authenticated calls. The chat opens HTML through `viewer.html`, which
+fetches with the key in a header: the key never enters a URL. Image tags do
+append `?api_key=`; those URLs are built at render time and never persisted.
 
 The UI carries its own `Content-Security-Policy` (`main.py`, `_SHELL_CSP`):
 scripts and styles only from this server, images also `data:` and `blob:`, the
 API of a "MyAgent server" hosted elsewhere over http/https, and only this
-origin or the browser extension may frame it. Nothing in `index.html` is
-inline, so the policy needs no exception; a page that grows one would say so
-here. `api_key=` in the access log is masked at module level, redacted
-whichever way the process was started (`python server/main.py` or
-`uvicorn server.main:app`).
+origin or the browser extension may frame it. `api_key=` is masked in the access
+log.
 
 ## Published web apps
 
@@ -339,8 +305,7 @@ conversations among them. Never run that PHP as the account MyAgent runs as.
 
 ## What leaves the machine
 
-MyAgent has no account, no analytics and no update check until you press the
-button in Settings. Traffic to the outside comes only from:
+MyAgent has no account and no analytics. Traffic to the outside comes only from:
 
 - a remote model, if you configure one: the prompts go to that provider.
   With [masking](PRIVACY.md) on, personal data and secrets go as
@@ -351,7 +316,9 @@ button in Settings. Traffic to the outside comes only from:
 - the authorization of an MCP server: you press *Authorize*, the browser goes to
   the provider, and the consent screen sees who is asking (this installation's
   address) but no conversation;
-- downloads you start: library archives, add-ons, plugins, updates.
+- downloads you start: library archives, add-ons, plugins, updates;
+- the check for updates, when you press its button or switch on the one at
+  startup.
 
 Conversations, documents and device commands stay under `~/myagent/`.
 `network_scan` talks to the local network only.
@@ -367,19 +334,13 @@ Conversations, documents and device commands stay under `~/myagent/`.
 | Bot tokens, device keys | `~/myagent/connectors/bindings/` | `0600` |
 
 The API returns all of them as they are, plus tool settings marked `secret`:
-whoever holds this server's API key must always see a saved key, and the forms
-keep each covered until its eye is pressed.
-That reach is no wider than before: the same caller could already overwrite
-them and install a plugin that reads them all. Agents do not get it:
-`http_request` refuses this server's own API.
+whoever holds this server's API key can always see a saved key, and the forms
+cover each one until its eye is pressed. Agents do not get them this way:
+`http_request` refuses this server's own API. On a write, `********` means "keep
+the stored value" and is never stored.
 
-A page or script written before this still sends `********` back for a secret
-it never saw; the mask is never stored, and on a write it keeps the stored
-value.
-
-Bot tokens stay out of logs too: an httpx error message contains the
-request URL, which for Telegram contains the token, so those are redacted and
-httpx's own request logging is turned down.
+Bot tokens stay out of logs too: the request URLs of httpx errors, which for
+Telegram contain the token, are redacted.
 
 ## Backups contain everything
 

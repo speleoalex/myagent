@@ -1,9 +1,8 @@
 # MyAgent browser extension
 
 MyAgent's chat in the side panel of a Chromium-based browser or Firefox, with the tab
-you opened it on as its tools: the agent opens pages, reads them, clicks
-links and fills in forms. The panel's chat is its own: opening the panel never
-takes the conversation open in a MyAgent tab with it.
+you opened it on as its tools: the agent opens pages, reads them, clicks links and fills
+in forms. The panel's chat is its own.
 
 ![MyAgent's chat in the side panel: asked for the first Beatles album, the agent opens its Wikipedia page in the tab](extension.png)
 
