@@ -15,6 +15,9 @@ from pathlib import Path
 TOOLS_DIR = Path(__file__).resolve().parent.parent
 MAX_PAGES = 2          # how many top results to actually read
 PER_PAGE_CHARS = 2500  # keep the returned context bounded/atomic
+MAX_LABEL = 200        # a longer address is shortened in the tags
+MAX_CHARS = 7900       # under max_output 8000: the registry's cut would take
+                       # the closing tag of the last page
 SUBTOOL_TIMEOUT = 120  # a cold headless Chromium on a small ARM board needs it
 
 
@@ -36,6 +39,14 @@ def page_text(output: str) -> str:
     """The page between browse_web's tags, without what the tool says above."""
     match = re.search(r"^<content [^\n]*>\n(.*)\n</content [^\n]*>$", output, re.S | re.M)
     return match.group(1) if match else ""
+
+
+def first_results(search_out: str, room: int) -> str:
+    """The search results that fit in *room*, whole ones from the top."""
+    if len(search_out) <= room:
+        return search_out
+    kept = search_out[:room]
+    return kept.rsplit("\n\n", 1)[0] if "\n\n" in kept else kept
 
 
 def main() -> None:
@@ -62,14 +73,16 @@ def main() -> None:
             break
         text = page_text(run_tool("browse_web", {"url": url}, SUBTOOL_TIMEOUT))
         if text:
-            pages.append(f"<content {url}>\n{text[:PER_PAGE_CHARS]}\n</content {url}>")
+            label = url[:MAX_LABEL] + "…" if len(url) > MAX_LABEL else url
+            pages.append(f"<content {label}>\n{text[:PER_PAGE_CHARS]}\n</content {label}>")
 
-    out = "SEARCH RESULTS:\n" + (search_out or "(no results)")
+    head = "SEARCH RESULTS:\n"
     if pages:
-        out += "\n\nPAGE CONTENT (the start of the top results):\n\n" + "\n\n".join(pages)
+        rest = "\n\nPAGE CONTENT (the start of the top results):\n\n" + "\n\n".join(pages)
     else:
-        out += "\n\n(Could not read page content; answer from the snippets above.)"
-    print(out)
+        rest = "\n\n(Could not read page content; answer from the snippets above.)"
+    room = MAX_CHARS - len(head) - len(rest)
+    print(head + (first_results(search_out, room) or "(no results)") + rest)
 
 
 if __name__ == "__main__":
