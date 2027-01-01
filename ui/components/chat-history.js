@@ -22,8 +22,9 @@ const HISTORY_TABS = {
 /** A stored chat, as GET /sessions lists it.
  *  @typedef {{ id?: string, title?: string, agent_id?: string, message_count?: number, updated_at?: string,
  *              source?: string, channel?: string, unread?: boolean, running?: boolean, archived?: boolean,
- *              live?: boolean, open?: boolean }} SessionSummary
- *  `live`: a channel goes on writing it; `open`: another browser tab holds it. */
+ *              live?: boolean, open?: boolean, slot?: string, connected?: boolean }} SessionSummary
+ *  `live`: a channel goes on writing it; `open`: a client holds it under `slot`, and `connected` says
+ *  that a page is open on it now: then it is entered where it is, and otherwise read like a stored one. */
 
 /** The tab a stored chat belongs to. A chat of this page has no provenance;
  *  one started by a script or from the command line (`cli`) is automatic.
@@ -60,6 +61,7 @@ function historyPeriod(iso) {
 /** @typedef {Object} ChatHistoryProps
  *  @property {SessionSummary[]} [sessions] the stored ones, newest first; undefined while loading
  *  @property {{ title: string, agent_id: string, count: number, running: boolean }} [current] the chat in use
+ *  @property {string} currentUrl its address
  *  @property {string} active the id shown, '' for the current chat
  *  @property {(id: string) => string} name an agent's name
  *  @property {boolean} open the panel below 1200px
@@ -70,15 +72,15 @@ function historyPeriod(iso) {
 
 /** Whether a chat is going on: turning while it is being answered, still when
  *  it is only open somewhere (here, in a browser tab, on a channel).
- *  @param {{ running?: boolean }} props */
-function ChatState({ running }) {
-    const label = i18n(running ? 'chat.running' : 'chat.active');
-    return html`<i class=${running ? 'spinner-border spinner-border-sm text-success' : 'bi bi-chat-dots-fill text-success'}
+ *  @param {{ running?: boolean, elsewhere?: boolean }} props */
+function ChatState({ running, elsewhere }) {
+    const label = i18n(running ? 'chat.running' : elsewhere ? 'chat.openElsewhere' : 'chat.active');
+    return html`<i class=${running ? 'spinner-border spinner-border-sm text-success' : `bi ${elsewhere ? 'bi-pc-display' : 'bi-chat-dots-fill'} text-success`}
         role="img" title=${label} aria-label=${label}></i>`;
 }
 
 /** @param {ChatHistoryProps} props */
-function ChatHistory({ sessions, current, active, name, open, onClose, onDelete, onArchive }) {
+function ChatHistory({ sessions, current, currentUrl, active, name, open, onClose, onDelete, onArchive }) {
     const [query, setQuery] = useState('');
     const [tab, setTab] = useState('web');
     const [pickedAgent, setPickedAgent] = useState('');
@@ -121,7 +123,7 @@ function ChatHistory({ sessions, current, active, name, open, onClose, onDelete,
                title=${`${title}\n${i18n('chat.messagesCount', { n: session.message_count || 0 })}`}>
                 <div class="hi-title">${title}</div>
                 <div class="hi-meta">
-                    ${(session.running || session.live || session.open) && html`<${ChatState} running=${session.running} />`}
+                    ${(session.running || session.live || session.connected || !session.id) && html`<${ChatState} running=${session.running} elsewhere=${session.connected} />`}
                     ${!session.running && session.unread && html`<span class="badge text-bg-primary">${i18n('chat.unread')}</span>`}
                     ${time && html`<span>${time}</span>`}
                     ${tab === 'channels' && html`<i class=${'bi ' + (SOURCE_ICONS[session.source] || 'bi-broadcast-pin')}
@@ -152,7 +154,9 @@ function ChatHistory({ sessions, current, active, name, open, onClose, onDelete,
                     ${!isOpen && news(group.rows)}
                     <i class=${'bi ms-auto ' + (isOpen ? 'bi-chevron-down' : 'bi-chevron-right')}></i></button>`
                 : html`<div class="history-group">${group.label}</div>`}
-            ${isOpen && group.rows.map(session => row(session, '#/chat/session/' + encodeURIComponent(session.id), session.id === active, group.day))}
+            ${isOpen && group.rows.map(session => row(session, session.connected
+                ? `#/chat?slot=${encodeURIComponent(session.slot)}&guest=1`
+                : '#/chat/session/' + encodeURIComponent(session.id), session.id === active, group.day))}
         </section>`;
     };
     const showCurrent = tab === 'web' && current && !query.trim() && !agent;
@@ -181,7 +185,7 @@ function ChatHistory({ sessions, current, active, name, open, onClose, onDelete,
             </div>
             <div class="history-list flex-grow-1 overflow-auto" key=${tab}>
                 ${showCurrent && html`<div class="history-group">${i18n('chat.currentChat')}</div>`}
-                ${showCurrent && row({ title: current.title, agent_id: current.agent_id, message_count: current.count, open: true, running: current.running }, '#/chat', !active, false)}
+                ${showCurrent && row({ title: current.title, agent_id: current.agent_id, message_count: current.count, running: current.running }, currentUrl, !active, false)}
                 ${sessions === undefined ? html`<${Spinner} />`
                     : groups.length ? groups.map(section)
                     : !archived.length && html`<div class="text-secondary text-center py-4">${i18n(inTab.length ? 'chat.noMatch' : HISTORY_TABS[tab][1])}</div>`}

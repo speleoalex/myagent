@@ -18,6 +18,18 @@ from fastapi import HTTPException, Query
 from app.ids import is_valid_slot
 
 
+def chat_page(page: str = Query("", max_length=64)) -> str:
+    """FastAPI dependency: the page a request comes from, a random name of its
+    own. Only so that it is not told what it did itself (engine/presence.py)."""
+    return page
+
+
+def expect_chat(session: dict, chat_id: str | None) -> None:
+    """410 when the page shows another chat than the one its slot holds now."""
+    if chat_id and chat_id != session["id"]:
+        raise HTTPException(410, "Another chat was opened here")
+
+
 def chat_slot(slot: str = Query("")) -> str:
     """FastAPI dependency: the requested slot, or 400.
 

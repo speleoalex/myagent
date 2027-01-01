@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from contextlib import contextmanager
+from typing import Callable
 
 from app.storage.sessions import now_iso
 
@@ -21,10 +22,11 @@ log = logging.getLogger(__name__)
 class LiveRun:
     """One in-flight generation for a session."""
 
-    def __init__(self, session_id: str, agent_id: str, kind: str):
+    def __init__(self, session_id: str, agent_id: str, kind: str, page: str = ""):
         self.session_id = session_id
         self.agent_id = agent_id
         self.kind = kind                      # chat | job | wake | task
+        self.page = page                      # the chat page that asked, if one did
         self.started = now_iso()
         self.events: list[dict] = []          # buffered events (for replay)
         self.done = False
@@ -75,6 +77,8 @@ class LiveRunManager:
     def __init__(self):
         self.runs: dict[str, LiveRun] = {}
         self._held: set[str] = set()
+        # Told of every run as it starts (app.engine.presence); must not wait.
+        self.on_start: Callable[[LiveRun], None] | None = None
 
     def get(self, session_id: str) -> LiveRun | None:
         return self.runs.get(session_id)
@@ -100,13 +104,16 @@ class LiveRunManager:
                  "kind": run.kind, "source": "", "since": run.started}
                 for run in self.runs.values() if not run.done]
 
-    def start(self, session_id: str, drive, *, agent_id: str, kind: str) -> LiveRun:
+    def start(self, session_id: str, drive, *, agent_id: str, kind: str,
+              page: str = "") -> LiveRun:
         """Start a background run. ``drive`` is an async callable(run) that
         produces the turn's events via ``run.emit(...)`` and persists it.
         ``agent_id`` and ``kind`` say whose work it is, for the activity list."""
-        run = LiveRun(session_id, agent_id, kind)
+        run = LiveRun(session_id, agent_id, kind, page)
         self.runs[session_id] = run
         run.task = asyncio.create_task(self._drive(run, drive))
+        if self.on_start:
+            self.on_start(run)
         return run
 
     async def _drive(self, run: LiveRun, drive) -> None:

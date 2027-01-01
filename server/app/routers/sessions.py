@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from app.engine.turn.history import is_scaffolding_message
-from app.routers.chat_scope import chat_slot
+from app.routers.chat_scope import chat_page, chat_slot, expect_chat
 from app.routers.system import turns_in_flight
 from app.storage.attachments import remove_chat_files
 
@@ -49,6 +49,15 @@ async def _replace_current(request: Request, replace, slot: str = ""):
     return out
 
 
+async def _tell_emptied(request: Request, slot: str | None) -> None:
+    """The chat of ``slot`` was moved or deleted from elsewhere: the pages open
+    on it, if any, go on with an empty one."""
+    state = request.app.state
+    if slot in state.presence.slots():
+        session = await asyncio.to_thread(state.sessions.get_current, slot)
+        state.presence.changed(slot, session["id"])
+
+
 class ArchiveReq(BaseModel):
     ids: list[str]
     archived: bool = True
@@ -57,6 +66,8 @@ class ArchiveReq(BaseModel):
 class RewindReq(BaseModel):
     # 0-based ordinal of the user message to rewind to; -1 = the last one.
     user_turn: int = -1
+    # The chat the page shows, as in ChatRequest.
+    chat_id: str | None = None
 
 
 def _truncate_conversation(conversation: list[dict], keep_turns: int) -> list[dict]:
@@ -98,11 +109,16 @@ async def list_sessions(request: Request, slot: str = Depends(chat_slot)):
     an autonomous one was listed, for no reason beyond the prefix filter this
     used to pass (reported 2026-08-10). Their `channel`/`source` fields already
     feed the provenance badge, so no listing shape changes. ``running``: an answer
-    is being written there now, by a chat left mid-turn or by a channel."""
+    is being written there now, by a chat left mid-turn or by a channel.
+    ``connected``: a page is open on that slot now, so its chat can be entered;
+    a slot left behind by a closed tab may pass to another tab at any time."""
     state = request.app.state
     rows = await asyncio.to_thread(lambda: state.archived_chats.mark(_listing(state, slot)))
     busy = {turn["session_id"] for turn in turns_in_flight(request.app)}
-    return [{**row, "running": row["id"] in busy} for row in rows]
+    connected = state.presence.slots()
+    return [{**row, "running": row["id"] in busy,
+             **({"connected": row["slot"] in connected} if "slot" in row else {})}
+            for row in rows]
 
 
 @router.post("/archive")
@@ -125,13 +141,14 @@ async def get_current(request: Request, slot: str = Depends(chat_slot)):
 
 @router.post("/current/rewind")
 async def rewind_current(req: RewindReq, request: Request,
-                         slot: str = Depends(chat_slot)):
+                         slot: str = Depends(chat_slot), page: str = Depends(chat_page)):
     """Drop a user turn and everything after it from the active chat, returning
     the removed message so the caller can send it again (regenerate) or send an
     edited version (edit prompt). The re-send goes through the normal chat
     endpoints, so this only rewinds state — it never runs the agent."""
     store = request.app.state.sessions
     session = store.get_current(slot)
+    expect_chat(session, req.chat_id)
     if request.app.state.live.is_active(session["id"]):
         raise HTTPException(409, "A generation is already running for this chat")
 
@@ -165,6 +182,7 @@ async def rewind_current(req: RewindReq, request: Request,
         session["title"] = ""  # nothing left to title the chat: the re-send will
     # Sessions carry full recursive traces and grow large: write off the loop.
     await asyncio.to_thread(store.save_current, session, slot)
+    request.app.state.presence.changed(slot, session["id"], page)
     return {
         "ok": True,
         "message": {
@@ -180,34 +198,40 @@ async def rewind_current(req: RewindReq, request: Request,
 
 @router.post("/new")
 async def new_chat(req: NewChatReq, request: Request,
-                   slot: str = Depends(chat_slot)):
+                   slot: str = Depends(chat_slot), page: str = Depends(chat_page)):
     """Archive the current chat and start a fresh one. A temporary chat is
     deleted instead of archived: this is also its "Close and delete"."""
     store = request.app.state.sessions
-    return await _replace_current(
+    session = await _replace_current(
         request,
         lambda: store.new_chat(req.agent_id, temporary=req.temporary, slot=slot),
         slot)
+    request.app.state.presence.changed(slot, session["id"], page)
+    return session
 
 
 @router.post("/current/keep")
-async def keep_current(request: Request, slot: str = Depends(chat_slot)):
+async def keep_current(request: Request, slot: str = Depends(chat_slot),
+                       page: str = Depends(chat_page)):
     """A temporary chat becomes an ordinary one ("Keep this chat"). Refused
     while it generates: the running turn holds the session with the flag
     still on, and its next write would put it back."""
     store = request.app.state.sessions
     if request.app.state.live.is_active(store.get_current(slot)["id"]):
         raise HTTPException(409, "A generation is already running for this chat")
-    return await asyncio.to_thread(store.keep_current, slot)
+    session = await asyncio.to_thread(store.keep_current, slot)
+    request.app.state.presence.changed(slot, session["id"], page)
+    return session
 
 
 @router.post("/{session_id}/resume")
 async def resume_session(session_id: str, request: Request,
-                         slot: str = Depends(chat_slot)):
+                         slot: str = Depends(chat_slot), page: str = Depends(chat_page)):
     """Reopen an archived chat as the current one (keeps its original agent).
     For a client with a slot, as ITS current one: the web UI's chat stays as it
     was, which is the whole point of the slot."""
-    store = request.app.state.sessions
+    store, presence = request.app.state.sessions, request.app.state.presence
+    held_by = await asyncio.to_thread(store.slot_of, session_id)
     if store.exists(session_id) and not store.is_current(session_id):
         s = await _replace_current(request, lambda: store.resume(session_id, slot),
                                    slot)
@@ -215,6 +239,9 @@ async def resume_session(session_id: str, request: Request,
         s = store.resume(session_id, slot)  # already current, or 404
     if s is None:
         raise HTTPException(404, "Session not found")
+    presence.changed(slot, session_id, page)
+    if held_by != slot:
+        await _tell_emptied(request, held_by)
     return s
 
 
@@ -245,13 +272,17 @@ async def delete_session(session_id: str, request: Request,
                          slot: str = Depends(chat_slot)):
     store, live = request.app.state.sessions, request.app.state.live
     # Listed, so deletable: another client's slot holds it (see list_slots).
-    in_slot = any(row["id"] == session_id for row in store.list_slots(but=slot))
-    if in_slot or (store.exists(session_id) and not store.is_current(session_id)):
+    in_slot = next((row["slot"] for row in store.list_slots(but=slot)
+                    if row["id"] == session_id), None)
+    if in_slot is not None or (store.exists(session_id) and not store.is_current(session_id)):
         # Left mid-turn: the turn's last write would bring the chat back.
         run = live.get(session_id)
         await live.stop(session_id)
         await _ended(run)
-    if (in_slot and store.discard_if_current(session_id)) or store.delete(session_id):
+    if in_slot is not None and store.discard_if_current(session_id):
+        await _tell_emptied(request, in_slot)
+        return {"ok": True}
+    if store.delete(session_id):
         return {"ok": True}
     named = request.app.state.named_sessions
     if named.exists(session_id):

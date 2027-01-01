@@ -1,3 +1,4 @@
+import hmac
 import json
 import logging
 import os
@@ -365,6 +366,12 @@ ALLOWED_HOSTS = [
 _MACHINE_NAMES = {n.strip("[]").rstrip(".") for n in (
     socket.gethostname().lower(),
     socket.gethostname().lower().partition(".")[0])}
+
+
+def api_key_matches(candidate: str) -> bool:
+    """Whether ``candidate`` opens the API: always, with no key set."""
+    key = get_api_key()
+    return not key or hmac.compare_digest(candidate.encode(), key.encode())
 
 
 def host_allowed(host_header: str) -> bool:

@@ -653,6 +653,10 @@ What to know:
   the button there for a second panel. A link meant for a new tab opens in the
   agent's. Only `look_at_page` needs its tab on show: Chrome takes pictures of
   nothing else.
+- **Its chat can be read and written from elsewhere.** While the panel is open,
+  the history of MyAgent on your phone lists its chat with a screen icon: open it
+  and write, and the panel follows. The tab's tools stay with the panel: a
+  message sent from the phone does not use them.
 - **Some pages are closed to extensions**: `chrome://` pages, the extension
   stores, the PDF viewer. The agent can open one for you, and is told it cannot
   read it.

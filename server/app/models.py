@@ -788,6 +788,10 @@ class ChatRequest(BaseModel):
     # current chat. Constrained to the same safe charset as entity ids, since
     # it becomes a filename.
     session_id: str | None = None
+    # The chat the page shows (web chat only). A slot can pass to another chat
+    # under a page that has not heard yet: the message is then refused (410)
+    # instead of landing in a conversation its writer never saw.
+    chat_id: str | None = None
     # Optional provenance of a channel-scoped turn — the connector type (e.g.
     # "telegram"). Stored on the session so the history UI can show where the
     # chat came from. Ignored for regular web chats.

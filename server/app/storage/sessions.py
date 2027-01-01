@@ -436,6 +436,16 @@ class SessionStore:
                 return path
         return None
 
+    def slot_of(self, session_id: str) -> str | None:
+        """The slot that has that chat active ("" is the web UI's), or None."""
+        path = self._current_of(session_id)
+        return None if path is None else self._slot_in(path)
+
+    @staticmethod
+    def _slot_in(path: Path) -> str:
+        """The inverse of :meth:`current_path`."""
+        return path.stem.removeprefix("current").removeprefix("-")
+
     def is_current(self, session_id: str) -> bool:
         """Whether any client has that chat active. Callers routing a write
         want :meth:`persist`; this is for "is it still in someone's window"."""
@@ -601,10 +611,11 @@ class SessionStore:
         slot ``but``. A browser tab closed for good never archives its chat:
         unlisted, it could not be found until another tab took that slot.
         Empty and temporary chats are nobody else's business. ``open`` tells
-        them from the archived ones."""
+        them from the archived ones, ``slot`` is how to enter one."""
         skipped = {self.current_path(), self.current_path(but)}
-        held = (read_json(path) for path in self.current_paths() if path not in skipped)
-        return [{**session_summary(s), "open": True} for s in held
+        held = ((self._slot_in(path), read_json(path))
+                for path in self.current_paths() if path not in skipped)
+        return [{**session_summary(s), "open": True, "slot": slot} for slot, s in held
                 if s and s.get("messages") and not s.get("temporary")]
 
     def get(self, session_id: str) -> dict | None:

@@ -25,6 +25,11 @@ The only real boundary is **who can reach the port** and, on a shared machine,
 a dedicated `myagent` account whose home is all the agents can touch
 ([INSTALL.md](INSTALL.md#install-modes)).
 
+**The chat's WebSocket** (`/api/chat/presence`) has the same checks as the API,
+plus one: the `Origin` must be this server or one of `MYAGENT_CORS_ORIGINS`,
+because browsers let any page open a WebSocket to any address. The key travels in
+its first message, never in the URL.
+
 **DNS rebinding.** A web page you visit can point a name it controls at
 `127.0.0.1`, and the browser then sends it requests the page can read as its
 own. Only the `Host` header tells them apart, so the server answers only to

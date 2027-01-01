@@ -5,7 +5,9 @@
  * #/chat?slot=<name>     the chat OF THAT CLIENT: the side panel of the browser
  *                        extension keeps one of its own, so opening it never
  *                        takes the conversation in a MyAgent tab with it.
- *                        `&fresh=1` starts it empty, once: a new browser tab
+ *                        `&fresh=1` starts it empty, once: a new browser tab.
+ *                        `&guest=1`: this page visits the chat of another
+ *                        device, and #/chat goes back to its own
  * #/chat/<agent>         the chat with that agent: the current one when it is
  *                        theirs, a new one otherwise
  * #/chat/session/<id>    a stored chat, or a live one another channel writes
@@ -31,16 +33,17 @@ const SLOT_KEY = 'myagent_chat_slot';
 
 /* Messages written while an answer is still coming: {key, text, attachments, transcribed, language},
  * sent one by one as each answer ends. Outside the component, so leaving the
- * page and coming back keeps them; they belong to the current chat. */
-const queue = [];
+ * page and coming back keeps them; one list per slot, and `chat` in each says
+ * which chat it was written for. */
+const queues = {};
 
 /* Which chat this page drives: "" is the web UI's, a name is a client's own.
  * Every call that talks about the chat's own state goes through `api`/`apiUrl`
  * so the slot rides along, and a client that named one never reads or writes
  * another chat. Set once by Chat() below, for the page's life. */
 let slot = '';
-const ownUrl = path => !slot ? path
-    : path + (path.includes('?') ? '&' : '?') + 'slot=' + encodeURIComponent(slot);
+const ownUrl = path => path + (path.includes('?') ? '&' : '?') + 'page=' + PAGE_ID
+    + (slot ? '&slot=' + encodeURIComponent(slot) : '');
 const api = (method, path, body) => App.api(method, ownUrl(path), body);
 const apiUrl = path => App.apiUrl(ownUrl(path));
 
@@ -76,14 +79,25 @@ function ContextGauge({ context }) {
     </div>`;
 }
 
-function Chat({ args, query }) {
-    // Which chat this page drives: a slot's own when the address names one
-    // (the extension's side panel opens such a URL), the web UI's otherwise.
-    // Remembered for the tab, so the navbar's "Chat" link here keeps it
-    // instead of jumping to the web UI's chat: a second client in the same
-    // window would be exactly the interference the slot exists to avoid.
-    if (query.slot) sessionStorage.setItem(SLOT_KEY, query.slot);
-    slot = query.slot || sessionStorage.getItem(SLOT_KEY) || '';
+/** Which chat this page drives: a slot's own when the address names one
+ *  (the extension's side panel opens such a URL), the web UI's otherwise.
+ *  Remembered for the tab, so the navbar's "Chat" link here keeps it
+ *  instead of jumping to the web UI's chat: a second client in the same
+ *  window would be exactly the interference the slot exists to avoid. A guest
+ *  is only visiting: nothing is remembered, and that link leads home.
+ *  Another slot is another page: nothing of the old one may follow.
+ *  @param {{ args: string[], query: Record<string, string> }} props */
+function ChatPage({ args, query }) {
+    const guest = !!(query.slot && query.guest);
+    if (query.slot && !guest) sessionStorage.setItem(SLOT_KEY, query.slot);
+    const own = query.slot || sessionStorage.getItem(SLOT_KEY) || '';
+    return html`<${Chat} key=${own + (guest ? ' guest' : '')} args=${args} query=${query} own=${own} guest=${guest} />`;
+}
+
+function Chat({ args, query, own, guest }) {
+    slot = own;
+    const queue = queues[own] ||= [];
+    const currentUrl = guest ? `#/chat?slot=${encodeURIComponent(own)}&guest=1` : '#/chat';
     const [, setTick] = useState(0);
     const redraw = () => setTick(n => n + 1);
     const store = useRef(null);
@@ -94,7 +108,7 @@ function Chat({ args, query }) {
             messages: [], sessionId: null, storedAgent: '', live: false, sending: false,
             // The stored chat shown is being answered; the chats being
             // answered anywhere; the page is gone.
-            running: false, busy: [], closed: false,
+            running: false, busy: [], closed: false, presence: null, onPresence: null,
             attachments: [], pasted: 0, text: '', historyOpen: false, dragging: false, voice: null, handsFree: null,
             turn: null, watch: null, stick: true, view: null, loaded: false, offline: null,
             // The "+": the tools switched on for the chat, the skill picked
@@ -132,7 +146,7 @@ function Chat({ args, query }) {
     };
     const setCurrentMeta = session => {
         chat.current = { id: session.id, title: session.title, agent_id: session.agent_id, count: (session.messages || []).length,
-                         temporary: !!session.temporary };
+                         temporary: !!session.temporary, updated_at: session.updated_at };
     };
 
     /* ---- streams ------------------------------------------------------- */
@@ -214,6 +228,7 @@ function Chat({ args, query }) {
             if (!response.ok) {
                 throw Object.assign(new Error(App.errorText(await response.text()) || `HTTP ${response.status}`), { status: response.status });
             }
+            controller.settled?.();
             await readAnswerStream(response, answer, hooks(answer));
         } catch (error) {
             answer.waiting = false;
@@ -221,8 +236,10 @@ function Chat({ args, query }) {
             // No response at all: the message may never have reached the server.
             if (error.lost) lostConnection(response ? null : controller.draft);
             else if (error.status === 409 && controller.draft) chatBusy(controller.draft);
+            else if (error.status === 410 && controller.draft) chatGone(controller.draft);
             else if (error.name !== 'AbortError' && !controller.attach) hooks(answer).error(error.message);
             answer.rev++;
+            controller.settled?.();
         }
         if (Voice.current === answer.key) Voice.end();
         return answer;
@@ -239,14 +256,17 @@ function Chat({ args, query }) {
         pushMessage(asked);
         chat.sending = true;
         // What goes back to the queue if the connection takes it (lostConnection).
+        // `taken` resolves once the server said yes or no to it (follow).
+        let settled;
+        const taken = new Promise(resolve => { settled = resolve; });
         const controller = chat.turn = Object.assign(new AbortController(),
-            { draft: { key: asked.key, text: message, attachments, transcribed, language } });
+            { taken, settled, draft: { key: asked.key, text: message, attachments, transcribed, language, chat: chat.current?.id } });
         const speak = (Voice.enabled || !!chat.handsFree) && Voice.available(language || I18n.locale);
         await runAnswer(fetch(apiUrl('/chat/stream'), {
             method: 'POST', signal: controller.signal,
             headers: { 'Content-Type': 'application/json', ...App.authHeaders() },
             body: JSON.stringify({
-                agent_id: chat.agentId, message, attachments: attachments.map(forSend), transcribed,
+                agent_id: chat.agentId, chat_id: chat.current?.id, message, attachments: attachments.map(forSend), transcribed,
                 model_override: chat.modelOverride, reasoning: reasoningChoice(), mask: chat.mask, spoken: speak,
                 device: chat.caps?.device_tools ? DeviceTools.declaration() : null, tools: chat.tools,
             }),
@@ -269,9 +289,42 @@ function Chat({ args, query }) {
         redraw();
         sendQueued();
         const session = await api('GET', '/sessions/current').catch(() => null);
-        if (session && !viewing()) setCurrentMeta(session);
+        if (session && !viewing() && !chat.sending) {
+            if (session.id !== chat.current?.id) return showCurrent();
+            setCurrentMeta(session);
+            // The report of a job: its own row is written when its turn ends.
+            const asked = messages => messages.filter(message => message.role === 'user').length;
+            if (controller.attach && asked(session.messages || []) !== asked(chat.messages)) {
+                chat.messages = messagesFromSession(session);
+            }
+        }
         loadSessions();
         watchJobs();
+    };
+    /** Something happened in this slot that this page did not do: a turn
+     *  started, or `id` is another chat. Read it again, as on a load. A
+     *  message of this page on its way is settled first: the server takes it
+     *  or hands it back, and dropping its stream before would lose it. */
+    const follow = async id => {
+        if (viewing() || !chat.loaded) return loadSessions();
+        const turn = chat.turn;
+        if (turn?.draft) {
+            if (id === chat.current?.id) return;    // busy: the 409 deals with it
+            await turn.taken;
+        }
+        if (chat.closed || chat.offline || viewing() || !chat.loaded) return;
+        dropStreams();
+        showCurrent();
+        loadSessions();
+    };
+    // The latest render's: showCurrent reads the address it was made with.
+    chat.onPresence = event => {
+        if (event.type === 'changed') return follow(event.chat);
+        if (event.type === 'slots') return loadSessions();
+        // `state`, when the line opens: what was missed while it was down.
+        const current = chat.current;
+        if (!current || viewing()) return;
+        if (event.chat !== current.id || (!chat.sending && (event.active || event.updated_at !== current.updated_at))) follow(event.chat);
     };
     /** Every job not yet reported; the current chat's are shown above the
      *  composer. One that ended for another chat left it an unread result:
@@ -285,9 +338,10 @@ function Chat({ args, query }) {
         redraw();
         return all;
     };
-    /** While there are jobs, look every few seconds for the turn that reports
-     *  one to this chat: the server starts it with nobody asking, so nothing
-     *  streams here unless the page attaches to it. */
+    /** While there are jobs, look every few seconds which are still running.
+     *  The turn that reports one is started by the server with nobody asking:
+     *  the presence line says so (follow), and is stood in for here while it
+     *  is down. */
     const watchJobs = () => {
         if (chat.jobsTimer) return;
         const view = chat.view;
@@ -296,18 +350,10 @@ function Chat({ args, query }) {
             if (chat.view !== view) return;
             const all = await loadJobs();
             if (chat.view !== view) return;
-            if (!viewing() && !chat.sending) {
+            if (!viewing() && !chat.sending && !chat.presence?.open) {
                 const live = await api('GET', '/chat/live').catch(() => null);
                 if (chat.view !== view) return;
-                if (live?.active) {
-                    await attach();
-                    // The report's own row is written when its turn ends.
-                    const session = await api('GET', '/sessions/current').catch(() => null);
-                    if (session && chat.view === view && !chat.sending) {
-                        chat.messages = messagesFromSession(session);
-                        redraw();
-                    }
-                }
+                if (live?.active) await attach();
             }
             if (all.length && chat.view === view && !chat.jobsTimer) chat.jobsTimer = setTimeout(poll, 4000);
         };
@@ -356,6 +402,19 @@ function Chat({ args, query }) {
         chat.loaded = false;
         const view = chat.view;
         setTimeout(() => { if (chat.view === view && !chat.closed && !chat.offline) showCurrent(); }, 1000);
+    };
+
+    /** Messages back in the box, to be read again before they go: the chat
+     *  they were written for is no longer the one here. */
+    const backToBox = drafts => {
+        chat.text = [chat.text.trim(), ...drafts.map(draft => draft.text)].filter(Boolean).join('\n\n');
+        chat.attachments = [...chat.attachments, ...drafts.flatMap(draft => draft.attachments)];
+        App.toast(i18n('chat.movedOn'), 'warning');
+    };
+    /** The message was refused: another device opened another chat here. */
+    const chatGone = draft => {
+        backToBox([draft]);
+        showCurrent();
     };
 
     /* ---- connection ----------------------------------------------------
@@ -453,9 +512,17 @@ function Chat({ args, query }) {
         // Read from the address, not from `query`: it leaves the address here,
         // so a reload cannot put away the chat that has begun since.
         if (/[?&]fresh=1\b/.test(location.hash)) {
-            history.replaceState(null, '', '#/chat?slot=' + encodeURIComponent(slot));
-            if (session.messages?.length) session = await startChat(session.agent_auto ? 'auto' : session.agent_id) || session;
-            if (chat.view !== view) return;
+            // "New chat" of a guest comes here with no slot in the address.
+            const named = /[?&]slot=/.test(location.hash);
+            const temporary = /[?&]temporary=1\b/.test(location.hash);
+            history.replaceState(null, '', '#/chat' + (named ? '?slot=' + encodeURIComponent(slot) : ''));
+            if (session.messages?.length || temporary) {
+                setCurrentMeta(session);
+                const leave = named || await mayLeave();
+                if (chat.view !== view) return;
+                if (leave) session = await startChat(session.agent_auto ? 'auto' : session.agent_id, temporary) || session;
+                if (chat.view !== view) return;
+            }
         }
         // An agent in the address asks for the chat with it, once per arrival:
         // afterwards the session's agent wins again, so a new chat or another
@@ -490,8 +557,15 @@ function Chat({ args, query }) {
             const asked = [...(session.messages || [])].reverse().find(message => message.role === 'user');
             if (asked?.text === head.text) queue.shift();
         }
+        const strays = queue.filter(draft => draft.chat && session.id && draft.chat !== session.id);
+        if (strays.length) {
+            queue.splice(0, queue.length, ...queue.filter(draft => !strays.includes(draft)));
+            backToBox(strays);
+        }
         chat.loaded = true;
         setCurrentMeta(session);
+        // Opened on a chat already read: `state` tells what came after.
+        chat.presence ||= chatPresence(own, event => chat.onPresence(event));
         chat.stick = true;
         redraw();
         const live = await api('GET', '/chat/live').catch(() => null);
@@ -548,6 +622,8 @@ function Chat({ args, query }) {
         loadPage();
         return () => {
             chat.closed = true;
+            chat.view = null;
+            chat.presence?.close();
             mic.stopHandsFree();
             dropStreams();
             endOffline();
@@ -655,6 +731,11 @@ function Chat({ args, query }) {
     /* ---- actions ------------------------------------------------------- */
 
     const newChat = async (temporary = false) => {
+        // A guest leaves the other device's chat where it is.
+        if (guest) {
+            location.hash = '#/chat?fresh=1' + (temporary ? '&temporary=1' : '');
+            return;
+        }
         if (!await mayLeave()) return;
         await startChat(chat.agentId, temporary);
         if (location.hash.startsWith('#/chat/session/')) location.hash = '#/chat';
@@ -712,7 +793,7 @@ function Chat({ args, query }) {
     const takeDraft = () => {
         const text = skillText(chat.text.trim());
         if (viewing() || uploading() || (!text && !chat.attachments.length)) return null;
-        const draft = { key: messageKey(), text, attachments: chat.attachments };
+        const draft = { key: messageKey(), text, attachments: chat.attachments, chat: chat.current?.id };
         chat.text = '';
         chat.attachments = [];
         chat.skill = null;
@@ -754,7 +835,7 @@ function Chat({ args, query }) {
      *  send again through the normal path: the server never re-runs alone. */
     const rewind = async (turn, text) => {
         if (chat.sending || viewing()) return;
-        const result = await api('POST', '/sessions/current/rewind', { user_turn: turn })
+        const result = await api('POST', '/sessions/current/rewind', { user_turn: turn, chat_id: chat.current?.id })
             .catch(error => { App.toast(i18n('chat.errorPrefix', { msg: error.message }), 'danger'); });
         if (!result) return;
         chat.messages = messagesFromSession(result.session);
@@ -961,7 +1042,7 @@ function Chat({ args, query }) {
     let userTurn = 0;
 
     return html`<div class="chat-layout mx-auto">
-        <${ChatHistory} sessions=${chat.sessions} active=${chat.sessionId || ''} name=${name}
+        <${ChatHistory} sessions=${chat.sessions} currentUrl=${currentUrl} active=${chat.sessionId || ''} name=${name}
                         current=${chat.current && { ...chat.current, running: (chat.sending && !viewing()) || chat.busy.includes(chat.current.id) }}
                         open=${chat.historyOpen} onClose=${() => { chat.historyOpen = false; redraw(); }} onDelete=${remove} onArchive=${archive} />
         <div class=${'d-flex flex-column w-100 chat-wrap' + (chat.dragging ? ' drop-target' : '')}
@@ -1006,6 +1087,9 @@ function Chat({ args, query }) {
                     </ul>
                 </div>
             </div>
+            ${guest && html`<${NoticeBar} icon="bi-pc-display" text=${i18n('chat.guestBanner')}>
+                <a class="btn btn-sm btn-outline-secondary" href="#/chat">${i18n('chat.guestLeave')}</a>
+            <//>`}
             ${!readOnly && chat.current?.temporary && html`<${NoticeBar} icon="bi-incognito" text=${i18n('chat.temporaryBanner')}>
                 <button type="button" class="btn btn-sm btn-success" onClick=${keepChat} title=${i18n('chat.temporaryKeep')}>
                     <i class="bi bi-floppy"></i><span class="d-none d-sm-inline"> ${i18n('chat.temporaryKeep')}</span></button>
@@ -1158,5 +1242,5 @@ function Chat({ args, query }) {
     </div>`;
 }
 
-Pages.define(Chat);
+Pages.define(ChatPage);
 }

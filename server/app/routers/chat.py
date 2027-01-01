@@ -22,7 +22,7 @@ from app.engine import model_probe, privacy
 from app.engine.default_model import resolve_default, resolve_model_for_agent
 from app.engine.memory_compactor import cancel_compaction, schedule_compaction
 from app.ids import is_valid_id
-from app.routers.chat_scope import chat_slot
+from app.routers.chat_scope import chat_page, chat_slot, expect_chat
 from app.storage.attachments import MAX_BYTES, is_text, store_attachment
 from app.storage.channel_sessions import mark_operator_turn
 from app.models import (Agent, ChatRequest, ChatResponse, ChatMessage,
@@ -138,12 +138,16 @@ def _one_turn(live, session_id: str):
 
 @router.post("")
 async def chat(req: ChatRequest, request: Request,
-               slot: str = Depends(chat_slot)) -> ChatResponse:
+               slot: str = Depends(chat_slot), page: str = Depends(chat_page)) -> ChatResponse:
     if req.session_id:
         return await _answer(req, request, None)
     session = request.app.state.sessions.get_current(slot)
+    expect_chat(session, req.chat_id)
     with _one_turn(request.app.state.live, session["id"]):
-        return await _answer(req, request, session)
+        response = await _answer(req, request, session)
+    # No run to follow here: the other pages read the chat once it is written.
+    request.app.state.presence.changed(slot, session["id"], page)
+    return response
 
 
 async def _answer(req: ChatRequest, request: Request, session: dict | None) -> ChatResponse:
@@ -228,16 +232,18 @@ async def _answer(req: ChatRequest, request: Request, session: dict | None) -> C
 
 @router.post("/stream")
 async def chat_stream(req: ChatRequest, request: Request,
-                      slot: str = Depends(chat_slot)):
+                      slot: str = Depends(chat_slot), page: str = Depends(chat_page)):
     """Start a turn on the client's active chat and stream it. 409 while one
-    is running there: ``/stream/attach`` is how to follow it."""
+    is running there: ``/stream/attach`` is how to follow it. 410 when the
+    page shows a chat this client no longer holds."""
     session = request.app.state.sessions.get_current(slot)
+    expect_chat(session, req.chat_id)
     with _one_turn(request.app.state.live, session["id"]):
-        run = await _start_turn(req, request, session)
+        run = await _start_turn(req, request, session, page)
     return _sse(run.subscribe())
 
 
-async def _start_turn(req: ChatRequest, request: Request, session: dict) -> LiveRun:
+async def _start_turn(req: ChatRequest, request: Request, session: dict, page: str) -> LiveRun:
     """Record the message and start the turn that answers it."""
     stores: Stores = request.app.state.stores
     tool_registry = request.app.state.tool_registry
@@ -293,7 +299,7 @@ async def _start_turn(req: ChatRequest, request: Request, session: dict) -> Live
                         announce_agent=(req.agent_id if req.agent_auto
                                         or req.agent_id != requested else None),
                         transcribed=req.transcribed, invoked=invoked)
-    return live.start(sid, drive, agent_id=req.agent_id, kind="chat")
+    return live.start(sid, drive, agent_id=req.agent_id, kind="chat", page=page)
 
 
 @router.post("/device-result/{call_id}")

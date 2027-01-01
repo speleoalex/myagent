@@ -54,7 +54,7 @@ function voiceControl({ chat, redraw, viewing, skillText, send, interrupt, queue
         const result = await api('POST', '/chat/transcribe', { data, language: I18n.locale });
         const text = (result?.text || '').trim();
         if (!text) return null;
-        const draft = { key: messageKey(), text: skillText(text), transcribed: true, language: result.language || '',
+        const draft = { key: messageKey(), text: skillText(text), transcribed: true, language: result.language || '', chat: chat.current?.id,
                         attachments: [{ name: `${i18n('chat.voiceFile')}.${extension}`, kind: 'audio', data, mime: blob.type.split(';')[0] }] };
         chat.skill = null;
         return draft;

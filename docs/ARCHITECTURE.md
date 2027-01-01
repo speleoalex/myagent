@@ -216,6 +216,18 @@ carry `resources`, files delivered to the chat (see *Resources* under
   it `unread` at the end, and deleting it stops the run first. The page asks
   before leaving only when something would be lost (`mayLeave`): a temporary
   chat at work, or messages still queued.
+- **One chat, several devices**: the active chat belongs to a *slot*
+  (`routers/chat_scope.py`), and any page can open another's with
+  `#/chat?slot=<name>&guest=1`: the history links there while a page is open on
+  that slot (`connected`). Each page keeps a WebSocket, `/api/chat/presence`
+  (`engine/presence.py`, `ui/lib/chat-presence.js`). The server says `changed`
+  when a turn starts in the slot, or its chat is replaced, rewound, kept, moved
+  or deleted, to every page but the one that did it (`?page=`); the page then
+  reads the chat again and attaches. On connecting it gets `state`, so nothing is
+  missed while a phone sleeps. A message carries the chat it was written for
+  (`ChatRequest.chat_id`): if the slot holds another by then, 410, and the text
+  goes back to the box. Without the WebSocket a page works, but learns of the
+  others only when it loads.
 
 ## Model providers
 

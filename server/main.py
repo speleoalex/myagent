@@ -1,7 +1,6 @@
 import asyncio
 import base64
 import functools
-import hmac
 import logging
 import mimetypes
 import os
@@ -49,6 +48,7 @@ from app.engine.index_service import IndexService
 from app.engine.executor import Stores
 from app.engine.device_tools import DeviceCalls, remote_devices
 from app.engine.live import LiveRunManager
+from app.engine.presence import Presence
 from app.mcp.manager import McpManager
 from app.skills import ensure_skills_dir
 from app.storage.store import JsonStore
@@ -75,6 +75,7 @@ from app.icon_tint import icon_bytes
 from app.plugins import load_plugins, start_plugins, stop_plugins
 from app.routers import (addons, agents, tools, llm_models, chat, mcp, system, sessions,
                          autonomy, browser, files, index, memory, plugins,
+                         presence as presence_router,
                          privacy as privacy_router, readers as readers_router,
                          restore, skills, tasks, voices as voices_router, webdav)
 from app.engine import privacy
@@ -185,16 +186,13 @@ async def require_api_key(request: Request, call_next):
     if path.startswith("/api/") or path in ("/docs", "/redoc", "/openapi.json"):
         self_auth = getattr(app.state, "self_authenticated_prefixes", ())
         if not any(path.startswith(p) for p in self_auth):
-            key = config.get_api_key()
-            if key:
-                candidate = _presented_key(request)
-                if not hmac.compare_digest(candidate.encode(), key.encode()):
-                    # A WebDAV client only retries with credentials after a
-                    # challenge; the API's own callers get just the reason.
-                    challenge = ({"WWW-Authenticate": 'Basic realm="MyAgent"'}
-                                 if path.startswith("/api/webdav") else None)
-                    return JSONResponse({"detail": "Invalid or missing API key"},
-                                        status_code=401, headers=challenge)
+            if not config.api_key_matches(_presented_key(request)):
+                # A WebDAV client only retries with credentials after a
+                # challenge; the API's own callers get just the reason.
+                challenge = ({"WWW-Authenticate": 'Basic realm="MyAgent"'}
+                             if path.startswith("/api/webdav") else None)
+                return JSONResponse({"detail": "Invalid or missing API key"},
+                                    status_code=401, headers=challenge)
     return await call_next(request)
 
 # The ?api_key= form exists for what cannot send a header — an <img> or a
@@ -248,7 +246,7 @@ async def require_known_host(request: Request, call_next):
 # localStorage. One policy for the whole shell, so a future page cannot be the
 # one that forgot it: scripts and styles only from this origin (nothing is
 # inlined in index.html), images also data:/blob: (favicon, previews), the API
-# of a "MyAgent server" hosted elsewhere (Settings) is http/https, and the
+# of a "MyAgent server" hosted elsewhere (Settings) is http/https and ws/wss, the
 # extension's side panel frames the UI from chrome-extension:// or moz-extension://.
 _SHELL_CSP = "; ".join((
     "default-src 'self'",
@@ -257,7 +255,7 @@ _SHELL_CSP = "; ".join((
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
     "media-src 'self' blob:",
-    "connect-src 'self' http: https:",
+    "connect-src 'self' http: https: ws: wss:",
     "frame-src 'self'",
     "worker-src 'self'",
     "object-src 'none'",
@@ -404,6 +402,9 @@ named_sessions = NamedSessionStore(SESSIONS_DIR, archive=session_store)
 
 # Manages background (client-decoupled) chat generations for resume/stop
 live_runs = LiveRunManager()
+# The chat pages open now: each hears of the turns the others start
+presence = Presence(session_store.slot_of)
+live_runs.on_start = presence.turn_started
 
 # Autonomy: the scheduled-task list + the scheduler that runs the due tasks of
 # enabled agents. Tasks live in CONFIG_DIR (user intent, backed up with the rest);
@@ -507,6 +508,7 @@ app.state.sessions = session_store
 app.state.archived_chats = ArchivedChats(SESSIONS_DIR)
 app.state.named_sessions = named_sessions
 app.state.live = live_runs
+app.state.presence = presence
 app.state.device_calls = DeviceCalls()
 app.state.memory = memory_store
 app.state.tasks = task_store
@@ -523,6 +525,7 @@ app.include_router(memory.router, prefix="/api/agents", tags=["memory"])
 app.include_router(tools.router, prefix="/api/tools", tags=["tools"])
 app.include_router(llm_models.router, prefix="/api/models", tags=["models"])
 app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
+app.include_router(presence_router.router, prefix="/api/chat", tags=["chat"])
 app.include_router(mcp.router, prefix="/api/mcp", tags=["mcp"])
 app.include_router(sessions.router, prefix="/api/sessions", tags=["sessions"])
 app.include_router(privacy_router.router, prefix="/api/system/privacy", tags=["privacy"])
