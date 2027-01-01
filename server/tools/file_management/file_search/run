@@ -21,6 +21,7 @@ import os
 import re
 import sys
 import time
+from collections import deque
 
 # Keep aligned with list_dir/run. Only unmistakably machine-generated names;
 # the rule is DO NOT DESCEND, and passing one as 'path' searches inside it.
@@ -44,7 +45,7 @@ NAME_ROW = "  (the file name matches)"
 # 2026-12-30, 3 turns of 15). What the rows are is in the tool's description.
 PARTIAL = "Only the matching lines, not the whole files: open a file with file_read."
 
-MAX_FILE_BYTES = 2_000_000
+MAX_FILE_BYTES = 100_000_000   # read line by line: a guard, not a budget
 MAX_FILES = 5_000
 MAX_PER_FILE = 5       # a constant, not a knob: one file with 400 matches must
                        # not eat the budget and hide the other 30 files
@@ -53,6 +54,7 @@ DEF_LIMIT = 30
 MAX_LIMIT = 200
 MAX_CONTEXT = 3
 DEADLINE_S = 20        # under the tool timeout: partial results beat nothing
+DEADLINE_EVERY = 10_000   # lines between two looks at the clock
 COLLECT_S = 8          # of which listing the tree may take: a big tree
                        # must leave time to READ what was found
 CHAR_BUDGET = 5_000    # under max_output 6000
@@ -160,8 +162,8 @@ def is_binary_name(name):
     return os.path.splitext(name)[1].lower() in BINARY_EXTS
 
 
-def read_text(path, stats):
-    """Returns the decoded text, or None when the file must be skipped."""
+def open_text(path, stats):
+    """The file open as text, or None when it must be skipped."""
     if is_binary_name(path):
         stats["binary"] += 1
         return None
@@ -179,11 +181,10 @@ def read_text(path, stats):
             if size > MAX_FILE_BYTES:
                 stats["too_big"].append((os.path.basename(path), size))
                 return None
-            raw = head + f.read()
+        return open(path, encoding="utf-8", errors="replace")
     except OSError:
         stats["denied"] += 1
         return None
-    return raw.decode("utf-8", errors="replace")
 
 
 def clip(line):
@@ -246,35 +247,44 @@ def main():
         if match(os.path.basename(fpath)):
             total += 1
             if len(rows) < limit:
-                rows.append((fpath, NAME_ROW))
-        text = read_text(fpath, stats)
+                rows.append((fpath, [NAME_ROW]))
+        text = open_text(fpath, stats)
         if text is None:
             continue
         stats["files"] += 1
-        lines = text.splitlines()
-        shown_here = 0
-        for i, line in enumerate(lines):
-            if not match(line):
-                continue
-            total += 1                      # counted past the cap: the file is
-                                            # already read, so it costs nothing
-            if len(rows) >= limit or shown_here >= MAX_PER_FILE:
-                continue
-            # No path on the line: the file heads its own group (see the print
-            # loop). ':' still marks the matched line and '-' the context, which
-            # is the one bit of grep's format that carries information.
-            block = []
-            for j in range(max(0, i - context), i):
-                block.append(f"{j + 1}- {clip(lines[j])}")
-            block.append(f"{i + 1}: {clip(line)}")
-            for j in range(i + 1, min(len(lines), i + 1 + context)):
-                block.append(f"{j + 1}- {clip(lines[j])}")
-            rows.append((fpath, "\n".join(block)))
-            shown_here += 1
-        if shown_here >= MAX_PER_FILE:
-            extra = sum(1 for line in lines if match(line)) - shown_here
-            if extra > 0:
-                rows.append((fpath, f"  (+{extra} more in this file)"))
+        # Line by line: a log is tens of MB, and the lines kept are few.
+        found_here = shown_here = 0
+        before = deque(maxlen=context)
+        pending = []                        # (block, last line it still takes)
+        with text:
+            for number, line in enumerate(text, 1):
+                if number % DEADLINE_EVERY == 0 and time.monotonic() > stats["deadline"]:
+                    stats["hit_deadline"] = True
+                    break
+                line = line.rstrip("\n")
+                for block, _ in pending:
+                    block.append(f"{number}- {clip(line)}")
+                pending = [(block, last) for block, last in pending if number < last]
+                if match(line):
+                    found_here += 1         # counted past the cap too
+                    if len(rows) < limit and shown_here < MAX_PER_FILE:
+                        # No path on the line: the file heads its own group (see
+                        # the print loop). ':' still marks the matched line and
+                        # '-' the context, which is the one bit of grep's format
+                        # that carries information.
+                        block = [f"{number - len(before) + j}- {clip(earlier)}"
+                                 for j, earlier in enumerate(before)]
+                        block.append(f"{number}: {clip(line)}")
+                        rows.append((fpath, block))
+                        shown_here += 1
+                        if context:
+                            pending.append((block, number + context))
+                before.append(line)
+        total += found_here
+        if shown_here >= MAX_PER_FILE and found_here > shown_here:
+            rows.append((fpath, [f"  (+{found_here - shown_here} more in this file)"]))
+
+    rows = [(fpath, "\n".join(block)) for fpath, block in rows]
 
     # The workspace itself is named in full, never ".": the model cannot tell
     # which folder "." was, and keeps searching the wrong one.
