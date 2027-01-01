@@ -694,7 +694,8 @@ user-facing side and the wire contract are in
   `MessagePort` when it runs in the extension's side panel), sets aside
   `browser` and `browse_web`.
 - The VS Code extension (`vscode-extension/`) frames the UI too, one slot per
-  tab, and lends no tools. `ui/lib/vscode.js` is the page's side: it takes the
+  tab, and lends the `editor` group (selection, problems: `vscode-extension/editor.js`),
+  which sets nothing aside. `ui/lib/vscode.js` is the page's side: it takes the
   project's folder and the selection, asks for the files to be saved before a
   message, says the chat's title and whether it is being answered, and hands over
   the shortcuts, which a frame would keep from the editor. A new tab takes the

@@ -78,7 +78,7 @@ window.addEventListener('message', event => {
     if (!frame || event.source !== frame.contentWindow) {
         // The extension; nobody else can write to this page.
         if (event.data?.type === 'insert') insert(event.data.text);
-        if (event.data?.type === 'saved') tell({ type: 'myagent-saved' });
+        if (event.data?.type === 'answer') tell({ type: 'myagent-answer', id: event.data.id, answer: event.data.answer });
         if (event.data?.type === 'slot') {
             vscode.setState(chat = { ...chat, slot: event.data.slot, fresh: true });
             open();
@@ -90,14 +90,14 @@ window.addEventListener('message', event => {
         ready = false;
         waiting.push(...event.data.inserts);
     }
-    if (['myagent-status', 'myagent-save', 'myagent-visited'].includes(event.data?.type)) return vscode.postMessage(event.data);
+    if (['myagent-status', 'myagent-call', 'myagent-visited'].includes(event.data?.type)) return vscode.postMessage(event.data);
     // A shortcut pressed in the chat (ui/lib/vscode.js): VS Code listens here.
     if (event.data?.type === 'myagent-key') {
         document.body.dispatchEvent(new KeyboardEvent('keydown', { ...event.data.key, bubbles: true, cancelable: true }));
         return;
     }
     if (event.data?.type !== 'myagent-ready') return;
-    tell({ type: 'myagent-vscode', [config.reachable ? 'folder' : 'elsewhere']: chat.folder });
+    tell({ type: 'myagent-vscode', tools: config.tools, [config.reachable ? 'folder' : 'elsewhere']: chat.folder });
     ready = true;
     waiting.splice(0).forEach(insert);
     showFailure(false);

@@ -1,8 +1,9 @@
 'use strict';
 /* The chat inside a VS Code tab (vscode-extension/). The extension's page
  * frames this one and says which project is open and what to write in the box;
- * this one says how the chat is going, and asks for the files to be saved
- * before a message leaves.
+ * this one says how the chat is going, asks for the files to be saved before a
+ * message leaves, and calls the editor's tools for the turn
+ * (ui/lib/device-tools.js).
  *
  * A key pressed in a frame never reaches the editor around it: its shortcuts
  * (command palette, close the tab) are handed over, so that they work with the
@@ -21,8 +22,10 @@ const VSCode = {
     /** The chat's, called when one of the above changed.
      *  @type {(() => void) | null} */
     onchange: null,
-    /** @type {(() => void) | null} */
-    _saved: null,
+    /** What is waiting for the extension's answer, by call.
+     *  @type {Map<number, (answer: any) => void>} */
+    _calls: new Map(),
+    _lastCall: 0,
 
     /** @param {object} message */
     _tell(message) {
@@ -43,10 +46,17 @@ const VSCode = {
      *  @returns {Promise<void>} */
     save() {
         if (!this.origin) return Promise.resolve();
+        return Promise.race([this.call('save'), new Promise(resolve => { setTimeout(resolve, 3000); })]);
+    },
+    /** Have the extension do something.
+     *  @param {string} name 'save', or one of its tools
+     *  @param {object} [args]
+     *  @returns {Promise<any>} */
+    call(name, args = {}) {
+        const id = ++this._lastCall;
         return new Promise(resolve => {
-            this._saved = resolve;
-            setTimeout(resolve, 3000);
-            this._tell({ type: 'myagent-save' });
+            this._calls.set(id, resolve);
+            this._tell({ type: 'myagent-call', id, name, args });
         });
     },
 };
@@ -67,10 +77,15 @@ function isEditorShortcut(event) {
 if (window.parent !== window) {
     window.addEventListener('message', ({ source, origin, data }) => {
         if (source !== window.parent || !origin.startsWith('vscode-webview://')) return;
-        if (data?.type === 'myagent-saved') return VSCode._saved?.();
+        if (data?.type === 'myagent-answer') {
+            VSCode._calls.get(data.id)?.(data.answer);
+            VSCode._calls.delete(data.id);
+            return;
+        }
         if (data?.type === 'myagent-insert') VSCode.inserts.push(String(data.text));
         else if (data?.type === 'myagent-vscode' && !VSCode.origin) {
             Object.assign(VSCode, { origin, folder: data.folder || '', elsewhere: data.elsewhere || '' });
+            DeviceTools.lend('editor', data.tools || []);
             window.addEventListener('keydown', event => {
                 if (!isEditorShortcut(event)) return;
                 const { key, code, keyCode, ctrlKey, shiftKey, altKey, metaKey, repeat } = event;

@@ -146,6 +146,17 @@ const DEVICE_TOOL_LIST = [
             });
         },
     },
+    {
+        // What only VS Code knows, lent by its extension (ui/lib/vscode.js).
+        name: 'editor', icon: 'bi-code-square', label: 'chat.deviceEditor', description: '',
+        tools: [],
+        available() {
+            return this.tools.length > 0;
+        },
+        async enable() {},
+        disable() {},
+        run: (args, name) => VSCode.call(name, args),
+    },
 ];
 
 /** A random id that tells this browser from the others on the same chat. */
@@ -199,6 +210,17 @@ const DeviceTools = {
         this._set(tool, true);
         return true;
     },
+    /** The program this page is framed in lends it a group of tools: on at once.
+     *  @param {string} name the group
+     *  @param {NonNullable<DeviceTool['tools']>} tools */
+    lend(name, tools) {
+        const group = DEVICE_TOOL_LIST.find(tool => tool.name === name);
+        group.tools = tools;
+        // An id of its own: a tab of MyAgent may share this page's storage,
+        // and must not take the calls meant for it.
+        this.id = deviceId() + '-panel';
+        this._set(group, true);
+    },
     /** What goes with a message: null when nothing is on. */
     declaration() {
         const active = this.active();
@@ -230,10 +252,12 @@ const DeviceTools = {
     answerLent(call) {
         return this.answer(call, this.shared ? this.active() : []);
     },
-    /** The labels of the tools another device lends, each once. Those with no
-     *  entry of their own here are the browser extension's. */
+    /** The labels of the tools another device lends, each once. VS Code's are
+     *  named after their group; the others with no entry here are the browser
+     *  extension's. */
     labels(names) {
-        return [...new Set(names.map(name => i18n(DEVICE_TOOL_LIST.find(tool => tool.name === name)?.label || 'chat.deviceBrowser')))];
+        return [...new Set(names.map(name => i18n(DEVICE_TOOL_LIST.find(
+            tool => tool.name === name || name.startsWith(tool.name + '_'))?.label || 'chat.deviceBrowser')))];
     },
     /** Run the tool a `device_call` event asks for and send the answer back.
      *  A call that is closed (a replayed turn) or meant for another browser
@@ -268,11 +292,7 @@ if (window.parent !== window) {
         if (event.source !== window.parent || !/^(chrome|moz)-extension:\/\//.test(event.origin)
             || event.data?.type !== 'myagent-extension' || !Array.isArray(event.data.tools) || !event.ports[0]) return;
         browser.port = event.ports[0];
-        browser.tools = event.data.tools;
-        // Its own id: a tab of MyAgent in the same browser may share this
-        // page's storage, and must not take the calls meant for the panel.
-        DeviceTools.id = deviceId() + '-panel';
-        DeviceTools._set(browser, true);
+        DeviceTools.lend('browser', event.data.tools);
     });
     window.parent.postMessage({ type: 'myagent-ready' }, '*');
 }

@@ -1273,6 +1273,7 @@ I18n.translations.fr = {
     'chat.deviceLocation': 'Position GPS',
     'chat.deviceCamera': 'Caméra',
     'chat.deviceBrowser': "Onglet du navigateur",
+    'chat.deviceEditor': 'VS Code : sélection et erreurs',
     'chat.deviceShared': "Outils utilisables par les autres appareils",
     'chat.lentTools': "Autre appareil : {tools}",
     'chat.guestBannerNoTools': "Discussion d'un autre appareil : ce que vous écrivez ici s'affiche aussi là-bas. Pour utiliser aussi ses outils, ouvrez le + sur cet appareil et activez « Outils utilisables par les autres appareils ».",

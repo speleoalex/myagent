@@ -11,6 +11,7 @@
     "file_management/*",
     "shell_exec"
   ],
+  "device_tools": true,
   "max_iterations": 30,
   "max_tool_calls": 20,
   "temperature": 0.1,

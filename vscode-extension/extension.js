@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { TOOLS, followEditor, runTool, selectedLines } = require('./editor');
 
 const VIEW_TYPE = 'myagent.chat';
 // The slots this project's tabs have used, and those of the tabs open now. A new
@@ -52,10 +53,7 @@ async function projectFolder() {
 function reference(file, selection) {
     const name = /[\s"'\\]/.test(file) ? '"' + file.replace(/["\\]/g, '\\$&') + '"' : file;
     if (!selection || selection.isEmpty) return name;
-    // A selection of whole lines ends at the start of the next one.
-    const last = selection.end.character === 0 ? selection.end.line : selection.end.line + 1;
-    const first = selection.start.line + 1;
-    return `${name} (${last > first ? `lines ${first}-${last}` : `line ${first}`})`;
+    return `${name} (${selectedLines(selection)})`;
 }
 
 /** The project's files with changes not saved yet. */
@@ -183,10 +181,11 @@ class Chats {
         panel.webview.onDidReceiveMessage(async message => {
             if (message.type === 'myagent-status') this.status(panel, chat, message);
             if (message.type === 'myagent-visited') this.changeSlot(panel, chat);
-            if (message.type === 'myagent-save') {
-                // A file that cannot be saved: VS Code says so, the message goes.
-                await saveProject().catch(() => null);
-                panel.webview.postMessage({ type: 'saved' });
+            if (message.type === 'myagent-call') {
+                const answer = await (message.name === 'save' ? saveProject() : runTool(message.name, message.args, chat.folder))
+                    // A file that cannot be saved: VS Code says so, the message goes.
+                    .catch(error => ({ error: error.message || String(error) }));
+                panel.webview.postMessage({ type: 'answer', id: message.id, answer });
             }
             if (message.type === 'started') chat.fresh = false;
             if (message.type === 'settings') vscode.commands.executeCommand('workbench.action.openSettings', 'myagent.server');
@@ -206,6 +205,7 @@ class Chats {
             origin: reached ? reached.origin : "'none'",
             config: JSON.stringify({
                 chat: { slot: chat.slot, fresh: chat.fresh, folder: chat.folder },
+                tools: TOOLS,
                 reachable: !!address && isThisMachine(address),
                 origin: reached?.origin,
                 title: vscode.l10n.t('MyAgent chat'),
@@ -227,6 +227,7 @@ class Chats {
 
 function activate(context) {
     const chats = new Chats(context);
+    followEditor(context);
     const button = vscode.window.createStatusBarItem('myagent.newChat', vscode.StatusBarAlignment.Right);
     button.name = 'MyAgent';
     button.text = '$(comment-discussion) MyAgent';

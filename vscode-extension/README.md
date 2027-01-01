@@ -14,7 +14,7 @@ From a MyAgent checkout, with Node.js 22 or later:
 ```bash
 cd vscode-extension
 npx @vscode/vsce package
-code --install-extension myagent-0.3.0.vsix
+code --install-extension myagent-0.4.0.vsix
 ```
 
 If MyAgent is not at `http://127.0.0.1:8888`, write its address in the setting
@@ -48,6 +48,12 @@ editor, or run *MyAgent: New chat* from the command palette.
 - A message saves the project's changed files first: the agents read the disk.
 - The tab's icon has a ring while the agent works, and a red dot when it
   answered while you were elsewhere.
+- **What the editor knows**: with the label *VS Code: selection and errors* above
+  the box, the agent can read the text you have selected (`editor_selection`) and
+  the errors and warnings VS Code shows (`editor_problems`). A file it asks about
+  gets a tab, behind the chat: some checkers skip a file without one. The label
+  needs *Can use the tools of the user's device* on in the agent's page; its
+  **×** switches the tools off.
 - **Remote-SSH**: install the extension on the remote computer. `127.0.0.1` in
   its settings is then that computer, where both the files and MyAgent are.
 

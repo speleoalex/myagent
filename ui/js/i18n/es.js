@@ -1273,6 +1273,7 @@ I18n.translations.es = {
     'chat.deviceLocation': 'Posición GPS',
     'chat.deviceCamera': 'Cámara',
     'chat.deviceBrowser': "Pestaña del navegador",
+    'chat.deviceEditor': 'VS Code: selección y errores',
     'chat.deviceShared': "Herramientas utilizables por otros dispositivos",
     'chat.lentTools': "Otro dispositivo: {tools}",
     'chat.guestBannerNoTools': "Chat de otro dispositivo: lo que escribas aquí aparece también allí. Para usar también sus herramientas, abre el + en ese dispositivo y activa «Herramientas utilizables por otros dispositivos».",
