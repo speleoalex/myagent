@@ -67,8 +67,12 @@ function pickPath({ start = '', kind = 'folder' } = {}) {
     });
 }
 
-/** A path to write in a message or after a skill's `/id`, quoted when the
- *  server would split it (shlex, in server/app/skills.py); null when
+/** A path as written in a message or after a skill's `/id`: quoted when the
+ *  server would split it (shlex, in server/app/skills.py).
+ *  @param {string} path */
+const quotedPath = path => (/[\s"'\\]/.test(path) ? '"' + path.replace(/["\\]/g, '\\$&') + '"' : path);
+
+/** Ask for a path to write in a message, quotedPath() of it; null when
  *  cancelled. Opens beside the last one chosen here.
  *  @param {PathKind} kind
  *  @returns {Promise<string | null>} */
@@ -76,5 +80,5 @@ async function pickPathText(kind) {
     const path = await pickPath({ start: localStorage.getItem(LAST_PATH_KEY) || '', kind });
     if (path === null) return null;
     localStorage.setItem(LAST_PATH_KEY, path.replace(/\/[^/]*$/, '') || '/');
-    return /[\s"'\\]/.test(path) ? '"' + path.replace(/["\\]/g, '\\$&') + '"' : path;
+    return quotedPath(path);
 }

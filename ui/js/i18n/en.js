@@ -1634,6 +1634,7 @@ I18n.translations.en = {
     'pathPicker.title_file': 'Choose a file',
     'pathPicker.title_any': 'Choose a file or a folder',
     'pathPicker.sandboxed': '{agent} works in the sandbox: outside the workspace and its own folder it can read files, not change them.',
+    'chat.projectElsewhere': 'The folder {path} is not on the computer MyAgent runs on: its agents cannot work on it.',
     'pathPicker.choose': 'Use this folder',
     'pathPicker.noFolders': 'No subfolders.',
 };

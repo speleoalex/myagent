@@ -1634,6 +1634,7 @@ I18n.translations.it = {
     'pathPicker.title_file': 'Scegli un file',
     'pathPicker.title_any': 'Scegli un file o una cartella',
     'pathPicker.sandboxed': '{agent} lavora nella sandbox: fuori dalla cartella di lavoro e dalla sua cartella può leggere i file, non modificarli.',
+    'chat.projectElsewhere': 'La cartella {path} non è sul computer dove gira MyAgent: i suoi agenti non possono lavorarci.',
     'pathPicker.choose': 'Usa questa cartella',
     'pathPicker.noFolders': 'Nessuna sottocartella.',
 };

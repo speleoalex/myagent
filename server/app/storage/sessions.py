@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 from pathlib import Path
 
@@ -76,9 +77,17 @@ def new_session(session_id: str, agent_id: str = "", **extra) -> dict:
 # a FastAPI router (an inverted dependency); they live here because they are
 # the other half of the on-disk format that new_session() starts.
 
+# `/skill` and the path it was given, quoted or not.
+_SKILL_PATH_RE = re.compile(r'(/[\w-]+\s+)("(?:[^"\\]|\\.)*"|/\S+)')
+
+
 def title_from(message: str, attachments=None) -> str:
-    """A chat's title from its first user message (60 chars, single line)."""
+    """A chat's title from its first user message (60 chars, single line). Of
+    the path after a skill only the last name: a whole one takes the 60."""
     t = (message or "").strip().replace("\n", " ")
+    skill = _SKILL_PATH_RE.match(t)
+    if skill:
+        t = skill[1] + skill[2].strip('"/').rpartition("/")[2] + t[skill.end():]
     if t:
         return t[:60] + ("…" if len(t) > 60 else "")
     return "(attachment)" if attachments else "New chat"

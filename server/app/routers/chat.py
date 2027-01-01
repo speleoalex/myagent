@@ -400,7 +400,8 @@ async def chat_inject(request: Request, agent_id: str = "", lend: bool = True) -
     for an agent that is gone, nothing has a state: the agent is known only
     once the message is routed.
 
-    A skill: ``runs_on`` is the agent the chat moves to ("" = this one),
+    A skill: ``agent`` is the one it names ("" = none, or gone), known on
+    Auto too; ``runs_on`` the agent the chat moves to ("" = this one),
     ``lend`` the tools lent with it, ``missing`` those no agent can give it
     (it cannot run). One whose agent is switched off is left out: it runs
     nowhere. A tool: ``state`` is ``on`` (always in the turn), ``gate``
@@ -427,6 +428,7 @@ async def chat_inject(request: Request, agent_id: str = "", lend: bool = True) -
         row = {"id": skill.id, "description": skill.description,
                "argument_hint": skill.argument_hint, "argument_path": skill.argument_path,
                "user_only": not skill.model_invocable,
+               "agent": skill.agent if owner else "",
                "runs_on": "", "lend": [], "missing": []}
         if held is not None:
             target = invocation_agent((skill,), stores, registry, agent_id,

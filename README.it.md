@@ -122,8 +122,8 @@ https://github.com/user-attachments/assets/c081f925-e39e-4e5f-9b87-0c9f2ac07a9c
 ### In Visual Studio Code
 
 L'[estensione per VS Code](vscode-extension/README.md) apre le chat in schede
-dell'editor, anche più d'una insieme. Con `/project` un agente lavora su un
-progetto in una cartella della macchina dove gira MyAgent.
+dell'editor, anche più d'una insieme, e ognuna parte dal progetto aperto lì. La
+sua cartella deve stare sulla macchina dove gira MyAgent.
 
 ### Sullo schermo di un altro computer
 

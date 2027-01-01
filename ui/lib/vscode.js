@@ -1,29 +1,77 @@
 'use strict';
-/* The chat inside a VS Code tab (vscode-extension/). A key pressed in a frame
- * never reaches the editor around it: its shortcuts (command palette, close the
- * tab) are handed over, so that they work with the cursor in the message box.
+/* The chat inside a VS Code tab (vscode-extension/). The extension's page
+ * frames this one and says which project is open and what to write in the box;
+ * this one says how the chat is going, and asks for the files to be saved
+ * before a message leaves.
+ *
+ * A key pressed in a frame never reaches the editor around it: its shortcuts
+ * (command palette, close the tab) are handed over, so that they work with the
+ * cursor in the message box.
  */
-if (window.parent !== window) {
-    const TEXT_KEYS = ['a', 'c', 'v', 'x', 'y', 'z'];
-    /** A shortcut the page did not use, and not one that edits text.
-     *  @param {KeyboardEvent} event */
-    const isShortcut = event => {
-        if (event.defaultPrevented || event.isComposing || event.getModifierState('AltGraph')) return false;
-        if (/^F\d+$/.test(event.key)) return true;
-        if (!event.ctrlKey && !event.metaKey && !event.altKey) return false;
-        const key = event.key.toLowerCase();
-        return !TEXT_KEYS.includes(key) || event.altKey || (event.shiftKey && key !== 'z' && key !== 'v');
-    };
-    // Only VS Code's own pages have this origin: no web page that frames the
-    // chat is told what is typed.
-    window.addEventListener('message', event => {
-        if (event.source !== window.parent || !event.origin.startsWith('vscode-webview://')
-            || event.data?.type !== 'myagent-vscode') return;
-        window.addEventListener('keydown', key => {
-            if (!isShortcut(key)) return;
-            const { code, keyCode, ctrlKey, shiftKey, altKey, metaKey, repeat } = key;
-            window.parent.postMessage({ type: 'myagent-key',
-                key: { key: key.key, code, keyCode, ctrlKey, shiftKey, altKey, metaKey, repeat } }, event.origin);
+const VSCode = {
+    /** The extension's origin, '' anywhere else. */
+    origin: '',
+    /** The folder open in the editor, when MyAgent runs on the same machine. */
+    folder: '',
+    /** That folder is on another machine: no agent can reach it. */
+    elsewhere: '',
+    /** Text the user sent here from the editor, for the chat to take.
+     *  @type {string[]} */
+    inserts: [],
+    /** The chat's, called when one of the above changed.
+     *  @type {(() => void) | null} */
+    onchange: null,
+    /** @type {(() => void) | null} */
+    _saved: null,
+
+    /** @param {object} message */
+    _tell(message) {
+        if (this.origin) window.parent.postMessage(message, this.origin);
+    },
+    /** What the tab shows of its chat.
+     *  @param {{ title: string, busy: boolean }} status */
+    status(status) {
+        this._tell({ type: 'myagent-status', ...status });
+    },
+    /** The project's files saved: the agents read the disk, not the editor. An
+     *  editor that does not answer does not hold the message back.
+     *  @returns {Promise<void>} */
+    save() {
+        if (!this.origin) return Promise.resolve();
+        return new Promise(resolve => {
+            this._saved = resolve;
+            setTimeout(resolve, 3000);
+            this._tell({ type: 'myagent-save' });
         });
+    },
+};
+
+const TEXT_KEYS = ['a', 'c', 'v', 'x', 'y', 'z'];
+/** A shortcut the page did not use, and not one that edits text.
+ *  @param {KeyboardEvent} event */
+function isEditorShortcut(event) {
+    if (event.defaultPrevented || event.isComposing || event.getModifierState('AltGraph')) return false;
+    if (/^F\d+$/.test(event.key)) return true;
+    if (!event.ctrlKey && !event.metaKey && !event.altKey) return false;
+    const key = event.key.toLowerCase();
+    return !TEXT_KEYS.includes(key) || event.altKey || (event.shiftKey && key !== 'z' && key !== 'v');
+}
+
+// Only VS Code's own pages have this origin: a web page that frames the chat
+// writes nothing in it, and is told nothing.
+if (window.parent !== window) {
+    window.addEventListener('message', ({ source, origin, data }) => {
+        if (source !== window.parent || !origin.startsWith('vscode-webview://')) return;
+        if (data?.type === 'myagent-saved') return VSCode._saved?.();
+        if (data?.type === 'myagent-insert') VSCode.inserts.push(String(data.text));
+        else if (data?.type === 'myagent-vscode' && !VSCode.origin) {
+            Object.assign(VSCode, { origin, folder: data.folder || '', elsewhere: data.elsewhere || '' });
+            window.addEventListener('keydown', event => {
+                if (!isEditorShortcut(event)) return;
+                const { key, code, keyCode, ctrlKey, shiftKey, altKey, metaKey, repeat } = event;
+                VSCode._tell({ type: 'myagent-key', key: { key, code, keyCode, ctrlKey, shiftKey, altKey, metaKey, repeat } });
+            });
+        } else return;
+        VSCode.onchange?.();
     });
 }

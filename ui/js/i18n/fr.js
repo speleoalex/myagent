@@ -1635,6 +1635,7 @@ I18n.translations.fr = {
     'pathPicker.title_file': 'Choisir un fichier',
     'pathPicker.title_any': 'Choisir un fichier ou un dossier',
     'pathPicker.sandboxed': '{agent} travaille dans le bac à sable : hors de l’espace de travail et de son dossier, il peut lire les fichiers, pas les modifier.',
+    'chat.projectElsewhere': 'Le dossier {path} n’est pas sur l’ordinateur où tourne MyAgent : ses agents ne peuvent pas y travailler.',
     'pathPicker.choose': 'Utiliser ce dossier',
     'pathPicker.noFolders': 'Aucun sous-dossier.',
 };

@@ -32,6 +32,15 @@ const failed = document.getElementById('failed');
 const AFTER_LOAD = 3000;
 const AT_MOST = 20000;
 let timer;
+// What to write in the box, until the chat is there to take it.
+let ready = false;
+const waiting = [];
+const tell = message => frame.contentWindow.postMessage(message, config.origin);
+function insert(text) {
+    if (!ready) return waiting.push(text);
+    frame.focus();
+    tell({ type: 'myagent-insert', text });
+}
 
 // VS Code loads this page again when the tab moves to another group or
 // window: what is kept here says the chat was already started.
@@ -48,6 +57,7 @@ function open() {
     document.getElementById('reason').textContent = config.failed;
     if (!config.page) return showFailure(true);
     showFailure(false);
+    ready = false;
     timer = setTimeout(showFailure, AT_MOST, true);
     frame.src = config.page + '#/chat?slot=' + encodeURIComponent(chat.slot) + (chat.fresh ? '&fresh=1' : '');
 }
@@ -58,14 +68,23 @@ frame.addEventListener('load', () => {
     timer = setTimeout(showFailure, AFTER_LOAD, true);
 });
 window.addEventListener('message', event => {
-    if (event.source !== frame.contentWindow || event.origin !== config.origin) return;
+    if (event.source !== frame.contentWindow) {
+        // The extension; nobody else can write to this page.
+        if (event.data?.type === 'insert') insert(event.data.text);
+        if (event.data?.type === 'saved') tell({ type: 'myagent-saved' });
+        return;
+    }
+    if (event.origin !== config.origin) return;
+    if (event.data?.type === 'myagent-status' || event.data?.type === 'myagent-save') return vscode.postMessage(event.data);
     // A shortcut pressed in the chat (ui/lib/vscode.js): VS Code listens here.
     if (event.data?.type === 'myagent-key') {
         document.body.dispatchEvent(new KeyboardEvent('keydown', { ...event.data.key, bubbles: true, cancelable: true }));
         return;
     }
     if (event.data?.type !== 'myagent-ready') return;
-    frame.contentWindow.postMessage({ type: 'myagent-vscode' }, config.origin);
+    tell({ type: 'myagent-vscode', [config.reachable ? 'folder' : 'elsewhere']: chat.folder });
+    ready = true;
+    waiting.splice(0).forEach(insert);
     showFailure(false);
     timer = undefined;
     chat = { ...chat, fresh: false };

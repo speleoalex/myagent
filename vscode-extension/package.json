@@ -2,23 +2,72 @@
   "name": "myagent",
   "displayName": "MyAgent",
   "description": "%description%",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "speleoalex",
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/speleoalex/myagent", "directory": "vscode-extension" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/speleoalex/myagent",
+    "directory": "vscode-extension"
+  },
   "icon": "icon.png",
-  "categories": ["AI", "Chat"],
-  "engines": { "vscode": "^1.90.0" },
-  "extensionKind": ["workspace"],
+  "categories": [
+    "AI",
+    "Chat"
+  ],
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
   "main": "./extension.js",
   "l10n": "./l10n",
-  "activationEvents": ["onStartupFinished", "onWebviewPanel:myagent.chat"],
+  "activationEvents": [
+    "onStartupFinished",
+    "onWebviewPanel:myagent.chat"
+  ],
   "contributes": {
     "commands": [
-      { "command": "myagent.newChat", "title": "%newChat%", "category": "MyAgent", "icon": "$(comment-discussion)" }
+      {
+        "command": "myagent.newChat",
+        "title": "%newChat%",
+        "category": "MyAgent",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "myagent.addToChat",
+        "title": "%addToChat%",
+        "category": "MyAgent"
+      }
     ],
     "menus": {
-      "editor/title": [{ "command": "myagent.newChat", "group": "navigation" }]
+      "editor/title": [
+        {
+          "command": "myagent.newChat",
+          "group": "navigation"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "myagent.addToChat",
+          "group": "1_myagent",
+          "when": "resourceScheme == file || resourceScheme == vscode-remote"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "myagent.addToChat",
+          "group": "1_myagent",
+          "when": "resourceScheme == file || resourceScheme == vscode-remote"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "myagent.addToChat",
+          "when": "editorIsOpen"
+        }
+      ]
     },
     "configuration": {
       "title": "MyAgent",
@@ -30,6 +79,14 @@
           "markdownDescription": "%server%"
         }
       }
-    }
+    },
+    "keybindings": [
+      {
+        "command": "myagent.addToChat",
+        "key": "ctrl+alt+m",
+        "mac": "cmd+alt+m",
+        "when": "editorTextFocus"
+      }
+    ]
   }
 }

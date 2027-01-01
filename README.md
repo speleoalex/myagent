@@ -118,8 +118,8 @@ https://github.com/user-attachments/assets/2a24b3a4-7a7a-48d0-8861-acf391e392d9
 ### In Visual Studio Code
 
 The [VS Code extension](vscode-extension/README.md) opens chats in editor tabs,
-several at a time. With `/project` an agent works on a project in a folder of the
-machine MyAgent runs on.
+several at a time, each starting on the project open there. Its folder must be on
+the machine MyAgent runs on.
 
 ### On another computer's screen
 

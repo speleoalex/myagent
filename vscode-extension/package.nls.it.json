@@ -1,5 +1,6 @@
 {
   "description": "Chatta con i tuoi agenti MyAgent in schede dell'editor, anche più d'una insieme.",
   "newChat": "Nuova chat",
-  "server": "L'indirizzo a cui apri MyAgent. In una finestra collegata a un altro computer (Remote-SSH), `127.0.0.1` è quel computer."
+  "server": "L'indirizzo a cui apri MyAgent. In una finestra collegata a un altro computer (Remote-SSH), `127.0.0.1` è quel computer.",
+  "addToChat": "Aggiungi alla chat"
 }

@@ -120,7 +120,9 @@ function Chat({ args, query, own, guest }) {
             // The "+": the tools switched on for the chat, the skill picked
             // for the next message, GET /chat/inject, which panel is open,
             // and the `/` list's highlighted row and the text it was closed at.
-            tools: [], skill: null, inject: null, menu: null, slashActive: 0, slashClosed: null,
+            tools: [], skill: null, skillPath: '', inject: null, menu: null, slashActive: 0, slashClosed: null,
+            // The chat that was offered the project open in VS Code.
+            projectFor: null,
         };
         // One function for the page's life: the messages are memoized, and a
         // new one each render would redraw every message on every token.
@@ -268,7 +270,7 @@ function Chat({ args, query, own, guest }) {
         const controller = chat.turn = Object.assign(new AbortController(),
             { taken, settled, draft: { key: asked.key, text: message, attachments, transcribed, language, chat: chat.current?.id } });
         const speak = (Voice.enabled || !!chat.handsFree) && Voice.available(language || I18n.locale);
-        await runAnswer(fetch(apiUrl('/chat/stream'), {
+        await runAnswer(VSCode.save().then(() => fetch(apiUrl('/chat/stream'), {
             method: 'POST', signal: controller.signal,
             headers: { 'Content-Type': 'application/json', ...App.authHeaders() },
             body: JSON.stringify({
@@ -276,7 +278,7 @@ function Chat({ args, query, own, guest }) {
                 model_override: chat.modelOverride, reasoning: reasoningChoice(), mask: chat.mask, spoken: speak,
                 device: chat.caps?.device_tools ? DeviceTools.declaration() : null, tools: chat.tools,
             }),
-        }), controller, speak, language);
+        })), controller, speak, language);
         finishTurn(controller);
     };
     /** A turn still running for the current chat: replay it, follow the tail. */
@@ -823,6 +825,7 @@ function Chat({ args, query, own, guest }) {
         chat.text = '';
         chat.attachments = [];
         chat.skill = null;
+        chat.skillPath = '';
         return draft;
     };
     /** While an answer is coming, or the chat is still loading, sending
@@ -948,10 +951,11 @@ function Chat({ args, query, own, guest }) {
     };
     /** A skill for the next message, from the "+" or the `/` list: what was
      *  typed as `/name` becomes its label. It may take the chat to the agent
-     *  that runs it, or lend the chat the tools it lacks. */
-    const pickSkill = skill => {
+     *  that runs it, or lend the chat the tools it lacks. `path`: the one it
+     *  asks for, when it is known already. */
+    const pickSkill = (skill, path = '') => {
+        dropSkill();
         chat.skill = skill;
-        chat.skillPath = '';
         if (/^\/\S*$/.test(chat.text)) chat.text = '';
         if (skill.runs_on) {
             chat.agentId = skill.runs_on;
@@ -961,8 +965,18 @@ function Chat({ args, query, own, guest }) {
         chat.menu = null;
         redraw();
         input.current?.focus();
-        if (skill.argument_path) pickSkillPath();
+        if (path) setSkillPath(quotedPath(path));
+        else if (skill.argument_path) pickSkillPath();
     };
+    /** No skill, and not its path either: alone it would be a message. */
+    const dropSkill = () => {
+        chat.text = textAfterPath();
+        chat.skill = null;
+        chat.skillPath = '';
+        redraw();
+    };
+    const textAfterPath = () => (chat.skillPath && chat.text.startsWith(chat.skillPath)
+        ? chat.text.slice(chat.skillPath.length).trimStart() : chat.text);
     /** Text with a path in it, in the box. A sandboxed agent reads the whole
      *  disk and writes in two folders: said now, not by a failed turn. */
     const showPath = text => {
@@ -978,7 +992,10 @@ function Chat({ args, query, own, guest }) {
         const skill = chat.skill;
         const path = await pickPathText(skill.argument_path);
         if (path === null || chat.skill !== skill) return;
-        const rest = chat.skillPath && chat.text.startsWith(chat.skillPath) ? chat.text.slice(chat.skillPath.length) : chat.text;
+        setSkillPath(path);
+    };
+    const setSkillPath = path => {
+        const rest = textAfterPath();
         chat.skillPath = path;
         showPath(path + ' ' + rest.trimStart());
     };
@@ -988,10 +1005,37 @@ function Chat({ args, query, own, guest }) {
         redraw();
         const at = input.current?.selectionStart ?? chat.text.length;
         const path = await pickPathText('any');
-        if (path === null) return;
+        if (path !== null) insertAt(at, path);
+    };
+    const insertAt = (at, path) => {
         const before = chat.text.slice(0, at);
         showPath(before + (/\S$/.test(before) ? ' ' : '') + path + ' ' + chat.text.slice(at).trimStart());
     };
+    /** In VS Code: an empty chat starts on the project open there, once (the
+     *  user may take it off), and what they send from the editor goes in the
+     *  box. Auto would route each message: the skill's agent keeps the chat. */
+    const takeFromEditor = () => {
+        if (!chat.loaded || viewing()) return;
+        if (VSCode.folder && chat.inject && !chat.messages.length && chat.projectFor !== chat.current?.id) {
+            chat.projectFor = chat.current?.id;
+            const skill = chat.inject.skills.find(each => each.id === 'project');
+            if (skill && !skill.missing.length && !chat.skill) {
+                pickSkill(chat.agentId === 'auto' ? { ...skill, runs_on: skill.agent } : skill, VSCode.folder);
+            }
+        }
+        for (const text of VSCode.inserts.splice(0)) insertAt(chat.text.length, text);
+    };
+    useEffect(takeFromEditor);
+    useEffect(() => {
+        VSCode.onchange = redraw;
+        return () => { VSCode.onchange = null; };
+    }, []);
+    useEffect(() => {
+        if (VSCode.elsewhere) App.toast(i18n('chat.projectElsewhere', { path: VSCode.elsewhere }), 'warning');
+    }, [VSCode.elsewhere]);
+    const shownTitle = chat.messages.length ? chat.current?.title || '' : '';
+    const answering = chat.sending || chat.running;
+    useEffect(() => VSCode.status({ title: shownTitle, busy: answering }), [VSCode.origin, shownTitle, answering]);
     /** The skills the `/` at the start of the message lists, while the first
      *  word is still being typed. */
     const slashMatches = () => {
@@ -1212,7 +1256,7 @@ function Chat({ args, query, own, guest }) {
             </div>`}
             ${!readOnly && (chat.attachments.length > 0 || chat.skill || chat.tools.length > 0 || deviceOn.length > 0 || lent.length > 0) && html`<div class="d-flex flex-wrap gap-2 mb-2">
                 ${chat.skill && html`<${SkillChip} skill=${chat.skill} agent=${chat.skill.runs_on && name(chat.skill.runs_on)}
-                    onPath=${pickSkillPath} onRemove=${() => { chat.skill = null; redraw(); }} />`}
+                    onPath=${pickSkillPath} onRemove=${dropSkill} />`}
                 ${chat.tools.map(id => {
                     const lent = toolRow(id)?.state === 'lend';
                     return html`<${AttachChip} key=${'tool-' + id} icon="bi-tools" tone=${lent ? 'warning' : 'light'}

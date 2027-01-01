@@ -1635,6 +1635,7 @@ I18n.translations.de = {
     'pathPicker.title_file': 'Datei wählen',
     'pathPicker.title_any': 'Datei oder Ordner wählen',
     'pathPicker.sandboxed': '{agent} arbeitet in der Sandbox: Außerhalb des Arbeitsordners und des eigenen Ordners kann er Dateien lesen, aber nicht ändern.',
+    'chat.projectElsewhere': 'Der Ordner {path} liegt nicht auf dem Computer, auf dem MyAgent läuft: Seine Agenten können nicht darin arbeiten.',
     'pathPicker.choose': 'Diesen Ordner verwenden',
     'pathPicker.noFolders': 'Keine Unterordner.',
 };
