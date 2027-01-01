@@ -46,7 +46,10 @@ CTL = os.path.join(HERE, "ctl")
 
 
 def log(msg):
-    print(f"[sd-arbitrage {TOOL_ID}] {msg}", file=sys.stderr, flush=True)
+    """Progress, for who runs this by hand. The server puts a failed call's
+    stderr first in what the model reads: there it covered the real error."""
+    if sys.stderr.isatty():
+        print(f"[sd-arbitrage {TOOL_ID}] {msg}", file=sys.stderr, flush=True)
 
 
 def bundled_run():
@@ -224,7 +227,7 @@ def main():
         os.close(lock)
         workdir.cleanup()
         sys.stdout.write(out)
-        if notes and rc == 0:
+        if notes:
             print("\n(note: clamped to what this machine can hold: "
                   + ", ".join(notes) + ")")
     return rc
