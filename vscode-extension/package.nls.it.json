@@ -4,5 +4,9 @@
   "server": "L'indirizzo a cui apri MyAgent. In una finestra collegata a un altro computer (Remote-SSH), `127.0.0.1` è quel computer.",
   "addToChat": "Aggiungi alla chat",
   "copyLink": "Copia il link per un altro dispositivo",
-  "publicUrl": "L'indirizzo a cui il telefono o un altro computer apre MyAgent, per *Copia il link per un altro dispositivo*. Vuoto: l'indirizzo qui sopra, se non è `127.0.0.1`."
+  "publicUrl": "L'indirizzo a cui il telefono o un altro computer apre MyAgent, per *Copia il link per un altro dispositivo*. Vuoto: l'indirizzo qui sopra, se non è `127.0.0.1`.",
+  "history": "Cronologia delle chat",
+  "configure": "Impostazioni, nel browser",
+  "temporaryChat": "Nuova chat temporanea in questa scheda",
+  "exportChat": "Esporta la chat in HTML"
 }

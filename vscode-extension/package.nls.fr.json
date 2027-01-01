@@ -4,5 +4,9 @@
   "server": "L'adresse à laquelle vous ouvrez MyAgent. Dans une fenêtre connectée à un autre ordinateur (Remote-SSH), `127.0.0.1` est cet ordinateur.",
   "addToChat": "Ajouter au chat",
   "copyLink": "Copier le lien pour un autre appareil",
-  "publicUrl": "L'adresse à laquelle votre téléphone ou un autre ordinateur ouvre MyAgent, pour *Copier le lien pour un autre appareil*. Vide : l'adresse ci-dessus, sauf si c'est `127.0.0.1`."
+  "publicUrl": "L'adresse à laquelle votre téléphone ou un autre ordinateur ouvre MyAgent, pour *Copier le lien pour un autre appareil*. Vide : l'adresse ci-dessus, sauf si c'est `127.0.0.1`.",
+  "history": "Historique des chats",
+  "configure": "Paramètres, dans le navigateur",
+  "temporaryChat": "Nouveau chat temporaire dans cet onglet",
+  "exportChat": "Exporter le chat en HTML"
 }

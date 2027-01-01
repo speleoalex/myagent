@@ -14,7 +14,7 @@ From a MyAgent checkout, with Node.js 22 or later:
 ```bash
 cd vscode-extension
 npx @vscode/vsce package
-code --install-extension myagent-0.4.0.vsix
+code --install-extension myagent-0.5.0.vsix
 ```
 
 If MyAgent is not at `http://127.0.0.1:8888`, write its address in the setting
@@ -25,10 +25,15 @@ If MyAgent is not at `http://127.0.0.1:8888`, write its address in the setting
 Click **MyAgent** in the status bar, the chat icon at the top right of an
 editor, or run *MyAgent: New chat* from the command palette.
 
+- The chat wears **VS Code's theme**: its colors, fonts and sizes, and changes with
+  them. The agent, the model and how full the context is are in the message box.
+- The buttons at the top right of the tab: a new chat, the **history**, the link for
+  another device, and the **settings**, which open in your browser like every other
+  page of MyAgent. Under **…**: a temporary chat in this tab, and the chat exported
+  as HTML.
 - A closed tab's chat is in MyAgent's history. An answer still coming goes on.
 - **From your phone** or another computer: open MyAgent there and pick the chat in
-  the history, or use *MyAgent: Copy the link for another device* (the phone icon
-  at the top right of the chat), after writing in `myagent.publicUrl` the address
+  the history, or use *MyAgent: Copy the link for another device* (the phone icon), after writing in `myagent.publicUrl` the address
   that device opens MyAgent at. Both sides follow the chat, and the link works
   with VS Code closed too. The server must be reachable from there, with an API
   key ([INSTALL.md](https://github.com/speleoalex/myagent/blob/main/docs/INSTALL.md)).

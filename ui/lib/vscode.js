@@ -8,6 +8,10 @@
  * A key pressed in a frame never reaches the editor around it: its shortcuts
  * (command palette, close the tab) are handed over, so that they work with the
  * cursor in the message box.
+ *
+ * It also dresses the page as VS Code (ThemeManager.applyEditor): no navbar,
+ * whose work is done by the buttons at the top of the tab. An extension too old
+ * to send its theme gets the page as a browser shows it.
  */
 const VSCode = {
     /** The extension's origin, '' anywhere else. */
@@ -19,6 +23,9 @@ const VSCode = {
     /** Text the user sent here from the editor, for the chat to take.
      *  @type {string[]} */
     inserts: [],
+    /** What the chat does for the tab's buttons, by name.
+     *  @type {Record<string, () => void>} */
+    commands: {},
     /** The chat's, called when one of the above changed.
      *  @type {(() => void) | null} */
     onchange: null,
@@ -72,6 +79,17 @@ function isEditorShortcut(event) {
     return !TEXT_KEYS.includes(key) || event.altKey || (event.shiftKey && key !== 'z' && key !== 'v');
 }
 
+/** MyAgent's other pages open in the browser: here there is no menu to come
+ *  back from them, and a tab is narrow for a form.
+ *  @param {MouseEvent} event */
+function openOutside(event) {
+    const link = /** @type {Element} */ (event.target).closest('a[href^="#/"]');
+    const page = link?.getAttribute('href');
+    if (!page || page.startsWith('#/chat') || event.defaultPrevented) return;
+    event.preventDefault();
+    VSCode._tell({ type: 'myagent-open', page });
+}
+
 // Only VS Code's own pages have this origin: a web page that frames the chat
 // writes nothing in it, and is told nothing.
 if (window.parent !== window) {
@@ -82,10 +100,16 @@ if (window.parent !== window) {
             VSCode._calls.delete(data.id);
             return;
         }
+        if (data?.type === 'myagent-command') return VSCode.commands[data.name]?.();
+        if (data?.type === 'myagent-theme') return ThemeManager.applyEditor(data.theme);
         if (data?.type === 'myagent-insert') VSCode.inserts.push(String(data.text));
         else if (data?.type === 'myagent-vscode' && !VSCode.origin) {
             Object.assign(VSCode, { origin, folder: data.folder || '', elsewhere: data.elsewhere || '' });
             DeviceTools.lend('editor', data.tools || []);
+            if (data.theme) {
+                ThemeManager.applyEditor(data.theme);
+                window.addEventListener('click', openOutside);
+            }
             window.addEventListener('keydown', event => {
                 if (!isEditorShortcut(event)) return;
                 const { key, code, keyCode, ctrlKey, shiftKey, altKey, metaKey, repeat } = event;

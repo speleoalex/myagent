@@ -41,6 +41,19 @@ function insert(text) {
     tell({ type: 'myagent-insert', text });
 }
 
+// The theme in use: VS Code writes its colors and fonts here as variables, and
+// the chat in the frame cannot read them by itself.
+function theme() {
+    const { style } = document.documentElement;
+    return {
+        light: /\bvscode-(high-contrast-)?light\b/.test(document.body.className),
+        variables: Object.fromEntries([...style].filter(name => name.startsWith('--vscode-'))
+            .map(name => [name, style.getPropertyValue(name)])),
+    };
+}
+new MutationObserver(() => ready && tell({ type: 'myagent-theme', theme: theme() }))
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'], subtree: true });
+
 // VS Code loads this page again when the tab moves to another group or
 // window: what is kept here says the chat was already started.
 let chat = vscode.getState() || config.chat;
@@ -63,6 +76,8 @@ function open() {
     frame?.remove();
     frame = document.createElement('iframe');
     frame.title = config.title;
+    // Read before the first paint (ui/js/theme.js): no flash of other colors.
+    frame.name = 'myagent-vscode:' + JSON.stringify(theme());
     frame.allow = 'clipboard-read; clipboard-write';
     frame.addEventListener('load', loaded);
     frame.src = config.page + '#/chat?slot=' + encodeURIComponent(chat.slot) + (chat.fresh ? '&fresh=1' : '');
@@ -79,6 +94,7 @@ window.addEventListener('message', event => {
         // The extension; nobody else can write to this page.
         if (event.data?.type === 'insert') insert(event.data.text);
         if (event.data?.type === 'answer') tell({ type: 'myagent-answer', id: event.data.id, answer: event.data.answer });
+        if (event.data?.type === 'command' && ready) tell({ type: 'myagent-command', name: event.data.name });
         if (event.data?.type === 'slot') {
             vscode.setState(chat = { ...chat, slot: event.data.slot, fresh: true });
             open();
@@ -90,14 +106,14 @@ window.addEventListener('message', event => {
         ready = false;
         waiting.push(...event.data.inserts);
     }
-    if (['myagent-status', 'myagent-call', 'myagent-visited'].includes(event.data?.type)) return vscode.postMessage(event.data);
+    if (['myagent-status', 'myagent-call', 'myagent-visited', 'myagent-open'].includes(event.data?.type)) return vscode.postMessage(event.data);
     // A shortcut pressed in the chat (ui/lib/vscode.js): VS Code listens here.
     if (event.data?.type === 'myagent-key') {
         document.body.dispatchEvent(new KeyboardEvent('keydown', { ...event.data.key, bubbles: true, cancelable: true }));
         return;
     }
     if (event.data?.type !== 'myagent-ready') return;
-    tell({ type: 'myagent-vscode', tools: config.tools, [config.reachable ? 'folder' : 'elsewhere']: chat.folder });
+    tell({ type: 'myagent-vscode', theme: theme(), tools: config.tools, [config.reachable ? 'folder' : 'elsewhere']: chat.folder });
     ready = true;
     waiting.splice(0).forEach(insert);
     showFailure(false);

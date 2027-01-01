@@ -9,20 +9,35 @@
  *
  * Loaded early (before Bootstrap/app scripts) to avoid a flash of the wrong
  * theme on first paint.
+ *
+ * In a VS Code tab the editor's theme replaces all this (applyEditor,
+ * css/vscode.css).
  */
+
+/** The colors and fonts of VS Code, as the extension's page reads them.
+ *  @typedef {{ light: boolean, variables: Record<string, string> }} EditorTheme */
+
 const ThemeManager = {
     STORAGE_KEY: 'myagent-theme',
     LIGHT: 'light',
     DARK: 'dark',
     AUTO: 'auto',
+    /** The name the extension's page gives this frame: the theme, so that the
+     *  first paint has it. Any later one comes as a message (lib/vscode.js). */
+    EDITOR_NAME: 'myagent-vscode:',
+    /** Whether the page wears VS Code's theme. */
+    editor: false,
 
     init() {
+        if (window.parent !== window && window.name.startsWith(this.EDITOR_NAME)) {
+            try { return this.applyEditor(JSON.parse(window.name.slice(this.EDITOR_NAME.length))); } catch (e) { /* not ours */ }
+        }
         this.applyTheme(this.resolve(this.getPreference()));
         // In auto mode follow OS changes live; an explicit light/dark choice
         // (Settings screen -> setTheme) pins the theme instead.
         if (window.matchMedia) {
             window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-                if (this.getPreference() === this.AUTO) this.applyTheme(this.resolve(this.AUTO));
+                if (!this.editor && this.getPreference() === this.AUTO) this.applyTheme(this.resolve(this.AUTO));
             });
         }
     },
@@ -42,6 +57,36 @@ const ThemeManager = {
             return this.LIGHT;
         }
         return this.DARK;
+    },
+
+    /** Wear VS Code's theme. css/vscode.css picks among its variables; the
+     *  accent ones are written here, where App._applyAccent writes the
+     *  instance's, because CSS cannot take a color apart into a triplet.
+     *  @param {EditorTheme} theme */
+    applyEditor({ light, variables }) {
+        this.editor = true;
+        const root = document.documentElement;
+        root.dataset.vscode = '';
+        root.dataset.accent = '';
+        this.applyTheme(light ? this.LIGHT : this.DARK);
+        // A theme does not name every color: one left by the theme before
+        // would stay.
+        [...root.style].filter(name => name.startsWith('--vscode-')).forEach(name => root.style.removeProperty(name));
+        for (const [name, value] of Object.entries(variables)) {
+            if (name.startsWith('--vscode-')) root.style.setProperty(name, value);
+        }
+        const triplet = (/** @type {string} */ color) => {
+            const probe = new Option().style;
+            probe.color = color;
+            return (probe.color.match(/[\d.]+/g) || ['128', '128', '128']).slice(0, 3).join(',');
+        };
+        // The high contrast themes give a button no color.
+        const accent = variables['--vscode-button-background'] || variables['--vscode-focusBorder'] || '';
+        root.style.setProperty('--accent', accent);
+        root.style.setProperty('--accent-rgb', triplet(accent));
+        root.style.setProperty('--accent-hover', variables['--vscode-button-hoverBackground'] || accent);
+        root.style.setProperty('--accent-contrast', variables['--vscode-button-foreground'] || '#fff');
+        root.style.setProperty('--accent-link-rgb', triplet(variables['--vscode-textLink-foreground'] || accent));
     },
 
     applyTheme(theme) {

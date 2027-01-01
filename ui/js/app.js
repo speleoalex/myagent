@@ -133,6 +133,7 @@ const App = {
      * saturation as it has (--tint-s): a grey instance color keeps grey
      * greys. Without a color the defaults in style.css apply. */
     _applyAccent(color) {
+        if (ThemeManager.editor) return;    // VS Code's accent, not this server's
         const root = document.documentElement;
         const names = ['--accent', '--accent-rgb', '--accent-hover', '--accent-contrast',
             '--accent-link-light', '--accent-link-light-rgb', '--accent-link-dark', '--accent-link-dark-rgb',

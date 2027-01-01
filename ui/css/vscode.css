@@ -1,0 +1,179 @@
+/* The chat in a VS Code tab: the editor's own colors, fonts and density.
+   ThemeManager.applyEditor (js/theme.js) puts [data-vscode] on the root with
+   every --vscode-* variable of the theme in use. Here style.css's variables are
+   pointed at them, and the layout takes the whole tab. */
+
+:root[data-vscode] {
+    /* The sizes are in rem: this one brings them all to VS Code's. */
+    font-size: var(--vscode-font-size, 13px);
+    scrollbar-gutter: auto;
+    scrollbar-color: var(--vscode-scrollbarSlider-background) transparent;
+    --font-ui: var(--vscode-font-family, system-ui, sans-serif);
+    --font-reading: var(--font-ui);
+    --font-mono: var(--vscode-editor-font-family, monospace);
+    --radius-surface: 0.375rem;
+    --bs-border-radius: 0.25rem;
+    --bs-border-radius-sm: 0.25rem;
+    --bs-border-radius-lg: 0.375rem;
+}
+/* Three selectors, like the accent rules of style.css these come after. */
+:root[data-vscode][data-bs-theme] {
+    --surface: var(--vscode-editor-background);
+    --bs-body-bg: var(--vscode-editor-background);
+    --bs-tertiary-bg: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+    --bs-secondary-bg: var(--vscode-toolbar-hoverBackground, var(--bs-tertiary-bg));
+    --bs-border-color: var(--vscode-contrastBorder, var(--vscode-widget-border, var(--vscode-panel-border, rgba(128, 128, 128, 0.35))));
+    --bs-body-color: var(--vscode-editor-foreground, var(--vscode-foreground));
+    --bs-emphasis-color: var(--vscode-foreground);
+    --bs-secondary-color: var(--vscode-descriptionForeground);
+    --bs-focus-ring-color: var(--vscode-focusBorder);
+    --accent-link: var(--vscode-textLink-foreground, var(--accent));
+    --field: var(--vscode-input-background, var(--surface));
+    --field-border: var(--vscode-input-border, var(--bs-border-color));
+}
+
+/* The tab's buttons do what the navbar does. */
+:root[data-vscode] .navbar {
+    display: none;
+}
+:root[data-vscode] body {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+}
+/* !important: Bootstrap's own .mt-3 has it. */
+:root[data-vscode] #app {
+    flex: 1;
+    min-height: 0;
+    margin: 0 !important;
+    padding: 0;
+    overflow: auto;
+}
+:root[data-vscode] .chat-layout {
+    max-width: none;
+    height: 100%;
+}
+:root[data-vscode] .chat-wrap {
+    max-width: none;
+    height: 100%;
+    padding: 0 0.75rem 0.6rem;
+}
+:root[data-vscode] .chat-messages {
+    padding: 0.75rem 0.25rem;
+}
+:root[data-vscode] .history-side {
+    --bs-body-bg: var(--vscode-sideBar-background, var(--surface));
+}
+
+:root[data-vscode] :is(.form-control, .form-select) {
+    background-color: var(--field);
+    border-color: var(--field-border);
+}
+:root[data-vscode] .dropdown-menu {
+    --bs-dropdown-bg: var(--vscode-menu-background, var(--surface));
+    --bs-dropdown-color: var(--vscode-menu-foreground, var(--bs-body-color));
+}
+:root[data-vscode] .btn-primary {
+    border-color: var(--vscode-button-border, transparent);
+}
+
+:root[data-vscode] .msg-user,
+:root[data-vscode] .chat-asked > .msg-user {
+    border: 1px solid var(--field-border);
+    border-radius: var(--radius-surface);
+    background: var(--field);
+}
+:root[data-vscode] .msg-assistant .msg-content {
+    /* A line that reads, on a tab as wide as the screen. */
+    max-width: 110ch;
+    font-size: 1rem;
+    line-height: 1.5;
+}
+/* One line with the name: what the agent is for was read when it was picked. */
+:root[data-vscode] .chat-agent-card {
+    max-width: none;
+    margin: 0 0 0.75rem;
+    padding: 0;
+    gap: 0.5rem;
+    background: none;
+}
+:root[data-vscode] .chat-agent-card .agent-avatar {
+    width: 24px;
+    height: 24px;
+}
+:root[data-vscode] .chat-agent-card .agent-card-text > .text-secondary {
+    display: none;
+}
+
+/* No card whose padding would take its margins. */
+:root[data-vscode] .chat-agent-edit {
+    width: 28px;
+    height: 28px;
+    margin: 0 0 0 auto;
+}
+:root[data-vscode] .attach-chip.text-bg-light {
+    color: var(--vscode-badge-foreground) !important;
+    background-color: var(--vscode-badge-background) !important;
+}
+
+/* The text on a row of its own; below it what goes in, who answers, and how. */
+:root[data-vscode] .chat-composer {
+    align-items: center;
+    border-color: var(--field-border);
+    border-radius: var(--radius-surface);
+    background: var(--field);
+}
+:root[data-vscode] .chat-composer:focus-within {
+    border-color: var(--vscode-focusBorder);
+    box-shadow: none;
+}
+:root[data-vscode] .chat-composer > * {
+    border-radius: var(--bs-border-radius) !important;
+}
+:root[data-vscode] .chat-composer > textarea.form-control {
+    order: -1;
+    flex: 0 0 100%;
+    font-size: 1rem;
+}
+:root[data-vscode] .chat-composer > textarea + .btn {
+    margin-left: auto !important;
+}
+:root[data-vscode] .chat-composer > .form-select {
+    flex: 0 1 auto;
+    /* As wide as what is picked, not as the longest choice. */
+    field-sizing: content;
+    width: auto;
+    max-width: 16rem;
+    padding-block: 0.2rem;
+    border-color: transparent;
+    background-color: transparent;
+    font-size: 0.9rem;
+    text-overflow: ellipsis;
+}
+:root[data-vscode] .chat-composer > .form-select:hover {
+    background-color: var(--bs-secondary-bg);
+}
+:root[data-vscode] .chat-composer > .form-select:focus-visible {
+    border-color: var(--vscode-focusBorder);
+    box-shadow: none;
+}
+:root[data-vscode] .chat-composer > .form-select option {
+    color: var(--vscode-dropdown-foreground, var(--bs-body-color));
+    background: var(--vscode-dropdown-background, var(--surface));
+}
+/* VS Code's buttons are this small; a finger keeps the 44px of style.css. */
+@media (pointer: fine) {
+    :root[data-vscode] .chat-composer > .btn {
+        min-width: 28px;
+        min-height: 28px;
+        padding: 0.15rem 0.4rem;
+    }
+}
+@media (max-width: 479.98px) {
+    :root[data-vscode] .chat-composer > .form-select {
+        max-width: 9rem;
+    }
+    :root[data-vscode] .chat-composer > .chat-context .ctx-text {
+        display: none;
+    }
+}

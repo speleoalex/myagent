@@ -1175,39 +1175,49 @@ function Chat({ args, query, own, guest }) {
     const elapsed = voice ? Math.floor((Date.now() - voice.started) / 1000) : 0;
     let userTurn = 0;
 
+    // Who answers, and how full its context is: above the messages, or in the
+    // box in VS Code, where the height is what lacks.
+    const pickers = html`${readOnly
+            // A stored chat has nothing to pick: it says who answered.
+            ? html`<span class="fw-semibold text-truncate">${shownAgentName}</span>`
+            : html`<select class="form-select chat-agent-select" aria-label=${i18n('nav.agents')} value=${chat.agentId}
+                onChange=${event => {
+                    // The lightbulb starts again from the new agent's own
+                    // setting: a choice made for one agent is not one for all.
+                    chat.agentId = event.target.value; chat.reasoning = null; redraw();
+                }}>
+            <option value="auto">${i18n('chat.agentAuto')}</option>
+            ${chat.agents.map(agent => html`<option value=${agent.id}>${App.agentName(agent)}</option>`)}
+        </select>`}
+        ${!readOnly && chat.models.length > 0 && html`<select class=${'form-select chat-model-select' + (chat.modelOverride ? ' border-primary' : fallback ? ' border-warning' : '')}
+                aria-label=${i18n('chat.modelTitle')} value=${chat.modelOverride || ''}
+                title=${fallback || i18n('chat.modelTitle')}
+                onChange=${event => { chat.modelOverride = event.target.value || null; redraw(); }}>
+            <option value="">${!chat.modelOverride && caps?.model_name
+                ? localityMark(chat.models.find(model => model.id === caps.model_id))
+                    + i18n(pinned ? 'chat.modelAgentNamed' : fallback ? 'chat.modelDefaultFallback' : 'chat.modelDefaultNamed', { model: caps.model_name })
+                : i18n('chat.modelDefault')}</option>
+            ${chat.models.map(model => html`<option value=${model.id}>${localityMark(model)}${model.name || model.id}</option>`)}
+        </select>`}
+        <${ContextGauge} context=${lastContext} />`;
+    const inEditor = ThemeManager.editor;
+    VSCode.commands = {
+        history: () => { chat.historyOpen = !chat.historyOpen; redraw(); },
+        temporaryChat: () => newChat(true),
+        exportChat: () => { if (!chat.sending && visible.length) exportShown(); },
+    };
+
     return html`<div class="chat-layout mx-auto">
         <${ChatHistory} sessions=${chat.sessions} currentUrl=${currentUrl} active=${chat.sessionId || ''} name=${name}
                         current=${chat.current && { ...chat.current, running: (chat.sending && !viewing()) || chat.busy.includes(chat.current.id) }}
                         open=${chat.historyOpen} onClose=${() => { chat.historyOpen = false; redraw(); }} onDelete=${remove} onArchive=${archive} />
         <div class=${'d-flex flex-column w-100 chat-wrap' + (chat.dragging ? ' drop-target' : '')}
              onDragOver=${dragOver} onDragLeave=${event => { if (!event.currentTarget.contains(event.relatedTarget)) { chat.dragging = false; redraw(); } }} onDrop=${drop}>
-            <div class="chat-head">
+            ${!inEditor && html`<div class="chat-head">
                 <button type="button" class="btn btn-outline-secondary history-open" title=${i18n('chat.historyTitle')} aria-label=${i18n('chat.historyTitle')}
                         onClick=${() => { chat.historyOpen = true; redraw(); }}><i class="bi bi-clock-history"></i></button>
                 <img class="agent-avatar me-1" src=${App.avatarUrl(shownAgent)} alt="" />
-                ${readOnly
-                    // A stored chat has nothing to pick: it says who answered.
-                    ? html`<span class="fw-semibold text-truncate">${shownAgentName}</span>`
-                    : html`<select class="form-select chat-agent-select" aria-label=${i18n('nav.agents')} value=${chat.agentId}
-                        onChange=${event => {
-                            // The lightbulb starts again from the new agent's own
-                            // setting: a choice made for one agent is not one for all.
-                            chat.agentId = event.target.value; chat.reasoning = null; redraw();
-                        }}>
-                    <option value="auto">${i18n('chat.agentAuto')}</option>
-                    ${chat.agents.map(agent => html`<option value=${agent.id}>${App.agentName(agent)}</option>`)}
-                </select>`}
-                ${!readOnly && chat.models.length > 0 && html`<select class=${'form-select chat-model-select' + (chat.modelOverride ? ' border-primary' : fallback ? ' border-warning' : '')}
-                        aria-label=${i18n('chat.modelTitle')} value=${chat.modelOverride || ''}
-                        title=${fallback || i18n('chat.modelTitle')}
-                        onChange=${event => { chat.modelOverride = event.target.value || null; redraw(); }}>
-                    <option value="">${!chat.modelOverride && caps?.model_name
-                        ? localityMark(chat.models.find(model => model.id === caps.model_id))
-                            + i18n(pinned ? 'chat.modelAgentNamed' : fallback ? 'chat.modelDefaultFallback' : 'chat.modelDefaultNamed', { model: caps.model_name })
-                        : i18n('chat.modelDefault')}</option>
-                    ${chat.models.map(model => html`<option value=${model.id}>${localityMark(model)}${model.name || model.id}</option>`)}
-                </select>`}
-                <${ContextGauge} context=${lastContext} />
+                ${pickers}
                 <div class="btn-group flex-shrink-0 ms-auto">
                     <button type="button" class="btn btn-outline-primary text-nowrap" title=${i18n('chat.newChatTitle')} onClick=${() => newChat()}>
                         <i class="bi bi-plus-lg"></i><span class="d-none d-md-inline"> ${i18n('chat.newChat')}</span></button>
@@ -1220,7 +1230,7 @@ function Chat({ args, query, own, guest }) {
                             <i class="bi bi-filetype-html"></i> ${i18n('chat.exportHtml')}</button></li>
                     </ul>
                 </div>
-            </div>
+            </div>`}
             ${guest && html`<${NoticeBar} icon="bi-pc-display" text=${i18n(chat.lent.length ? 'chat.guestBanner' : 'chat.guestBannerNoTools')}>
                 <a class="btn btn-sm btn-outline-secondary" href="#/chat">${i18n('chat.guestLeave')}</a>
             <//>`}
@@ -1343,6 +1353,7 @@ function Chat({ args, query, own, guest }) {
                                    onClick=${() => mic.stopVoice(true)}><i class="bi bi-x-lg"></i></button>`
                     : html`<button class="btn btn-outline-secondary" type="button" disabled title=${i18n('chat.voiceTranscribing')} aria-label=${i18n('chat.voiceTranscribing')}>
                                    <span class="spinner-border spinner-border-sm"></span></button>`)}
+                ${inEditor && pickers}
                 <textarea ref=${input} class="form-control" rows="1" value=${chat.text} disabled=${readOnly}
                           placeholder=${i18n(readOnly ? 'chat.archivedPlaceholder' : 'chat.inputPlaceholder')} aria-label=${i18n('chat.inputPlaceholder')}
                           onInput=${event => { chat.text = event.target.value; chat.slashActive = 0; redraw(); }} onKeyDown=${keys} onPaste=${paste}></textarea>

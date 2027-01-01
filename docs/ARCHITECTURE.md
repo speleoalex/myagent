@@ -698,7 +698,11 @@ user-facing side and the wire contract are in
   which sets nothing aside. `ui/lib/vscode.js` is the page's side: it takes the
   project's folder and the selection, asks for the files to be saved before a
   message, says the chat's title and whether it is being answered, and hands over
-  the shortcuts, which a frame would keep from the editor. A new tab takes the
+  the shortcuts, which a frame would keep from the editor. The page wears the
+  editor's theme: `ThemeManager.applyEditor` (`ui/js/theme.js`) copies the
+  `--vscode-*` variables to the root, `ui/css/vscode.css` points the UI's own at
+  them and drops the navbar, whose work is done by the tab's buttons; links to
+  other pages open in the browser. A new tab takes the
   slot a closed one left, unless another device is on it (`if_unvisited` of
   `POST /api/sessions/new`, 409): then the extension gives it another.
 - `call_agent` hands the device to the called agent, whose own flag decides.

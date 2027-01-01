@@ -17,6 +17,8 @@ const VIEW_TYPE = 'myagent.chat';
 // workspace: a folder is open in one window only, so no two windows compete.
 const SLOTS = 'slots';
 const OPEN = 'openSlots';
+// The tab's buttons the chat itself answers to (ui/pages/chat.js, VSCode.commands).
+const CHAT_COMMANDS = ['history', 'temporaryChat', 'exportChat'];
 
 /** An address in the settings, or null when it is not a web address.
  *  @param {'server' | 'publicUrl'} setting */
@@ -38,6 +40,14 @@ function isThisMachine(address) {
     const host = hostOf(address);
     return isLoopback(address) || host === os.hostname().toLowerCase()
         || Object.values(os.networkInterfaces()).flat().some(each => each.address === host);
+}
+
+/** One of MyAgent's pages, in the browser.
+ *  @param {string} page its address after the server's, from the # on */
+function openPage(page) {
+    const address = savedAddress('server');
+    // A string, not a Uri: that one would encode the "?" and "=" after the #.
+    if (address && page.startsWith('#/')) vscode.env.openExternal(address.href.replace(/\/*$/, '/') + page);
 }
 
 /** The folder a new chat is about: '' with none open, null when the user was
@@ -180,6 +190,7 @@ class Chats {
         });
         panel.webview.onDidReceiveMessage(async message => {
             if (message.type === 'myagent-status') this.status(panel, chat, message);
+            if (message.type === 'myagent-open') openPage(String(message.page));
             if (message.type === 'myagent-visited') this.changeSlot(panel, chat);
             if (message.type === 'myagent-call') {
                 const answer = await (message.name === 'save' ? saveProject() : runTool(message.name, message.args, chat.folder))
@@ -238,6 +249,9 @@ function activate(context) {
         button,
         vscode.commands.registerCommand('myagent.newChat', () => chats.create(vscode.ViewColumn.Active)),
         vscode.commands.registerCommand('myagent.copyLink', () => chats.copyLink()),
+        vscode.commands.registerCommand('myagent.configure', () => openPage('#/settings')),
+        ...CHAT_COMMANDS.map(name => vscode.commands.registerCommand('myagent.' + name,
+            () => chats.last?.webview.postMessage({ type: 'command', name }))),
         // From the file list it comes with the file, from the editor the
         // selection counts.
         vscode.commands.registerCommand('myagent.addToChat', uri => {

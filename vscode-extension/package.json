@@ -2,7 +2,7 @@
   "name": "myagent",
   "displayName": "MyAgent",
   "description": "%description%",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "speleoalex",
   "license": "MIT",
   "repository": {
@@ -45,17 +45,59 @@
         "title": "%copyLink%",
         "category": "MyAgent",
         "icon": "$(device-mobile)"
+      },
+      {
+        "command": "myagent.history",
+        "title": "%history%",
+        "category": "MyAgent",
+        "icon": "$(history)"
+      },
+      {
+        "command": "myagent.configure",
+        "title": "%configure%",
+        "category": "MyAgent",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "myagent.temporaryChat",
+        "title": "%temporaryChat%",
+        "category": "MyAgent"
+      },
+      {
+        "command": "myagent.exportChat",
+        "title": "%exportChat%",
+        "category": "MyAgent"
       }
     ],
     "menus": {
       "editor/title": [
         {
           "command": "myagent.newChat",
-          "group": "navigation"
+          "group": "navigation@1"
+        },
+        {
+          "command": "myagent.history",
+          "group": "navigation@2",
+          "when": "activeWebviewPanelId == myagent.chat"
         },
         {
           "command": "myagent.copyLink",
-          "group": "navigation",
+          "group": "navigation@3",
+          "when": "activeWebviewPanelId == myagent.chat"
+        },
+        {
+          "command": "myagent.configure",
+          "group": "navigation@4",
+          "when": "activeWebviewPanelId == myagent.chat"
+        },
+        {
+          "command": "myagent.temporaryChat",
+          "group": "1_myagent@1",
+          "when": "activeWebviewPanelId == myagent.chat"
+        },
+        {
+          "command": "myagent.exportChat",
+          "group": "1_myagent@2",
           "when": "activeWebviewPanelId == myagent.chat"
         }
       ],
@@ -77,6 +119,18 @@
         {
           "command": "myagent.addToChat",
           "when": "editorIsOpen"
+        },
+        {
+          "command": "myagent.history",
+          "when": "activeWebviewPanelId == myagent.chat"
+        },
+        {
+          "command": "myagent.temporaryChat",
+          "when": "activeWebviewPanelId == myagent.chat"
+        },
+        {
+          "command": "myagent.exportChat",
+          "when": "activeWebviewPanelId == myagent.chat"
         }
       ]
     },

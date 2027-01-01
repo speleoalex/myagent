@@ -836,12 +836,9 @@ details.page-section[open] > summary::before {
    it here too — otherwise the two stack and the page overflows by that inset
    on notched phones. Same --nav-h + 1rem (#app's mt-3) budget as #app, plus
    a little slack so no rounding ever yields a page scrollbar. */
-.chat-wrap,
-.history-side {
+.chat-wrap {
     height: calc(100vh - var(--nav-h) - 1rem - 6px);
     height: calc(100dvh - var(--nav-h) - 1rem - 6px - env(safe-area-inset-bottom));
-}
-.chat-wrap {
     max-width: 900px;
     min-width: 0;
 }
@@ -854,12 +851,6 @@ details.page-section[open] > summary::before {
     gap: 1rem;
     justify-content: center;
     max-width: calc(900px + 18rem + 1rem);
-}
-.history-side {
-    flex: 0 0 18rem;
-    /* Without it the min-content of a long nowrap title wins over the basis
-       and the column grows to 500px, squeezing the chat. */
-    min-width: 0;
 }
 
 /* The agent picker takes what the toolbar row leaves; the buttons beside it
@@ -2243,48 +2234,54 @@ details.page-section[open] > summary::before {
 }
 
 /* ---- History (components/chat-history.js) ------------------------------ */
-/* A column beside the chat from xl up; below, a panel that slides in. */
+/* A panel that slides in; from xl up a column beside the chat, but not in VS
+   Code, where the chat takes the whole tab (css/vscode.css). */
 .history-side {
     display: flex;
     flex-direction: column;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1045;
+    width: min(22rem, 88vw);
+    padding: 0.75rem;
+    background: var(--bs-body-bg);
+    border-right: 1px solid var(--bs-border-color);
+    transform: translateX(-105%);
+    visibility: hidden;
+    transition: transform 0.2s ease-in-out, visibility 0.2s;
 }
-.history-backdrop,
-.history-close {
+.history-side.open {
+    transform: none;
+    visibility: visible;
+}
+.history-backdrop {
     display: none;
 }
-@media (max-width: 1199.98px) {
-    .history-side {
-        position: fixed;
-        top: 0;
-        bottom: 0;
-        left: 0;
-        z-index: 1045;
-        width: min(22rem, 88vw);
-        height: auto;
-        padding: 0.75rem;
-        background: var(--bs-body-bg);
-        border-right: 1px solid var(--bs-border-color);
-        transform: translateX(-105%);
-        visibility: hidden;
-        transition: transform 0.2s ease-in-out, visibility 0.2s;
-    }
-    .history-side.open {
+.history-backdrop.open {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1040;
+    background: rgba(0, 0, 0, 0.4);
+}
+@media (min-width: 1200px) {
+    :root:not([data-vscode]) .history-side {
+        position: static;
+        flex: 0 0 18rem;
+        /* Without it the min-content of a long nowrap title wins over the basis
+           and the column grows to 500px, squeezing the chat. */
+        min-width: 0;
+        height: calc(100vh - var(--nav-h) - 1rem - 6px);
+        height: calc(100dvh - var(--nav-h) - 1rem - 6px - env(safe-area-inset-bottom));
+        padding: 0;
+        background: none;
+        border: 0;
         transform: none;
         visibility: visible;
     }
-    .history-backdrop.open {
-        display: block;
-        position: fixed;
-        inset: 0;
-        z-index: 1040;
-        background: rgba(0, 0, 0, 0.4);
-    }
-    .history-close {
-        display: inline-block;
-    }
-}
-@media (min-width: 1200px) {
-    .history-open {
+    :root:not([data-vscode]) :is(.history-backdrop, .history-close, .history-open) {
         display: none;
     }
 }
