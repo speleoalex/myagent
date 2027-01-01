@@ -174,7 +174,7 @@ timeout, so a crash of the Whisper runtime does not take the chats down.
 - `install.sh` adds `faster-whisper` to myagent's virtualenv: **~380 MB**.
 - The **first** voice note downloads a model into `~/.cache/huggingface`:
   **~464 MB** for the default `small`. Set `MYAGENT_WHISPER_MODEL=base` in the
-  service environment to use a ~2.6 MB one instead.
+  service environment to use a ~142 MB one instead.
 - Without `ffmpeg` the bot answers that transcription is unavailable; everything
   else keeps working.
 
