@@ -1,9 +1,11 @@
 """The WebSocket of an open chat page (app/engine/presence.py).
 
-The page says ``{"type": "hello", "key", "slot", "page"}`` and gets ``state``:
-which chat its slot holds, when it changed last, whether a turn is running. It
-may say hello again at any time to ask for that again. Then the server speaks:
-``changed`` and ``slots``.
+The page says ``{"type": "hello", "key", "slot", "page", "device"}`` and gets
+``state``: which chat its slot holds, when it changed last, whether a turn is
+running, which tools the other pages lend it. ``device`` is what it lends itself
+(as in ChatRequest). It says hello again to change that, or to ask for the state
+again. Then the server speaks: ``changed``, ``slots``, ``lent``, and
+``device_call``, answered with POST /api/chat/device-result like the others.
 
 The middlewares of server/main.py see HTTP only: the name, the origin and the
 key are checked HERE, and nothing is sent before all three.
@@ -15,10 +17,12 @@ import json
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from pydantic import ValidationError
 
 from app import config
 from app.engine.presence import Page
 from app.ids import is_valid_slot
+from app.models import DeviceDeclaration
 
 router = APIRouter()
 
@@ -47,11 +51,19 @@ async def _hello(ws: WebSocket) -> dict | None:
     return message if isinstance(message, dict) and message.get("type") == "hello" else None
 
 
-async def _state(ws: WebSocket, slot: str) -> dict:
+def _device(hello: dict) -> DeviceDeclaration | None:
+    try:
+        return DeviceDeclaration.model_validate(hello.get("device"))
+    except ValidationError:             # none, or not one
+        return None
+
+
+async def _state(ws: WebSocket, page: Page) -> dict:
     state = ws.app.state
-    session = await asyncio.to_thread(state.sessions.get_current, slot)
+    session = await asyncio.to_thread(state.sessions.get_current, page.slot)
     return {"type": "state", "chat": session["id"], "updated_at": session.get("updated_at", ""),
-            "active": state.live.is_active(session["id"])}
+            "active": state.live.is_active(session["id"]),
+            "lent": state.presence.lent_to(page)}
 
 
 @router.websocket("/presence")
@@ -82,7 +94,8 @@ async def chat_presence(ws: WebSocket) -> None:
     sender = asyncio.create_task(_send(ws, page))
     try:
         while hello is not None:
-            page.outbox.put_nowait(await _state(ws, slot))
+            presence.lend(page, _device(hello))
+            page.outbox.put_nowait(await _state(ws, page))
             hello = await _hello(ws)
         await _close(ws, 1008)
     except WebSocketDisconnect:

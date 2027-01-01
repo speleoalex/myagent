@@ -1,7 +1,7 @@
 'use strict';
 /* The chat page's line to the server (server/app/routers/presence.py): it
  * hears that another device started a turn in this chat or opened another
- * one. It opens again by itself, and losing it is no news for the user: the
+ * one, and gets the calls to the tools this page lends. It opens again by itself, and losing it is no news for the user: the
  * page works without, and whether the server is there is the requests' to say.
  */
 
@@ -12,14 +12,16 @@ const PAGE_ID = Array.from(crypto.getRandomValues(new Uint8Array(8)), byte => by
 const PRESENCE_WRONG_KEY = 4401;
 
 /** @typedef {Object} PresenceEvent
- *  @property {'state' | 'changed' | 'slots'} type
+ *  @property {'state' | 'changed' | 'slots' | 'lent' | 'device_call'} type
  *  @property {string} [chat] the chat the slot holds
  *  @property {string} [updated_at] `state` only
- *  @property {boolean} [active] `state` only: a turn is running there */
+ *  @property {boolean} [active] `state` only: a turn is running there
+ *  @property {string[]} [lent] `state` and `lent`: the tools other pages lend to the turns of this one
+ *  @property {object} [data] `device_call`: as on the turn's stream */
 
 /** @param {string} slot
  *  @param {(event: PresenceEvent) => void} onEvent
- *  @returns {{ readonly open: boolean, close: () => void }} */
+ *  @returns {{ readonly open: boolean, hello: () => void, close: () => void }} `hello` tells what is lent now */
 function chatPresence(slot, onEvent) {
     /** @type {WebSocket | null} */
     let socket = null;
@@ -29,7 +31,10 @@ function chatPresence(slot, onEvent) {
     /** @type {ReturnType<typeof setTimeout> | undefined} */
     let silence;
 
-    const hello = () => socket?.send(JSON.stringify({ type: 'hello', key: App.apiKey || '', slot, page: PAGE_ID }));
+    const hello = () => {
+        if (socket?.readyState !== WebSocket.OPEN) return;
+        socket.send(JSON.stringify({ type: 'hello', key: App.apiKey || '', slot, page: PAGE_ID, device: DeviceTools.lending() }));
+    };
     const connect = () => {
         clearTimeout(retry);
         const address = new URL(App.apiUrl('/chat/presence'), location.href);
@@ -67,6 +72,7 @@ function chatPresence(slot, onEvent) {
     document.addEventListener('visibilitychange', shown);
     connect();
     return {
+        hello,
         get open() {
             return socket?.readyState === WebSocket.OPEN;
         },

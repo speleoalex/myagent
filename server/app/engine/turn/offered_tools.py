@@ -71,10 +71,12 @@ class OfferedTools:
         tool_defs = self.tool_registry.get_definitions_for_agent(self.agent.tools)
         if self.external:
             tool_defs = [d for d in tool_defs if not d.get("restore_point")]
-        if self.device and self.agent.device_tools and self.device.replaces:
+        replaced = (set().union(*(device.replaces for device in self.devices))
+                    if self.agent.device_tools else set())
+        if replaced:
             # The device's own stands in for these (DeviceDeclaration.replaces).
-            aside = [d["id"] for d in tool_defs if d["id"] in self.device.replaces]
-            tool_defs = [d for d in tool_defs if d["id"] not in self.device.replaces]
+            aside = [d["id"] for d in tool_defs if d["id"] in replaced]
+            tool_defs = [d for d in tool_defs if d["id"] not in replaced]
             if aside:
                 trace.log(f"  SET ASIDE for the device: {', '.join(aside)}")
         remote = self.tool_registry.remote_devices
@@ -118,7 +120,8 @@ class OfferedTools:
 
     def _device_defs(self, remote: list) -> list[dict]:
         """The device tools this turn offers: those of the device the message
-        came from (Agent.device_tools), then those of the always-reachable
+        came from and of the pages that lend theirs to it
+        (Agent.device_tools), then those of the always-reachable
         devices in ``remote``, which offer them to this agent already.
 
         A tool of the server wins a name collision, then the first device. A
@@ -127,7 +130,7 @@ class OfferedTools:
         turn someone is watching."""
         self._device_tools, self._device_of = {}, {}
         vision = getattr(self.model_config, "supports_vision", True)
-        own = [self.device] if self.device and self.agent.device_tools else []
+        own = self.devices if self.agent.device_tools else []
         defs = []
         for device in own + remote:
             for d in device.definitions():

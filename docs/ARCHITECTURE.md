@@ -226,7 +226,11 @@ carry `resources`, files delivered to the chat (see *Resources* under
   reads the chat again and attaches. On connecting it gets `state`, so nothing is
   missed while a phone sleeps. A message carries the chat it was written for
   (`ChatRequest.chat_id`): if the slot holds another by then, 410, and the text
-  goes back to the box. Without the WebSocket a page works, but learns of the
+  goes back to the box. A page can also lend its device tools to the turns the
+  others start (`device` in its `hello`, consent given there): the turn gets the
+  writer's device first, then the lent ones (`AgentExecutor.devices`), and a call
+  travels on the lender's own WebSocket, failing at once if that closes. Without
+  the WebSocket a page works, but learns of the
   others only when it loads.
 
 ## Model providers

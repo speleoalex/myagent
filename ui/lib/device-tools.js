@@ -37,6 +37,7 @@
 
 const DEVICE_ID_KEY = 'myagent_device_id';
 const DEVICE_TOOLS_KEY = 'myagent_device_tools';
+const DEVICE_SHARED_KEY = 'myagent_device_shared';
 // The longer side of a picture sent to the model: what attached pictures get.
 const FRAME_SIDE = 1280;
 
@@ -203,12 +204,38 @@ const DeviceTools = {
         }]);
         return tools.length ? { id: this.id, tools, replaces: active.flatMap(tool => tool.replaces || []) } : null;
     },
+    /** Whether the tools that are on here serve the turns the other devices on
+     *  this chat start too. Off until the user says so HERE: the agent would act
+     *  on this device with nobody watching. */
+    get shared() {
+        return localStorage.getItem(DEVICE_SHARED_KEY) === '1';
+    },
+    share(on) {
+        localStorage.setItem(DEVICE_SHARED_KEY, on ? '1' : '0');
+        this.onchange?.();
+    },
+    /** What is lent to them: declaration(), or null. The position of a PC is
+     *  not the user's when they write from the street: the model is told. */
+    lending() {
+        const own = this.shared && this.declaration();
+        return own ? { ...own, tools: own.tools.map(tool => DEVICE_TOOL_LIST.some(each => each.name === tool.name)
+            ? { ...tool, description: tool.description + ' This is another device of theirs, not the one they write from.' } : tool) } : null;
+    },
+    /** A call from the turn of another device. */
+    answerLent(call) {
+        return this.answer(call, this.shared ? this.active() : []);
+    },
+    /** The labels of the tools another device lends, each once. Those with no
+     *  entry of their own here are the browser extension's. */
+    labels(names) {
+        return [...new Set(names.map(name => i18n(DEVICE_TOOL_LIST.find(tool => tool.name === name)?.label || 'chat.deviceBrowser')))];
+    },
     /** Run the tool a `device_call` event asks for and send the answer back.
      *  A call that is closed (a replayed turn) or meant for another browser
      *  is not ours to answer. */
-    async answer(call) {
+    async answer(call, offered = this.active()) {
         if (!call.open || call.device !== this.id) return;
-        const tool = this.active().find(each => each.name === call.tool || each.tools?.some(one => one.name === call.tool));
+        const tool = offered.find(each => each.name === call.tool || each.tools?.some(one => one.name === call.tool));
         let body;
         try {
             body = tool ? await tool.run(call.arguments || {}, call.tool) : { error: 'not available' };

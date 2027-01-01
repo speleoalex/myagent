@@ -239,11 +239,12 @@ async def chat_stream(req: ChatRequest, request: Request,
     session = request.app.state.sessions.get_current(slot)
     expect_chat(session, req.chat_id)
     with _one_turn(request.app.state.live, session["id"]):
-        run = await _start_turn(req, request, session, page)
+        run = await _start_turn(req, request, session, slot, page)
     return _sse(run.subscribe())
 
 
-async def _start_turn(req: ChatRequest, request: Request, session: dict, page: str) -> LiveRun:
+async def _start_turn(req: ChatRequest, request: Request, session: dict,
+                      slot: str, page: str) -> LiveRun:
     """Record the message and start the turn that answers it."""
     stores: Stores = request.app.state.stores
     tool_registry = request.app.state.tool_registry
@@ -277,11 +278,13 @@ async def _start_turn(req: ChatRequest, request: Request, session: dict, page: s
     if req.device and req.device.tools:
         # A call to the device is an event on this turn's own stream. The run
         # is looked up when the call is made: it does not exist yet.
-        executor.device = DeviceTools(
+        executor.devices.append(DeviceTools(
             [tool.model_dump() for tool in req.device.tools],
             partial(request.app.state.device_calls.ask,
                     lambda event: live.get(sid).emit(event), req.device.id),
-            req.device.replaces)
+            req.device.replaces))
+    # After the writer's own: the first device wins a name.
+    executor.devices += request.app.state.presence.devices(slot, page)
 
     cancel_compaction(sid)  # same reason as in chat() above
     executor.reply_to = reply_address("web", sid)

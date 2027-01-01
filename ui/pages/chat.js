@@ -109,6 +109,9 @@ function Chat({ args, query, own, guest }) {
             // The stored chat shown is being answered; the chats being
             // answered anywhere; the page is gone.
             running: false, busy: [], closed: false, presence: null, onPresence: null,
+            // The tools other pages lend to the turns of this one; this page's
+            // are being used by another's (a timer, until it goes quiet).
+            lent: [], usedBy: 0,
             attachments: [], pasted: 0, text: '', historyOpen: false, dragging: false, voice: null, handsFree: null,
             turn: null, watch: null, stick: true, view: null, loaded: false, offline: null,
             // The "+": the tools switched on for the chat, the skill picked
@@ -285,6 +288,7 @@ function Chat({ args, query, own, guest }) {
         if (chat.turn !== controller) return;
         chat.turn = null;
         chat.sending = false;
+        if (chat.usedBy) toolsFree();
         if (!viewing()) labelAgents(chat.messages, chat.agentId === 'auto');
         redraw();
         sendQueued();
@@ -317,10 +321,25 @@ function Chat({ args, query, own, guest }) {
         showCurrent();
         loadSessions();
     };
+    /** The turn of another device is over, or has left this one alone. */
+    const toolsFree = () => {
+        clearTimeout(chat.usedBy);
+        chat.usedBy = 0;
+        redraw();
+    };
     // The latest render's: showCurrent reads the address it was made with.
     chat.onPresence = event => {
         if (event.type === 'changed') return follow(event.chat);
         if (event.type === 'slots') return loadSessions();
+        if (event.type === 'device_call') {
+            clearTimeout(chat.usedBy);
+            chat.usedBy = setTimeout(toolsFree, 60000);
+            redraw();
+            return DeviceTools.answerLent(event.data);
+        }
+        chat.lent = event.lent || chat.lent;
+        redraw();
+        if (event.type === 'lent') return;
         // `state`, when the line opens: what was missed while it was down.
         const current = chat.current;
         if (!current || viewing()) return;
@@ -615,7 +634,11 @@ function Chat({ args, query, own, guest }) {
     });
 
     useEffect(() => {
-        Voice.onchange = DeviceTools.onchange = redraw;
+        Voice.onchange = redraw;
+        DeviceTools.onchange = () => {
+            redraw();
+            chat.presence?.hello();
+        };
         // KaTeX is not in index.html (265 KB for a rare formula): it arrives
         // here, and redraw is what draws a formula that was shown as source.
         Markdown.preload(redraw);
@@ -913,6 +936,7 @@ function Chat({ args, query, own, guest }) {
         }
     };
     const toggleDevice = async tool => {
+        if (tool.name === 'shared') return DeviceTools.share(!DeviceTools.shared);
         if (!await DeviceTools.toggle(tool.name)) App.toast(i18n('chat.deviceRefused', { tool: i18n(tool.label) }), 'warning');
     };
     const toggleTool = id => {
@@ -1034,6 +1058,8 @@ function Chat({ args, query, own, guest }) {
     // are labels above the box: what is being shared must always be in sight.
     const deviceTools = !readOnly && caps?.device_tools ? DeviceTools.available() : [];
     const deviceOn = deviceTools.filter(tool => DeviceTools.isOn(tool.name));
+    const lent = caps?.device_tools ? DeviceTools.labels(chat.lent) : [];
+    const sharing = { name: 'shared', icon: 'bi-broadcast', label: 'chat.deviceShared', on: DeviceTools.shared };
     const slash = slashMatches();
     const toolRow = id => (chat.inject?.tools || []).find(tool => tool.id === id);
     const skills = chat.inject?.skills || NO_SKILLS;
@@ -1087,7 +1113,7 @@ function Chat({ args, query, own, guest }) {
                     </ul>
                 </div>
             </div>
-            ${guest && html`<${NoticeBar} icon="bi-pc-display" text=${i18n('chat.guestBanner')}>
+            ${guest && html`<${NoticeBar} icon="bi-pc-display" text=${i18n(chat.lent.length ? 'chat.guestBanner' : 'chat.guestBannerNoTools')}>
                 <a class="btn btn-sm btn-outline-secondary" href="#/chat">${i18n('chat.guestLeave')}</a>
             <//>`}
             ${!readOnly && chat.current?.temporary && html`<${NoticeBar} icon="bi-incognito" text=${i18n('chat.temporaryBanner')}>
@@ -1150,7 +1176,7 @@ function Chat({ args, query, own, guest }) {
                             title=${i18n('chat.jobStop')} aria-label=${i18n('chat.jobStop')} onClick=${() => stopJob(job)}><i class="bi bi-stop-fill"></i></button>`}
                 </span>`)}
             </div>`}
-            ${!readOnly && (chat.attachments.length > 0 || chat.skill || chat.tools.length > 0 || deviceOn.length > 0) && html`<div class="d-flex flex-wrap gap-2 mb-2">
+            ${!readOnly && (chat.attachments.length > 0 || chat.skill || chat.tools.length > 0 || deviceOn.length > 0 || lent.length > 0) && html`<div class="d-flex flex-wrap gap-2 mb-2">
                 ${chat.skill && html`<${SkillChip} skill=${chat.skill} agent=${chat.skill.runs_on && name(chat.skill.runs_on)}
                     onRemove=${() => { chat.skill = null; redraw(); }} />`}
                 ${chat.tools.map(id => {
@@ -1162,6 +1188,10 @@ function Chat({ args, query, own, guest }) {
                 })}
                 ${deviceOn.map(tool => html`<${AttachChip} key=${'device-' + tool.name} icon=${tool.icon}
                     label=${i18n(tool.label)} onRemove=${() => toggleDevice(tool)} />`)}
+                ${deviceOn.length > 0 && sharing.on && html`<${AttachChip} key="shared" icon=${sharing.icon}
+                    label=${i18n(sharing.label)} onRemove=${() => toggleDevice(sharing)} />`}
+                ${lent.length > 0 && html`<${AttachChip} key="lent" icon="bi-pc-display"
+                    label=${i18n('chat.lentTools', { tools: lent.join(', ') })} />`}
                 ${chat.attachments.map((attachment, index) => html`<${AttachChip} key=${index}
                     busy=${attachment.uploading}
                     image=${attachment.kind === 'image' ? attachment.data : undefined}
@@ -1174,6 +1204,10 @@ function Chat({ args, query, own, guest }) {
             ${!readOnly && picturesUnmasked && html`<div class="form-text text-warning-emphasis mt-0 mb-2">
                 <i class="bi bi-exclamation-triangle"></i> ${i18n('chat.maskMediaPicture')}</div>`}
             ${offlineBar}
+            ${chat.usedBy > 0 && html`<${NoticeBar} icon="bi-broadcast" text=${i18n('chat.toolsUsed')}>
+                <button type="button" class="btn btn-sm btn-outline-danger"
+                        onClick=${() => { api('POST', '/chat/stop').catch(() => null); toolsFree(); }}>${i18n('chat.stop')}</button>
+            <//>`}
             ${handsState && html`<${NoticeBar} icon=${handsState === 'Hearing' ? 'bi-mic-fill voice-recording' : 'bi-headset'}
                     text=${i18n('chat.handsFree' + handsState)}>
                 <button type="button" class="btn btn-sm btn-outline-danger" onClick=${mic.stopHandsFree}>${i18n('chat.handsFreeEnd')}</button>
@@ -1181,7 +1215,7 @@ function Chat({ args, query, own, guest }) {
             <div class="input-group chat-composer">
                 <${InjectMenu} open=${slash.length ? 'slash' : chat.menu} data=${chat.inject} query=${chat.text.slice(1)}
                     active=${Math.min(chat.slashActive, slash.length - 1)} chatTools=${chat.tools} disabled=${readOnly} name=${name}
-                    device=${deviceTools.map(tool => ({ ...tool, on: DeviceTools.isOn(tool.name) }))} cloud=${cloudModel}
+                    device=${deviceTools.length ? [...deviceTools.map(tool => ({ ...tool, on: DeviceTools.isOn(tool.name) })), sharing] : []} cloud=${cloudModel}
                     on=${{
                         toggle: () => { chat.menu = chat.menu ? null : 'menu'; redraw(); },
                         close: () => { chat.menu = null; if (slash.length) chat.slashClosed = chat.text; redraw(); },

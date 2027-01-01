@@ -536,7 +536,8 @@ The chat page has three:
 
 To use them:
 
-1. In the agent form, switch on *Can use the tools of the user's device*.
+1. In the agent form, switch on *Can use the tools of the user's device* (the
+   bundled Master has it on).
 2. In the chat, open the **+** left of the message box and, under *This
    device*, switch on what the agent may use. The browser asks permission at
    that moment: that click is the consent, and nothing is asked again during
@@ -621,8 +622,8 @@ To install it:
    computer it must be HTTPS ([INSTALL.md](INSTALL.md)). Several instances can
    be added there: the panel opens the one chosen, and with more than one a
    list at its top changes it for that tab only.
-3. In the form of the agent you want to use, switch on *Can use the tools of
-   the user's device*, and pick that agent in the panel's chat. *Auto* works
+3. Pick Master in the panel's chat, or another agent after switching on *Can use
+   the tools of the user's device* in its form. *Auto* works
    only when it picks an agent with that switch on.
 
 In the panel the label **Browser tab** above the message box shows the tools
@@ -655,14 +656,17 @@ What to know:
   nothing else.
 - **Its chat can be read and written from elsewhere.** While the panel is open,
   the history of MyAgent on your phone lists its chat with a screen icon: open it
-  and write, and the panel follows. The tab's tools stay with the panel: a
-  message sent from the phone does not use them.
+  and write, and the panel follows. For a message sent from there to use the tab
+  too, switch on *Tools usable by other devices* in the panel's **+** menu: off
+  by default, and it stays as you leave it. It lends every tool that is on there
+  (the tab, and the screen, position or camera if you switched them on). The
+  phone names them above the box, and the panel says when they are being used.
 - **Some pages are closed to extensions**: `chrome://` pages, the extension
   stores, the PDF viewer. The agent can open one for you, and is told it cannot
   read it.
 - **Clicks and keys are not a real user's.** A page that accepts only real input
   (some editors and captchas) does not react.
-- **Only the panel has these tools.** Telegram, scheduled tasks and other
+- **Only the panel's chat has these tools.** Telegram, scheduled tasks and other
   chats do not reach the browser.
 
 ### Tools of a satellite

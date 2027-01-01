@@ -403,7 +403,8 @@ named_sessions = NamedSessionStore(SESSIONS_DIR, archive=session_store)
 # Manages background (client-decoupled) chat generations for resume/stop
 live_runs = LiveRunManager()
 # The chat pages open now: each hears of the turns the others start
-presence = Presence(session_store.slot_of)
+device_calls = DeviceCalls()
+presence = Presence(session_store.slot_of, device_calls)
 live_runs.on_start = presence.turn_started
 
 # Autonomy: the scheduled-task list + the scheduler that runs the due tasks of
@@ -509,7 +510,7 @@ app.state.archived_chats = ArchivedChats(SESSIONS_DIR)
 app.state.named_sessions = named_sessions
 app.state.live = live_runs
 app.state.presence = presence
-app.state.device_calls = DeviceCalls()
+app.state.device_calls = device_calls
 app.state.memory = memory_store
 app.state.tasks = task_store
 app.state.autonomy = autonomy_service

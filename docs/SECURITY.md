@@ -158,7 +158,7 @@ The macOS profile applies the same file rules, tested less than the Linux one.
 
 With *Can use the tools of the user's device*, an agent can look at your screen,
 read your position and take photos, but only what you switched on in the chat
-and only while that is on. These tools run in your browser, so the
+and only while that is on. Of the bundled agents only Master has it. These tools run in your browser, so the
 [sandbox](#sandboxed-agents) does not apply.
 
 - **Where it goes.** The picture or position goes to the answering model;
@@ -180,7 +180,10 @@ and only while that is on. These tools run in your browser, so the
   reads, clicks and fills in pages in your logged-in browser, so a page can
   carry instructions that make it click or send. Only the chat in the panel gets
   these tools, only while its *Browser tab* label is on: a website that frames
-  MyAgent gets nothing. It goes on in its tab while you look at another: watch
+  MyAgent gets nothing. With *Tools usable by other devices* on (off by
+  default, set on the device itself), messages written in that chat from another
+  device use every tool that is on there, possibly with nobody watching: the
+  tab, and the screen, position and camera if they are on. It goes on in its tab while you look at another: watch
   it, and choose the task you use it for.
 
 A satellite's tools differ in one way: they reach the agent from

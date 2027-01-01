@@ -156,9 +156,9 @@ async def call_agent_handler(
         # So does a turn from outside (executor.external): an agent called
         # from a channel cannot change MyAgent either.
         sub_executor.external = bool(getattr(executor, "external", False))
-        # The user's device follows the delegation; the called agent's own
+        # The user's devices follow the delegation; the called agent's own
         # device_tools flag still decides whether it gets the tools.
-        sub_executor.device = getattr(executor, "device", None)
+        sub_executor.devices = list(getattr(executor, "devices", ()))
         forwarded = _resolve_attachments(executor, attachment_indices)
         # The event_sink streams the sub-agent's activity (tokens + tools)
         # into the parent's SSE stream WHILE it runs — the parent's tool loop

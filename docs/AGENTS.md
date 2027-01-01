@@ -33,6 +33,12 @@ goes to another agent, and so do the web (Web Researcher) and pictures
 from the workspace. Master is **not delegatable** (`callable: false`): the
 entry point, not a target.
 
+**Master can use your device.** Of the bundled agents it is the only one with
+*Can use the tools of the user's device* on: it gets the screen, position, camera
+or [browser tab](TOOLS.md#the-browser-extension) you switch on in the chat, and
+the tools switched on at a [satellite](TOOLS.md#tools-of-a-satellite), and nothing
+until you do ([Security](SECURITY.md#device-tools)).
+
 All those tools make a long prompt, about 6,500 tokens. On slow hardware switch
 on *Activate automatically only when needed* in its Tools tab, under *Advanced*
 ([`lazy_tools`](TOOLS.md#groupjson-describing-a-group)): a turn then carries only
@@ -73,7 +79,7 @@ keep it.
 **Questions about MyAgent itself** ("how do I write a tool?", "what does the
 sandbox stop?") are answered from this manual by the `myagent-guide`
 [skill](SKILLS.md). Every agent that holds `local_search` and `local_read` can
-load it; of the bundled ones that is Librarian. The manual is in English, and
+load it; of the bundled ones those are Master and Librarian. The manual is in English, and
 the answer comes in the language of the question.
 
 **Illustrator** draws with `generate_image` and reworks with `edit_image`, once an

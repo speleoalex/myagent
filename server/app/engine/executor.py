@@ -67,10 +67,11 @@ class AgentExecutor(EarlierTurns, ContextFit, SystemPrompt, OfferedTools, Permis
         # execution; create_for_agent also sets it for an agent called by a
         # sandboxed one.
         self.sandboxed: bool = bool(getattr(agent, "sandbox", False))
-        # The device this turn's message came from (engine.device_tools), set
-        # by whoever starts the turn and passed on by call_agent. None when
-        # nobody is there to call: a wake, a channel, the non-streaming chat.
-        self.device = None
+        # The devices this turn can call (engine.device_tools): the one its
+        # message came from, then the pages that lend it theirs. Set by whoever
+        # starts the turn and passed on by call_agent. Empty when nobody is
+        # there to call: a wake, a channel, the non-streaming chat.
+        self.devices: list = []
         # The device tools THIS turn offers: id -> what the tool returns, and
         # id -> the device that runs it (this turn's, or a remote one).
         self._device_tools: dict[str, str | None] = {}
