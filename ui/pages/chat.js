@@ -1004,6 +1004,7 @@ function Chat({ args, query }) {
                 <button type="button" class="btn btn-link btn-sm p-0 align-baseline text-danger"
                         onClick=${() => remove({ id: chat.sessionId, title: (chat.sessions || []).find(row => row.id === chat.sessionId)?.title })}>${i18n('common.delete')}</button>
             </div>`}
+            <${AskedBar} box=${box} asked=${visible.filter(message => message.role === 'user' && !message.job)} />
             <div class="chat-messages flex-grow-1 overflow-auto mb-2" ref=${box}
                  onScroll=${event => { const el = event.currentTarget; chat.stick = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
                 ${shownAgentId && html`<div class="chat-agent-card">

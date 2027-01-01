@@ -1304,6 +1304,7 @@ I18n.translations.en = {
     'chat.viewRendered': 'Show formatted answer',
     'chat.regenerate': 'Regenerate answer',
     'chat.editPrompt': 'Edit message',
+    'chat.backToQuestion': 'Back to this message',
     'chat.editSend': 'Send',
     'chat.editWarning': 'The messages after this one will be removed and the answer regenerated.',
     'chat.editAttachments': '{n} attachment(s) will be sent again',

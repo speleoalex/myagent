@@ -1304,6 +1304,7 @@ I18n.translations.it = {
     'chat.viewRendered': 'Mostra la risposta formattata',
     'chat.regenerate': 'Rigenera la risposta',
     'chat.editPrompt': 'Modifica il messaggio',
+    'chat.backToQuestion': 'Torna a questo messaggio',
     'chat.editSend': 'Invia',
     'chat.editWarning': 'I messaggi successivi verranno rimossi e la risposta rigenerata.',
     'chat.editAttachments': '{n} allegato/i verranno inviati di nuovo',

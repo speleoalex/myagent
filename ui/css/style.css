@@ -974,9 +974,10 @@ details.page-section[open] > summary::before {
     color: var(--bs-success-text-emphasis);
     background: var(--bs-success-bg-subtle);
 }
-/* On a phone five buttons in the row leave the text a third of the width:
-   the text takes its own row and the buttons go below it. */
-@media (max-width: 575.98px) {
+/* The buttons in the row take over 300px: the text takes its own row, all the
+   width of it, and the buttons go below. Not on a phone on its side, which has
+   width to spare and no height. */
+@media (max-width: 575.98px), (min-height: 500px) {
     .chat-composer {
         border-radius: 1.25rem;
     }
@@ -1042,6 +1043,34 @@ details.page-section[open] > summary::before {
     padding: 1.25rem 1.5rem;
     border-radius: var(--radius-surface);
     background: var(--surface);
+}
+
+/* AskedBar: the question of the answer on screen, over the top of the
+   messages and aligned with their bubbles. Opaque: the text runs under it. */
+.chat-asked {
+    position: relative;
+    z-index: 2;
+    height: 0;
+}
+.chat-asked > .msg-user {
+    position: absolute;
+    top: 0.5rem;
+    right: 1.5rem;
+    min-height: 44px;
+    border: 0;
+    text-align: left;
+    color: inherit;
+    background: linear-gradient(rgba(var(--bs-primary-rgb), 0.12), rgba(var(--bs-primary-rgb), 0.12)), var(--surface);
+    box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.15);
+}
+[data-bs-theme="dark"] .chat-asked > .msg-user {
+    background: linear-gradient(rgba(var(--bs-primary-rgb), 0.3), rgba(var(--bs-primary-rgb), 0.3)), var(--surface);
+}
+.chat-asked span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
 }
 
 .msg {
