@@ -10,10 +10,21 @@
     "url": "https://github.com/speleoalex/myagent",
     "directory": "vscode-extension"
   },
+  "homepage": "https://github.com/speleoalex/myagent/blob/main/vscode-extension/README.md",
+  "bugs": {
+    "url": "https://github.com/speleoalex/myagent/issues"
+  },
   "icon": "icon.png",
   "categories": [
     "AI",
     "Chat"
+  ],
+  "keywords": [
+    "agent",
+    "local llm",
+    "ollama",
+    "llama.cpp",
+    "self-hosted"
   ],
   "engines": {
     "vscode": "^1.90.0"

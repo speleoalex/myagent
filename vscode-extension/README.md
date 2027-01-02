@@ -4,18 +4,19 @@ The chat of your own [MyAgent](https://github.com/speleoalex/myagent) server in
 editor tabs, several at a time. Each tab has a chat of its own, and VS Code
 brings the tabs back with their chats when it starts again.
 
-It needs a MyAgent server as recent as the extension: an older one refuses to be
-shown in VS Code.
+![A chat on the project open in VS Code](https://raw.githubusercontent.com/speleoalex/myagent/main/vscode-extension/images/chat.png)
 
-## Install
+## Before you start
 
-From a MyAgent checkout, with Node.js 22 or later:
+The extension is the window, **your MyAgent server does the work**: the agents, their
+tools and the models (local with Ollama or llama.cpp, or an API of your choice) are
+there. Install it first, on Linux or macOS
+([how](https://github.com/speleoalex/myagent#readme)), on the machine your
+project's files are on. It must be as recent as the extension: an older one
+refuses to be shown in VS Code.
 
-```bash
-cd vscode-extension
-npx @vscode/vsce package
-code --install-extension myagent-0.5.0.vsix
-```
+The extension sends nothing anywhere but to that server. What leaves the server
+depends on the model you choose there.
 
 If MyAgent is not at `http://127.0.0.1:8888`, write its address in the setting
 `myagent.server`. With an API key set on the server, the first tab asks for it.
@@ -67,3 +68,13 @@ editor, or run *MyAgent: New chat* from the command palette.
 - No microphone: VS Code refuses it to its tabs.
 - VS Code in a browser (vscode.dev, code-server) is not supported.
 - Tried on Linux only.
+
+## Build it yourself
+
+From a MyAgent checkout, with Node.js 22 or later:
+
+```bash
+cd vscode-extension
+npx @vscode/vsce package
+code --install-extension myagent-0.5.0.vsix
+```
