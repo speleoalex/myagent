@@ -278,6 +278,14 @@ un turno in cui un modello piccolo ha sbagliato. Dove va ciascuno:
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md). Cosa manca e dove serve aiuto:
 [ROADMAP.md](ROADMAP.md).
 
+## Sostenere il progetto
+
+MyAgent è gratuito e open source. Se ti è utile, puoi sostenerne lo sviluppo con
+una [donazione tramite PayPal](https://www.paypal.com/donate/?business=TKQWLKGENEP7L&no_recurring=0&item_name=MyAgent&currency_code=EUR):
+segui il link, o inquadra il codice con il telefono.
+
+<a href="https://www.paypal.com/donate/?business=TKQWLKGENEP7L&amp;no_recurring=0&amp;item_name=MyAgent&amp;currency_code=EUR"><img src="docs/images/donate-qr.png" width="200" alt="Codice QR per donare tramite PayPal"></a>
+
 ## Crediti
 
 Ideato e realizzato da **Alessandro Vernassa**

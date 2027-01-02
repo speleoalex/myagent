@@ -265,6 +265,14 @@ small model went wrong. Where each one goes:
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md). What is missing and where help is
 wanted: [ROADMAP.md](ROADMAP.md).
 
+## Support the project
+
+MyAgent is free and open source. If it is useful to you, you can support its
+development with a [donation through PayPal](https://www.paypal.com/donate/?business=TKQWLKGENEP7L&no_recurring=0&item_name=MyAgent&currency_code=EUR):
+follow the link, or scan the code with your phone.
+
+<a href="https://www.paypal.com/donate/?business=TKQWLKGENEP7L&amp;no_recurring=0&amp;item_name=MyAgent&amp;currency_code=EUR"><img src="docs/images/donate-qr.png" width="200" alt="QR code to donate through PayPal"></a>
+
 ## Credits
 
 Created by **Alessandro Vernassa**
