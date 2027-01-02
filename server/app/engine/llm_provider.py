@@ -59,6 +59,13 @@ _TOOLS_PARAM_ADDS: dict[tuple[str, str], dict[str, str]] = {}
 # ceiling. Separate dict because the values are numbers, not replacement names.
 _MAX_TOKENS_CAPS: dict[tuple[str, str], int] = {}
 
+# Endpoints whose chat template refuses two turns of the same role in a row
+# (Gemma 3 / MedGemma: "Conversation roles must alternate user/assistant/...").
+# The loop's control prompts follow the tool results, both on the user side, so
+# such a model failed at the first nudge. Learned from the refusal and not
+# applied to everyone: where the template accepts them, two turns stay two.
+_ALTERNATING: set[tuple[str, str]] = set()
+
 # "Not now" rather than "not like that": the endpoint is busy or briefly down.
 # A cloud gateway answers 429 when it already has this model's quota in use, and
 # Ollama's cloud proxy does exactly that ("too many concurrent requests") when
@@ -359,29 +366,42 @@ class LLMProvider:
                     clean["name"] = m["name"]
                 sanitized.append(clean)
             i += 1
-        return LLMProvider._merge_consecutive_assistants(sanitized)
+        return LLMProvider._merge_consecutive(sanitized, ("assistant",))
 
     @staticmethod
-    def _merge_consecutive_assistants(messages: list[dict]) -> list[dict]:
-        """Collapse adjacent assistant messages into one.
+    def _merge_consecutive(messages: list[dict], roles: tuple[str, ...]) -> list[dict]:
+        """Collapse adjacent messages of the same role, for the given roles.
 
-        A backstop, not the mechanism: the caller above already alternates. But
-        the input list can arrive with two assistant turns in a row (a forced
-        synthesis appended after a stopped turn), and llama.cpp refuses that
-        outright at the end of the list — so this is cheaper than a 400 whose
-        message names nothing the caller did.
+        Assistants always (_sanitize_messages): a backstop, its output already
+        alternates. But the input list can arrive with two assistant turns in a
+        row (a forced synthesis appended after a stopped turn), and llama.cpp
+        refuses that outright at the end of the list — so this is cheaper than
+        a 400 whose message names nothing the caller did. Users too only where
+        the template demands it (_ALTERNATING).
         """
         merged: list[dict] = []
         for m in messages:
             prev = merged[-1] if merged else None
-            if (prev and prev.get("role") == "assistant" and m.get("role") == "assistant"
-                    and isinstance(prev.get("content"), str)
-                    and isinstance(m.get("content"), str)):
-                merged[-1] = {**prev,
-                              "content": (prev["content"] + "\n\n" + m["content"]).strip()}
+            if (prev and m.get("role") in roles and prev.get("role") == m["role"]
+                    and not (prev.get("tool_calls") or m.get("tool_calls"))):
+                merged[-1] = {**prev, "content": LLMProvider._join_content(
+                    prev.get("content") or "", m.get("content") or "")}
                 continue
             merged.append(m)
         return merged
+
+    @staticmethod
+    def _join_content(first: str | list, second: str | list) -> str | list:
+        """Two message contents as one: text, or parts when either has pictures."""
+        if isinstance(first, str) and isinstance(second, str):
+            return (first + "\n\n" + second).strip()
+        parts: list[dict] = []
+        for content in (first, second):
+            if isinstance(content, list):
+                parts += content
+            elif content:
+                parts.append({"type": "text", "text": content})
+        return parts
 
     @staticmethod
     def _estimate_tokens(content) -> int:
@@ -705,6 +725,10 @@ class LLMProvider:
         # translation, because the estimator reads the OpenAI shapes.
         payload["messages"] = self._truncate_messages(
             payload["messages"], max_ctx, reserve=self._payload_overhead(payload))
+        # After the fit, which finds the tool results by how a message starts.
+        if self._caps_key in _ALTERNATING:
+            payload["messages"] = self._merge_consecutive(
+                payload["messages"], ("user", "assistant"))
         return self.backend.to_wire(payload)
 
     def _payload_overhead(self, payload: dict) -> int:
@@ -866,7 +890,8 @@ class LLMProvider:
         # payload (drop the rejected param — or add one the endpoint demands
         # next to `tools` — then fall back to no tools) and retry until
         # nothing is left to adapt. Bound = every droppable param + the
-        # reasoning_effort add + the no-tools fallback, plus the final attempt.
+        # reasoning_effort add + the no-tools fallback + merging same-role turns
+        # (again after that fallback), plus the final attempt.
         # EVERY model call is traced here, whoever made it: this is the one
         # choke point, which is why the auto-routing classifier and the memory
         # compactor show up in the log without knowing anything about it.
@@ -881,7 +906,7 @@ class LLMProvider:
             except Exception:  # a trace must never cost the call
                 context = {}
         window = (context or {}).get("window", 0)
-        for _ in range(len(DROPPABLE_PARAMS) + 3 + _TRANSIENT_RETRIES):
+        for _ in range(len(DROPPABLE_PARAMS) + 5 + _TRANSIENT_RETRIES):
             attempt += 1
             label = (self.trace_label if attempt == 1
                      else f"{self.trace_label} retry {attempt}")
@@ -996,6 +1021,16 @@ class LLMProvider:
             # Nothing left to trim: surface the real error instead of trading it
             # for a misleading one.
             return False
+
+        if "must alternate" in low:
+            _ALTERNATING.add(self._caps_key)
+            before = payload.get("messages") or []
+            merged = self._merge_consecutive(before, ("user", "assistant"))
+            if len(merged) < len(before):
+                payload["messages"] = merged
+                return True
+            # Nothing to merge: role:tool turns are what breaks the alternation,
+            # and the no-tools branch at the bottom rewrites those.
 
         for key in DROPPABLE_PARAMS:
             if key not in payload or key not in low:

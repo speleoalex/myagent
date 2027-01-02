@@ -460,6 +460,8 @@ class Loop:
             final_text = f"ERROR: LLM call failed: {turn.stream_error}"
         elif not final_text and turn.iterations >= turn.max_iterations:
             final_text = prompts.NO_FINAL_RESPONSE
+        elif not final_text and self.depth == 0 and not self.unattended:
+            yield {"type": "notice", "data": prompts.EMPTY_REPLY_NOTICE}
         if turn.iterations >= turn.max_iterations and not self.budget_hit:
             self.budget_hit = "max_iterations"
         trace_out = self._build_trace(final_text, turn.iterations, turn.trace_steps)

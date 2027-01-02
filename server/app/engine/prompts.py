@@ -305,6 +305,11 @@ JOB_CONTINUE = ("CONTINUE (turn {turn} of {total}). Do NEXT from your note above
 #: Shown as the reply when the loop ran out of iterations without answering.
 NO_FINAL_RESPONSE = "[Agent reached maximum iterations without a final response]"
 
+#: Shown in the chat when the model wrote no answer and nothing failed: a small
+#: model can spend its whole output cap thinking, and the reply was just blank.
+EMPTY_REPLY_NOTICE = ("The model ended without writing an answer. "
+                      "Try again, or choose another model.")
+
 #: Marks a turn cut short by the autonomy wake timeout (also matched by the UI).
 INTERRUPTED = "_[interrotto]_"
 
